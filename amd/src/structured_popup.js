@@ -179,6 +179,8 @@ define(['local_stackmatheditor/structured_input'], function(Model) {
         element.setAttribute('aria-label', strings.matrixTitle);
 
         grid.className = 'sme-matrix-grid';
+        // The cells shrink with the grid so that the largest grid still fits a phone (#113).
+        grid.style.setProperty('--sme-grid-size', String(size));
         grid.setAttribute('role', 'grid');
         grid.setAttribute('aria-label', strings.matrixTitle);
 
@@ -505,6 +507,7 @@ define(['local_stackmatheditor/structured_input'], function(Model) {
         var i;
 
         pad.className = 'sme-vector-pad';
+        pad.style.setProperty('--sme-grid-size', String(limit));
         pad.setAttribute('aria-hidden', 'true');
 
         for (i = 1; i <= limit; i++) {

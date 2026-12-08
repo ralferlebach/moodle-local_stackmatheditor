@@ -78,7 +78,8 @@ if ($hassiteconfig) {
 
     // Largest structure the matrix and vector choosers offer. Only has an effect where
     // one of those groups is active; the value is kept either way.
-    $settings->add(new admin_setting_configtext(
+    // Validated against the same range as the configuration form (#113).
+    $settings->add(new \local_stackmatheditor\admin_setting_max_dimension(
         'local_stackmatheditor/maxstructureddimension',
         get_string('setting_maxstructureddimension', 'local_stackmatheditor'),
         get_string('setting_maxstructureddimension_desc', 'local_stackmatheditor'),

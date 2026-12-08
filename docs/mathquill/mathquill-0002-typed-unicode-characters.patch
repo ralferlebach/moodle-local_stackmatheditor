@@ -1,0 +1,231 @@
+From 0df67d6a906bd1858d12d3084caa746e837638c3 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 7 Dec 2026 20:30:00 +0100
+Subject: [PATCH] Map typed mathematical Unicode characters to their commands
+ (sme.7)
+
+Characters a student types directly - a keyboard layout, a long press, the
+character viewer or an IME commit - become the command the corresponding key
+already writes: middle dot and dot operator, superscript and subscript
+digits, signs, parentheses and letters, vulgar fractions, fraction slash,
+cube and fourth root, U+21D4, and U+228A/U+228B as subset/superset.
+Fullwidth IME forms (U+FF01-U+FF5E) and the ideographic space are their
+ASCII characters. Used by local_stackmatheditor (#106).
+---
+ src/commands/math.ts           | 10 ++++
+ src/commands/math/commands.ts  | 87 ++++++++++++++++++++++++++++++++++
+ test/unit/typedUnicode.test.js | 83 ++++++++++++++++++++++++++++++++
+ 3 files changed, 180 insertions(+)
+ create mode 100644 test/unit/typedUnicode.test.js
+
+diff --git a/src/commands/math.ts b/src/commands/math.ts
+index 95f5dce7..d3438bb7 100644
+--- a/src/commands/math.ts
++++ b/src/commands/math.ts
+@@ -632,6 +632,16 @@ class MathBlock extends MathElement {
+   }
+   chToCmd(ch: string, options: CursorOptions) {
+     var cons;
++    // A fullwidth form an East Asian IME commits (U+FF01-U+FF5E, U+3000) is the
++    // ASCII character it stands for: a digit stays a digit, a letter a letter.
++    if (ch.length === 1) {
++      var code = ch.charCodeAt(0);
++      if (code >= 0xff01 && code <= 0xff5e) {
++        ch = String.fromCharCode(code - 0xfee0);
++      } else if (code === 0x3000) {
++        ch = ' ';
++      }
++    }
+     // exclude f because it gets a dedicated command with more spacing
+     if (ch.match(/^[a-eg-zA-Z]$/)) return new Letter(ch);
+     else if (/^\d$/.test(ch)) return new Digit(ch);
+diff --git a/src/commands/math/commands.ts b/src/commands/math/commands.ts
+index 9a1b26f0..033b1662 100644
+--- a/src/commands/math/commands.ts
++++ b/src/commands/math/commands.ts
+@@ -1284,6 +1284,93 @@ LatexCmds.cbrt = class extends NthRoot {
+   }
+ };
+ 
++// Mathematical characters typed directly - a keyboard layout (AltGr+Komma gives
++// the middle dot on Linux), a long press, the character viewer or an IME
++// commit. Each becomes the command the corresponding key already writes, so it
++// is the same structure in the editor. Characters without a clear mathematical
++// meaning are not mapped here.
++LatexCmds['∛'] = LatexCmds.cbrt;
++LatexCmds['∜'] = class extends NthRoot {
++  createLeftOf(cursor: Cursor) {
++    super.createLeftOf(cursor);
++    new Digit('4').createLeftOf(cursor);
++    cursor.controller.moveRight();
++  }
++};
++LatexCmds['·'] = LatexCmds['⋅'] = LatexCmds.cdot;
++LatexCmds['⁄'] = (CharCmds as CharCmdsAny)['/'];
++// The full build only: the basic build has no logic and set symbols.
++if (LatexCmds.iff) LatexCmds['⇔'] = LatexCmds.iff;
++// U+228A/U+228B are the proper subset and superset ("with not equal to"),
++// which the full build maps to \not\subseteq: a different relation.
++if (LatexCmds.subset) LatexCmds['⊊'] = LatexCmds.subset;
++if (LatexCmds.supset) LatexCmds['⊋'] = LatexCmds.supset;
++(function () {
++  // Superscript signs, parentheses and letters: consecutive characters join
++  // one exponent, like the superscript digits (x, superscript minus, one ->
++  // x^{-1}). Likewise the subscripts: x, subscript one, two -> x_{12}.
++  var sup: Record<string, string> = {
++    '⁺': '+',
++    '⁻': '-',
++    '⁼': '=',
++    '⁽': '(',
++    '⁾': ')',
++    ⁿ: 'n',
++    ⁱ: 'i'
++  };
++  var sub: Record<string, string> = {
++    '₊': '+',
++    '₋': '-',
++    '₌': '=',
++    '₍': '(',
++    '₎': ')',
++    ₐ: 'a',
++    ₑ: 'e',
++    ₒ: 'o',
++    ₓ: 'x',
++    ₕ: 'h',
++    ₖ: 'k',
++    ₗ: 'l',
++    ₘ: 'm',
++    ₙ: 'n',
++    ₚ: 'p',
++    ₛ: 's',
++    ₜ: 't',
++    ᵢ: 'i',
++    ⱼ: 'j'
++  };
++  for (var d = 0; d <= 9; d++) sub[String.fromCharCode(0x2080 + d)] = '' + d;
++  Object.keys(sup).forEach(function (ch) {
++    LatexCmds[ch] = () => new LatexFragment('^' + sup[ch]);
++  });
++  Object.keys(sub).forEach(function (ch) {
++    LatexCmds[ch] = () => new LatexFragment('_' + sub[ch]);
++  });
++  // The vulgar fractions besides one quarter, one half and three quarters.
++  var fractions: Record<string, number[]> = {
++    '⅐': [1, 7],
++    '⅑': [1, 9],
++    '⅒': [1, 10],
++    '⅓': [1, 3],
++    '⅔': [2, 3],
++    '⅕': [1, 5],
++    '⅖': [2, 5],
++    '⅗': [3, 5],
++    '⅘': [4, 5],
++    '⅙': [1, 6],
++    '⅚': [5, 6],
++    '⅛': [1, 8],
++    '⅜': [3, 8],
++    '⅝': [5, 8],
++    '⅞': [7, 8]
++  };
++  Object.keys(fractions).forEach(function (ch) {
++    var f = fractions[ch];
++    LatexCmds[ch] = () =>
++      new LatexFragment('\\frac{' + f[0] + '}{' + f[1] + '}');
++  });
++})();
++
+ class DiacriticAbove extends MathCommand {
+   constructor(ctrlSeq: string, html: ChildNode, textTemplate?: string[]) {
+     var domView = new DOMView(1, (blocks) =>
+diff --git a/test/unit/typedUnicode.test.js b/test/unit/typedUnicode.test.js
+new file mode 100644
+index 00000000..98c02737
+--- /dev/null
++++ b/test/unit/typedUnicode.test.js
+@@ -0,0 +1,83 @@
++suite('typed mathematical characters', function () {
++  const $ = window.test_only_jquery;
++  var mq;
++
++  setup(function () {
++    mq = MQ.MathField($('<span></span>').appendTo('#mock')[0]);
++  });
++
++  function typed(text) {
++    mq.typedText(text);
++    return mq.latex();
++  }
++
++  test('the middle dot and the dot operator are \\cdot', function () {
++    assert.equal(typed('1+3·x'), '1+3\\cdot x');
++    mq.latex('');
++    assert.equal(typed('a⋅b'), 'a\\cdot b');
++  });
++
++  test('superscript digits, signs and letters join one exponent', function () {
++    assert.equal(typed('x¹²'), 'x^{12}');
++    mq.latex('');
++    assert.equal(typed('x⁻¹'), 'x^{-1}');
++    mq.latex('');
++    assert.equal(typed('x⁽ⁿ⁺¹⁾'), 'x^{(n+1)}');
++  });
++
++  test('subscript digits and letters join one index', function () {
++    assert.equal(typed('x₁₂'), 'x_{12}');
++    mq.latex('');
++    assert.equal(typed('aₙ'), 'a_{n}');
++    mq.latex('');
++    assert.equal(typed('aᵢⱼ'), 'a_{ij}');
++  });
++
++  test('vulgar fractions are fractions', function () {
++    assert.equal(typed('⅓'), '\\frac{1}{3}');
++    mq.latex('');
++    assert.equal(typed('⅞'), '\\frac{7}{8}');
++  });
++
++  test('the fraction slash is the slash key', function () {
++    var withSlash = typed('1/2');
++    mq.latex('');
++    assert.equal(typed('1⁄2'), withSlash);
++  });
++
++  test('cube and fourth root take the radicand typed after them', function () {
++    assert.equal(typed('∛x'), '\\sqrt[3]{x}');
++    mq.latex('');
++    assert.equal(typed('∜x'), '\\sqrt[4]{x}');
++  });
++
++  test('the proper subset and superset are \\subset and \\supset', function () {
++    assert.equal(typed('A⊊B'), 'A\\subset B');
++    mq.latex('');
++    assert.equal(typed('A⊋B'), 'A\\supset B');
++  });
++
++  test('the double arrow is the equivalence command', function () {
++    var cmd = MQ.MathField($('<span></span>').appendTo('#mock')[0]);
++    cmd.latex('a\\iff b');
++    assert.equal(typed('a⇔b'), cmd.latex());
++  });
++
++  test('fullwidth forms of an IME commit are their ASCII characters', function () {
++    var ascii = typed('(a+1)*2');
++    mq.latex('');
++    assert.equal(typed('（ａ＋１）＊２'), ascii);
++    mq.latex('');
++    assert.equal(typed('３＋ｘ'), '3+x');
++  });
++
++  test('the ideographic space is a space', function () {
++    var ascii = typed('a b');
++    mq.latex('');
++    assert.equal(typed('a　b'), ascii);
++  });
++
++  test('characters without a mapping are unchanged', function () {
++    assert.equal(typed('x★'), 'x★');
++  });
++});
+-- 
+2.43.0
+

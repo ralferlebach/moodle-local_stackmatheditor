@@ -327,6 +327,15 @@ define([
 
         var max = maxDimensionFor(defs);
 
+        // A structure larger than the chooser offers here (an older answer, a pasted one, a
+        // lower limit since) is not resized by it: confirming the grid would cut it down to the
+        // limit. The chooser then inserts a new structure and leaves the existing one alone
+        // (#113).
+        var limit = Model.clampDimension(max);
+        if (current && Math.max(current.rows || 0, current.columns || 0, current.dimension || 0) > limit) {
+            current = null;
+        }
+
         open(button, function(model) {
             var f = resolve(target);
             if (!f) {
@@ -352,7 +361,7 @@ define([
      * @returns {number} Largest structure the choosers may offer.
      */
     function maxDimensionFor(defs) {
-        return (defs && defs._maxDimension) || Model.QUICK_PICK_SIZE;
+        return (defs && defs._maxDimension) || Model.getLimits().fallback;
     }
 
     /**
@@ -514,6 +523,11 @@ define([
             if (defs && maxdimension) {
                 defs = Object.create(defs);
                 defs._maxDimension = maxdimension;
+            }
+
+            // The dimension contract comes from the server, as everything else (#113).
+            if (defs && defs.structuredDimension) {
+                Model.setLimits(defs.structuredDimension);
             }
 
             // The popup labels come from the language pack via the definitions export.

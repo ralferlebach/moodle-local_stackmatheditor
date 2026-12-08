@@ -2,7 +2,7 @@ This plugin includes the following third-party library:
 
 * MathQuill
   - Location: thirdparty/mathquill
-  - Version: 0.10.1-sme.6
+  - Version: 0.10.1-sme.7
   - License: MPL-2.0
   - Upstream repository: https://github.com/mathquill/mathquill
   - Fork used here:      https://github.com/ralferlebach/mathquill
@@ -15,14 +15,29 @@ MathQuill is included here as a build of a fork, not as an upstream release.
           (the build banner still reads "v0.10.1"; upstream has not tagged a
           release since 2017, so the banner is not a usable version marker.)
   Fork:   ralferlebach/mathquill
-  Fork commit: d094d8a418696ab8b3e4201a2cace40e3f5ce2c6
-          (branch main - informative only; the commit is what identifies this
-           build, a branch moves)
+  Fork commit: 0df67d6a906bd1858d12d3084caa746e837638c3
+          (one commit on top of d094d8a4, sme.6; see "Build provenance" below
+           for how it reaches the fork repository)
   Change: editable LaTeX matrix environments (matrix, pmatrix, bmatrix,
           Bmatrix, vmatrix, Vmatrix), the public API insertMatrix /
           insertColumnVector / insertRowVector, the configuration option
           autoOperatorNamesOnlyWholeWord, and the browser test automation
           around them.
+
+  sme.7:  maps mathematical characters a student types directly (keyboard
+          layout, long press, character viewer, IME commit) to the command the
+          corresponding key already writes (#106): middle dot and dot operator
+          to \cdot, superscript and subscript digits, signs, parentheses and
+          letters to one exponent or index, the vulgar fractions to \frac, the
+          fraction slash to the slash key, cube and fourth root to \sqrt[3]
+          and \sqrt[4], U+21D4 to \iff, and the proper subset and superset
+          U+228A/U+228B to \subset and \supset (upstream maps them to
+          \not\subseteq, a different relation). Fullwidth forms of an East
+          Asian IME (U+FF01-U+FF5E) and the ideographic space are their ASCII
+          characters. Characters without a clear mathematical meaning stay
+          unchanged; the plugin's converter reports them (docs/UNICODE.md).
+          The fork's Mocha suite has a new file test/unit/typedUnicode.test.js
+          with eleven cases; ten of them fail without the change.
 
   sme.6:  keeps soft-keyboard text that follows a keydown with key
           "Unidentified" and keyCode 229 (#72). Android soft keyboards send
@@ -55,44 +70,54 @@ MathQuill is included here as a build of a fork, not as an upstream release.
           (#58, #61). The option defaults to false upstream; this plugin
           switches it on for every editable field.
 
-The version string 0.10.1-sme.6 identifies this build; -sme.N is incremented
+The version string 0.10.1-sme.7 identifies this build; -sme.N is incremented
 whenever a new fork build is imported.
 
-Build provenance of 0.10.1-sme.6
+Build provenance of 0.10.1-sme.7
 --------------------------------
   Upstream repository: https://github.com/mathquill/mathquill
   Upstream base:       bb9974ab
   Fork repository:     https://github.com/ralferlebach/mathquill
-  Fork commit:         d094d8a418696ab8b3e4201a2cace40e3f5ce2c6
-                       ("fix android soft keyboard glitch", on top of 9a6ebaf4;
-                       besides the change it carries the patch file and a README
-                       in the repository root, which the build does not read)
-  Built with:          Node 22.22.0, npm 10.9.x
+  Fork commit:         0df67d6a906bd1858d12d3084caa746e837638c3
+                       ("Map typed mathematical Unicode characters to their
+                       commands (sme.7)", parent d094d8a4 = sme.6; changes
+                       src/commands/math.ts, src/commands/math/commands.ts and
+                       adds test/unit/typedUnicode.test.js)
+  Delivered as:        a git bundle with exactly this commit (mathquill-sme7.bundle,
+                       next to the release archive) and the same change as
+                       docs/mathquill/mathquill-0002-typed-unicode-characters.patch.
+                       Fetching the bundle keeps the commit id:
+                         git fetch mathquill-sme7.bundle sme-7-unicode
+                         git push origin FETCH_HEAD:refs/heads/sme-7-unicode
+                       (git am of the patch makes a new commit with another id.)
+  Built with:          Node 22.23.5, npm 10.9.9
   Build command:       npm ci && make
-  Imported:            2026-10-08
-  Verified:            rebuilt from d094d8a4; the three files below match byte
-                       for byte. The fork's Mocha suite (test/unit.html) in
-                       Chromium: 835 passing, 0 failing. mathquill.css and the
-                       fonts are byte-identical to sme.5, mathquill.js differs
-                       from sme.5 only in the changed guard
+  Imported:            2026-12-07
+  Verified:            d094d8a4 rebuilt unchanged reproduces sme.6 byte for byte;
+                       0df67d6a rebuilt gives the three files below byte for
+                       byte. The fork's Mocha suite (test/unit.html) in
+                       Chromium: 846 passing, 0 failing; without the change ten
+                       of the eleven new cases fail. mathquill.css and the fonts
+                       are byte-identical to sme.6.
   License:             MPL-2.0
 
   SHA-256 of the imported runtime files:
-    mathquill.js      1d28f9e6137d93930dab40b675ea2deb321aa35b697f54b0ebdead81fc61f2ec
-    mathquill.min.js  46cc27cd5ffee362c6856e07826923a096c37bcba7da86dc846fc8ce7b76c283
+    mathquill.js      5f8091d989b2efcc75d75e4544c801d93b39747fc4725d8910aef8386297d542
+    mathquill.min.js  00760f5cb12afc993503c1c2a8ff036ec3f7842a0ed8c1996b42a1930406cdc2
     mathquill.css     25af0d2b872ae38cb2024599787d4617dbecfb3a0228301a8b296ed60c59cb78
 
   Reproduce with:
     git clone https://github.com/ralferlebach/mathquill
     cd mathquill
-    git checkout d094d8a418696ab8b3e4201a2cace40e3f5ce2c6
+    git fetch <path>/mathquill-sme7.bundle sme-7-unicode   # until pushed to the fork
+    git checkout 0df67d6a906bd1858d12d3084caa746e837638c3
     npm ci
     make
 
   Not with "git checkout feature/matrix-environments": a branch name is not a
   release pin, and a later build of it can produce different artefacts.
 
-  The library URLs carry the build as cache key (?v=0.10.1-sme.6, constant
+  The library URLs carry the build as cache key (?v=0.10.1-sme.7, constant
   editor_injector::MATHQUILL_VERSION), so a browser does not keep the previous
   build when only the library changes. Raise it together with the version
   here and in thirdpartylibs.xml.

@@ -14,24 +14,26 @@
 // along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
- * MathJax v2 Hub compatibility shim for MathJax v3.
+ * The one MathJax v2 Hub compatibility layer for MathJax v3 (#116).
  *
- * MathQuill and STACK (qtype_stack) expect MathJax.Hub (v2 API).
- * Moodle 4.3+ ships MathJax v3 which removed the Hub API.
- * This module installs a MathJax.Hub façade that delegates to MathJax v3,
- * and also stubs MathJax.Callback and MathJax.Ajax which STACK references
- * during its input-validation initialisation.
+ * STACK and older scripts call the v2 API: MathJax.Hub.Queue(["Typeset", MathJax.Hub, el]),
+ * MathJax.Hub.Queue(fn), MathJax.Hub.Config({...}) (the JSXGraph block), MathJax.Callback and
+ * MathJax.Ajax. Moodle 5.x ships MathJax 3, which has none of that; Moodle 4.5 still ships
+ * MathJax 2 with a real Hub. This module is the contract for both:
  *
- * Loading order
- * -------------
- * This module is loaded as early as possible via
- * local_stackmatheditor\hook_callbacks::before_top_of_body() so that
- * window.MathJax.Hub is available before STACK's own AMD modules run.
- * Because AMD loading is asynchronous, the module also polls (500 × 20 ms)
- * so it can self-install even if MathJax v3 loads after the first attempt.
+ * - A native v2 Hub, or any Hub this module did not make, is never touched.
+ * - On MathJax 3 one Hub is installed, once. It is complete from the start, so there is nothing
+ *   to upgrade later and nothing is replaced again: the Hub a script holds stays the Hub.
+ * - MathJax.Callback and MathJax.Ajax are added only where missing, never overwritten.
+ * - Queue keeps v2's order: an item waits until a typeset queued before it has finished, so a
+ *   callback queued after ["Typeset", ...] sees the typeset output (STACK's ASCII preview does
+ *   exactly that). An element may be given as an element or as its id.
+ * - Early bootstrap and late load: install() may run before MathJax is on the page. Then one
+ *   poll - one for the whole page, however often install() is called - waits for it and ends as
+ *   soon as the Hub is in place, or after ten seconds without MathJax.
  *
- * The _sme marker on the Hub object allows local_stackmatheditor/mathjax_compat
- * to recognise and upgrade this stub once MathJax v3 is confirmed present.
+ * It has no dependencies, so the early hook (hook_callbacks::before_top_of_body()) gets it before
+ * STACK's own modules run. mathjax_compat is the same contract under its old name.
  *
  * @module     local_stackmatheditor/mathjax_shim
  * @package
@@ -41,87 +43,142 @@
 define([], function() {
     'use strict';
 
+    /** Marker of the Hub this module installed; the value is the contract version. */
+    var MARKER = '_sme';
+    var VERSION = 2;
+
+    /** Poll interval and the number of ticks before giving up (10 s). */
+    var POLL_MS = 50;
+    var POLL_TICKS = 200;
+
+    /** The one poll of the page, or null. */
+    var poll = null;
+
     var noop = function() {
         // Intentional no-op placeholder.
     };
 
     /**
-     * Typeset a DOM element using the MathJax v3 API.
-     * Called lazily so it works even when MathJax v3 loads after this module.
+     * The MathJax object, if there is one.
      *
-     * @param {HTMLElement|null} el Element to typeset, or null for whole page.
+     * @returns {?Object} window.MathJax.
      */
-    function typesetV3(el) {
-        if (window.MathJax && window.MathJax.typesetPromise) {
-            try {
-                window.MathJax.typesetPromise(el ? [el] : []).catch(noop);
-            } catch (e) {
-                // Ignored.
-            }
-        } else if (window.MathJax && window.MathJax.typeset) {
-            try {
-                window.MathJax.typeset(el ? [el] : []);
-            } catch (e) {
-                // Ignored.
-            }
-        }
+    function mathjax() {
+        return window.MathJax && typeof window.MathJax === 'object' ? window.MathJax : null;
     }
 
     /**
-     * Process a MathJax v2 Hub.Queue-style argument list.
-     * Accepts functions, ["Typeset", hub, el] arrays, and [fn, ctx, ...args] arrays.
+     * Is this MathJax 3 (typeset API, no v2 Hub)?
+     *
+     * @param {Object} mj MathJax.
+     * @returns {boolean}
      */
-    function processQueue() {
-        var i, item;
-        for (i = 0; i < arguments.length; i++) {
-            item = arguments[i];
+    function isV3(mj) {
+        return typeof mj.typesetPromise === 'function' || typeof mj.typeset === 'function';
+    }
+
+    /**
+     * Typeset with the v3 API. An id string is looked up; null typesets the page.
+     *
+     * @param {HTMLElement|string|null} el Element, its id, or null.
+     * @returns {Promise} Resolves when done (also after an error, which is not the caller's).
+     */
+    function typeset(el) {
+        var mj = mathjax();
+        var target = typeof el === 'string' ? document.getElementById(el) : el;
+        var list = target ? [target] : [];
+
+        if (mj && typeof mj.typesetPromise === 'function') {
+            try {
+                return Promise.resolve(mj.typesetPromise(list)).catch(noop);
+            } catch (e) {
+                return Promise.resolve();
+            }
+        }
+        if (mj && typeof mj.typeset === 'function') {
+            try {
+                mj.typeset(list);
+            } catch (e) {
+                // A broken formula is not the caller's problem.
+            }
+        }
+        return Promise.resolve();
+    }
+
+    /**
+     * Run one Queue item. Returns a promise when the item is asynchronous (a typeset).
+     *
+     * @param {*} item Function, ["Typeset", hub, el], [fn, context, ...args] or ["method", object, ...args].
+     * @returns {?Promise} Promise for an asynchronous item, else null.
+     */
+    function runItem(item) {
+        try {
             if (typeof item === 'function') {
-                try {
-                    item();
-                } catch (e) {
-                    // Ignored.
-                }
+                item();
             } else if (Array.isArray(item)) {
                 if (item[0] === 'Typeset') {
-                    typesetV3(item.length > 2 ? item[2] : null);
-                } else if (typeof item[0] === 'function') {
-                    try {
-                        item[0].apply(item[1] || null, item.slice(2));
-                    } catch (e) {
-                        // Ignored.
-                    }
+                    return typeset(item.length > 2 ? item[2] : null);
+                }
+                if (typeof item[0] === 'function') {
+                    item[0].apply(item[1] || null, item.slice(2));
+                } else if (typeof item[0] === 'string' && item[1] && typeof item[1][item[0]] === 'function') {
+                    item[1][item[0]].apply(item[1], item.slice(2));
                 }
             }
+        } catch (e) {
+            // A failing callback of somebody else does not stop the queue.
         }
+        return null;
     }
 
     /**
-     * Build the Hub shim object.
-     * The _sme marker lets mathjax_compat detect and upgrade this stub.
+     * Build the Hub. One per page: see install().
      *
-     * @returns {Object} Hub façade.
+     * @returns {Object} Hub.
      */
     function createHub() {
-        return {
-            _sme: 1,
-            Queue: processQueue,
-            Typeset: function(el, cb) {
-                typesetV3(el);
-                if (typeof cb === 'function') {
-                    setTimeout(cb, 10);
+        // The tail of the queue while a typeset is running, else null: items then run at once,
+        // as v2 runs them when its queue is idle.
+        var pending = null;
+
+        var hub = {
+            Queue: function() {
+                var items = Array.prototype.slice.call(arguments);
+                items.forEach(function(item) {
+                    if (pending) {
+                        pending = pending.then(function() {
+                            return runItem(item);
+                        });
+                    } else {
+                        var result = runItem(item);
+                        if (result) {
+                            pending = result;
+                        }
+                    }
+                });
+                if (pending) {
+                    var mine = pending = pending.then(function() {
+                        if (pending === mine) {
+                            pending = null;
+                        }
+                        return null;
+                    });
                 }
+                return hub;
+            },
+            Typeset: function(el, callback) {
+                hub.Queue(['Typeset', hub, el], function() {
+                    if (typeof callback === 'function') {
+                        callback();
+                    }
+                });
             },
             Config: noop,
             Configured: noop,
             Register: {
-                StartupHook: function(h, cb) {
-                    if (typeof cb === 'function') {
-                        try {
-                            cb();
-                        } catch (e) {
-                            // Ignored.
-                        }
-                    }
+                StartupHook: function(name, callback) {
+                    // In v3 the startup is over when this Hub exists.
+                    runItem(callback);
                 },
                 MessageHook: noop,
                 LoadHook: noop
@@ -149,115 +206,103 @@ define([], function() {
             setRenderer: noop,
             Insert: function(dst, src) {
                 if (dst && src) {
-                    for (var k in src) {
-                        if (src.hasOwnProperty(k)) {
-                            dst[k] = src[k];
-                        }
-                    }
+                    Object.keys(src).forEach(function(k) {
+                        dst[k] = src[k];
+                    });
                 }
                 return dst;
             }
         };
+        hub[MARKER] = VERSION;
+        return hub;
     }
 
     /**
-     * Try to install the Hub shim.
+     * Put the v2 API onto MathJax 3, if this is the moment.
      *
-     * Skips if:
-     *   - window.MathJax is not yet present (returns false → caller will retry)
-     *   - window.MathJax.Hub exists and does NOT carry the _sme marker,
-     *     meaning a real v2 Hub or the full mathjax_compat shim is already there
-     *
-     * @returns {boolean} True when installation was performed or not needed.
+     * @returns {boolean} True when nothing is left to do: the Hub is there (ours or native), or
+     *     MathJax is there without being v3 (then there is nothing to adapt). False while
+     *     MathJax has not loaded.
      */
     function ensureHub() {
-        if (!window.MathJax || typeof window.MathJax !== 'object') {
+        var mj = mathjax();
+        if (!mj) {
             return false;
         }
-        // Real Hub (v2 native) or full mathjax_compat shim already present.
-        if (window.MathJax.Hub && !window.MathJax.Hub._sme) {
+        if (mj.Hub) {
+            // Native v2, an earlier install of this module, or somebody else's: left alone.
             return true;
         }
-        // MathJax present but neither v2 Hub nor v3 typesetPromise — do nothing.
-        if (!window.MathJax.typesetPromise && !window.MathJax.typeset) {
-            return true;
+        if (!isV3(mj)) {
+            // MathJax 3 assigns window.MathJax its configuration object first and the API later:
+            // keep waiting while it is only a configuration.
+            return mj.version !== undefined;
         }
 
-        window.MathJax.Hub = createHub();
-
-        if (!window.MathJax.Callback) {
-            window.MathJax.Callback = {
+        mj.Hub = createHub();
+        if (!mj.Callback) {
+            mj.Callback = {
                 Queue: function() {
-                    var q = {
+                    var queue = {
                         Push: function() {
-                            var j;
-                            for (j = 0; j < arguments.length; j++) {
-                                if (typeof arguments[j] === 'function') {
-                                    try {
-                                        arguments[j]();
-                                    } catch (e) {
-                                        // Ignored.
-                                    }
-                                }
-                            }
+                            Array.prototype.forEach.call(arguments, runItem);
                         }
                     };
-                    q.Push.apply(q, arguments);
-                    return q;
+                    queue.Push.apply(queue, arguments);
+                    return queue;
                 },
                 Signal: function() {
                     return {Interest: noop, Post: noop};
                 }
             };
         }
-
-        if (!window.MathJax.Ajax) {
-            window.MathJax.Ajax = {
-                Require: function(f, cb) {
-                    if (typeof cb === 'function') {
-                        cb();
-                    }
+        if (!mj.Ajax) {
+            mj.Ajax = {
+                Require: function(file, callback) {
+                    runItem(callback);
                 },
                 config: {root: ''},
                 STATUS: {OK: 1},
                 loaded: {}
             };
         }
-
         return true;
     }
 
     /**
-     * Install the Hub shim and start the polling loop.
+     * Install the compatibility layer now, or as soon as MathJax is there.
      *
-     * The polling loop (500 iterations × 20 ms = up to 10 s) handles the case
-     * where MathJax v3 is loaded asynchronously by filter_mathjaxloader after
-     * this AMD module has already been evaluated.  Each tick re-runs ensureHub()
-     * so the shim is installed as soon as MathJax appears.
+     * Idempotent: a second call while the poll runs does not start another, a call after the Hub
+     * is in place does nothing.
      *
-     * Safe to call multiple times.
+     * @returns {boolean} True when it is in place (or not needed) on return.
      */
     function install() {
-        ensureHub();
-        var count = 0;
-        var maxCount = 500;
-        var interval = setInterval(function() {
-            if (ensureHub()) {
-                count++;
+        if (ensureHub()) {
+            return true;
+        }
+        if (poll) {
+            return false;
+        }
+        var ticks = 0;
+        poll = setInterval(function() {
+            ticks++;
+            if (ensureHub() || ticks >= POLL_TICKS) {
+                clearInterval(poll);
+                poll = null;
             }
-            count++;
-            if (count >= maxCount) {
-                clearInterval(interval);
-            }
-        }, 20);
+        }, POLL_MS);
+        return false;
     }
 
     return /** @alias module:local_stackmatheditor/mathjax_shim */ {
-        /**
-         * Install the MathJax Hub compatibility shim.
-         * Polls until MathJax v3 is available if it has not loaded yet.
-         * Safe to call multiple times.
-         */
-        install: install
+        install: install,
+        /** @see install */
+        init: install,
+        /** For tests: is a poll running? */
+        _polling: function() {
+            return poll !== null;
+        },
+        MARKER: MARKER
     };
 });

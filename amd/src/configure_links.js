@@ -92,6 +92,10 @@ define(['jquery'], function($) {
     /**
      * Create a plain text anchor element.
      *
+     * The text is a language string and goes in as a text node (#115): jQuery's append() parses
+     * a string that looks like markup as HTML, and a translation is not a template. The icon is a
+     * separate, hidden element; the accessible name is the text.
+     *
      * @param {string} href  Link target URL.
      * @param {string} text  Link text.
      * @returns {jQuery} Anchor element.
@@ -102,7 +106,7 @@ define(['jquery'], function($) {
             .attr('title', text)
             .addClass('sme-configure-link')
             .append($('<i>').addClass('fa fa-calculator').attr('aria-hidden', 'true'))
-            .append(' ' + text);
+            .append(document.createTextNode(' ' + String(text)));
     }
 
     /**
@@ -120,7 +124,22 @@ define(['jquery'], function($) {
             // the theme's link colour, so it follows the dark colour mode.
             .addClass('sme-configure-edit-link ml-1 mr-1 ms-1 me-1')
             .css({'font-size': '1em', 'text-decoration': 'none'})
+            // Only an icon: the accessible name comes from aria-label, set as an attribute (#115).
+            .attr('aria-label', title)
             .append($('<i>').addClass('fa fa-calculator fa-fw').attr('aria-hidden', 'true'));
+    }
+
+    /**
+     * A positive integer id from the server, or 0.
+     *
+     * Ids and slot numbers are put into selectors; anything but digits would change the selector.
+     *
+     * @param {*} value Value from the JSON data.
+     * @returns {number} The id, or 0.
+     */
+    function intId(value) {
+        var text = String(value === undefined || value === null ? '' : value);
+        return /^[1-9][0-9]*$/.test(text) ? parseInt(text, 10) : 0;
     }
 
     // ── Attempt page ─────────────────────────────────────────────────────────
@@ -132,6 +151,10 @@ define(['jquery'], function($) {
      * @returns {jQuery} Container element or empty jQuery object.
      */
     function findContainer(slot) {
+        slot = intId(slot);
+        if (!slot) {
+            return $();
+        }
         var $c = $('[id$="-' + slot + '"].que');
         if ($c.length) {
             return $c.first();
@@ -291,9 +314,11 @@ define(['jquery'], function($) {
             q.qbeid, q.questionid, data.returnUrl);
         var $icon = createIconLink(url, data.linkText);
 
-        var $edit = $('a[href*="editquestion"][href*="id=' + q.questionid + '"]');
-        if (!$edit.length) {
-            $edit = $('a[href*="editquestion"][href*="id=' + q.qbeid + '"]');
+        var qid = intId(q.questionid);
+        var qbeid = intId(q.qbeid);
+        var $edit = qid ? $('a[href*="editquestion"][href*="id=' + qid + '"]') : $();
+        if (!$edit.length && qbeid) {
+            $edit = $('a[href*="editquestion"][href*="id=' + qbeid + '"]');
         }
 
         if ($edit.length) {
@@ -310,8 +335,12 @@ define(['jquery'], function($) {
             return true;
         }
 
-        // Fallback: match by question name text.
-        var name = q.name;
+        // Fallback: match by question name text - compared as text, never parsed.
+        var name = String(q.name || '');
+        if (name === '') {
+            dbg('edit q=' + q.questionid + ': DOM element not found');
+            return false;
+        }
         var $nameLink = $('a').filter(function() {
             return $(this).text().trim() === name;
         });
@@ -342,6 +371,10 @@ define(['jquery'], function($) {
     }
 
     return /** @alias module:local_stackmatheditor/configure_links */ {
+        /** For tests: the elements this module creates. */
+        _createTextLink: createTextLink,
+        _createIconLink: createIconLink,
+        _run: run,
         init: function() {
             dbg('init');
             $(document).ready(function() {

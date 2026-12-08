@@ -1,0 +1,273 @@
+// This file is part of Moodle - https://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+/**
+ * #113: matrices and vectors up to 20 in a real quiz.
+ *
+ * The quiz (seed.php, SME_DIMENSION_CMID): quiz default 11, question 1 allows 15, question 2
+ * allows 20. Cases:
+ * - the teacher stores 15 for the quiz, sees it after a reload, and 21 is refused, not cut down;
+ * - question 1 offers a 15 x 15 grid; the keyboard builds a 15 x 2 matrix, Check sends a Maxima
+ *   matrix with 15 rows, and the stored answer has them;
+ * - question 2 offers a 20 x 20 grid; a pointer drag builds 20 x 3, the vector chooser a
+ *   20-dimensional column vector;
+ * - on a 380 pixel touch screen the 20 grid fits without scrolling the page sideways, and a tap
+ *   chooses a size.
+ *
+ * @copyright  2026 Ralf Erlebach
+ * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+
+const {test, expect} = require('@playwright/test');
+const {execFileSync} = require('child_process');
+const {env, loginAs, open, openPage, closePage, closeLeftovers, requireFixture} = require('./helpers');
+
+test.describe.configure({mode: 'serial', timeout: 240000});
+
+const STUDENT = 'sme_student22';
+// The touch case needs a context of its own (hasTouch is fixed per context) and its own login.
+const TOUCH_STUDENT = 'sme_student23';
+const ADMIN = () => [env('SME_ADMIN_USER'), env('SME_ADMIN_PASS')];
+
+const field = (slot) => `[name$=":${slot}_ans1"]`;
+const que = (slot) => `.que:has(${field(slot)})`;
+
+/**
+ * Count the rows of a Maxima matrix([..],[..]).
+ *
+ * @param {string} maxima Value.
+ * @returns {number[]} [rows, columns of the first row].
+ */
+function matrixSize(maxima) {
+    const m = String(maxima).match(/^matrix\((.*)\)$/);
+    if (!m) {
+        return [0, 0];
+    }
+    const rows = m[1].match(/\[[^\]]*\]/g) || [];
+    return [rows.length, rows.length ? rows[0].split(',').length : 0];
+}
+
+/**
+ * The size of the matrix in the editor of a slot, read from its LaTeX. An empty matrix is
+ * incomplete for STACK, so the input stays empty until the cells are filled; the editor holds the
+ * structure the chooser built.
+ *
+ * @param {import('@playwright/test').Page} page Page.
+ * @param {number} slot Slot.
+ * @returns {Promise<number[]>} [rows, columns], [0, 0] without a matrix.
+ */
+function editorMatrixSize(page, slot) {
+    return page.evaluate((sel) => {
+        const editable = document.querySelector(sel).previousElementSibling.querySelector('.mq-editable-field');
+        const latex = window.MathQuill.getInterface(2)(editable).latex();
+        const m = latex.match(/\\begin\{[bp]matrix\}([\s\S]*?)\\end\{[bp]matrix\}/);
+        if (!m) {
+            return [0, 0];
+        }
+        const rows = m[1].split('\\\\');
+        return [rows.length, rows[0].split('&').length];
+    }, `[name$=":${slot}_ans1"]`);
+}
+
+/**
+ * What the question engine stored for the student's latest attempt.
+ *
+ * @returns {Object} attempt-state.php output.
+ */
+function stored() {
+    return JSON.parse(execFileSync('php', [__dirname + '/attempt-state.php', STUDENT, env('SME_DIMENSION_CMID')])
+        .toString());
+}
+
+/**
+ * Start or continue the student's attempt.
+ *
+ * @param {import('@playwright/test').Page} page Page.
+ * @returns {Promise<void>}
+ */
+async function attempt(page) {
+    await open(page, `/mod/quiz/view.php?id=${env('SME_DIMENSION_CMID')}`);
+    await page.getByRole('button',
+        {name: /Attempt quiz|Re-attempt quiz|Continue your attempt|Continue the last attempt/}).click();
+    const start = page.getByRole('button', {name: /Start attempt/});
+    if (await start.count()) {
+        await start.click();
+    }
+    await page.waitForURL(/attempt\.php/);
+    await page.locator(`${que(2)} .mq-editable-field`).first().waitFor({timeout: 60000});
+    await page.waitForTimeout(800);
+}
+
+/**
+ * Empty the editor of a slot and open one of its choosers.
+ *
+ * @param {import('@playwright/test').Page} page Page.
+ * @param {number} slot Slot.
+ * @param {string} kind 'matrix' or 'vector'.
+ * @returns {Promise<void>}
+ */
+async function openChooser(page, slot, kind) {
+    await page.locator(`${que(slot)} .sme-mq-container`).click();
+    await page.keyboard.press('Control+a');
+    await page.keyboard.press('Backspace');
+    await page.locator(`${que(slot)} .sme-tb-btn[data-command="${kind}"]`).click();
+    await page.locator(kind === 'matrix' ? '.sme-matrix-grid' : '.sme-vector-popup').waitFor();
+}
+
+test.describe('#113: matrices and vectors up to 20', () => {
+    /** @type {import('@playwright/test').Page} */
+    let student;
+
+    test.beforeAll(() => {
+        requireFixture(test, Number(process.env.SME_DIMENSION_CMID || 0), 'the dimension quiz (SME_DIMENSION_CMID)');
+    });
+
+    test.afterAll(async() => {
+        await closeLeftovers();
+    });
+
+    test('the teacher stores 15 for the quiz; 21 is refused and nothing is cut down', async({browser}) => {
+        const page = await openPage(browser);
+        const [user, pass] = ADMIN();
+        await loginAs(page, user, pass);
+        const url = `/local/stackmatheditor/configure.php?cmid=${env('SME_DIMENSION_CMID')}`;
+        await open(page, url);
+        const input = page.locator('#id_sme_maxdimension');
+        await expect(input).toHaveValue('11');
+
+        await input.fill('15');
+        await page.getByRole('button', {name: /Save configuration/}).click();
+        await page.waitForLoadState('domcontentloaded');
+        await open(page, url);
+        await expect(input).toHaveValue('15');
+
+        await input.fill('21');
+        await page.getByRole('button', {name: /Save configuration/}).click();
+        await page.waitForLoadState('domcontentloaded');
+        await expect(page.locator('#id_error_maxdimension, .invalid-feedback, .error')
+            .filter({hasText: /between 2 and 20/})).toBeVisible();
+        await open(page, url);
+        await expect(input).toHaveValue('15');
+
+        // Back to the seeded value for the other cases.
+        await input.fill('11');
+        await page.getByRole('button', {name: /Save configuration/}).click();
+        await page.waitForLoadState('domcontentloaded');
+        await closePage(page);
+    });
+
+    test('question 1 (15): a 15-square grid, keyboard to 15 x 2, Check sends and stores 15 rows', async({browser}) => {
+        student = await openPage(browser, {viewport: {width: 1280, height: 1000}});
+        const page = student;
+        await loginAs(page, STUDENT, env('SME_USER_PASS'));
+        await attempt(page);
+        await openChooser(page, 1, 'matrix');
+        await expect(page.locator('.sme-matrix-grid-cell')).toHaveCount(225);
+
+        const grid = page.locator('.sme-matrix-grid');
+        await page.locator('.sme-matrix-grid-cell[data-row="1"][data-column="1"]').focus();
+        for (let i = 0; i < 20; i++) {
+            await grid.press('ArrowDown');
+        }
+        await grid.press('ArrowRight');
+        await expect(page.locator('.sme-structured-popup-label')).toHaveText(/15 .* 2/);
+        await grid.press('Enter');
+
+        // Fill the first column so that STACK gets a complete matrix: 15 rows of [k, 0].
+        // A value of this run: STACK keeps Check disabled for an answer it has already checked.
+        const salt = Date.now() % 997;
+        const value = await page.evaluate(([sel, base]) => {
+            const editable = document.querySelector(sel).previousElementSibling.querySelector('.mq-editable-field');
+            const mq = window.MathQuill.getInterface(2)(editable);
+            const rows = [];
+            for (let r = 1; r <= 15; r++) {
+                rows.push((base + r) + '&0');
+            }
+            mq.latex('\\begin{bmatrix}' + rows.join('\\\\') + '\\end{bmatrix}');
+            return mq.latex();
+        }, [field(1), salt]);
+        expect(value.match(/\\\\/g)).toHaveLength(14);
+
+        // Only the attempt's own POST: the quiz autosaves in the background with another URL.
+        const requested = page.waitForRequest((r) => r.method() === 'POST' && /processattempt\.php/.test(r.url()),
+            {timeout: 90000});
+        const button = page.locator(`${que(1)} [type="submit"][name$="-submit"]`);
+        await button.scrollIntoViewIfNeeded();
+        await expect(button).toBeEnabled({timeout: 30000});
+        await Promise.all([
+            page.waitForURL(/attempt\.php/, {waitUntil: 'domcontentloaded', timeout: 90000}),
+            button.click(),
+        ]);
+        const request = await requested;
+        const body = decodeURIComponent((request.postData() || '').replace(/\+/g, ' '));
+        const sent = (body.match(/_ans1(?:"\r\n\r\n|=)(matrix\([^\r&]*\))/) || [])[1];
+        expect(matrixSize(sent)).toEqual([15, 2]);
+        expect(matrixSize(stored().slots['1'].vars.ans1)).toEqual([15, 2]);
+    });
+
+    test('question 2 (20): a pointer drag builds 20 x 3, the vector chooser a 20-vector', async() => {
+        const page = student;
+        await page.locator(`${que(2)} .mq-editable-field`).first().waitFor({timeout: 60000});
+        await openChooser(page, 2, 'matrix');
+        await expect(page.locator('.sme-matrix-grid-cell')).toHaveCount(400);
+
+        // The whole grid on screen: a pointer cannot reach a cell below the window.
+        await page.locator('.sme-matrix-grid-cell[data-row="20"][data-column="3"]').scrollIntoViewIfNeeded();
+        await page.locator('.sme-matrix-grid-cell[data-row="1"][data-column="1"]').scrollIntoViewIfNeeded();
+        const from = await page.locator('.sme-matrix-grid-cell[data-row="1"][data-column="1"]').boundingBox();
+        const to = await page.locator('.sme-matrix-grid-cell[data-row="20"][data-column="3"]').boundingBox();
+        await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {steps: 8});
+        await page.mouse.up();
+        await expect.poll(() => editorMatrixSize(page, 2), {timeout: 5000}).toEqual([20, 3]);
+
+        await openChooser(page, 2, 'vector');
+        await expect(page.locator('.sme-vector-dimension')).toHaveCount(19);
+        await page.locator('.sme-vector-dimension[data-dimension="20"]').click();
+        await page.locator('.sme-vector-orientation[data-orientation="column"]').click();
+        await page.locator('.sme-vector-popup').press('Enter');
+        await expect.poll(() => editorMatrixSize(page, 2), {timeout: 5000}).toEqual([20, 1]);
+    });
+
+    test('380 px touch screen: the 20 grid fits, a tap chooses a size', async({browser}) => {
+        // isMobile exists in Chromium only; touch input is what matters here, and both have it.
+        const mobile = (process.env.SME_BROWSER || 'chromium') === 'chromium' ? {isMobile: true} : {};
+        const page = await openPage(browser, Object.assign({viewport: {width: 380, height: 800}, hasTouch: true}, mobile));
+        await loginAs(page, TOUCH_STUDENT, env('SME_USER_PASS'));
+        await attempt(page);
+        // The page's own width before the chooser opens: Moodle 5.3's attempt page is a few pixels
+        // wider than 380 by itself. The chooser must not add to it.
+        const before = await page.evaluate(() => document.documentElement.scrollWidth);
+        await openChooser(page, 2, 'matrix');
+        await expect(page.locator('.sme-matrix-grid-cell')).toHaveCount(400);
+
+        const layout = await page.evaluate(() => {
+            const popup = document.querySelector('.sme-matrix-popup').getBoundingClientRect();
+            const cell = document.querySelector('.sme-matrix-grid-cell').getBoundingClientRect();
+            return {
+                left: popup.left, right: popup.right, viewport: document.documentElement.clientWidth,
+                scroll: document.documentElement.scrollWidth, cell: cell.width,
+            };
+        });
+        expect(layout.left).toBeGreaterThanOrEqual(0);
+        expect(layout.right).toBeLessThanOrEqual(layout.viewport);
+        expect(layout.scroll).toBeLessThanOrEqual(Math.max(before, layout.viewport));
+        expect(layout.cell).toBeGreaterThan(8);
+
+        await page.locator('.sme-matrix-grid-cell[data-row="4"][data-column="20"]').tap();
+        await expect.poll(() => editorMatrixSize(page, 2), {timeout: 5000}).toEqual([4, 20]);
+    });
+});

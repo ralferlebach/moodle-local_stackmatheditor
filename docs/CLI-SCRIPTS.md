@@ -1,0 +1,54 @@
+# Command line scripts - inventory and web guard (#110)
+
+Every PHP file of the plugin that is started on its own, rather than included by Moodle, is listed
+here. Each must refuse a web request before it reads an argument, includes a file, touches a file
+or the database. `tests/security/cli_guard_smoke.sh` checks the whole list; CI runs it in the job
+"Quality" (step "CLI scripts refuse web requests"). Keep the two lists in sync.
+
+## Plugin guard - the script decides which config.php, or loads none
+
+These scripts start with `if (PHP_SAPI !== 'cli') { http_response_code(403); exit(1); }`, before
+`define('CLI_SCRIPT', true)`. A web request gets status 403 and an empty body.
+
+| Script | Why Moodle's own check is not enough | In the release archive |
+|---|---|---|
+| `tools/coverage_gate.php` | does not load Moodle | no (`export-ignore`) |
+| `tools/fix_phpdoc.php` | does not load Moodle; rewrites PHP files under a directory from argv | no |
+| `tools/mustache_check.php` | does not load Moodle; reads a directory from argv | no |
+| `tests/release/smoke.php` | config.php path from argv | no |
+| `tests/concurrency/concurrent_save.php` | config.php path from argv; starts writers | no |
+| `tests/upgrade/seed_before.php` | config.php path from argv; writes a state file | no |
+| `tests/upgrade/verify_after.php` | config.php path from argv | no |
+| `.github/setup-stack-cas.php` | config.php from the working directory | no |
+| `.github/stack-behat-init.php` | config.php from the working directory | no |
+
+## Moodle's guard - fixed `require` of the site's config.php
+
+These scripts do nothing before `require(__DIR__ . '/../../../config.php')` (or the matching depth).
+Moodle refuses a web request inside `lib/setup.php` ("Command line scripts can not be executed
+from the web interface") before the plugin's code runs. A second guard would not add anything; the
+smoke test proves the refusal against a development site and that the database is unchanged.
+
+| Script | In the release archive |
+|---|---|
+| `cli/diagnose_legacy_config.php` | yes |
+| `cli/repair_config.php` | yes |
+| `tests/playwright/seed.php` | no |
+| `tests/playwright/attempt-state.php` | no |
+| `tests/playwright/editor-switch.php` | no |
+| `tests/playwright/plugins/seed-plugins.php` | no |
+| `tests/playwright/plugins/ggb-state.php` | no |
+| `tests/jest/export_buttons.php` | no |
+| `tests/jest/export_definitions.php` | no |
+
+## Not standalone
+
+`configure.php` is a web page with login and capability checks. `lib.php`, `settings.php`,
+`version.php`, `tests/coverage.php` and everything under `classes/`, `db/`, `lang/`, `backup/`
+are included by Moodle and start with `defined('MOODLE_INTERNAL') || die()` or a namespace.
+
+## Archive and checkout
+
+`.gitattributes` keeps `tools/`, `.github/` and the test harnesses out of the release archive. A
+site installed from a git checkout has them; for that case the guards above are what protects
+them. Do not run `cli_guard_smoke.sh --moodle=...` against a production site.

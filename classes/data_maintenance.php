@@ -112,24 +112,90 @@ class data_maintenance {
     /**
      * Scopes (cmid, questionbankentryid) that hold more than one row.
      *
+     * A quiz-level default is one scope whether it was stored as NULL (before 2026100801) or as
+     * 0: the upgrade turns NULL into 0 and merges the two, so both count together here. On the
+     * current schema there is no NULL and the unique index allows no second row.
+     *
+     * Read through a recordset, so every scope is reported - also several of one course module
+     * (get_records_sql() would key the rows by their first column and keep one per cmid, #114).
+     *
      * @return \stdClass[] Objects with cmid, questionbankentryid (0 for quiz defaults), records.
      */
     public static function find_duplicate_scopes(): array {
         global $DB;
-        $sql = "SELECT cmid, questionbankentryid, COUNT(1) AS records
+        $sql = "SELECT cmid, COALESCE(questionbankentryid, 0) AS qbeid, COUNT(1) AS records
                   FROM {" . config_manager::TABLE . "}
-              GROUP BY cmid, questionbankentryid
+              GROUP BY cmid, COALESCE(questionbankentryid, 0)
                 HAVING COUNT(1) > 1
-              ORDER BY cmid, questionbankentryid";
+              ORDER BY cmid, COALESCE(questionbankentryid, 0)";
         $result = [];
-        foreach ($DB->get_recordset_sql($sql) as $row) {
+        $rs = $DB->get_recordset_sql($sql);
+        foreach ($rs as $row) {
             $result[] = (object)[
                 'cmid'                => (int) $row->cmid,
-                'questionbankentryid' => (int) $row->questionbankentryid,
+                'questionbankentryid' => (int) $row->qbeid,
                 'records'             => (int) $row->records,
             ];
         }
+        $rs->close();
         return $result;
+    }
+
+    /**
+     * Every row of every duplicated scope, in the order the runtime reads them.
+     *
+     * One query for all scopes (no query per scope). The first row of each scope is the one every
+     * read returns, the one the upgrade keeps and the one repair_config.php --duplicates keeps:
+     * the newest timemodified, then the highest id (config_manager::READ_ORDER).
+     *
+     * @return array "cmid/qbeid" => ['cmid', 'questionbankentryid', 'ids' (read order), 'kept'].
+     */
+    public static function describe_duplicate_scopes(): array {
+        global $DB;
+        $table = config_manager::TABLE;
+        $sql = "SELECT t.id, t.cmid, COALESCE(t.questionbankentryid, 0) AS qbeid, t.timemodified
+                  FROM {" . $table . "} t
+                  JOIN (SELECT cmid, COALESCE(questionbankentryid, 0) AS qbeid
+                          FROM {" . $table . "}
+                      GROUP BY cmid, COALESCE(questionbankentryid, 0)
+                        HAVING COUNT(1) > 1) d
+                    ON d.cmid = t.cmid AND d.qbeid = COALESCE(t.questionbankentryid, 0)
+              ORDER BY t.cmid, COALESCE(t.questionbankentryid, 0), t.timemodified DESC, t.id DESC";
+        $result = [];
+        $rs = $DB->get_recordset_sql($sql);
+        foreach ($rs as $row) {
+            $key = (int) $row->cmid . '/' . (int) $row->qbeid;
+            if (!isset($result[$key])) {
+                $result[$key] = [
+                    'cmid' => (int) $row->cmid,
+                    'questionbankentryid' => (int) $row->qbeid,
+                    'ids' => [],
+                    'kept' => (int) $row->id,
+                ];
+            }
+            $result[$key]['ids'][] = (int) $row->id;
+        }
+        $rs->close();
+        return $result;
+    }
+
+    /**
+     * Is the configuration table on the current schema (2026100801 and later)?
+     *
+     * Current means: the unique index over (cmid, questionbankentryid) exists - one row per scope
+     * is then enforced by the database, and a duplicate cannot be stored.
+     *
+     * @return bool
+     */
+    public static function has_unique_scope_index(): bool {
+        global $DB;
+        $dbman = $DB->get_manager();
+        $table = new \xmldb_table(config_manager::TABLE);
+        if (!$dbman->table_exists($table)) {
+            return false;
+        }
+        $index = new \xmldb_index('cmid_qbeid_uix', XMLDB_INDEX_UNIQUE, ['cmid', 'questionbankentryid']);
+        return $dbman->index_exists($table, $index);
     }
 
     /**
@@ -143,5 +209,93 @@ class data_maintenance {
             $deleted += config_manager::collapse_scope($scope->cmid, $scope->questionbankentryid);
         }
         return $deleted;
+    }
+
+    /**
+     * The report of cli/diagnose_legacy_config.php, line by line (#114).
+     *
+     * Read-only, a fixed number of queries whatever the number of scopes.
+     *
+     * @return string[] Lines.
+     */
+    public static function legacy_diagnosis(): array {
+        global $DB;
+
+        $table = config_manager::TABLE;
+        $out = [];
+        if (!$DB->get_manager()->table_exists($table)) {
+            return ["The table {$table} does not exist - nothing to diagnose."];
+        }
+
+        $out[] = 'Configuration records: ' . $DB->count_records($table);
+        if (self::has_unique_scope_index()) {
+            $out[] = 'Schema: current - one row per (cmid, questionbankentryid) is enforced by the';
+            $out[] = '  unique index cmid_qbeid_uix.';
+        } else {
+            $out[] = 'Schema: before 2026100801 - the database does not forbid a second row per scope.';
+        }
+
+        // 1. Duplicate scopes: all of them, each with its rows in read order.
+        $duplicates = self::describe_duplicate_scopes();
+        if ($duplicates) {
+            $out[] = '';
+            $out[] = 'Scopes with more than one row: ' . count($duplicates);
+            foreach ($duplicates as $scope) {
+                $out[] = sprintf(
+                    '  cmid=%d qbeid=%s records=%d ids=%s kept=%d',
+                    $scope['cmid'],
+                    $scope['questionbankentryid'] === 0 ? 'default' : $scope['questionbankentryid'],
+                    count($scope['ids']),
+                    implode(',', $scope['ids']),
+                    $scope['kept']
+                );
+            }
+            $out[] = '  Every read returns the row named "kept": the newest timemodified, then the';
+            $out[] = '  highest id. The upgrade to 2026100801 keeps exactly that row and removes the';
+            $out[] = '  others; on a current schema repair_config.php --duplicates does the same.';
+        } else {
+            $out[] = 'Scopes with more than one row: none';
+        }
+
+        // 2. Records of the old questionid kind, where that column is still there.
+        $columns = $DB->get_columns($table);
+        if (isset($columns['questionid'])) {
+            $legacy = $DB->count_records_select($table, 'questionid > 0');
+            $out[] = "Records using the old questionid column: {$legacy}";
+            if ($legacy) {
+                $out[] = '  These are only read for the quiz they belong to, or as a global';
+                $out[] = '  default (cmid = 0). Nothing else reaches them.';
+            }
+        } else {
+            $out[] = 'Records using the old questionid column: the column does not exist here';
+        }
+
+        // 3. Question bank entries used in more than one quiz. Legitimate, and the situation in
+        // which the removed layer leaked one quiz's configuration into another.
+        $sql = "SELECT questionbankentryid, COUNT(DISTINCT cmid) AS quizzes
+                  FROM {" . $table . "}
+                 WHERE questionbankentryid > 0 AND cmid > 0
+              GROUP BY questionbankentryid
+                HAVING COUNT(DISTINCT cmid) > 1
+              ORDER BY questionbankentryid";
+        $shared = [];
+        $rs = $DB->get_recordset_sql($sql);
+        foreach ($rs as $row) {
+            $shared[] = "  qbeid={$row->questionbankentryid} in {$row->quizzes} quizzes";
+        }
+        $rs->close();
+        $out[] = 'Question bank entries configured in more than one quiz: ' . count($shared);
+        $out = array_merge($out, $shared);
+
+        $out[] = '';
+        if (!$duplicates && !$shared) {
+            $out[] = 'Nothing to migrate: no ambiguous records, no configuration shared between';
+            $out[] = 'quizzes. The scoped lookup behaves exactly as the previous one did here.';
+        } else if ($shared) {
+            $out[] = 'Since 2026091502 a configuration is only read in the quiz it was made for,';
+            $out[] = 'plus the explicit global default (cmid = 0). Where the entries above differ';
+            $out[] = 'between quizzes, each quiz now keeps its own - which is the point.';
+        }
+        return $out;
     }
 }

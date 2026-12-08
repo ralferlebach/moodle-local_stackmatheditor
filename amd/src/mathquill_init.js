@@ -161,35 +161,53 @@ define([
         dbg('CSS loaded.');
     }
 
+    /** Loads in progress or done, by URL: a second init() does not add a second script (#116). */
+    var loads = {};
+
     /**
-     * Load a script dynamically.
-     * Sets window.jQuery before load (MathQuill needs it).
+     * Load the vendored MathQuill build, once.
+     *
+     * Only the URL the server hands over (editor_injector, the plugin's own thirdparty directory)
+     * is loaded; there is no other loader and no other host. A page that already has MathQuill
+     * does not load it again.
+     *
+     * The one global this sets is window.jQuery, and only where the page has none: MathQuill's
+     * interface 2, which the editor uses, reads window.jQuery whenever getInterface(2) is called
+     * ("MathQuill interface version 2 requires jQuery 1.5.2+ to be loaded first"), and Moodle's
+     * AMD jQuery is not global. An existing window.jQuery is never replaced. window.$ is not set:
+     * nothing in the vendored build reads it.
      *
      * @param {string} url Script URL.
      * @returns {jQuery.Promise} Resolves on load.
      */
     function loadScript(url) {
-        // MathQuill requires window.jQuery at parse time.
         if (typeof window.jQuery === 'undefined') {
             window.jQuery = $;
         }
-        if (typeof window.$ === 'undefined') {
-            window.$ = $;
+        if (window.MathQuill && typeof window.MathQuill.getInterface === 'function') {
+            return $.Deferred().resolve().promise();
+        }
+        if (loads[url]) {
+            return loads[url];
         }
 
-        return $.Deferred(function(d) {
+        loads[url] = $.Deferred(function(d) {
             var s = document.createElement('script');
             s.src = url;
             s.onload = function() {
                 d.resolve();
             };
             s.onerror = function() {
+                // A later init() may try again; this one leaves the plain inputs in place.
+                delete loads[url];
+                s.remove();
                 d.reject(
                     new Error('Script load failed: ' + url)
                 );
             };
             document.head.appendChild(s);
         }).promise();
+        return loads[url];
     }
 
     /**
@@ -347,6 +365,8 @@ define([
                 boot(params, defs, localeComma);
                 return null;
             }).fail(function(err) {
+                // The plain STACK inputs stay as they are: nothing was hidden or replaced yet.
+                setState('mathquill-failed');
                 dbg('Failed to load MathQuill: '
                     + (err && err.message
                         ? err.message : err));

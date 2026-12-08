@@ -48,11 +48,24 @@ class context_resolver {
         'mod-quiz-review',
         'question-preview',
         'question-bank-previewquestion',
+        // The page type Moodle 4.x and 5.x actually give /question/bank/previewquestion/preview.php
+        // (path without .php). The two entries above never matched it, so the preview the README
+        // promises had no editor; found by the browser case of #111.
+        'question-bank-previewquestion-preview',
         'mod-adaptivequiz-view',
         'mod-capquiz-view',
         'mod-capquiz-attempt',
         'mod-studentquiz-view',
         'filter-embedquestion-showquestion',
+    ];
+
+    /**
+     * Page types of the question preview (the old core page and the question bank plugin's).
+     */
+    public const PREVIEW_PAGE_TYPES = [
+        'question-preview',
+        'question-bank-previewquestion',
+        'question-bank-previewquestion-preview',
     ];
 
     /**

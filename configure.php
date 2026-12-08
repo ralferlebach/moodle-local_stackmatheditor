@@ -111,6 +111,10 @@ $PAGE->set_url($pageurl);
 $PAGE->set_context($context);
 $PAGE->set_pagelayout('admin');
 
+// The navigation and the page heading get the names as stored: navigation_node::get_content()
+// and moodle_page::set_heading() run them through format_string() themselves, and formatting
+// them here as well would escape them twice (#109).
+
 // Page title, heading, and breadcrumb.
 if ($quizmode) {
     if ($isadaptivequiz) {
@@ -247,6 +251,11 @@ $mform = new configure_form($pageurl->out(false), [
     'modname'        => $modname,
     'questionrecord' => $questionrecord,
     'activity'       => $activity,
+    // The contexts the two names belong to (#109).
+    'activitycontext' => $context,
+    'questioncontext' => $questionrecord
+        ? \local_stackmatheditor\output\configure_page::question_context($questionrecord, $context)
+        : null,
     'grouplabels'    => $grouplabels,
     'previewhtml'    => $questionpreviewhtml,
     'returnurl'      => $returnurl,
@@ -375,20 +384,19 @@ $PAGE->requires->js_call_amd('local_stackmatheditor/configure_form', 'init');
 
 echo $OUTPUT->header();
 
+// Names are user content: formatted for their own context, never interpolated raw (#109).
 if ($quizmode) {
-    if ($isadaptivequiz) {
-        echo $OUTPUT->heading(
-            get_string('configure_adaptivequiz_heading', 'local_stackmatheditor', $activity->name)
-        );
-    } else {
-        echo $OUTPUT->heading(
-            get_string('configure_quiz_heading', 'local_stackmatheditor', $activity->name)
-        );
-    }
+    echo $OUTPUT->heading(\local_stackmatheditor\output\configure_page::heading(
+        $isadaptivequiz ? 'adaptivequiz' : 'quiz',
+        (string) $activity->name,
+        $context
+    ));
 } else {
-    echo $OUTPUT->heading(
-        get_string('configure_heading', 'local_stackmatheditor', $questionrecord->name)
-    );
+    echo $OUTPUT->heading(\local_stackmatheditor\output\configure_page::heading(
+        'question',
+        (string) $questionrecord->name,
+        \local_stackmatheditor\output\configure_page::question_context($questionrecord, $context)
+    ));
 }
 
 $mform->display();

@@ -29,7 +29,7 @@
  * @copyright  2026 Ralf Erlebach
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
+define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map'], function(OperatorMap, UnicodeMap) {
     'use strict';
 
     /**
@@ -668,14 +668,15 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
      * express(express(a ~ b) ~ c).
      *
      * @param {string} s Maxima expression with the cross marker.
+     * @param {boolean} [crossProduct] False where the question offers no cross product (#106).
      * @returns {string} Expression with express(... ~ ...) calls.
      */
-    function resolveCrossProducts(s) {
+    function resolveCrossProducts(s, crossProduct) {
         var guard = 0;
 
         while (s.indexOf(CROSS_MARKER) !== -1 && guard < 50) {
             guard++;
-            s = replaceOneCrossProduct(s);
+            s = replaceOneCrossProduct(s, crossProduct !== false);
         }
 
         return s.split(CROSS_MARKER).join('*');
@@ -685,9 +686,10 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
      * Replace the first cross marker with an express() call.
      *
      * @param {string} s Maxima expression.
+     * @param {boolean} crossProduct Whether the question offers the cross product.
      * @returns {string} Expression with one marker resolved.
      */
-    function replaceOneCrossProduct(s) {
+    function replaceOneCrossProduct(s, crossProduct) {
         var at = s.indexOf(CROSS_MARKER);
         var leftend = at;
         var rightstart = at + CROSS_MARKER.length;
@@ -713,6 +715,13 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
         if (left === null || right === null) {
             // No operand on one side: not a product, and nothing this can do with it.
             return s.replace(CROSS_MARKER, '*');
+        }
+
+        if (!crossProduct) {
+            // #106: no cross product in this question and not two numbers - a typed "×" between
+            // letters could be a product or a cross product. Nothing is guessed: the sign stays,
+            // STACK rejects it and the editor asks for "·" (unicode_times).
+            return s.replace(CROSS_MARKER, '\u00d7');
         }
 
         return s.substring(0, left.start)
@@ -1650,8 +1659,45 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
      */
     function analyse(latex, options) {
         var ctx = {problems: []};
-        var maxima = convertInner(latex || '', options || {}, ctx, false);
-        return {maxima: ctx.problems.length ? '' : maxima, problems: ctx.problems};
+        var opts = options || {};
+        // #106: characters typed directly (keyboard layout, long press, IME) mean what their key
+        // or button means; the micro sign before a unit is the unit's micro prefix.
+        var source = normaliseMicro(UnicodeMap.normaliseLatex(latex || ''), opts.defs);
+        var maxima = convertInner(source, opts, ctx, false);
+        return {
+            maxima: ctx.problems.length ? '' : maxima,
+            problems: ctx.problems,
+            // Characters without a contract went through unchanged; these say why STACK rejects them.
+            notices: ctx.problems.length ? [] : UnicodeMap.notices(maxima)
+        };
+    }
+
+    /**
+     * The micro sign (U+00B5, AltGr+M): the micro prefix of a unit, otherwise the Greek mu.
+     *
+     * "µm" is STACK's "um" where "um" is a unit name, "µ" alone or before anything else is the
+     * letter mu - as the toolbar's mu button writes it. The Greek letter mu (U+03BC) is always the
+     * letter.
+     *
+     * @param {string} latex LaTeX.
+     * @param {Object} defs Runtime definitions (units).
+     * @returns {string} LaTeX.
+     */
+    function normaliseMicro(latex, defs) {
+        if (latex.indexOf('\u00b5') === -1) {
+            return latex;
+        }
+        var units = getUnitSet(defs);
+        return latex.replace(/\u00b5([A-Za-z]*)/g, function(all, word) {
+            var stem = word;
+            while (stem.length) {
+                if (units['u' + stem]) {
+                    return 'u' + stem + word.substring(stem.length);
+                }
+                stem = stem.substring(0, stem.length - 1);
+            }
+            return '\\mu ' + word;
+        });
     }
 
     /**
@@ -2475,7 +2521,13 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
         // Lookahead: without it \\neg (¬) would become "#g".
         s = s.replace(/\\neq?(?![a-zA-Z])/g, '#');
         s = s.replace(/\\ne(?![a-zA-Z])/g, '#');
-        s = s.replace(/\\approx(?![a-zA-Z])/g, '~=');
+        // #106: Maxima has no approximately-equal operator, and "~=" is not one either. The sign
+        // goes to STACK as it is, STACK rejects it, and the editor says why (unicode_map.js).
+        s = s.replace(/\\approx(?![a-zA-Z])\s?/g, '\u2248');
+        // An arrow is no implication and there is no limit template: no contract (#106).
+        s = s.replace(/\\(?:to|rightarrow)(?![a-zA-Z])\s?/g, '\u2192');
+        // The degree sign has no counterpart either (no unit, no conversion is implied).
+        s = s.replace(/\\degree(?![a-zA-Z])\s?/g, '\u00b0');
         s = s.replace(/\\pm(?![a-zA-Z])\s?/g, '\u00b1');
         s = s.replace(/\\mp(?![a-zA-Z])\s?/g, '\u2213');
         s = s.replace(/\\oint(?![a-zA-Z])/g, 'oint');
@@ -2492,7 +2544,7 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
         // name as a student variable and typesets it as the Greek glyph. The variant glyphs have
         // no STACK identity of their own and map to their letter (\varphi -> phi), so they never
         // reach STACK as an unknown word that single-letter mode would split into v*a*r*p*h*i.
-        s = s.replace(/\\var(epsilon|theta|phi)(?![a-zA-Z])/g, '$1');
+        s = s.replace(/\\var(epsilon|theta|phi|sigma|rho|pi|kappa)(?![a-zA-Z])/g, '$1');
         var greek = [
             'alpha', 'beta', 'gamma', 'delta',
             'epsilon', 'zeta', 'eta', 'theta',
@@ -2572,7 +2624,7 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
         });
 
         s = resolveBoundaries(s);
-        s = resolveCrossProducts(s);
+        s = resolveCrossProducts(s, opts.crossProduct);
         // The typed space becomes an ordinary space here, after every pass that could have
         // dropped it. What it means is STACK's decision, not the editor's.
         s = s.replace(new RegExp(EXPLICIT_SPACE, 'g'), ' ');

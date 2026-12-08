@@ -94,7 +94,7 @@ class configure_form extends \moodleform {
             'static',
             'activityname',
             $activitylabelstr,
-            format_string($activity->name)
+            format_string($activity->name, true, ['context' => $customdata['activitycontext'] ?? null])
         );
 
         if ($mode === 'question' && $questionrecord) {
@@ -102,7 +102,7 @@ class configure_form extends \moodleform {
                 'static',
                 'questionname',
                 get_string('question'),
-                format_string($questionrecord->name)
+                format_string($questionrecord->name, true, ['context' => $customdata['questioncontext'] ?? null])
                     . ' <span class="text-muted">(v'
                     . self::version_label($questionrecord->version ?? '') . ')</span>'
             );

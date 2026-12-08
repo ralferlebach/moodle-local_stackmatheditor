@@ -70,7 +70,7 @@ if (!$casok) {
     exit(1);
 }
 
-$students = (int) (getenv('SME_STUDENTS') ?: 20);
+$students = (int) (getenv('SME_STUDENTS') ?: 30);
 $password = 'Test!2345';
 $gen = new testing_data_generator();
 
@@ -273,6 +273,48 @@ $visiblecm = local_stackmatheditor_seed_optional_quiz(
     ['stack_algebraic.xml', 'stack_algebraic.xml', 'stack_equiv_chain.xml', 'stack_textarea.xml']
 );
 
+// Issue #113: the matrix and vector choosers up to the largest size. Two algebraic questions with
+// the matrix group on; the first question allows 15, the second 20 (the quiz default says 11, so
+// both question values are the ones inherited over it). Written on every run, so a test that
+// changed them starts from the same place.
+$dimensioncm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Dimension Quiz',
+    ['stack_algebraic.xml', 'stack_algebraic.xml']
+);
+if ($dimensioncm) {
+    $dimensionentries = $DB->get_fieldset_sql(
+        "SELECT qr.questionbankentryid
+           FROM {quiz_slots} qs
+           JOIN {question_references} qr ON qr.itemid = qs.id
+                AND qr.component = 'mod_quiz' AND qr.questionarea = 'slot'
+          WHERE qs.quizid = :quizid
+       ORDER BY qs.slot",
+        ['quizid' => get_coursemodule_from_id('quiz', $dimensioncm)->instance]
+    );
+    \local_stackmatheditor\config_manager::save_quiz_default($dimensioncm, [
+        'matrix_operators' => 1,
+        '_maxStructuredDimension' => 11,
+    ]);
+    // The question of the first slot, for the preview cases of #111.
+    $dimensionq1 = (int) $DB->get_field_sql(
+        "SELECT qv.questionid
+           FROM {question_versions} qv
+          WHERE qv.questionbankentryid = :qbeid
+       ORDER BY qv.version DESC",
+        ['qbeid' => (int) $dimensionentries[0]],
+        IGNORE_MULTIPLE
+    );
+    foreach ([15, 20] as $i => $size) {
+        \local_stackmatheditor\config_manager::save_config($dimensioncm, (int) $dimensionentries[$i], [
+            'matrix_operators' => 1,
+            '_maxStructuredDimension' => $size,
+        ]);
+    }
+}
+
 // Issues #102 - #104: STACK's own widgets next to the editor. The fixtures in tests/fixtures/interop
 // are STACK's documented sample questions (GPL, from qtype_stack's samplequestions) plus a question
 // with one input of every STACK type. Each quiz puts an algebraic editor field on the same page.
@@ -399,6 +441,8 @@ $exports = [
     'SME_UNITS_CMID' => $unitscm,
     'SME_EQUIV_CMID' => $equivcm,
     'SME_VISIBLE_CMID' => $visiblecm,
+    'SME_DIMENSION_CMID' => $dimensioncm,
+    'SME_DIMENSION_Q1_ID' => $dimensionq1 ?? 0,
     'SME_INTEROP_TYPES_CMID' => $interoptypescm,
     'SME_INTEROP_JSX_CMID' => $interopjsxcm,
     'SME_INTEROP_GGB_CMID' => $interopggbcm,

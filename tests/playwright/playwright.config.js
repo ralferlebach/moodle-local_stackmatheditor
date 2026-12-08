@@ -28,8 +28,12 @@ module.exports = defineConfig({
     // seeded accounts and the same base URL (#69). It is not in the default run because NVDA
     // exists only on Windows and reads the foreground window, so it needs a visible browser and
     // a worker of its own: `npx playwright test --project=nvda`.
-    testMatch: '**/*.spec.js',
-    testIgnore: process.env.SME_NVDA ? [] : ['**/a11y-nvda.spec.js'],
+    // plugins/ holds the runs that need other plugins on the site (mod_geogebra, R5): they run
+    // with SME_PLUGINS=1 only, on a site where those plugins are installed and seeded
+    // (plugins/seed-plugins.php).
+    testMatch: process.env.SME_PLUGINS ? 'plugins/**/*.spec.js' : '**/*.spec.js',
+    testIgnore: process.env.SME_PLUGINS ? []
+        : (process.env.SME_NVDA ? ['**/plugins/**'] : ['**/a11y-nvda.spec.js', '**/plugins/**']),
     projects: process.env.SME_NVDA ? [
         {
             name: 'nvda',
@@ -50,6 +54,8 @@ module.exports = defineConfig({
     workers: 1,
     use: {
         baseURL: process.env.SME_BASE_URL || 'http://127.0.0.1:8000',
+        // Chromium by default; the Firefox job of playwright.yml sets SME_BROWSER=firefox (R6).
+        browserName: process.env.SME_BROWSER || 'chromium',
         headless: true,
         // Captured on every run, not just on failure: a green run documents the intended journey
         // end to end, a red one can be diagnosed without reproducing it locally.

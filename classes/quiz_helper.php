@@ -48,23 +48,66 @@ class quiz_helper {
     }
 
     /**
-     * Return the course module ID for the current page.
+     * Return the course module of the current page, if the plugin resolves configuration for it.
      *
-     * Reads from $PAGE->cm if available, then falls back to the
-     * cmid or id URL parameter.
+     * Only the page's own course module counts (#111). A request parameter is no course module:
+     * on the question bank preview "id" is a question id, and a question id that happens to be
+     * the id of some quiz's course module would read that quiz's configuration. A module the
+     * plugin cannot resolve a question context for (context_resolver::RESOLVABLE_MODULES) runs
+     * with the site defaults, as it always did, and so gets 0 as well.
      *
-     * @return int Course module ID, or 0 if not determinable.
+     * Whether the course module belongs to what the page shows is a second question, answered by
+     * the caller for its page type (editor_injector::context_cmid()).
+     *
+     * @return int Course module id, or 0.
      */
     public static function get_cmid(): int {
         global $PAGE;
-        if ($PAGE->cm) {
-            return (int) $PAGE->cm->id;
+        $cm = $PAGE->cm;
+        if (!$cm || !context_resolver::can_resolve_question_context((string) $cm->modname)) {
+            return 0;
         }
-        $cmid = optional_param('cmid', 0, PARAM_INT);
-        if (!$cmid) {
-            $cmid = optional_param('id', 0, PARAM_INT);
+        return (int) $cm->id;
+    }
+
+    /**
+     * Does a question belong to the activity of a course module?
+     *
+     * A quiz uses the question's bank entry in one of its slots; an adaptive quiz draws from the
+     * question's category. Anything else - another quiz, a module of another type, a course
+     * module that does not exist - is no.
+     *
+     * @param int $cmid Course module id.
+     * @param int $questionid Question id.
+     * @return bool
+     */
+    public static function question_belongs_to_cm(int $cmid, int $questionid): bool {
+        global $DB;
+
+        if ($cmid <= 0 || $questionid <= 0) {
+            return false;
         }
-        return $cmid;
+        $cm = get_coursemodule_from_id('', $cmid, 0, false, IGNORE_MISSING);
+        if (!$cm) {
+            return false;
+        }
+        if ($cm->modname === 'quiz') {
+            $qbeid = (int) config_manager::resolve_qbeid($questionid);
+            return self::quiz_uses_entry((int) $cm->instance, $qbeid);
+        }
+        if ($cm->modname === 'adaptivequiz') {
+            if (!$DB->get_manager()->table_exists('adaptivequiz_question')) {
+                return false;
+            }
+            $sql = "SELECT 1
+                      FROM {adaptivequiz_question} aq
+                      JOIN {question_bank_entries} qbe ON qbe.questioncategoryid = aq.questioncategory
+                      JOIN {question_versions} qv ON qv.questionbankentryid = qbe.id
+                     WHERE aq.instance = :instance
+                       AND qv.questionid = :questionid";
+            return $DB->record_exists_sql($sql, ['instance' => $cm->instance, 'questionid' => $questionid]);
+        }
+        return false;
     }
 
     /**
@@ -225,7 +268,7 @@ class quiz_helper {
      * @param int $quizinstanceid Quiz instance id (from the course module the page was opened for).
      * @param int $qbeid Question bank entry id from the request, 0 if none.
      * @param int $questionid Question id from the request, 0 if none.
-     * @return \stdClass The question record (id, name, qtype, version) with its qbeid.
+     * @return \stdClass The question record (id, name, qtype, version, contextid) with its qbeid.
      * @throws \moodle_exception If any of the three does not hold.
      */
     public static function require_configurable_question(int $quizinstanceid, int $qbeid, int $questionid): \stdClass {
@@ -238,9 +281,12 @@ class quiz_helper {
             throw new \moodle_exception('cannotresolveqbeid', 'local_stackmatheditor');
         }
 
-        $sql = "SELECT q.id, q.name, q.qtype, qv.version
+        // The category's context is where the name belongs (#109).
+        $sql = "SELECT q.id, q.name, q.qtype, qv.version, qc.contextid
                   FROM {question} q
                   JOIN {question_versions} qv ON qv.questionid = q.id
+                  JOIN {question_bank_entries} qbe ON qbe.id = qv.questionbankentryid
+                  JOIN {question_categories} qc ON qc.id = qbe.questioncategoryid
                  WHERE qv.questionbankentryid = :qbeid
               ORDER BY qv.version DESC";
         $versions = $DB->get_records_sql($sql, ['qbeid' => $qbeid], 0, 1);

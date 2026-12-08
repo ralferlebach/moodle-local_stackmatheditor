@@ -59,6 +59,32 @@ For each browser, in a **freshly focused** field, without pressing Enter first:
 The last row covers an alternative input method; any keyboard other than Gboard will do. Chrome
 and Firefox are already ticked in #72; Opera and Firefox Klar are still open there.
 
+## 2a. Typed mathematical characters on real keyboards (#106)
+
+**Setup:** a quiz of the development site with an algebraic input and an equivalence input
+(`SME Visible Value Quiz` of the test seed), a student account. The automated browser test types
+characters with `insertText`, which proves the editor's path but not a physical key combination.
+
+| # | Device and keyboard | Keys | Expected in the editor | Expected after Check |
+|---|---|---|---|---|
+| a | Windows, German layout | `x`, AltGr+2; `x`, AltGr+3 | `x²`, `x³` as exponents | valid, `x^2`, `x^3` |
+| b | Linux, German XKB | `1+3`, AltGr+Komma, `x` | `1+3·x` | valid, `1+3*x` |
+| c | Linux, German XKB | `2`, AltGr+Shift+Komma, `3` | `2×3` | valid, `2*3` |
+| d | Android, Gboard or AOSP | long press on `2` for `²`; long press for `½` | exponent; fraction | valid |
+| e | macOS, German layout | Option+P | `π` | valid, `pi` |
+| f | any OS with an East Asian IME | fullwidth `３＋ｘ` | `3+x` | valid |
+| g | any | Backspace after each of the above, then Enter | one character or structure removed; Enter behaves as before | - |
+
+| Row | Device / OS / browser | Result | Date, by |
+|---|---|---|---|
+| a | | | |
+| b | | | |
+| c | | | |
+| d | | | |
+| e | | | |
+| f | | | |
+| g | | | |
+
 ## 3. Where the result goes
 
 * Comment on #69 (section 1) and #72 (section 2) with the filled-in table.

@@ -84,8 +84,11 @@ if (fs.existsSync(results)) {
 
     // Every spec file of this run has to contribute tests: the NVDA run has its own file, the
     // default run all the others (see playwright.config.js).
+    // A run limited to a list of specs (the Firefox job: SME_SPECS) expects exactly those.
+    const limited = (process.env.SME_SPECS || '').split(/\s+/).filter((file) => file !== '');
     const expectedfiles = fs.readdirSync(__dirname)
         .filter((file) => file.endsWith('.spec.js'))
+        .filter((file) => !limited.length || limited.includes(file))
         .filter((file) => (process.env.SME_NVDA ? file === 'a11y-nvda.spec.js' : file !== 'a11y-nvda.spec.js'));
     expectedfiles.forEach((file) => {
         if (!all.some((spec) => path.basename(spec.file || '') === file && (spec.tests || []).length)) {

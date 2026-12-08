@@ -321,6 +321,14 @@ $string['stacksemantics_missingwords'] = 'The toolbar offers buttons that write 
 $string['toggle_editor'] = 'Formula editor';
 $string['toggle_editor_off'] = 'Formula editor off: type the answer as plain text.';
 $string['toggle_editor_on'] = 'Formula editor on.';
+$string['unicode_approx'] = 'The sign ≈ cannot be checked: Maxima has no approximately-equal operator. Enter the value with = or as a number.';
+$string['unicode_arrow'] = 'The arrow → is not an implication. For "implies" use ⇒ or the logic buttons.';
+$string['unicode_constant'] = 'Special letters such as ℯ or ⅈ are not constants here. Use e or %e, i or %i as the question expects.';
+$string['unicode_degree'] = 'The degree sign ° has no meaning for STACK here: nothing is converted to radians. Enter the angle as the question expects.';
+$string['unicode_prime'] = 'Prime marks (′, ″) are not supported. Write a derivative with the derivative buttons, a name as x1 or x_1.';
+$string['unicode_root'] = 'Use the root button (or type √) to build a root; the sign alone has no radicand.';
+$string['unicode_times'] = '× is the cross product only where the question offers it. For a product use · or *.';
+$string['unicode_unsupported'] = 'Your answer contains a character that is not supported here. Remove it or use the toolbar.';
 $string['unit_a']         = 'Ampere (current)';
 $string['unit_atm']       = 'Atmosphere (pressure)';
 $string['unit_bar']       = 'Bar (pressure)';

@@ -332,11 +332,11 @@
         "id": "approx",
         "group": "comparators",
         "latex": "x\\approx 2",
-        "maxima": "x~= 2",
+        "maxima": "x≈2",
         "packages": [],
         "cas": "known-defect",
         "defectStage": "parser",
-        "defect": "tex2max writes \"x~= 2\" and STACK cannot parse it (\"Expected ... received =\"). Maxima has no approximately-equal operator, so the toolbar no longer offers the sign (#96); the contract pins what pasted or legacy LaTeX with \\approx still produces.",
+        "defect": "Maxima has no approximately-equal operator, so the toolbar offers no such sign (#96). Typed or legacy \\approx is not mapped to = or ~= (#106): the sign goes to STACK unchanged, STACK rejects it in its validation, and the editor shows the notice unicode_approx.",
         "browserSmoke": false
     },
     {
@@ -1468,5 +1468,128 @@
         "value": "1",
         "note": "mod is a Maxima function, never an infix keyword (#42).",
         "browserSmoke": false
+    },
+    {
+        "id": "unicode-middle-dot",
+        "group": "basic_operators",
+        "latex": "1+3·x",
+        "maxima": "1+3* x",
+        "packages": [],
+        "cas": "accept",
+        "browserSmoke": false,
+        "note": "#106: the reported case, U+00B7 typed (Linux DE AltGr+Komma)."
+    },
+    {
+        "id": "unicode-dot-operator",
+        "group": "basic_operators",
+        "latex": "2⋅(x+1)",
+        "maxima": "2*(x+1)",
+        "packages": [],
+        "cas": "accept",
+        "browserSmoke": false
+    },
+    {
+        "id": "unicode-minus",
+        "group": "basic_operators",
+        "latex": "1−x",
+        "maxima": "1-x",
+        "packages": [],
+        "cas": "accept",
+        "browserSmoke": false
+    },
+    {
+        "id": "unicode-superscript-two",
+        "group": "power_root",
+        "latex": "x²",
+        "maxima": "x^2",
+        "packages": [],
+        "cas": "accept",
+        "browserSmoke": false,
+        "note": "Windows DE AltGr+2."
+    },
+    {
+        "id": "unicode-superscript-twelve",
+        "group": "power_root",
+        "latex": "x¹²",
+        "maxima": "x^12",
+        "packages": [],
+        "cas": "accept",
+        "browserSmoke": false,
+        "note": "Two superscript digits typed one after another are one exponent."
+    },
+    {
+        "id": "unicode-superscript-minus-one",
+        "group": "power_root",
+        "latex": "x⁻¹",
+        "maxima": "x^(-1)",
+        "packages": [],
+        "cas": "accept",
+        "browserSmoke": false
+    },
+    {
+        "id": "unicode-subscript-twelve",
+        "group": "power_root",
+        "latex": "x₁₂+1",
+        "maxima": "x_12+1",
+        "packages": [],
+        "cas": "accept",
+        "browserSmoke": false,
+        "note": "The same name as x_12, not x12."
+    },
+    {
+        "id": "unicode-vulgar-third",
+        "group": "basic_operators",
+        "latex": "⅓+x",
+        "maxima": "(1)/(3)+x",
+        "packages": [],
+        "cas": "accept",
+        "browserSmoke": false
+    },
+    {
+        "id": "unicode-fullwidth",
+        "group": "basic_operators",
+        "latex": "３＋ｘ",
+        "maxima": "3+x",
+        "packages": [],
+        "cas": "accept",
+        "browserSmoke": false,
+        "note": "Fullwidth forms an IME commits."
+    },
+    {
+        "id": "unicode-less-equal",
+        "group": "comparators",
+        "latex": "x≤1",
+        "maxima": "x<= 1",
+        "packages": [],
+        "cas": "accept",
+        "browserSmoke": false
+    },
+    {
+        "id": "unicode-element-of",
+        "group": "set_theory",
+        "latex": "x∈\\left\\{1,2\\right\\}",
+        "maxima": "elementp(x,{1,2})",
+        "packages": [],
+        "cas": "accept",
+        "browserSmoke": false
+    },
+    {
+        "id": "unicode-iff",
+        "group": "logic",
+        "latex": "a⇔b",
+        "maxima": "(a implies b) and (b implies a)",
+        "packages": [],
+        "cas": "accept",
+        "browserSmoke": false
+    },
+    {
+        "id": "unicode-greek-final-sigma",
+        "group": "greek_lower",
+        "latex": "ς+1",
+        "maxima": "sigma+1",
+        "packages": [],
+        "cas": "accept",
+        "browserSmoke": false,
+        "note": "The final sigma is sigma; the toolbar has no own button for it."
     }
 ]

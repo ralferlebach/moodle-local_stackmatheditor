@@ -43,7 +43,7 @@ class editor_injector {
      * the library URLs: the plugin version stays the same when only the library is rebuilt, and a
      * browser must not keep running the previous build.
      */
-    public const MATHQUILL_VERSION = '0.10.1-sme.6';
+    public const MATHQUILL_VERSION = '0.10.1-sme.7';
 
     /**
      * Inject MathQuill CSS, init call, and runtime JSON.
@@ -53,6 +53,9 @@ class editor_injector {
      */
     public static function inject(int $cmid): void {
         global $PAGE;
+
+        // Every lookup below reads the configuration of this course module (#111).
+        $cmid = self::context_cmid($cmid);
 
         $plugindir = __DIR__ . '/../../thirdparty/mathquill/';
         $jsfile    = file_exists($plugindir . 'mathquill.min.js')
@@ -117,6 +120,38 @@ class editor_injector {
     }
 
     /**
+     * The course module whose configuration applies on this page, or 0 for the site defaults.
+     *
+     * #111: the course module has to belong to what the page shows.
+     *  - Quiz attempt and review: the page's quiz; the attempt is checked against it later.
+     *  - Adaptive quiz attempt: the page's adaptive quiz.
+     *  - Question preview: preview.php accepts any course module the user can reach as "cmid".
+     *    It counts only if its quiz uses the question, or its adaptive quiz draws from the
+     *    question's category. A preview from the question bank (course or system) has none and
+     *    gets the site defaults.
+     *  - Any other page: the site defaults, as context_resolver documents.
+     *
+     * @param int $cmid Course module of the page (quiz_helper::get_cmid()).
+     * @return int
+     */
+    public static function context_cmid(int $cmid): int {
+        global $PAGE;
+
+        if ($cmid <= 0) {
+            return 0;
+        }
+        $pagetype = (string) $PAGE->pagetype;
+        if (in_array($pagetype, ['mod-quiz-attempt', 'mod-quiz-review', 'mod-adaptivequiz-view'], true)) {
+            return $cmid;
+        }
+        if (in_array($pagetype, \local_stackmatheditor\context_resolver::PREVIEW_PAGE_TYPES, true)) {
+            $questionid = optional_param('id', 0, PARAM_INT);
+            return quiz_helper::question_belongs_to_cm($cmid, $questionid) ? $cmid : 0;
+        }
+        return 0;
+    }
+
+    /**
      * Resolve the instance defaults to pass to the JS runtime.
      *
      * For mod_quiz and question preview pages the standard instance defaults
@@ -158,7 +193,7 @@ class editor_injector {
         if (in_array($PAGE->pagetype, ['mod-quiz-attempt', 'mod-quiz-review'])) {
             return self::resolve_attempt_configs($cmid);
         }
-        if (in_array($PAGE->pagetype, ['question-preview', 'question-bank-previewquestion'])) {
+        if (in_array($PAGE->pagetype, \local_stackmatheditor\context_resolver::PREVIEW_PAGE_TYPES, true)) {
             return self::resolve_preview_configs($cmid);
         }
         // Mod-adaptivequiz-view and any future page types: no per-slot config.

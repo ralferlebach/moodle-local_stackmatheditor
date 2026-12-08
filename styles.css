@@ -542,13 +542,28 @@
     display: flex;
 }
 
+/*
+ * The grid and the vector pad hold up to 20 cells per line (#113). A cell is 1.4rem where there
+ * is room and shrinks with the viewport where there is not, so the largest grid fits a 360px
+ * phone without scrolling the page sideways. --sme-grid-size is set by the chooser.
+ */
+.sme-matrix-grid,
+.sme-vector-pad {
+    --sme-grid-cell: min(1.4rem, calc((100vw - 3rem) / var(--sme-grid-size, 5) - 2px));
+}
+
+.sme-structured-popup {
+    max-width: calc(100vw - 1rem);
+}
+
 .sme-matrix-grid-cell {
     background: var(--bs-body-bg, var(--white, #fff));
     border: 1px solid var(--bs-gray-500, var(--gray-400, #ced4da));
-    height: 1.4rem;
+    height: var(--sme-grid-cell, 1.4rem);
     margin: 1px;
+    min-width: 0;
     padding: 0;
-    width: 1.4rem;
+    width: var(--sme-grid-cell, 1.4rem);
 }
 
 .sme-matrix-grid-cell.sme-selected {
@@ -563,6 +578,7 @@
 
 .sme-vector-row {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.25rem;
     margin-bottom: 0.25rem;
 }
@@ -718,8 +734,9 @@
     background: var(--bs-secondary-bg, var(--gray-200, #e9ecef));
     border: 1px solid var(--bs-gray-500, var(--gray-400, #ced4da));
     border-radius: 0.15rem;
-    height: 1.4rem;
-    width: 1.4rem;
+    flex: 0 0 auto;
+    height: var(--sme-grid-cell, 1.4rem);
+    width: var(--sme-grid-cell, 1.4rem);
 }
 
 .sme-vector-pad-cell.sme-selected {

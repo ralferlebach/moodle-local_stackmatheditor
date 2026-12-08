@@ -79,6 +79,11 @@ async function fillStable(field, value) {
 async function loginAs(page, username, password) {
     await page.goto('/login/index.php');
     await page.waitForLoadState('domcontentloaded');
+    // The login page's own AJAX (media_videojs_get_language with the guest sesskey) must be done
+    // before the form is sent: if it reaches the server after the login has replaced the guest
+    // session, Moodle starts a new session for it and the browser keeps that cookie - the next
+    // page then reports "Your session has timed out". The login page does not poll, so this ends.
+    await page.waitForLoadState('networkidle', {timeout: 15000}).catch(() => undefined);
     const form = page.locator('form[action*="login/index.php"]').first();
     await fillStable(form.locator('input[name="username"]'), username);
     await fillStable(form.locator('input[name="password"]'), password);
@@ -215,7 +220,44 @@ function optionalSkip(test, condition, reason) {
     test.skip(true, reason);
 }
 
+/**
+ * On the quiz summary page: "Submit all and finish", confirmed in Moodle's dialog, then the review.
+ *
+ * With `cachejs` off the confirmation module loads after the page's load event. A click before it
+ * is bound submits the form directly, without a dialog; both paths end on the review page.
+ *
+ * @param {import('@playwright/test').Page} page The summary page.
+ * @returns {Promise<void>}
+ */
+async function submitAllAndFinish(page) {
+    await page.getByRole('button', {name: 'Submit all and finish'}).click();
+    const confirm = page.getByRole('dialog').getByRole('button', {name: 'Submit all and finish'});
+    const review = page.waitForURL(/review\.php/, {timeout: 90000});
+    const dialog = await Promise.race([
+        confirm.waitFor({state: 'visible', timeout: 90000}).then(() => true),
+        review.then(() => false),
+    ]);
+    if (dialog) {
+        await confirm.click();
+    }
+    await review;
+}
+
+/**
+ * Wait until Moodle's page JavaScript has initialised (M.util.pending_js empty, as Behat does).
+ *
+ * With `cachejs` off, modules such as Boost's Bootstrap loader arrive after the load event; a
+ * click on a collapse toggle before that does nothing.
+ *
+ * @param {import('@playwright/test').Page} page The page.
+ * @returns {Promise<void>}
+ */
+async function moodleJsReady(page) {
+    await page.waitForFunction(() => window.M && M.util && Array.isArray(M.util.pending_js)
+        && M.util.pending_js.length === 0, null, {timeout: 30000});
+}
+
 module.exports = {
-    env, fillStable, loginAs, open, openPage, closePage, closeLeftovers,
+    env, fillStable, loginAs, open, openPage, closePage, closeLeftovers, submitAllAndFinish, moodleJsReady,
     strictFixtures, requireFixture, optionalSkip,
 };

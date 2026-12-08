@@ -248,6 +248,14 @@ Function names (sqrt, sin, log, …), constants and Greek letter names are never
 * **Greek letters** use STACK's own convention, the letter's name (`\alpha` ↔ `alpha`); variant
   glyphs map to their letter; the uppercase buttons that look like Latin letters write the Latin
   letter (STACK does not distinguish them either).
+* **Typed mathematical characters** mean what their key or button means: `1+3·x` is `1+3*x`,
+  `x²` is `x^2`, `x¹²` one exponent, `x₁₂` one index, `½` a fraction, `−` a minus, fullwidth IME
+  forms are their ASCII characters. A character without such a meaning (`≈`, `°`, primes, `ℯ`,
+  arrows, …) is not guessed: it reaches STACK unchanged and the editor says why. `×` is the
+  cross product only where the question offers the vector group. Inventory:
+  [docs/UNICODE.md](docs/UNICODE.md).
+* **Matrices and vectors** can be chosen up to 20 × 20 (site, quiz and question setting, default
+  5); a structure larger than the setting allows is not cut down by the chooser.
 
 ### Pitfalls
 
@@ -407,7 +415,7 @@ duplicate configuration of one quiz or question to the one in use.
 Third-party libraries
 ---------------------
 
-MathQuill 0.10.1-sme.6 (https://mathquill.com), Mozilla Public License 2.0 – see
+MathQuill 0.10.1-sme.7 (https://mathquill.com), Mozilla Public License 2.0 – see
 `thirdpartylibs.xml`. This is a build of the fork
 https://github.com/ralferlebach/mathquill, which adds editable matrix and vector
 environments and keeps soft-keyboard input on Android; `thirdparty/readme_moodle.txt` records the

@@ -146,7 +146,7 @@ define([
                 // An incomplete structure yields no CAS text and a local message.
                 result = tex2max.analyse(latex, convOpts);
                 maxima = result.maxima;
-                LocalValidation.show(mqField.el(), result.problems);
+                LocalValidation.show(mqField.el(), result.problems.concat(result.notices || []));
             } catch (e) {
                 maxima = latex;
             }
@@ -327,7 +327,7 @@ define([
         }
         try {
             result = tex2max.analyse(latex, convOpts);
-            LocalValidation.show(mqField.el(), result.problems);
+            LocalValidation.show(mqField.el(), result.problems.concat(result.notices || []));
             return result.maxima;
         } catch (e) {
             return latex;
@@ -750,7 +750,9 @@ define([
         var convOpts = {
             commaDecimal: commaDecimal,
             defs: ctx.defs,
-            variableMode: varMode
+            variableMode: varMode,
+            // #106: a typed "×" is the cross product only where the question offers it.
+            crossProduct: !!(config && config.vector_products)
         };
 
         // Build editor wrapper.
@@ -917,10 +919,12 @@ define([
             var systemToggle = attachSystemToggle(systemSpec);
 
             toolbar.typeset($tb);
+            // Nothing is written at start (#112): the rows were read from the input, which holds
+            // the answer. Writing their round trip - "(a) nounand (b)" - over it would change an
+            // answer nobody touched and ask STACK to validate it. The switch is applied after the
+            // rows have settled (two ticks, as for the single-line pre-fill).
             setTimeout(function() {
-                $input.val(initialMaxima);
                 setTimeout(function() {
-                    syncSystemToInput(rows, $input, convOpts, ctx.dbg);
                     systemToggle.apply(
                         mayToggleEditor(ctx, slot) ? !Toggle.startsOff() : true,
                         true
@@ -1154,21 +1158,23 @@ define([
         //   flag synchronously inside the outer callback, a MathQuill-internal
         //   deferred edit event could still fire with an empty value afterwards.
         //
-        // After both ticks, we restore $input.val(initialMaxima) directly —
-        // this is more reliable than calling syncToInput(), which round-trips
-        // through tex2max and could produce a slightly different Maxima string.
+        // The input keeps its raw value throughout: the pre-fill only writes into the editor,
+        // and whatever MathQuill's edit events wrote meanwhile is put back to the value the
+        // input held right before - never to the value at creation, which a script may have
+        // replaced since (#112). syncToInput() would round-trip through tex2max and could
+        // produce a slightly different Maxima string.
         if (initialMaxima && initialMaxima.trim()) {
             setTimeout(function() {
+                // The value now, not the one at creation: a late external write wins.
+                var raw = currentValue($input[0]);
                 // Write the pre-filled LaTeX into the MathQuill field.
-                prefill(mqField, initialMaxima,
+                prefill(mqField, raw,
                     ctx.defs, varMode, ctx.dbg);
                 markShown();
-                // Immediately restore the known-good Maxima value into the
-                // hidden input. This is more reliable than calling syncToInput()
-                // which would round-trip through tex2max and might produce a
-                // slightly different Maxima string.
-                $input.val(initialMaxima);
-                lastwritten = initialMaxima;
+                if ($input.val() !== raw) {
+                    $input.val(raw);
+                }
+                lastwritten = raw;
                 initialPending = false;
                 // Release the prefilling guard after one more tick so that any
                 // async MathQuill edit events triggered by the latex() call above
@@ -1178,13 +1184,15 @@ define([
                     prefilling = false;
                     // Final consistency check: if MathQuill is still empty at
                     // this point (e.g. latex() silently failed), try once more.
-                    if (initialMaxima && !mqField.latex().trim()) {
-                        ctx.dbg('Pre-fill retry for: ' + initialMaxima);
+                    if (raw && raw.trim() && !mqField.latex().trim()) {
+                        ctx.dbg('Pre-fill retry for: ' + raw);
                         prefilling = true;
-                        prefill(mqField, initialMaxima,
+                        prefill(mqField, raw,
                             ctx.defs, varMode, ctx.dbg);
                         markShown();
-                        $input.val(initialMaxima);
+                        if ($input.val() !== raw) {
+                            $input.val(raw);
+                        }
                         setTimeout(function() {
                             prefilling = false;
                         }, 0);

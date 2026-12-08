@@ -321,6 +321,14 @@ $string['stacksemantics_missingwords'] = 'Die Werkzeugleiste bietet Schaltfläch
 $string['toggle_editor'] = 'Formeleditor';
 $string['toggle_editor_off'] = 'Formeleditor aus: Antwort als Text eingeben.';
 $string['toggle_editor_on'] = 'Formeleditor an.';
+$string['unicode_approx'] = 'Das Zeichen ≈ kann nicht geprüft werden: Maxima kennt keinen Ungefähr-gleich-Operator. Gib den Wert mit = oder als Zahl ein.';
+$string['unicode_arrow'] = 'Der Pfeil → ist keine Implikation. Für „folgt“ verwende ⇒ oder die Logik-Schaltflächen.';
+$string['unicode_constant'] = 'Sonderbuchstaben wie ℯ oder ⅈ sind hier keine Konstanten. Verwende e oder %e, i oder %i, wie die Frage es erwartet.';
+$string['unicode_degree'] = 'Das Gradzeichen ° hat hier für STACK keine Bedeutung: Es wird nichts in Bogenmaß umgerechnet. Gib den Winkel so ein, wie die Frage es erwartet.';
+$string['unicode_prime'] = 'Striche (′, ″) werden nicht unterstützt. Schreibe eine Ableitung mit den Ableitungs-Schaltflächen, einen Namen als x1 oder x_1.';
+$string['unicode_root'] = 'Verwende die Wurzel-Schaltfläche (oder tippe √), um eine Wurzel zu bauen; das Zeichen allein hat keinen Radikanden.';
+$string['unicode_times'] = '× ist nur dort das Kreuzprodukt, wo die Frage es anbietet. Für ein Produkt verwende · oder *.';
+$string['unicode_unsupported'] = 'Deine Antwort enthält ein Zeichen, das hier nicht unterstützt wird. Entferne es oder verwende die Werkzeugleiste.';
 $string['unit_a']         = 'Ampere (Strom)';
 $string['unit_atm']       = 'Atmosphäre (Druck)';
 $string['unit_bar']       = 'Bar (Druck)';

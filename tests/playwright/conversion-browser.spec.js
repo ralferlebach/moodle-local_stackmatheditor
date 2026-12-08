@@ -38,7 +38,7 @@
  */
 
 const {test, expect} = require('@playwright/test');
-const {env, loginAs, open, openPage, closeLeftovers, requireFixture} = require('./helpers');
+const {env, loginAs, open, openPage, closeLeftovers, requireFixture, submitAllAndFinish} = require('./helpers');
 
 // Local reference: 10-40 s per test, the fresh attempt in beforeAll about 15 s.
 test.describe.configure({mode: 'default', timeout: 180000});
@@ -121,9 +121,7 @@ async function attempt(page, fresh) {
         await page.waitForURL(/attempt\.php/);
         const id = new URL(page.url()).searchParams.get('attempt');
         await open(page, `/mod/quiz/summary.php?attempt=${id}&cmid=${cmid}`);
-        await page.getByRole('button', {name: 'Submit all and finish'}).click();
-        await page.getByRole('dialog').getByRole('button', {name: 'Submit all and finish'}).click();
-        await page.waitForURL(/review\.php/, {timeout: 90000});
+        await submitAllAndFinish(page);
         await open(page, `/mod/quiz/view.php?id=${cmid}`);
     }
     await page.getByRole('button',

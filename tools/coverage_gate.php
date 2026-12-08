@@ -30,9 +30,11 @@
 
 // Standalone CI helper, not a file included by Moodle, so a MOODLE_INTERNAL check would be wrong.
 // phpcs:disable moodle.Files.MoodleInternal.MoodleInternalGlobalState
+// Command line only (#110): refused before any argument, path or file is touched, and without a
+// message - a web request learns nothing about the tool or the server.
 if (PHP_SAPI !== 'cli') {
     http_response_code(403);
-    die('This developer tool can only be run from the command line.');
+    exit(1);
 }
 
 if ($argc < 3) {

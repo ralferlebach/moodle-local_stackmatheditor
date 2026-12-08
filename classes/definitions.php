@@ -1022,6 +1022,19 @@ class definitions {
     }
 
     /**
+     * The limits of the matrix and vector choosers, for the browser.
+     *
+     * @return array min, max and default size.
+     */
+    public static function get_structured_dimension_contract(): array {
+        return [
+            'min' => self::MIN_STRUCTURED_DIMENSION,
+            'max' => self::MAX_STRUCTURED_DIMENSION,
+            'default' => self::DEFAULT_STRUCTURED_DIMENSION,
+        ];
+    }
+
+    /**
      * The site-wide maximum.
      *
      * @return int Dimension between MIN_STRUCTURED_DIMENSION and MAX_STRUCTURED_DIMENSION.
@@ -1138,6 +1151,9 @@ class definitions {
                 'pointnotation'
             ),
             'normFunction'     => self::get_norm_function(),
+            // The one dimension contract of the matrix and vector choosers (#113): the client
+            // takes its limits from here instead of keeping constants of its own.
+            'structuredDimension' => self::get_structured_dimension_contract(),
             // Accessible names of the editor's own controls, needed synchronously on page load.
             'strings'          => self::get_js_strings(),
         ];

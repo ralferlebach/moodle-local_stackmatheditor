@@ -452,7 +452,7 @@ define([
         try {
             result = tex2max.analyse(latex, convOpts);
             if (problems) {
-                Array.prototype.push.apply(problems, result.problems);
+                Array.prototype.push.apply(problems, result.problems.concat(result.notices || []));
             }
             return result.maxima;
         } catch (e) {
@@ -484,6 +484,17 @@ define([
     }
 
     /**
+     * Is the textarea read-only or disabled? Then it is not an answer that can still change.
+     *
+     * @param {HTMLTextAreaElement} textarea Textarea.
+     * @returns {boolean} True when the student cannot edit it.
+     */
+    function isLocked(textarea) {
+        return !!(textarea && (textarea.readOnly || textarea.disabled
+            || textarea.hasAttribute('readonly') || textarea.hasAttribute('disabled')));
+    }
+
+    /**
      * Build a multi-line MathQuill editor for a STACK textarea field.
      *
      * @param {HTMLTextAreaElement} textarea Source textarea.
@@ -504,7 +515,9 @@ define([
         this.convOpts = {
             commaDecimal: this.commaDecimal,
             defs: ctx.defs,
-            variableMode: this.varMode
+            variableMode: this.varMode,
+            // #106: a typed "×" is the cross product only where the question offers it.
+            crossProduct: !!(this.config && this.config.vector_products)
         };
 
         this.rows = [];
@@ -531,7 +544,55 @@ define([
             self.writeEditorState();
         }, $ta[0]);
         Bridge.guardStaleValidation($ta[0]);
+        this.watchLock();
     }
+
+    /**
+     * Step back when the textarea becomes read-only or disabled while the editor is on (#112).
+     *
+     * A script, a behaviour or a partial re-render may lock the answer after the editor was
+     * built. From then on nothing of the editor writes: pending syncs are cancelled, the flush
+     * on Check and Submit does nothing, and the textarea comes back as STACK rendered it.
+     *
+     * @returns {void}
+     */
+    EquivEditor.prototype.watchLock = function() {
+        var self = this;
+        var ta = this.$ta[0];
+
+        if (typeof window.MutationObserver !== 'function') {
+            return;
+        }
+        this.lockObserver = new window.MutationObserver(function() {
+            if (!self.locked && isLocked(ta)) {
+                self.lock();
+            }
+        });
+        this.lockObserver.observe(ta, {attributes: true, attributeFilter: ['readonly', 'disabled']});
+    };
+
+    /**
+     * Retire the editor in favour of the native, locked textarea.
+     *
+     * @returns {void}
+     */
+    EquivEditor.prototype.lock = function() {
+        this.locked = true;
+        if (this.syncTimer) {
+            clearTimeout(this.syncTimer);
+            this.syncTimer = null;
+        }
+        this.dirty = false;
+        if (this.lockObserver) {
+            this.lockObserver.disconnect();
+            this.lockObserver = null;
+        }
+        if (this.$wrap) {
+            this.$wrap.remove();
+        }
+        Toggle.showOriginal(this.$ta[0]);
+        dbg('locked: ' + (this.$ta.attr('name') || '') + ' - native textarea restored');
+    };
 
     /**
      * The chooser limit for this editor's slot.
@@ -643,6 +704,10 @@ define([
      * @returns {void}
      */
     EquivEditor.prototype.writeEditorState = function() {
+        if (this.locked || isLocked(this.$ta[0])) {
+            // A locked answer is not written to (#112).
+            return;
+        }
         if (this.isHidden() || !(this.dirty || this.syncTimer)) {
             return;
         }
@@ -665,6 +730,11 @@ define([
 
         var adopt = function(e) {
             var current = self.$ta.val();
+
+            if (self.locked) {
+                // Retired: the native textarea is all there is (#112).
+                return;
+            }
 
             if (current === self.lastwritten) {
                 return;
@@ -1205,6 +1275,13 @@ define([
             clearTimeout(this.syncTimer);
             this.syncTimer = null;
         }
+        if (this.locked || isLocked(this.$ta[0])) {
+            // Read-only or disabled meanwhile: the editor steps back instead of writing (#112).
+            if (!this.locked) {
+                this.lock();
+            }
+            return;
+        }
         var problems = [];
         var lines = this.rows.map(function(step) {
             var parts = step.fields.map(function(fieldData) {
@@ -1249,6 +1326,12 @@ define([
                 return;
             }
             var aname = $(this).attr('name') || '';
+            // Only an editable textarea gets an editor (#112), as for single-line inputs: a review
+            // page or a teacher-rendered answer shows the answer read-only, natively.
+            if (isLocked(this)) {
+                ctx.dbg('Skipping read-only textarea: ' + aname);
+                return;
+            }
             var aslot = ctx.extractSlot(aname);
             // Same rule as for single-line inputs: the slot map answers per question,
             // and where it says nothing the page default decides.

@@ -39,7 +39,7 @@
 
 const {test, expect} = require('@playwright/test');
 const {execFileSync} = require('child_process');
-const {env, loginAs, open, openPage, closeLeftovers, requireFixture} = require('./helpers');
+const {env, loginAs, open, openPage, closeLeftovers, requireFixture, submitAllAndFinish} = require('./helpers');
 
 test.describe.configure({mode: 'serial', timeout: 300000});
 
@@ -97,9 +97,7 @@ function grades(user, cmid) {
 async function finishAttempt(page, cmid) {
     const id = new URL(page.url()).searchParams.get('attempt');
     await open(page, `/mod/quiz/summary.php?attempt=${id}&cmid=${cmid}`);
-    await page.getByRole('button', {name: 'Submit all and finish'}).click();
-    await page.getByRole('dialog').getByRole('button', {name: 'Submit all and finish'}).click();
-    await page.waitForURL(/review\.php/, {timeout: 90000});
+    await submitAllAndFinish(page);
 }
 
 /**
@@ -194,9 +192,7 @@ async function freshAttempt(page, cmid) {
         await page.waitForURL(/attempt\.php/);
         const id = new URL(page.url()).searchParams.get('attempt');
         await open(page, `/mod/quiz/summary.php?attempt=${id}&cmid=${cmid}`);
-        await page.getByRole('button', {name: 'Submit all and finish'}).click();
-        await page.getByRole('dialog').getByRole('button', {name: 'Submit all and finish'}).click();
-        await page.waitForURL(/review\.php/, {timeout: 90000});
+        await submitAllAndFinish(page);
         await open(page, `/mod/quiz/view.php?id=${cmid}`);
     }
     await page.getByRole('button', {name: /Attempt quiz|Re-attempt quiz/}).click();
@@ -445,8 +441,13 @@ async function widgetFrame(page, n) {
  * @returns {Promise<void>}
  */
 async function dragJsx(page, n, pick, dx, dy, pause = 500) {
+    const first = await widgetFrame(page, n);
+    await first.frame.waitForFunction(() => window.JXG && Object.keys(window.JXG.boards).length > 0, null,
+        {timeout: 30000});
+    // Measured again once the board exists (#103): while it is built, the page above it can still
+    // move - the editor's toolbars are typeset late, other frames load - and a drag at the
+    // position measured before lands next to the point. That was the flaky retry of the 4.5 run.
     const {frame, box} = await widgetFrame(page, n);
-    await frame.waitForFunction(() => window.JXG && Object.keys(window.JXG.boards).length > 0, null, {timeout: 30000});
     const at = await frame.evaluate((i) => {
         const board = Object.values(window.JXG.boards)[0];
         const objects = board.objectsList.filter((o) => ['point', 'glider', 'slider'].includes(o.elType)
@@ -777,8 +778,8 @@ test.describe('STACK widgets next to the editor (#102, #103, #104)', () => {
             expect(r.stored['1:bp']).toBe('[1,1]');
             expect(r.after.point, `board restored (${mode})`).toEqual([1, 1]);
             // The custom field holds what the serializer wrote last, unchanged.
-            expect(r.posted['1:custom']).toBe(r.notes.custom);
-            expect(r.notes.custom).not.toBe('');
+            expect(r.posted['1:custom'], `custom field sent unchanged (${mode})`).toBe(r.notes.custom);
+            expect(r.notes.custom, `the board's serializer wrote the custom field (${mode})`).not.toBe('');
             // A replaced question: one flush per editor field, the editor shows the stored value.
             expect(r.after.flushes).toBe(r.after.editors);
             if (mode === 'on') {

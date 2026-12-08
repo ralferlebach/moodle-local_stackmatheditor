@@ -263,6 +263,14 @@ jobs:
           done
           grep -q 'Configuration records:' ci-logs/cli-diagnose_legacy_config.php.log
           grep -q 'Dry run - nothing changed' ci-logs/cli-repair_config.php.log
+      # #110: every command line script refuses a web request before it touches anything - the
+      # plugin's own guard for scripts that choose their config.php, Moodle's for the others.
+      # PHP's built-in server, register_argc_argv on and off, synthetic files and this CI site only.
+      - name: CLI scripts refuse web requests (#110)
+        if: ${{ always() }}
+        run: |
+          set -o pipefail
+          bash plugin/tests/security/cli_guard_smoke.sh --moodle="$PWD/moodle" 2>&1 | tee ci-logs/cli-guard-smoke.log
       - name: Collect error summary
         if: ${{ always() }}
         run: |

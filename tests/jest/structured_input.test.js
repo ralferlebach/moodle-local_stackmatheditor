@@ -55,15 +55,15 @@ describe('structured model', () => {
         expect(() => Model.createMatrix(2, 0)).toThrow();
         expect(() => Model.createMatrix(-1, 2)).toThrow();
         expect(() => Model.createMatrix(2.5, 2)).toThrow();
-        expect(() => Model.createMatrix(Model.MAX_DIMENSION + 1, 2)).toThrow();
+        expect(() => Model.createMatrix(Model.getLimits().max + 1, 2)).toThrow();
         expect(() => Model.createVector(0, 'row')).toThrow();
         expect(() => Model.createVector(3, 'diagonal')).toThrow();
     });
 
     test('the limit is one number for the UI and the model', () => {
-        expect(Model.isValidDimension(Model.MAX_DIMENSION)).toBe(true);
-        expect(Model.isValidDimension(Model.MAX_DIMENSION + 1)).toBe(false);
-        expect(Model.QUICK_PICK_SIZE).toBeLessThanOrEqual(Model.MAX_DIMENSION);
+        expect(Model.isValidDimension(Model.getLimits().max)).toBe(true);
+        expect(Model.isValidDimension(Model.getLimits().max + 1)).toBe(false);
+        expect(Model.QUICK_PICK_SIZE).toBeLessThanOrEqual(Model.getLimits().max);
     });
 
     test('a ragged model is invalid', () => {
@@ -429,7 +429,7 @@ describe('the configured maximum (#76)', () => {
         expect(Model.clampDimension(0)).toBe(Model.QUICK_PICK_SIZE);
         expect(Model.clampDimension(null)).toBe(Model.QUICK_PICK_SIZE);
         expect(Model.clampDimension('nonsense')).toBe(Model.QUICK_PICK_SIZE);
-        expect(Model.clampDimension(999)).toBe(Model.MAX_DIMENSION);
+        expect(Model.clampDimension(999)).toBe(Model.getLimits().max);
     });
 
     test('the grid offers exactly the configured number of rows and columns', () => {

@@ -5844,6 +5844,17 @@ var __assign = (this && this.__assign) || function () {
         };
         MathBlock.prototype.chToCmd = function (ch, options) {
             var cons;
+            // A fullwidth form an East Asian IME commits (U+FF01-U+FF5E, U+3000) is the
+            // ASCII character it stands for: a digit stays a digit, a letter a letter.
+            if (ch.length === 1) {
+                var code = ch.charCodeAt(0);
+                if (code >= 0xff01 && code <= 0xff5e) {
+                    ch = String.fromCharCode(code - 0xfee0);
+                }
+                else if (code === 0x3000) {
+                    ch = ' ';
+                }
+            }
             // exclude f because it gets a dedicated command with more spacing
             if (ch.match(/^[a-eg-zA-Z]$/))
                 return new Letter(ch);
@@ -9616,6 +9627,102 @@ var __assign = (this && this.__assign) || function () {
         };
         return class_13;
     }(NthRoot));
+    // Mathematical characters typed directly - a keyboard layout (AltGr+Komma gives
+    // the middle dot on Linux), a long press, the character viewer or an IME
+    // commit. Each becomes the command the corresponding key already writes, so it
+    // is the same structure in the editor. Characters without a clear mathematical
+    // meaning are not mapped here.
+    LatexCmds['\u221b'] = LatexCmds.cbrt;
+    LatexCmds['\u221c'] = /** @class */ (function (_super) {
+        __extends(class_14, _super);
+        function class_14() {
+            return _super !== null && _super.apply(this, arguments) || this;
+        }
+        class_14.prototype.createLeftOf = function (cursor) {
+            _super.prototype.createLeftOf.call(this, cursor);
+            new Digit('4').createLeftOf(cursor);
+            cursor.controller.moveRight();
+        };
+        return class_14;
+    }(NthRoot));
+    LatexCmds['\u00b7'] = LatexCmds['\u22c5'] = LatexCmds.cdot;
+    LatexCmds['\u2044'] = CharCmds['/'];
+    // The full build only: the basic build has no logic and set symbols.
+    if (LatexCmds.iff)
+        LatexCmds['\u21d4'] = LatexCmds.iff;
+    // U+228A/U+228B are the proper subset and superset ("with not equal to"),
+    // which the full build maps to \not\subseteq: a different relation.
+    if (LatexCmds.subset)
+        LatexCmds['\u228a'] = LatexCmds.subset;
+    if (LatexCmds.supset)
+        LatexCmds['\u228b'] = LatexCmds.supset;
+    (function () {
+        // Superscript signs, parentheses and letters: consecutive characters join
+        // one exponent, like the superscript digits (x, superscript minus, one ->
+        // x^{-1}). Likewise the subscripts: x, subscript one, two -> x_{12}.
+        var sup = {
+            '\u207a': '+',
+            '\u207b': '-',
+            '\u207c': '=',
+            '\u207d': '(',
+            '\u207e': ')',
+            \u207f: 'n',
+            \u2071: 'i'
+        };
+        var sub = {
+            '\u208a': '+',
+            '\u208b': '-',
+            '\u208c': '=',
+            '\u208d': '(',
+            '\u208e': ')',
+            \u2090: 'a',
+            \u2091: 'e',
+            \u2092: 'o',
+            \u2093: 'x',
+            \u2095: 'h',
+            \u2096: 'k',
+            \u2097: 'l',
+            \u2098: 'm',
+            \u2099: 'n',
+            \u209a: 'p',
+            \u209b: 's',
+            \u209c: 't',
+            \u1d62: 'i',
+            \u2c7c: 'j'
+        };
+        for (var d = 0; d <= 9; d++)
+            sub[String.fromCharCode(0x2080 + d)] = '' + d;
+        Object.keys(sup).forEach(function (ch) {
+            LatexCmds[ch] = function () { return new LatexFragment('^' + sup[ch]); };
+        });
+        Object.keys(sub).forEach(function (ch) {
+            LatexCmds[ch] = function () { return new LatexFragment('_' + sub[ch]); };
+        });
+        // The vulgar fractions besides one quarter, one half and three quarters.
+        var fractions = {
+            '\u2150': [1, 7],
+            '\u2151': [1, 9],
+            '\u2152': [1, 10],
+            '\u2153': [1, 3],
+            '\u2154': [2, 3],
+            '\u2155': [1, 5],
+            '\u2156': [2, 5],
+            '\u2157': [3, 5],
+            '\u2158': [4, 5],
+            '\u2159': [1, 6],
+            '\u215a': [5, 6],
+            '\u215b': [1, 8],
+            '\u215c': [3, 8],
+            '\u215d': [5, 8],
+            '\u215e': [7, 8]
+        };
+        Object.keys(fractions).forEach(function (ch) {
+            var f = fractions[ch];
+            LatexCmds[ch] = function () {
+                return new LatexFragment('\\frac{' + f[0] + '}{' + f[1] + '}');
+            };
+        });
+    })();
     var DiacriticAbove = /** @class */ (function (_super) {
         __extends(DiacriticAbove, _super);
         function DiacriticAbove(ctrlSeq, html, textTemplate) {
@@ -10084,14 +10191,14 @@ var __assign = (this && this.__assign) || function () {
     }(DelimsNode));
     LatexCmds.binom = LatexCmds.binomial = Binomial;
     LatexCmds.choose = /** @class */ (function (_super) {
-        __extends(class_14, _super);
-        function class_14() {
+        __extends(class_15, _super);
+        function class_15() {
             return _super !== null && _super.apply(this, arguments) || this;
         }
-        class_14.prototype.createLeftOf = function (cursor) {
+        class_15.prototype.createLeftOf = function (cursor) {
             LiveFraction.prototype.createLeftOf.call(this, cursor);
         };
-        return class_14;
+        return class_15;
     }(Binomial));
     var MathFieldNode = /** @class */ (function (_super) {
         __extends(MathFieldNode, _super);
@@ -10753,11 +10860,11 @@ var __assign = (this && this.__assign) || function () {
      * the parse instead of being silently accepted.
      */
     LatexCmds.begin = /** @class */ (function (_super) {
-        __extends(class_15, _super);
-        function class_15() {
+        __extends(class_16, _super);
+        function class_16() {
             return _super !== null && _super.apply(this, arguments) || this;
         }
-        class_15.prototype.parser = function () {
+        class_16.prototype.parser = function () {
             var string = Parser.string;
             var regex = Parser.regex;
             return string('{')
@@ -10773,7 +10880,7 @@ var __assign = (this && this.__assign) || function () {
                     .skip(string('\\end{' + env + '}'));
             });
         };
-        return class_15;
+        return class_16;
     }(MathCommand));
     /**
      * Find the matrix the cursor is inside, if any.

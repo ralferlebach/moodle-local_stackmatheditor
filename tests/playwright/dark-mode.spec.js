@@ -32,7 +32,7 @@
 
 const {test, expect} = require('@playwright/test');
 const AxeBuilder = require('@axe-core/playwright').default;
-const {env, loginAs, open, openPage, closePage, closeLeftovers, optionalSkip} = require('./helpers');
+const {env, loginAs, open, openPage, closePage, closeLeftovers, optionalSkip, moodleJsReady} = require('./helpers');
 
 test.describe.configure({mode: 'serial', timeout: 120000});
 test.afterEach(closeLeftovers);
@@ -51,6 +51,9 @@ async function switchToDark(page) {
     if (!await toggle.count()) {
         return false;
     }
+    // The menu is a Bootstrap dropdown: a click before Moodle's page JavaScript is ready opens
+    // nothing, and the item below is never shown.
+    await moodleJsReady(page);
     await toggle.click();
     // The choice is stored as a user preference through the routed API; the next page is
     // rendered from it, so the test waits for that request rather than for a fixed time.

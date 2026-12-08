@@ -34,7 +34,7 @@
 
 const {test, expect} = require('@playwright/test');
 const AxeBuilder = require('@axe-core/playwright').default;
-const {env, loginAs, open, requireFixture} = require('./helpers');
+const {env, loginAs, open, requireFixture, moodleJsReady} = require('./helpers');
 
 test.describe.configure({mode: 'serial', timeout: 120000});
 
@@ -213,6 +213,7 @@ test('the configuration page in a right-to-left page', async({page}, info) => {
     requireFixture(test, await page.locator('html[dir="rtl"]').count() > 0, 'the right-to-left language pack "he"');
 
     const button = page.locator('a[href="#sme-question-preview"]');
+    await moodleJsReady(page);
     await button.click();
     await expect(page.locator('#sme-question-preview')).toBeVisible();
     await info.attach('rtl-configure', {body: await page.screenshot({fullPage: true}), contentType: 'image/png'});

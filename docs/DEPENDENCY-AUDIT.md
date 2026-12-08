@@ -1,10 +1,11 @@
 # Dependency audit - 1.4.0
 
 Recorded 6 October 2026 against version 2026100603, with `npm audit` on the two lock files the
-repository carries (#69). Re-run on 8 October 2026 for 1.4.0 (build 2026100801): the same result -
-no runtime finding, `tests/playwright` without findings, the same 34 accepted findings in
-`tests/jest`. The vendored MathQuill build is unchanged (0.10.1-sme.6). Neither package is part of the plugin a site installs: everything under
-`tests/` is excluded from the release archive by `.gitattributes`.
+repository carries (#69). Re-run on 8 October 2026 for build 2026100801, and again on
+7 December 2026 for build 2026120700 (results below). Neither package is part of the plugin a site
+installs: everything under `tests/` is excluded from the release archive by `.gitattributes`.
+The vendored MathQuill build is now 0.10.1-sme.7 (#106); its provenance and checksums are in
+`thirdparty/readme_moodle.txt`.
 
 ## What would ship
 
@@ -25,26 +26,29 @@ removed as a dependency, and the NVDA workflow and a local run call it through `
 version. With `@guidepup/guidepup` 0.33.0 and `@guidepup/playwright` 0.19.1 the tree has ten
 packages and no finding.
 
-### tests/jest - 34 findings, accepted
+### tests/jest - 18 findings, accepted (7 December 2026)
 
-All 34 trace back to two packages deep inside Jest 29:
+`npm audit fix` without `--force` updated two transitive packages (`cross-spawn` 7.0.6 → 7.1.2,
+`ws` 8.21.3 → 8.23.1). The two advisories recorded in October (braces GHSA-vfj7-8cjw-p6xm,
+sprintf-js GHSA-hp3w-g68c-fv3c) no longer appear. What remains is one advisory:
 
 | Advisory | Package | Severity | Path | Fixed version |
 |---|---|---|---|---|
-| [GHSA-vfj7-8cjw-p6xm](https://github.com/advisories/GHSA-vfj7-8cjw-p6xm) | braces 3.0.3 | high | jest > @jest/core > micromatch > braces | none (all versions ≤ 3.0.3 affected) |
-| [GHSA-hp3w-g68c-fv3c](https://github.com/advisories/GHSA-hp3w-g68c-fv3c) | sprintf-js 1.0.3 | moderate | jest > babel-plugin-istanbul > js-yaml > argparse > sprintf-js | none (all versions ≤ 1.1.3 affected) |
+| [GHSA-c6wh-w8c3-cv3g](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g) | glob ≤ 14.0.5 | moderate | jest > @jest/core / babel-plugin-istanbul / jest-runtime > glob 7 | glob 14.0.6+, needs a Jest major |
 
-The other 32 entries are the Jest packages that depend on these two and inherit the rating.
+The other 17 entries are the Jest packages that depend on glob and inherit the rating.
 
-**Assessment:** accepted for development use. Both are denial-of-service issues that need crafted
-input - a pathological glob pattern for braces, a hostile format string for sprintf-js. The test
-runner only ever processes this repository's own configuration and test files, never untrusted
-input, and it never runs on a site. There is no patched version of either package to move to;
-`npm audit fix` changes nothing, and `--force` would mean a Jest major release the suite is not
-written for.
+**Assessment:** accepted for development use. The advisory concerns an absolute `ignore`
+pattern being bypassed when the root path contains braces; the test runner only processes this
+repository's own files from a path without braces, never untrusted input, and never runs on a
+site. `npm audit fix --force` would mean a Jest major release the suite is not written for.
 
 **Not a runtime blocker.** The release evidence workflow gates on the runtime audit only
 (`--omit=dev`) and records the full audit as evidence.
+
+    tests/jest        npm audit             18 moderate (glob, see above)
+    tests/jest        npm audit --omit=dev  0 vulnerabilities
+    tests/playwright  npm audit             0 vulnerabilities
 
 ## Re-running
 

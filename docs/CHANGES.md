@@ -8,7 +8,7 @@ Version numbers follow `version.php`: the release name (`1.4.0`) and the build
 (`YYYYMMDDNN`).
 
 
-1.4.0 (2026110300) - stable
+1.4.0 (2026120700) - stable
 ----------------------------
 
 1.3.0 (build 2026100700) was published on 7 October 2026. 1.4.0 adds the security, privacy,
@@ -16,8 +16,82 @@ lifecycle, backup and data integrity fixes below, found in the reviews of 8 Octo
 build 2026100800 with these fixes under the release name 1.3.0 existed for testing only. Build
 2026100801 of 1.4.0 was never published; build 2026110200 adds the fixes of the re-audit of
 2 November 2026 (#97 - #101); build 2026110201 those of its follow-up (#102 - #104); build
-2026110300 only tests and the CI of the re-audit of 3 November 2026 (#105). No database change
-since 2026100801, no change of the editor's code since 2026110201.
+2026110300 only tests and the CI of the re-audit of 3 November 2026 (#105); build 2026120700 the
+work of the re-audit of 30 November 2026 (#106) and of the MDL Shield follow-up of 7 December 2026
+(#109 - #116). No database change since 2026100801.
+
+### Changed (build 2026120700)
+
+* Typed mathematical characters (#106). A character a keyboard layout, a long press, the
+  character viewer or an IME commits means what the corresponding key or button means: `1+3·x`
+  is `1+3*x`, `x²` is `x^2`, `x¹²` one exponent, `x₁₂` one index, `½` a fraction, fullwidth IME
+  forms are their ASCII characters. MathQuill 0.10.1-sme.7 maps them while typing; the converter
+  normalises pasted and legacy LaTeX with the same table (amd/src/unicode_map.js). A character
+  without a contract is not guessed: it goes to STACK unchanged and the editor says why (`≈`,
+  `°`, primes, `ℯ`/`ⅈ`, arrows, anything else). `×` is the cross product only where the question
+  offers the vector group, between two numbers always the product. Inventory and decisions:
+  docs/UNICODE.md; manual check on real keyboards: docs/MANUAL-ACCEPTANCE.md, section 2a.
+* MathQuill 0.10.1-sme.7: fork commit 0df67d6a on top of sme.6 (thirdparty/readme_moodle.txt).
+* Matrices and vectors up to 20 (#113). The browser stopped at 10 although the server allowed
+  20; the limits now come from the server (`definitions::get_structured_dimension_contract()`,
+  exported as `structuredDimension`). The site setting refuses values outside 2 - 20 like the
+  configuration form. A structure larger than the chooser allows is not cut down by it; points
+  keep their own limit of 10 coordinates. The 20 x 20 grid fits a 360 px screen.
+* One MathJax v2 compatibility layer (#116): `mathjax_shim` is the contract, `mathjax_compat`
+  forwards to it. A native MathJax 2 Hub is never replaced; on MathJax 3/4 one Hub is installed
+  once and kept; one poll per page, ended at once on success; Queue callbacks run after the
+  typeset queued before them. MathQuill is loaded once; window.$ is no longer set, window.jQuery
+  only where missing (MathQuill's interface 2 needs it).
+
+### Fixed (build 2026120700)
+
+* Names on the configuration page (#109): quiz, adaptive quiz and question names in the
+  headings and the form go through `format_string()` with their own context (module, question
+  bank category): multilang works, markup is not rendered. Navigation and page heading keep
+  getting the stored name, as core formats them itself.
+* Developer and test scripts refuse web requests (#110) before they read an argument, include a
+  file or touch a file or the database. Inventory: docs/CLI-SCRIPTS.md; smoke test:
+  tests/security/cli_guard_smoke.sh (dev CI, job "Quality").
+* Question preview (#111): a question id is no longer read as a course module id. Only the
+  page's own course module counts, and on the preview only if its quiz uses the question (or its
+  adaptive quiz draws from the question's category); else the site defaults apply. The preview
+  page itself had no editor: Moodle gives preview.php the page type
+  `question-bank-previewquestion-preview`, which the list did not contain; it does now, as the
+  README's support table always said.
+* Read-only answers (#112): a read-only or disabled equiv/textarea input (the review) gets no
+  editor; a textarea locked while its editor is on gets the native field back and nothing is
+  written. The relation-system editor no longer writes its own spelling of an untouched answer at
+  start, and a value a script writes before the pre-fill is kept.
+* Legacy diagnosis (#114): `cli/diagnose_legacy_config.php` reports every duplicate scope (also
+  several of one course module, a quiz default as NULL and 0 together), the row the upgrade and
+  the repair keep, and whether the schema already enforces one row per scope. Read-only, fixed
+  number of queries.
+* Configure links (#115): language strings go in as text nodes, ids only as digits into
+  selectors; icon links have an explicit accessible name.
+
+### Tests and CI (build 2026120700)
+
+* New: Jest unicode_106, configure_links_115, readonly_init_112, dimension_contract_113,
+  mathjax_lifecycle_116; PHPUnit configure_page_test, preview_context_test, dimension_contract_test,
+  legacy_diagnosis_test; Playwright unicode, readonly-review, dimension, mathjax-lifecycle; the
+  CLI guard smoke test; 13 new math contracts run through STACK and Maxima.
+* playwright.yml has a Firefox job (R6) with the suites that do not depend on Chromium-only APIs.
+* `interop.spec.js` measures a JSXGraph board again once it exists before dragging (#103): the
+  layout above it can still move while it is built, and the drag then missed the point - the
+  flaky retry of the 4.5 run.
+* Runs with other plugins (R5): `tests/playwright/plugins/` (SME_PLUGINS=1) with a
+  mod_geogebra activity journey, editor on and off.
+* The main pipeline (full matrix, upgrade, concurrent writes, coverage) can be run by hand on the
+  development candidate (workflow_dispatch, #96).
+* The seed creates 30 students and a quiz for the dimension cases (SME_DIMENSION_CMID).
+* Two harness races found in the full local runs, both independent of the plugin: `loginAs()`
+  waits until the login page's own AJAX (the media player's language request, sent with the
+  guest session) is done before it submits - otherwise that request could arrive after the login,
+  start a new session and replace the cookie ("Your session has timed out"). Finishing an attempt
+  goes through `submitAllAndFinish()`, which accepts both Moodle's confirmation dialog and the
+  direct submission that happens when the click comes before the dialog module is loaded. The
+  right-to-left configuration test waits for Moodle's page JavaScript (`moodleJsReady()`, the
+  `M.util.pending_js` check Behat uses) before it opens the preview collapse.
 
 ### Tests and CI (build 2026110300)
 

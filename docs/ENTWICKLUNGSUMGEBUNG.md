@@ -370,6 +370,11 @@ Before finishing:
 | Testseite: STACK-Fragen zeigen „unexpected internal error … marked as broken during editing or import", kein Editor | Beim Import validiert STACK jede Frage mit dem CAS; auf einer frisch installierten Seite ist `maximacommand` leer. `seed.php` richtet den CAS jetzt vor dem Import ein und bricht ab, falls eine Frage als defekt markiert wird |
 | Last-Test: „POST start attempt" scheitert oder dauert > 100 s | Kalter CAS: alle simulierten Studierenden starten gleichzeitig, jeder Start instanziiert zehn STACK-Fragen mit frischem Maxima. `seed.php` wärmt den CAS-Ergebnis-Cache vorher an (lokal gemessen: kalt ~108 s je Start, vorgewärmt 0,5–2,6 s) |
 | Playwright/Last-Workflow: „Environment variable SME_… is not set" | Variablen aus `seed.php` erreichen `$GITHUB_ENV` nur, wenn der `sed`-Filter Ziffern im Namen zulässt (`[A-Z_][A-Z0-9_]*`) |
+| Grunt: `amd/build` weicht ab, obwohl nur ein Modul geändert wurde | Moodle-Baum ohne Shrinkwrap installiert (neuerer terser minifiziert anders): im Moodle-Root `npm ci` (nicht `npm install`); 4.5 verlangt terser 5.11.0 |
+| STACK-PHPUnit-Tests übersprungen oder CAS-Fehler in PHPUnit | `QTYPE_STACK_TEST_CONFIG_*`-Konstanten fehlen in `config.php` (Plattform, `MAXIMACOMMAND`, `CASTIMEOUT`, `CASRESULTSCACHE`='none'); STACK liest sie nur im PHPUnit-Lauf |
+| Playwright: Spec unter `tests/playwright/plugins/` läuft nicht | Absichtlich: nur mit `SME_PLUGINS=1` auf einer Site mit `mod_geogebra`, nach `plugins/seed-plugins.php` |
+| Playwright: Klick landet auf einem Overlay | Nutzer-Tour der Moodle-Startseite; auf Testsites Nutzer-Touren deaktivieren |
+| Playwright: einzelne Tests nur im Gesamtlauf rot | Last durch parallele PHPUnit-/Browserläufe oder einen Sync während des Laufs; Idle-Performance reagiert auf das Cursor-Blinken von MathQuill. Einzeln wiederholen, bevor man den Code verdächtigt |
 
 ---
 

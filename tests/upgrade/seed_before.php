@@ -37,6 +37,13 @@
 // This script runs from a checkout outside the Moodle tree and is told where Moodle is, so the
 // usual literal config.php path cannot be used; the sniff that expects it is off for this file.
 // phpcs:disable moodle.Files.MoodleInternal.MoodleInternalGlobalState
+// Command line only (#110): refused before any argument, path, file or database is touched.
+// Moodle's own CLI check comes later, inside config.php, and this script decides which
+// config.php that is.
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit(1);
+}
 define('CLI_SCRIPT', true);
 
 $moodle = $argv[1] ?? '';
