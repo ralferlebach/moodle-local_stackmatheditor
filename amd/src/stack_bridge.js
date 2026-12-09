@@ -25,7 +25,11 @@
  *   original input without raising events. All of them run in a capture-phase listener before
  *   a form is submitted (and already on pointerdown of a submit button), so "Check" and
  *   "Submit" never send a value that a pending debounced sync has not written yet. The native
- *   event path is not touched: no preventDefault, no own submit logic.
+ *   event path is not touched, with one exception (#108): a flush function may report an edit
+ *   it could not write ({hold, show}). Then the click of that submit control - or the submit
+ *   event of a form without a control - is cancelled once, and the editor shows why; the same
+ *   control pressed again goes through with the last written value. Nothing else is cancelled,
+ *   and no editor that writes normally ever holds a control.
  * - guardStaleValidation(): STACK shows an "invalid" AJAX response without checking whether
  *   it still belongs to the current value. A slow response for a transient state such as
  *   "(2)/()" can therefore arrive after the final "(1)/(6)" was validated and overwrite it.
@@ -40,7 +44,7 @@
  *                                keyup Enter mirror on the original input;
  * - stackmatheditor:beforecheck  on a STACK Check button, after all editors were flushed;
  * - stackmatheditor:beforesubmit on the form, after all editors were flushed.
- * The editor never cancels, replaces or isolates the native events.
+ * Apart from the hold above, the editor never cancels, replaces or isolates the native events.
  *
  * @module     local_stackmatheditor/stack_bridge
  * @copyright  2026 Ralf Erlebach
@@ -171,14 +175,47 @@ define([], function() {
      * Run every registered flush function. Errors of one editor never stop the others.
      */
     function flushAll() {
+        var held = [];
         prune();
         flushers.slice().forEach(function(entry) {
+            var result = null;
             try {
-                entry.fn();
+                result = entry.fn();
             } catch (e) {
                 // A broken editor must not block the submission of the others.
+                result = null;
+            }
+            if (result && typeof result.hold === 'string' && result.hold !== entry.acked) {
+                held.push({entry: entry, result: result});
             }
         });
+        return held;
+    }
+
+    /**
+     * Cancel a submit once when an editor holds an edit it could not write (#108).
+     *
+     * The editors' tokens are remembered: the same press again (same unwritten edit) goes on.
+     *
+     * @param {Array} held Results of flushAll().
+     * @param {Event} e The click or submit event.
+     * @returns {boolean} True when the event was cancelled.
+     */
+    function holdOnce(held, e) {
+        if (!held.length) {
+            return false;
+        }
+        held.forEach(function(h) {
+            h.entry.acked = h.result.hold;
+        });
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        try {
+            held[0].result.show();
+        } catch (err) {
+            // The notice is a courtesy; the hold itself already happened.
+        }
+        return true;
     }
 
     /**
@@ -230,14 +267,21 @@ define([], function() {
         // Click (mouse or keyboard) on a STACK Check button: announce the check.
         document.addEventListener('click', function(e) {
             var control = submitControl(e.target);
-            if (control && isCheckButton(control)) {
-                flushAll();
+            if (!control) {
+                return;
+            }
+            if (holdOnce(flushAll(), e)) {
+                return;
+            }
+            if (isCheckButton(control)) {
                 emit(control, 'beforecheck', {name: control.getAttribute('name')});
             }
         }, true);
         // The form data set is built after the submit event, so this is the last safe moment.
         document.addEventListener('submit', function(e) {
-            flushAll();
+            if (holdOnce(flushAll(), e)) {
+                return;
+            }
             emit(e.target, 'beforesubmit', {
                 submitter: e.submitter ? e.submitter.getAttribute('name') : null
             });
@@ -251,7 +295,9 @@ define([], function() {
      * switched off must not write at all, because then the original input is what the student
      * sees and edits (#100).
      *
-     * @param {Function} fn Writes the editor state into the original input without events.
+     * @param {Function} fn Writes the editor state into the original input without events. It may
+     *     return {hold: string, show: Function} for an edit it could not write: the submit is held
+     *     once per hold token, and show() tells the student (#108).
      * @param {HTMLElement} [el] The original input the function writes into. With it, a second
      *     registration for the same input replaces the first, and the entry ends with the input.
      * @returns {Function} Removes this registration.

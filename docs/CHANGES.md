@@ -8,7 +8,7 @@ Version numbers follow `version.php`: the release name (`1.4.0`) and the build
 (`YYYYMMDDNN`).
 
 
-1.4.0 (2026120801) - stable
+1.4.0 (2026120802) - stable
 ----------------------------
 
 1.3.0 (build 2026100700) was published on 7 October 2026. 1.4.0 adds the security, privacy,
@@ -20,8 +20,57 @@ build 2026100800 with these fixes under the release name 1.3.0 existed for testi
 work of the re-audit of 30 November 2026 (#106) and of the MDL Shield follow-up of 7 December 2026
 (#109 - #116); build 2026120800 the work of the re-audit of 8 December 2026 (#71, #96 - #125,
 including the formula features #107 and #108); build 2026120801 makes the plugin one component
-again and hardens the free-text editors (re-audit "one plugin" of 8 December 2026). No database
-change since 2026100801.
+again and hardens the free-text editors (re-audit "one plugin" of 8 December 2026); build
+2026120802 keeps free-text edits that cannot be written and repairs the quality and SAST jobs
+(re-audit of 9 December 2026). No database change since 2026100801.
+
+### Fixed (build 2026120802)
+
+- The formatted free-text editor no longer drops an edit it cannot write (#108, #107): content the
+  answer's format cannot hold, or more than its `maxlength`, stays in the editor with the reason
+  and is kept for the tab. Check, Next and "Finish attempt ..." are held once and then go on with
+  the last saved answer; the edit comes back when the editor starts again on that answer.
+  "Edit as plain text" is held once and then shows the edit below the answer; a locked or removed
+  editor shows it, too (docs/FREETEXT-FORMULAS.md, item 13). Before, a failed write was treated
+  as a flush, and switching to plain text discarded the edit.
+- PHPDoc: parameter types are written `mixed[]` / `string[]` instead of `array<...>` generics,
+  which Moodle's PHPDoc checker (local_moodlecheck 1.3.2) does not read (19 functions reported in
+  5 files; all 25 such tags in 7 files changed;
+  dev CI run 48266155421, job Quality).
+- Coding style: two inline comments in `tests/playwright/seed.php` start with a capital letter.
+
+### Tests, CI and quality (build 2026120802)
+
+- Psalm (#121): `psalm-bootstrap.php` puts the SAST tools' class loader back in front of Moodle's.
+  Moodle's composer loader registered itself first, so Psalm 5 got Moodle's php-parser 5 and
+  crashed (dev CI run 48266155421, both SAST cells). The CI logs the tool versions and which file
+  the parser class comes from (`psalm-loaders.php`). `run-psalm.sh` makes the report directory
+  absolute before it changes directory and removes an older report before every run, so a run
+  that writes no report is never judged by an old one. The Psalm exceptions are scoped to the
+  files they cover, with their sizes (`psalm-exceptions.xml.inc`, docs/SAST.md);
+  `sast_checks_test.sh` has three more cases (relative report directory, an old report next to a
+  failing run, the loader order).
+- New: `freetext_unwritten_108.test.js` (Jest, 12 cases) and `freetext_unwritten.spec.js`
+  (Playwright, 3 cases on 4.5 and 5.3 with a real overlong answer). The load-failure case of
+  `freetext_tiny.spec.js` records Moodle's pending markers and sends Check.
+- New harnesses: `tests/release/legacy/legacy_smoke.sh` (Moodle 4.5 with STACK 4.12.0, which has
+  no free-text input; README states what is tested) and `keyboard-xkb.spec.js` with
+  `tests/release/xkb/run-xkb.sh` (typed characters with the German layout under X11: AltGr+2,
+  AltGr+3, AltGr+comma, AltGr+Shift+comma).
+- `dimension.spec.js` (20 x 3 by pointer drag): the test measures the grid only once the page has
+  stopped moving and releases only with "20 × 3" on the label. On 5.3 the document once scrolled
+  113 px between measuring and releasing, and the release then really was over row 15; the
+  chooser chose what was under the pointer. `freetext_tiny.spec.js` centres the editor without
+  animation before double-clicking a formula object: on 5.3 Playwright's scrolling left it under
+  the fixed navigation bar or still moving, and no double click was performed (trace).
+- Docs: README (STACK versions: declared minimum, tested versions, free text from 4.13.0),
+  SECURITY.md (published release line, archive content), INTEROP.md (radians and native Parsons
+  drags are covered), OPENSSF-PASSING/-BASELINE-L1 (#42/#60/#61 not met yet, six binaries,
+  prepared texts), SUPPLY-CHAIN.md (Scorecard scan historical, Coveralls active), SAST.md
+  (dispositions of the Semgrep findings in development code).
+- A local quality gate with the CI's own tools and versions runs before every delivery
+  (moodle-plugin-ci 4.5.13: phplint, codechecker, phpdoc, savepoints, validate, mustache, grunt
+  amd/stylelint/gherkinlint; actionlint, zizmor, the workflow tests, Jest).
 
 ### Changed (build 2026120801)
 

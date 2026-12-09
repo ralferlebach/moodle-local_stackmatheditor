@@ -390,7 +390,7 @@ $interopggbcm = local_stackmatheditor_seed_optional_quiz(
     'SME Interop GeoGebra Quiz',
     ['interop/stack_geogebra_watch.xml', 'interop/stack_geogebra_input.xml', 'stack_algebraic.xml']
 );
-// #103 AK05: STACK's bind_list_of with a mixed list (point, slider, point) next to an editor.
+// Issue #103 AK05: STACK's bind_list_of with a mixed list (point, slider, point) next to an editor.
 $interopjsxlistcm = local_stackmatheditor_seed_optional_quiz(
     $gen,
     $course,
@@ -398,7 +398,7 @@ $interopjsxlistcm = local_stackmatheditor_seed_optional_quiz(
     'SME Interop JSXGraph List Quiz',
     ['interop/stack_jsxgraph_mixed_list.xml', 'stack_algebraic.xml']
 );
-// #102 AK04/AK06: an angle in radians from a local applet (no geogebra.org material), and a second
+// Issue #102 AK04/AK06: an angle in radians from a local applet (no geogebra.org material), and a second
 // board on the same page, next to an algebraic input with the editor.
 $interopggbanglecm = local_stackmatheditor_seed_optional_quiz(
     $gen,

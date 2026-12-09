@@ -31,6 +31,26 @@ also when the analysis failed. The existing PHP/database/browser matrix is uncha
 | micaherne/phpstan-moodle | 1.1.0 | Moodle's component class loader, standard libraries and class aliases, without a database; supports the 5.x `public/` layout |
 | vimeo/psalm | 5.26.1 | Psalm 6 and 7 need PHP >= 8.3.16; 5.26 runs on the 8.3 of every runner |
 
+**Class loaders (CI run 48266155421).** `psalm-bootstrap.php` loads Moodle's standard libraries,
+and with them Moodle's composer autoloader, which registers itself in front of every loader
+already there. Moodle's `vendor/` holds nikic/php-parser 5 (for PHPUnit); Psalm 5.26 is built on
+php-parser 4 (4.19.5 in the lock file). So Psalm got Moodle's parser classes and crashed
+(`Emulative::__construct(): Argument #1 ($phpVersion) must be of type ?PhpParser\PhpVersion,
+array given`, file `moodle/vendor/nikic/php-parser/...`). Since build 2026120802 the bootstrap
+puts the tools' loader back in front once Moodle is loaded; Moodle's own classes are not in the
+tools' vendor and still come from Moodle. The CI step "SAST tool versions and class loaders" logs
+`composer show` for the tools and `psalm-loaders.php`: every composer loader in order, its
+php-parser version, and the file the parser class is really loaded from (exit 1 if it is not the
+tools' own).
+
+**Local runs are not the CI's composer setup.** In the development container `composer install`
+cannot download the dists (`codeload.github.com` is refused by its network proxy), so the tools
+run as phars of the same versions, which carry their own, prefixed dependencies and cannot show a
+loader collision. The order itself was checked locally with a composer class loader over a copy
+of php-parser against Moodle 4.5.17 and 5.3.2: before the change the parser class came from
+Moodle's vendor (exit 1), after it from the tools' vendor (exit 0). The CI result of the composer
+setup is the proof that counts.
+
 Local evidence run (Psalm and PHPStan as phars of the same versions): Moodle 4.5.17
 (9bf85a81cca25af2547355ad8950c40118567833) and Moodle 5.3.2
 (07e0b772dd712500fb508b6c0515da33f323b1f6), STACK 4.15.0
@@ -104,15 +124,25 @@ from the code checker.
 PHPStan: `.github/sast/phpstan-exceptions.neon` - each entry names the message, the file and
 the count, with the reason above it. Psalm: `.github/sast/psalm-exceptions.xml.inc`:
 
-| Issue type | Scope | Reason |
-|---|---|---|
-| `MissingClassConstType` | all | typed class constants need PHP 8.3; the plugin supports Moodle 4.5 on PHP 8.1 |
-| `UnresolvableInclude` | plugin dir | Moodle's `require_once($CFG->dirroot . ...)` idiom; the declarations come from bootstrap, extraFiles and stubs |
-| `RedundantCastGivenDocblockType`, `RedundantConditionGivenDocblockType`, `DocblockTypeContradiction` | all | Moodle documents ids and times as `int`, the database drivers return strings: the plugin's casts stay |
-| `RiskyTruthyFalsyComparison` | all | Moodle ids start at 1; `0`, `''` and `null` all mean "none" |
-| `PropertyNotSetInConstructor` | the two `admin_setting_*` subclasses | inherited from Moodle's admin settings |
-| `ImplementedParamTypeMismatch` | `classes/privacy/provider.php` | core_privacy documents `context` inside its namespace; Moodle means `\context` |
-| `ArgumentTypeCoercion` | calls of `local_stackmatheditor_find_restore_key` | 5.x `navigation_node` alias seen as a subclass by the alias stub |
+Sizes from Psalm runs with an empty exceptions file (`PSALM_EXCEPTIONS`) on 4.5 and 5.3, build
+2026120802 (findings of severity error in the plugin; the union of both versions). Every scope is a
+list of files, except the one rule about the PHP version.
+
+| Issue type | Findings | Scope | Reason |
+|---|---:|---|---|
+| `MissingClassConstType` | 31 in 8 files | plugin | typed class constants need PHP 8.3; the plugin supports Moodle 4.5 on PHP 8.1 |
+| `UnresolvableInclude` | 9 in 7 files | the 7 files | each is Moodle's `require_once($CFG->libdir . ...)` / `($CFG->dirroot . ...)` idiom; the declarations come from bootstrap, extraFiles and stubs |
+| `RedundantCastGivenDocblockType` | 10 in 6 files | the 6 files | Moodle documents ids and times as `int`, the database drivers return strings: the plugin's casts stay |
+| `RedundantConditionGivenDocblockType` | 4 in 4 files | the 4 files | `$PAGE->cm` and course-module lookups are documented as objects but are false/null for a missing module |
+| `DocblockTypeContradiction` | 6 in 3 files | the 3 files | as above (`!$cm`, `is_array($this->choices)` before `load_choices()`) |
+| `RiskyTruthyFalsyComparison` | 19 in 9 files | the 9 files | Moodle ids start at 1; `0`, `''` and `null` all mean "none" |
+| `PropertyNotSetInConstructor` | 2 (4.5), 5 (5.3) | the two `admin_setting_*` subclasses | inherited from Moodle's admin settings |
+| `ImplementedParamTypeMismatch` | 1 | `classes/privacy/provider.php` | core_privacy documents `context` inside its namespace; Moodle means `\context` |
+| `ArgumentTypeCoercion` | 1 (5.3 only) | calls of `local_stackmatheditor_find_restore_key` | 5.x `navigation_node` alias seen as a subclass by the alias stub |
+
+Until build 2026120801 the four docblock and comparison rules and `UnresolvableInclude` were
+suppressed for the whole plugin (re-audit 9 December 2026, finding 3); the comment on
+`UnresolvableInclude` named a pattern that did not exist.
 
 Plugin code fixed for the analysis (no behaviour change): `configure.php` (heading only with a
 question record, redundant cast), `lib.php` (`returnurl` parameter is a string or nothing),
@@ -122,10 +152,13 @@ question record, redundant cast), `lib.php` (`returnurl` parameter is a string o
 
 ### Negative tests (#121 D03)
 
-`tests/security/sast_checks_test.sh` (14 cases): the gates pass on the plugin and the fixtures;
+`tests/security/sast_checks_test.sh` (19 cases): the gates pass on the plugin and the fixtures;
 a copy of the plugin with a type error and a SQL injection makes PHPStan, Psalm types and Psalm
-taint red and names the probe; a missing PHPStan include and a broken Psalm exceptions file are
-red; a missing plugin, a missing Moodle and a missing report or fixture set are red.
+taint red and names the probe; a relative report directory (as CI passes it) gets the report; the
+tools' class loader is in front of Moodle's after the bootstrap; a missing PHPStan include and a
+broken Psalm exceptions file are red, also with an older passing report in the report directory
+(which is removed); a missing plugin, a missing Moodle and a missing report or fixture set are
+red.
 
 Run locally:
 
@@ -190,12 +223,29 @@ skipped silently. `--max-target-bytes=0` scans large files too.
   `formula_contract.js`, `classes/output/freetext_tiny.php`) and is scanned as shipped code;
   there is no second plugin and no special rule in `split_targets.py` any more.
 * **Development code** (`tests/jest`, `tests/playwright`, `tests/concurrency`, `tools`, `.github`,
-  ...): scanned with the same rules, reported, not blocking. Candidate run (build 2026120801):
-  223 files, 93 findings, all in test harnesses: Jest fixtures built with `innerHTML`/template
-  strings and dynamic helpers (75; the new free-text and TinyMCE tests build their fake editor
-  documents the same way), Playwright with file paths, patterns and form parsing from its own
-  configuration (16), the absent harness (1), `proc_open` of the concurrency harness's own PHP
-  workers (1). None runs on a Moodle site.
+  ...): scanned with the same rules, reported, not blocking. Candidate run (build 2026120802):
+  229 files, 108 findings, every one in a test harness; none runs on a Moodle site. Each rule
+  and file is listed below with its disposition (#122 D02); there is no `nosemgrep` and no
+  ignore entry for them - the dispositions are this table, generated from
+  `semgrep-dev.json` of the final local gate (Nachweis ZIP, `gate-final/semgrep-report/`). A
+  new finding in development code shows up in the report and in this table's next update; a finding in shipped code fails
+  the job.
+
+| Rule | Findings | Files | Disposition |
+|---|---:|---|---|
+| `html-in-template-string` | 21 | `tests/jest/configure_form.test.js` (1), `tests/jest/foreign_input_types_102_104.test.js` (7), `tests/jest/freetext_regions_107.test.js` (1), `tests/jest/prefill_retry_112.test.js` (1), `tests/jest/readonly_init_112.test.js` (5), `tests/jest/visible_value_100_101.test.js` (6) | Jest fixtures build the DOM a test needs from template strings with literal markup and test constants; no input from outside the test. |
+| `sme-dom-xss-html-sink` | 18 | `tests/jest/configure_form.test.js` (1), `tests/jest/foreign_input_types_102_104.test.js` (1), `tests/jest/freetext_regions_107.test.js` (1), `tests/jest/freetext_tiny_108.test.js` (4), `tests/jest/freetext_unwritten_108.test.js` (4), `tests/jest/prefill_retry_112.test.js` (1), `tests/jest/readonly_init_112.test.js` (1), `tests/jest/tiny_commands_108.test.js` (4), `tests/jest/visible_value_100_101.test.js` (1) | The plugin's own DOM-XSS rule finds the same fixture markup written with `innerHTML`/`html()` in Jest; jsdom, test constants only. In shipped code the rule is blocking (0 findings). |
+| `insecure-document-method` | 17 | `tests/jest/configure_form.test.js` (1), `tests/jest/foreign_input_types_102_104.test.js` (1), `tests/jest/freetext_regions_107.test.js` (1), `tests/jest/freetext_tiny_108.test.js` (4), `tests/jest/freetext_unwritten_108.test.js` (4), `tests/jest/prefill_retry_112.test.js` (1), `tests/jest/readonly_init_112.test.js` (1), `tests/jest/tiny_commands_108.test.js` (3), `tests/jest/visible_value_100_101.test.js` (1) | Jest: `document.body.innerHTML = '<form>...'` sets up the fixture page; test constants only. |
+| `insecure-innerhtml` | 17 | `tests/jest/configure_form.test.js` (1), `tests/jest/foreign_input_types_102_104.test.js` (1), `tests/jest/freetext_regions_107.test.js` (1), `tests/jest/freetext_tiny_108.test.js` (4), `tests/jest/freetext_unwritten_108.test.js` (4), `tests/jest/prefill_retry_112.test.js` (1), `tests/jest/readonly_init_112.test.js` (1), `tests/jest/tiny_commands_108.test.js` (3), `tests/jest/visible_value_100_101.test.js` (1) | Same lines as insecure-document-method (both rules match the fixture setup). |
+| `detect-non-literal-regexp` | 12 | `tests/jest/greek.test.js` (1), `tests/jest/nesting.test.js` (2), `tests/playwright/capture-flush.spec.js` (2), `tests/playwright/dimension.spec.js` (1), `tests/playwright/keyboard-xkb.spec.js` (1), `tests/playwright/readonly-review.spec.js` (1), `tests/playwright/unicode.spec.js` (1), `tests/playwright/visible-value.spec.js` (2), `tests/release/absent/absent.spec.js` (1) | Regular expressions built from test constants (expected values, field names) in Jest and Playwright; no user input, and the inputs are short and fixed (no ReDoS surface). |
+| `detect-non-literal-fs-filename` | 10 | `tests/jest/amd_loader.js` (2), `tests/jest/i18n_contract.test.js` (1), `tests/playwright/a11y-nvda.spec.js` (2), `tests/playwright/readonly-review.spec.js` (4), `tests/playwright/run-summary.js` (1) | Test harnesses read and write their own result, fixture and report files under paths from their own configuration (Playwright output directory, Jest loader). |
+| `sme-dom-xss-url-taint` | 4 | `tests/jest/freetext_tiny_108.test.js` (2), `tests/jest/freetext_unwritten_108.test.js` (2) | Jest: the fake TinyMCE writes test content into its body; the 'URL' source is jsdom's location of the test page. |
+| `unsafe-dynamic-method` | 3 | `tests/jest/foreign_input_types_102_104.test.js` (1), `tests/jest/visible_value_100_101.test.js` (2) | Jest: a helper calls the method named by a test table row (all names are constants of the test). |
+| `jquery-insecure-method` | 2 | `tests/jest/freetext_tiny_108.test.js` (2) | Jest: `$(form).trigger(...)`/`html()` on fixture elements; test constants only. |
+| `path-join-resolve-traversal` | 2 | `tests/playwright/a11y-nvda.spec.js` (1), `tests/playwright/run-summary.js` (1) | Playwright helpers join their own output directory with a test or file name they generate. |
+| `exec-use` | 1 | `tests/concurrency/concurrent_save.php` (1) | `tests/concurrency/concurrent_save.php` starts its own PHP workers with `proc_open` and a fixed argument list (CLI only, guarded by CLI_SCRIPT). |
+| `insecure-object-assign` | 1 | `tests/jest/amd_loader.js` (1) | Jest's AMD loader merges the test's own dependency map into its module table. |
+
 * **amd/build** is the grunt output of `amd/src`; the javascript job's build-freshness check keeps
   the two identical, so the scanned source is what ships.
 * **Vendored MathQuill** (`thirdparty/mathquill/*.js`, `run-semgrep.sh vendor`): inventoried, not

@@ -103,6 +103,15 @@ textarea's value and the two events STACK-JS listens to.
   component fails to load, or the slot says `text`: the #107 textarea, unchanged, with a message
   where the student asked for the formatted editor. SME switched off for the slot: STACK's own
   textarea and nothing else.
+- **A failed import and Moodle's pending JS.** When the import of the component fails, Moodle's
+  `setupForTarget()` rejects without resolving its own pending marker
+  (`editor_tiny/editor:setupForTarget`, in `M.util.pending_js`). SME catches the failure, falls
+  back to the textarea and leaves nothing of its own pending; it does not touch core's marker
+  (that would be a change to core behaviour). A host that waits for all pending JS - Behat's
+  "wait until the page is ready" - therefore waits until its own timeout on such a page; the
+  answer itself still works and is sent (the load-failure case of `freetext_tiny.spec.js`
+  records the markers and sends Check). This only happens when the component cannot be loaded at
+  all.
 
 ### Lifecycle and ownership (one writer)
 
@@ -123,7 +132,7 @@ textarea's value and the two events STACK-JS listens to.
    change, or TinyMCE's own dirty state) and only while the answer is still `lastSynced`.
    NodeChange and SetContent are no edits. Every write is checked first: the Markdown must project
    back to what the editor shows (`markdown_codec.storable`) and fit the answer's `maxlength`;
-   otherwise nothing is written and the student is told.
+   otherwise nothing is written and the student is told (item 13).
 6. **Changes by others.** A value set by another script - with or without an event - is never
    overwritten. Without an edit of the student the editor shows it (on the event, or when the
    editor is next used). With one, the answer wins: the editor hands over to the textarea and shows
@@ -135,7 +144,8 @@ textarea's value and the two events STACK-JS listens to.
    Moodle's navigation and autosave read the form; a jQuery-triggered submit is covered by a
    handler in a namespace of this editor only. Writes are synchronous, so there is nothing late.
 9. **Locks and removal.** A locked (read-only, disabled) or removed answer is never written: the
-   editor hands back without a write, STACK's own field is visible again.
+   editor hands back without a write, STACK's own field is visible again. An edit that could not
+   be written (item 13) is shown next to the locked answer, read-only, for copying.
 10. **Teardown.** Each editor removes exactly its own listeners, its bridge registration, its
     TinyMCE instance, projection and label. Other slots and Moodle's other editors keep theirs.
 11. "Edit as plain text" switches to the #107 textarea and back; the answer is the same text.
@@ -143,6 +153,31 @@ textarea's value and the two events STACK-JS listens to.
     STACK's textarea. The quiz's autosave calls `tinyMCE.triggerSave()` first; that writes into
     the editor's own projection, which has no name and is never sent
     (`freetext_lifecycle.spec.js`, autosave case).
+13. **An edit that cannot be written is never dropped** (re-audit 09.12.2026). Content the format
+    cannot hold, or more than the answer's `maxlength` (STACK: 4096 + 1000 characters), is not
+    written; nothing pretends it was:
+    - `commit()` reports `unstorable` or `toolong`. The edit stays in the editor, the notice says
+      why, and the tab's session storage keeps a copy under the answer's field name
+      (`local_stackmatheditor/freetext-unwritten/<name>`: the answer it was based on, the
+      Markdown, the editor's HTML, the reason). It is forgotten once something is written.
+    - **Submit controls** (Check, Next, "Finish attempt ...", the quiz's navigation buttons) are
+      held **once** through `stack_bridge`: the click - or a submit event without a control - is
+      cancelled, the editor gets the focus and says that the change is not saved and that the
+      same button goes on with the last saved answer. The second press does exactly that. No
+      editor that writes normally ever holds a control, so this is no general submit block.
+    - **Requests that are no control** - the quiz's autosave, a navigation link that submits the
+      form by script - send the last saved answer. The notice stays; the edit stays.
+    - **Coming back.** When the formatted editor starts on an answer that is still the one the kept
+      edit was based on (Check was pressed anyway, the page was reloaded, the student returned
+      from the summary page), the edit is put back into the editor with the reason; when it fits
+      now, it is written and the student is told. On an answer that changed since, the answer
+      wins and the kept edit is shown below it for copying.
+    - **Switching to plain text** is held once in the same way; pressed again, the editor goes,
+      the answer keeps its last saved text and the edit is shown below it for copying (the kept
+      copy is then forgotten: the student chose the switch).
+    - **The limit of what the browser can do:** an edit that is in no editor any more and was
+      never written (the tab is closed) is gone with the tab's session storage. Moodle's own
+      session and the attempt are not touched.
 
 ### Format (`freetext-markdown-1`)
 
@@ -205,7 +240,9 @@ text. An answer that already contains any of these stays in the textarea, untouc
   storability before every write, one edit changing only its place), `freetext_tiny_108.test.js`
   (lifecycle: one writer, events, lossy and changed answers, external changes with and without an
   event, conflict, locks, removal, overtaken starts, maxlength, two answers in one form, Check
-  through stack_bridge, dispose; mode switch; formula dialog), `tiny_commands_108.test.js` (on the
+  through stack_bridge, dispose; mode switch; formula dialog), `freetext_unwritten_108.test.js`
+  (item 13: report, keep, hold once, two answers, put back, changed answer, release, lock,
+  dispose, the switch held once), `tiny_commands_108.test.js` (on the
   built module: the dialog result only for the same editor, content and object),
   `freetext_regions_107.test.js` (regions, lazy MathQuill, locks and replaced fields, two answers,
   maxlength, the x sign), `freetext_codec_107.test.js` (subset, the x sign).
@@ -222,8 +259,14 @@ text. An answer that already contains any of these stays in the textarea, untouc
   2.1 AA, 390 px touch screen. `freetext_lifecycle.spec.js`: two free-text answers and an
   algebraic input on one page in both modes - one bar or editor each, each writes its own, Check
   right after typing, locks, a replaced field, values set without an event, conflict, a formula
-  object replaced while its dialog is open. The #107 suite (`freetext.spec.js`) runs on its own
-  quiz set to `text`.
+  object replaced while its dialog is open. `freetext_unwritten.spec.js` (item 13, with a real
+  overlong answer): Check and "Finish attempt ..." held once, then the last saved answer is sent
+  and stored, the edit comes back after the reload and from the summary page, fixed it is
+  written; autosave sends the last saved answer; plain text held once, then the edit is shown. The
+  load-failure case records Moodle's pending markers: after the failed import only core's
+  `editor_tiny/editor:setupForTarget` is left (core behaviour, see below), nothing of SME, and
+  Check still sends the answer. The #107 suite (`freetext.spec.js`) runs on its own quiz set to
+  `text`.
 
 ## Roadmap 2.0: an official STACK editor hook
 

@@ -592,6 +592,8 @@ define([
         this.ctx = ctx;
         this.fe = null;
         this.starting = null;
+        // Token of the edit that held the last switch to plain text (#108).
+        this.switchHeld = null;
 
         this.$toFormatted = region.button('freetext_mode_formatted', 'fa-font', function() {
             self.formatted(false);
@@ -628,6 +630,9 @@ define([
             },
             onNotice: function(key) {
                 self.$fstatus.text(key ? str(key) : '');
+            },
+            onUnsaved: function(md) {
+                region.showUnsaved(md);
             }
         });
         this.starting = fe;
@@ -648,7 +653,8 @@ define([
             self.fe = fe;
             region.setShown(false);
             self.$fbar.prop('hidden', false);
-            self.$fstatus.text('');
+            // A notice of the start itself (an unwritten edit put back, #108) stays.
+            self.$fstatus.text(fe.notice ? str(fe.notice) : '');
             if (!auto) {
                 fe.focus();
             }
@@ -664,11 +670,29 @@ define([
             return;
         }
         var fe = this.fe;
+        // An edit that cannot be written holds the switch once (#108): the editor and the edit
+        // stay, the student is told; pressed again, the switch happens and the edit is shown
+        // below the answer for copying.
+        var token = fe.unwritten ? fe.unwritten.reason + ':' + fe.unwritten.md : '';
+        var result = fe.release(token !== '' && token === this.switchHeld);
+        if (result.held) {
+            this.switchHeld = result.held.reason + ':' + result.held.md;
+            this.$fstatus.text(str('freetext_switch_held_' + result.held.reason));
+            fe.focus();
+            return;
+        }
+        this.switchHeld = null;
+        if (this.fe !== fe) {
+            // The commit handed back by itself (locked, removed, conflict): fellBack() did it.
+            return;
+        }
         this.fe = null;
-        fe.stop();
         this.$fbar.prop('hidden', true);
         this.region.setShown(true);
         this.region.say('');
+        if (result.unsaved) {
+            this.region.showUnsaved(result.unsaved);
+        }
         if (this.region.writable()) {
             this.region.ta.focus();
         }
@@ -689,7 +713,12 @@ define([
         this.$fbar.prop('hidden', true);
         if (reason === 'locked' || reason === 'detached') {
             // The answer is gone or locked: the whole editor goes (the observer may not have run yet).
+            // An edit that could not be written stays visible next to a locked answer.
+            var ta = this.region.ta;
             this.region.dispose();
+            if (info && info.unsaved) {
+                showKept(ta, info.unsaved);
+            }
             return;
         }
         this.region.setShown(true);
@@ -704,13 +733,38 @@ define([
      */
     ModeSwitch.prototype.dispose = function() {
         var fe = this.fe || this.starting;
+        var ta = this.region.ta;
         this.fe = null;
         this.starting = null;
-        if (fe) {
-            fe.dispose();
-        }
+        var unsaved = fe ? fe.dispose() : '';
         this.$fbar.remove();
+        if (unsaved) {
+            // Disposed with an edit it could not write (the answer was locked): shown, not dropped.
+            showKept(ta, unsaved);
+        }
     };
+
+    /**
+     * Show an edit that could not be written next to an answer whose editor is gone (#108).
+     *
+     * @param {HTMLTextAreaElement} ta The answer.
+     * @param {string} text Markdown of the edit.
+     */
+    function showKept(ta, text) {
+        if (!text || ta.isConnected === false || !ta.parentNode) {
+            return;
+        }
+        Array.prototype.slice.call(ta.parentNode.children).forEach(function(el) {
+            if (el.classList.contains('sme-ft-unsaved-kept')) {
+                el.parentNode.removeChild(el);
+            }
+        });
+        var $box = $('<textarea>').addClass('form-control sme-ft-unsaved-text').prop('readOnly', true)
+            .attr({rows: 3, 'aria-label': str('freetext_unsaved')}).val(text);
+        var $kept = $('<div>').addClass('sme-ft-unsaved sme-ft-unsaved-kept')
+            .append($('<div>').text(str('freetext_unsaved')), $box);
+        ta.parentNode.insertBefore($kept[0], ta.nextSibling);
+    }
 
     /**
      * Remove the editors of textareas that left the document or were locked.

@@ -45,6 +45,21 @@
  *  - Every asynchronous step checks a generation token: an editor that was stopped, whose answer
  *    was removed or locked meanwhile, never shows up and never writes.
  *
+ * An edit that cannot be written (not storable, too long) is never dropped (#108):
+ *
+ *  - It stays in the editor, the notice says why, and it is kept in the tab's session storage
+ *    under the answer's field name until it is written or the student gives it up.
+ *  - A submit control (Check, Next, Finish attempt, a navigation button) is held once: the
+ *    editor gets the focus and says that the change is not saved; the same control pressed again
+ *    goes on with the last saved answer (stack_bridge, "hold"). A request that is no control -
+ *    the quiz's autosave, a navigation link - sends the last saved answer; nothing claims the
+ *    newer edit was saved.
+ *  - When the formatted editor starts on an answer that is still the one the kept edit was based
+ *    on (the page was reloaded, Check was pressed anyway), the edit is put back into the editor.
+ *  - Switching to plain text is held once in the same way; the second press switches and shows
+ *    the edit below the answer for copying. A lock or the removal of the editor shows it there,
+ *    too; a conflict with another writer does so already.
+ *
  * @module     local_stackmatheditor/freetext_tiny
  * @copyright  2026 Ralf Erlebach
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
@@ -61,6 +76,63 @@ define([
 
     /** @var {number} Counter for unique event namespaces. */
     var seq = 0;
+
+    /** @var {string} Session storage key prefix of edits that could not be written. */
+    var KEEP = 'local_stackmatheditor/freetext-unwritten/';
+
+    /**
+     * The tab's session storage, or null where the browser refuses it.
+     *
+     * @returns {?Storage}
+     */
+    function sessionStore() {
+        try {
+            return window.sessionStorage || null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    /**
+     * Keep (or forget) an edit of an answer that could not be written.
+     *
+     * @param {HTMLTextAreaElement} ta The answer.
+     * @param {?Object} entry {base, md, html, reason}, or null to forget.
+     */
+    function keepUnwritten(ta, entry) {
+        var store = sessionStore();
+        if (!store || !ta.name) {
+            return;
+        }
+        try {
+            if (entry) {
+                store.setItem(KEEP + ta.name, JSON.stringify(entry));
+            } else {
+                store.removeItem(KEEP + ta.name);
+            }
+        } catch (e) {
+            // Storage full or refused: the edit is still in the editor.
+        }
+    }
+
+    /**
+     * The kept edit of an answer, if any.
+     *
+     * @param {HTMLTextAreaElement} ta The answer.
+     * @returns {?Object} {base, md, html, reason} or null.
+     */
+    function keptUnwritten(ta) {
+        var store = sessionStore();
+        if (!store || !ta.name) {
+            return null;
+        }
+        try {
+            var entry = JSON.parse(store.getItem(KEEP + ta.name) || 'null');
+            return entry && typeof entry.md === 'string' && typeof entry.base === 'string' ? entry : null;
+        } catch (e) {
+            return null;
+        }
+    }
 
     /**
      * Line breaks as a textarea's value has them.
@@ -87,8 +159,9 @@ define([
      *
      * @param {HTMLTextAreaElement} ta STACK's textarea (the answer).
      * @param {Object} options Options for editor_tiny/editor::setupForTarget().
-     * @param {Object} hooks {slot, onStop(reason, info), onNotice(key)}: onStop is called when the
-     *     editor gives the answer back to the textarea by itself; onNotice for a message ('' clears).
+     * @param {Object} hooks {slot, onStop(reason, info), onNotice(key), onUnsaved(md)}: onStop is
+     *     called when the editor gives the answer back to the textarea by itself; onNotice for a
+     *     message ('' clears); onUnsaved with a kept edit the answer no longer fits (to show it).
      */
     function FormattedEditor(ta, options, hooks) {
         this.ta = ta;
@@ -110,6 +183,8 @@ define([
         this.form = null;
         this.ns = '.smeFreetext' + (++seq);
         this.unregister = null;
+        // The edit the editor holds that could not be written: {md, reason}, or null.
+        this.unwritten = null;
     }
 
     /**
@@ -255,6 +330,7 @@ define([
         this.cleanEditor();
         this.bind();
         this.state = 'ready';
+        this.restore(now);
         // The editor takes the answer's place at the answer's width (STACK lays the answer
         // out next to its preview; without a width the editor would shrink to its toolbar).
         var box = editor.getContainer && editor.getContainer();
@@ -341,6 +417,7 @@ define([
         // The page's submit controls (Check, navigation, finish) flush before the form is read.
         this.unregister = Bridge.register(function() {
             settle();
+            return self.hold();
         }, this.ta);
         // A submit triggered through jQuery does not raise the native event the bridge listens
         // to: listen there, too, with a namespace of this editor only.
@@ -366,8 +443,9 @@ define([
             return 'detached';
         }
         if (isLocked(this.ta)) {
-            // STACK (or the page) locked the answer: no write, the native field is shown again.
-            this.stop('locked');
+            // STACK (or the page) locked the answer: no write, the native field is shown again,
+            // with an edit that could not be written below it.
+            this.stop('locked', this.unwritten ? {unsaved: this.unwritten.md} : {});
             return 'locked';
         }
         var nativeValue = lf(this.ta.value);
@@ -379,6 +457,7 @@ define([
         if (proposed === this.lastSynced) {
             this.dirty = false;
             this.cleanEditor();
+            this.forget();
             this.setNotice('');
             return 'none';
         }
@@ -388,12 +467,10 @@ define([
             return 'none';
         }
         if (!Markdown.storable(this.editor.getBody(), proposed)) {
-            this.setNotice('freetext_notstorable');
-            return 'unstorable';
+            return this.unwritable(proposed, 'notstorable');
         }
         if (this.ta.maxLength > 0 && proposed.length > this.ta.maxLength) {
-            this.setNotice('freetext_toolong');
-            return 'toolong';
+            return this.unwritable(proposed, 'toolong');
         }
         this.writing = true;
         try {
@@ -406,8 +483,89 @@ define([
         this.dirty = false;
         this.cleanEditor();
         this.changed = true;
+        this.forget();
         this.setNotice('');
         return 'written';
+    };
+
+    /**
+     * An edit that cannot be written: it stays in the editor and is kept for this tab.
+     *
+     * @param {string} proposed Markdown of the edit.
+     * @param {string} reason 'notstorable' or 'toolong'.
+     * @returns {string} 'unstorable' or 'toolong' (commit()'s result).
+     */
+    FormattedEditor.prototype.unwritable = function(proposed, reason) {
+        this.unwritten = {md: proposed, reason: reason};
+        var html = typeof this.editor.getContent === 'function' ? this.editor.getContent() : '';
+        keepUnwritten(this.ta, {base: this.lastSynced, md: proposed, html: html, reason: reason});
+        this.setNotice('freetext_' + reason);
+        return reason === 'toolong' ? 'toolong' : 'unstorable';
+    };
+
+    /**
+     * The editor holds nothing unwritten any more.
+     */
+    FormattedEditor.prototype.forget = function() {
+        if (this.unwritten || keptUnwritten(this.ta)) {
+            keepUnwritten(this.ta, null);
+        }
+        this.unwritten = null;
+    };
+
+    /**
+     * For stack_bridge: hold a submit control once while an edit could not be written.
+     *
+     * @returns {?Object} {hold, show} or null.
+     */
+    FormattedEditor.prototype.hold = function() {
+        var self = this;
+        var unwritten = this.unwritten;
+        if (!unwritten || this.state !== 'ready') {
+            return null;
+        }
+        return {
+            hold: unwritten.reason + ':' + unwritten.md,
+            show: function() {
+                self.focus();
+                self.setNotice('freetext_held_' + unwritten.reason);
+            }
+        };
+    };
+
+    /**
+     * Put a kept edit back into the editor when the answer is still the one it was based on.
+     *
+     * @param {string} now The answer.
+     */
+    FormattedEditor.prototype.restore = function(now) {
+        var entry = keptUnwritten(this.ta);
+        if (!entry) {
+            return;
+        }
+        if (entry.base !== now) {
+            // The answer changed since (another tab, plain text, a teacher): it wins, the kept
+            // edit is shown for copying and forgotten.
+            keepUnwritten(this.ta, null);
+            if (typeof this.hooks.onUnsaved === 'function') {
+                this.hooks.onUnsaved(entry.md);
+            }
+            return;
+        }
+        this.applying = true;
+        try {
+            this.editor.setContent(typeof entry.html === 'string' && entry.html ? entry.html : Markdown.toHtml(entry.md));
+        } finally {
+            this.applying = false;
+        }
+        this.dirty = true;
+        var result = this.commit();
+        if (result === 'written') {
+            this.settle();
+            this.setNotice('freetext_restored');
+        } else if (this.unwritten) {
+            this.setNotice('freetext_restored_' + this.unwritten.reason);
+        }
     };
 
     /**
@@ -565,38 +723,80 @@ define([
     };
 
     /**
-     * Stop: write what is pending (when asked by the caller), then hand the answer back.
+     * Stop: hand the answer back. Without a reason (the caller asked), as release(true).
      *
      * @param {string} [reason] Why, for the caller (absent when the caller asked).
-     * @param {Object} [info] Details for the caller (conflict: {unsaved}).
+     * @param {Object} [info] Details for the caller (conflict, locked: {unsaved}).
      */
     FormattedEditor.prototype.stop = function(reason, info) {
         if (this.state === 'stopped') {
             return;
         }
-        if (this.state === 'ready' && !reason) {
-            this.commit();
-            this.settle();
-        }
-        this.gen++;
-        this.state = 'stopped';
-        this.teardown();
-        if (reason && typeof this.hooks.onStop === 'function') {
-            this.hooks.onStop(reason, info || {});
-        }
-    };
-
-    /**
-     * Give the answer back without writing anything (the answer was locked, removed or the
-     * caller is disposed).
-     */
-    FormattedEditor.prototype.dispose = function() {
-        if (this.state === 'stopped') {
+        if (!reason) {
+            this.release(true);
             return;
         }
         this.gen++;
         this.state = 'stopped';
         this.teardown();
+        if (typeof this.hooks.onStop === 'function') {
+            this.hooks.onStop(reason, info || {});
+        }
+    };
+
+    /**
+     * The caller asks for the answer back (switch to plain text): write what is pending first.
+     *
+     * An edit that cannot be written holds the editor (unless forced): the caller tells the
+     * student and switches on a second request. Forced, the edit is handed to the caller to show
+     * for copying, and the kept copy is forgotten - the student chose the switch.
+     *
+     * @param {boolean} [force] Hand back even with an unwritten edit.
+     * @returns {Object} {held: {md, reason}} (still running) or {unsaved: string} (stopped; '' when
+     *     everything was written).
+     */
+    FormattedEditor.prototype.release = function(force) {
+        if (this.state === 'stopped') {
+            return {unsaved: ''};
+        }
+        if (this.state === 'ready') {
+            this.commit();
+            this.settle();
+            if (this.state === 'stopped') {
+                // The commit found the answer removed, locked or changed: already handed back.
+                return {unsaved: ''};
+            }
+        }
+        if (this.unwritten && !force) {
+            return {held: this.unwritten};
+        }
+        var unsaved = this.unwritten ? this.unwritten.md : '';
+        if (unsaved) {
+            keepUnwritten(this.ta, null);
+        }
+        this.unwritten = null;
+        this.gen++;
+        this.state = 'stopped';
+        this.teardown();
+        return {unsaved: unsaved};
+    };
+
+    /**
+     * Give the answer back without writing anything (the answer was locked, removed or the
+     * caller is disposed).
+     *
+     * @returns {string} The edit that could not be written ('' if none), for the caller to show.
+     */
+    FormattedEditor.prototype.dispose = function() {
+        if (this.state === 'stopped') {
+            return '';
+        }
+        var unsaved = this.unwritten ? this.unwritten.md : '';
+        this.gen++;
+        this.state = 'stopped';
+        this.teardown();
+        // The kept copy stays: the editor went away, the student did not give the edit up.
+        return unsaved;
     };
 
     /**

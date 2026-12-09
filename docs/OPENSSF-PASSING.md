@@ -9,8 +9,15 @@ be entered with a URL or justification.
 * **N/A** - the criterion allows N/A and does not apply (no cryptography: `tests/security/crypto_inventory_test.sh` keeps it so).
 * **Owner** - a statement only the maintainer can make (knowledge, response times, tags on GitHub).
 
-No criterion is "Unmet" in the candidate. The badge itself is the owner's entry: it is not
-claimed here, and no badge is shown before the entry says so.
+* **Not met yet** - the candidate does not show it yet; the reason is in the row.
+
+Rows revised for build 2026120802 (re-audit 9 December 2026): #42, #60, #61 are "Not met yet",
+because the dev CI run of the candidate (48266155421) reported warnings (codechecker, PHPDoc) and
+both Psalm cells crashed. A zero-tolerance configuration does not by itself show that warnings are
+addressed; the fixes are in 2026120802, and they count once its CI run is green. Earlier versions
+of this file said "No criterion is Unmet"; that was not true for the candidate it described. The
+badge itself is the owner's entry: it is not claimed here, and no badge is shown before the entry
+says so.
 
 | # | Criterion | Requirement | Status | Evidence |
 |---|---|---|---|---|
@@ -55,7 +62,7 @@ claimed here, and no badge is shown before the entry says so.
 | 39 | `tests_are_added` | The project MUST have evidence that the test_policy for adding tests has been adhered to in the most recent major changes to the software produced by the project. | Met | docs/CHANGES.md 1.4.0: every issue of the release names its tests (e.g. #106 unicode_rest_106.test.js, #112 prefill_retry_112.test.js, #111 adaptivequiz.spec.js). |
 | 40 | `tests_documented_added` | It is SUGGESTED that this policy on adding tests (see test_policy) be documented in the instructions for change proposals. | Met | CONTRIBUTING.md (instructions for change proposals). |
 | 41 | `warnings` | The project MUST enable one or more compiler warning flags, a "safe" language mode, or use a separate "linter" tool to look for code quality errors or common simple mistakes, if there is at least one FLOSS tool that can implement this criterion in the selected language. {N/A allowed} | Met | moodle-cs (phpcs), PHPDoc checker, ESLint, PHPStan level 8, Psalm errorLevel 2, actionlint, zizmor. |
-| 42 | `warnings_fixed` | The project MUST address warnings. {N/A allowed} | Met | All of them run with zero tolerance in CI (--max-warnings 0 / fail on any finding). |
+| 42 | `warnings_fixed` | The project MUST address warnings. {N/A allowed} | Not met yet | The tools run with zero tolerance in CI (--max-warnings 0 / fail on any finding), but the CI run of the candidate 7c697bb (48266155421) had warnings: 2 codechecker warnings, 12+ PHPDoc errors. Fixed in 2026120802 (docs/CHANGES.md); local gate green (moodle-plugin-ci 4.5.13). Met once the CI of the next candidate is green. |
 | 43 | `warnings_strict` | It is SUGGESTED that projects be maximally strict with warnings in the software produced by the project, where practical. {N/A allowed} | Met | PHPStan level 8, Psalm level 2, Moodle code checker with warnings as failures. |
 | 44 | `know_secure_design` | The project MUST have at least one primary developer who knows how to design secure software. (See ‘details’ for the exact requirements.) | Owner | A statement about the primary developer; for the maintainer to answer. Evidence of practice: docs/SAST.md, docs/SUPPLY-CHAIN.md, the capability and context checks (docs/DATA-INTEGRITY.md). |
 | 45 | `know_common_errors` | At least one of the project's primary developers MUST know of common kinds of errors that lead to vulnerabilities in this kind of software, as well as at least one method to counter or mitigate each of them. | Owner | as above; the Moodle-specific errors (SQL injection, XSS, missing capability/sesskey checks) and their counters are written down in docs/SAST.md. |
@@ -73,8 +80,8 @@ claimed here, and no badge is shown before the entry says so.
 | 57 | `vulnerabilities_fixed_60_days` | There MUST be no unpatched vulnerabilities of medium or higher severity that have been publicly known for more than 60 days. | Met | No known unpatched medium+ vulnerability in the plugin or its shipped MathQuill. CI-only tool advisories (mcp/wcmatch in Semgrep, glob in Jest) are triaged in docs/SUPPLY-CHAIN.md: not shipped, not reachable. |
 | 58 | `vulnerabilities_critical_fixed` | Projects SHOULD fix all critical vulnerabilities rapidly after they are reported. | Met | as above. |
 | 59 | `no_leaked_credentials` | The public repositories MUST NOT leak a valid private credential (e.g., a working password or private key) that is intended to limit public access. | Met | GitHub secret scanning and push protection (owner); the repository holds no credentials; CI uses only GITHUB_TOKEN. |
-| 60 | `static_analysis` | At least one static code analysis tool (beyond compiler warnings and "safe" language modes) MUST be applied to any proposed major production release of the software before its release, if there is at least one FLOSS tool that implements this criterion in the selected language. {N/A justification} {Met justification} | Met | PHPStan, Psalm (incl. taint), Semgrep on every push/PR of development and main (docs/SAST.md). |
-| 61 | `static_analysis_common_vulnerabilities` | It is SUGGESTED that at least one of the static analysis tools used for the static_analysis criterion include rules or approaches to look for common vulnerabilities in the analyzed language or environment. {N/A allowed} | Met | Psalm taint analysis with Moodle sources/sinks (SQL, HTML); Semgrep Moodle SQL, Mustache, DOM-XSS rules and the registry security rules. |
+| 60 | `static_analysis` | At least one static code analysis tool (beyond compiler warnings and "safe" language modes) MUST be applied to any proposed major production release of the software before its release, if there is at least one FLOSS tool that implements this criterion in the selected language. {N/A justification} {Met justification} | Not met yet | Configured: PHPStan, Psalm (incl. taint), Semgrep on every push/PR of development and main (docs/SAST.md). Applied: PHPStan and Semgrep ran green in CI run 48266155421; Psalm crashed in both cells (class-loader collision, fixed in 2026120802). Met once Psalm has run in CI. |
+| 61 | `static_analysis_common_vulnerabilities` | It is SUGGESTED that at least one of the static analysis tools used for the static_analysis criterion include rules or approaches to look for common vulnerabilities in the analyzed language or environment. {N/A allowed} | Not met yet | Semgrep's Moodle SQL, Mustache, DOM-XSS and registry security rules ran in CI (48266155421, green). The Psalm taint analysis with Moodle sources/sinks did not run there (crash, see #60). Met once it has run in CI. |
 | 62 | `static_analysis_fixed` | All medium and higher severity exploitable vulnerabilities discovered with static code analysis MUST be fixed in a timely way after they are confirmed. {N/A allowed} | Met | All findings in shipped code fixed or justified per place (docs/SAST.md, exception tables). |
 | 63 | `static_analysis_often` | It is SUGGESTED that static source code analysis occur on every commit or at least daily. {N/A allowed} | Met | every commit (push and pull_request). |
 | 64 | `dynamic_analysis` | It is SUGGESTED that at least one dynamic analysis tool be applied to any proposed major production release of the software before its release. | Met | Playwright and Behat drive real Moodle sites with the editor (4.5, 5.3); k6/JMeter load runs. |

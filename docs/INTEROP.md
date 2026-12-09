@@ -104,16 +104,16 @@ reduced to their single question. Changes, so that a test can see and use them:
 * Firefox: the GeoGebra scenarios of `interop.spec.js` and the mod_geogebra activity (`plugins/geogebra-activity.spec.js`) ran locally in Firefox 155 (Playwright's build) on Moodle 4.5 and 5.3 (build 2026120801, `SME_BROWSER=firefox`); CI runs Chromium. Firefox reports a script load aborted by leaving the page as an error of that page; `collectErrors()` keeps those apart.
 * `mod_geogebra` runs locally on both versions (above); it is not part of the CI matrix (an
   optional third-party plugin, R5).
-* GeoGebra angles and radians are not covered: the documented applet has no angle object, and
-  `watch` can only listen to objects the applet defines. Polling: STACK reads the watched objects
+* GeoGebra angles in radians are covered by the local applet `geogebra/angle.ggb` (table above,
+  #102 AK04); the earlier applet of STACK's documentation has no angle object. Polling: STACK reads the watched objects
   every 300 ms (`stackgeogebra.js`, "time based listening"); the test moves both points within one
   interval and checks that the fields hold the last state. A change made less than one interval
   before the Check can reach the field only after it - with the editor off as well; that is STACK's
   design.
-* The Parsons grid: the press is a real mouse press, the HTML5 drag events are dispatched in the
-  iframe, because Chromium under Playwright does not complete a native drag inside an iframe.
-  This proves what STACK's Sortable does with a drop, not that a native drag works; it is no
-  substitute for a hand test of dragging. Proof steps use STACK's double-click, a real user action.
+* Parsons proof and grid are dragged with real pointer drags in STACK's frame
+  (`frameLocator().dragTo()`, since build 2026120801); earlier builds dispatched the HTML5 drag
+  events and used STACK's double-click. A Parsons block dragged by touch is not covered (STACK's
+  Sortable on a touch screen); the browser suites run with a mouse.
 * A Parsons block takes the focus on the first click into the page - with the editor off as well;
   the test clicks again, as a student would.
 * Mouse drags land on slightly different sub-pixels in the two layouts, so dragged coordinates are

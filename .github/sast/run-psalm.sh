@@ -19,7 +19,12 @@ if [ ! -f "$PLUGIN_DIR/version.php" ]; then
 fi
 psalm="$here/vendor/bin/psalm"
 [ -x "$psalm" ] || psalm="php $here/vendor/bin/psalm.phar"
-mkdir -p "$reports"
+# The report directory as an absolute path, made before the run changes into its work directory:
+# CI passes "ci-logs", which would otherwise name a directory inside the temporary one (#121).
+mkdir -p "$reports" || exit 2
+reports="$(cd "$reports" && pwd)" || exit 2
+# No report from an earlier run may stand in for this one: a crash leaves no report behind.
+rm -f "$reports/psalm-$mode.json" "$reports/psalm-$mode.sarif"
 work="$(mktemp -d)"
 [ -n "${PSALM_KEEP:-}" ] || trap 'rm -rf "$work"' EXIT
 
@@ -113,6 +118,11 @@ if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ]; then
     echo "run-psalm: Psalm failed (exit $rc), no verdict" >&2
     exit 2
 fi
+if [ ! -s "$reports/psalm-$mode.json" ]; then
+    echo "run-psalm: Psalm wrote no report to $reports/psalm-$mode.json, no verdict" >&2
+    exit 2
+fi
+echo "run-psalm: report $reports/psalm-$mode.json"
 if [ "$mode" = fixtures ]; then
     python3 -I "$here/psalm-filter.py" --fixtures "$reports/psalm-$mode.json" "$here/fixtures"
 else

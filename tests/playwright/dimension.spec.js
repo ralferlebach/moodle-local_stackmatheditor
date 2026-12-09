@@ -112,6 +112,31 @@ async function attempt(page) {
 }
 
 /**
+ * The bounding box of an element once the page has stopped moving.
+ *
+ * Two readings 150 ms apart, of the box and of the document scroll, must agree: a smooth scroll
+ * or a late reflow above the element would otherwise move the target between measuring it and
+ * using the coordinates.
+ *
+ * @param {import('@playwright/test').Page} page Page.
+ * @param {import('@playwright/test').Locator} locator Element.
+ * @returns {Promise<Object>} The settled bounding box.
+ */
+async function settledBox(page, locator) {
+    const read = async() => JSON.stringify([await locator.boundingBox(), await page.evaluate(() => window.scrollY)]);
+    let before = await read();
+    for (let i = 0; i < 40; i++) {
+        await page.waitForTimeout(150);
+        const now = await read();
+        if (now === before) {
+            return JSON.parse(now)[0];
+        }
+        before = now;
+    }
+    throw new Error('The page did not stop moving: ' + before);
+}
+
+/**
  * Empty the editor of a slot and open one of its choosers.
  *
  * @param {import('@playwright/test').Page} page Page.
@@ -297,13 +322,23 @@ test.describe('#113: matrices and vectors up to 20', () => {
         await expect(page.locator('.sme-matrix-grid-cell')).toHaveCount(400);
 
         // The whole grid on screen: a pointer cannot reach a cell below the window.
-        await page.locator('.sme-matrix-grid-cell[data-row="20"][data-column="3"]').scrollIntoViewIfNeeded();
-        await page.locator('.sme-matrix-grid-cell[data-row="1"][data-column="1"]').scrollIntoViewIfNeeded();
-        const from = await page.locator('.sme-matrix-grid-cell[data-row="1"][data-column="1"]').boundingBox();
-        const to = await page.locator('.sme-matrix-grid-cell[data-row="20"][data-column="3"]').boundingBox();
+        const first = page.locator('.sme-matrix-grid-cell[data-row="1"][data-column="1"]');
+        const last = page.locator('.sme-matrix-grid-cell[data-row="20"][data-column="3"]');
+        await last.scrollIntoViewIfNeeded();
+        await first.scrollIntoViewIfNeeded();
+        // Measure only once the page has stopped moving. On 5.3 (Bootstrap 5 smooth scrolling,
+        // late MathJax output above) the document scrolled 113 px between the measurement and
+        // the release once, and the release then really was over row 15 (trace of 09.12.).
+        const from = await settledBox(page, first);
         await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
         await page.mouse.down();
+        let to = await settledBox(page, last);
         await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {steps: 8});
+        // Still the pointer that decides: if the grid moved under it, follow the cell, then
+        // release only with 20 x 3 on the label.
+        to = await settledBox(page, last);
+        await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {steps: 2});
+        await expect(page.locator('.sme-structured-popup-label')).toHaveText(/20 .* 3/);
         await page.mouse.up();
         await expect.poll(() => editorMatrixSize(page, 2), {timeout: 5000}).toEqual([20, 3]);
         // Re-audit 08.12.: the 20-row matrix is sent and stored with exactly these values.

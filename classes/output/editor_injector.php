@@ -129,7 +129,7 @@ class editor_injector {
     /**
      * Free-text editor for fields the slot map says nothing about.
      *
-     * @param array<mixed> $instancedefaults Defaults the runtime falls back to.
+     * @param mixed[] $instancedefaults Defaults the runtime falls back to.
      * @return string One of the definitions::FREETEXT_EDITOR_* constants.
      */
     private static function resolve_freetext_editor(array $instancedefaults): string {
@@ -145,7 +145,7 @@ class editor_injector {
      * user's preferred editor); without it the plain textarea with formula regions stays.
      *
      * @param string $default Free-text editor for fields the slot map says nothing about.
-     * @param array<int|string, string> $slots Free-text editor per slot.
+     * @param string[] $slots Free-text editor per slot.
      * @return array<mixed>|null Options for editor_tiny/editor::setupForTarget(), or null.
      */
     private static function resolve_freetext_tiny(string $default, array $slots): ?array {
@@ -339,7 +339,7 @@ class editor_injector {
      * reason is an author's concern. The configuration itself is untouched - the author keeps
      * their choice, and it takes effect as soon as the question loads the package.
      *
-     * @param array<mixed> $config Group key => enabled.
+     * @param mixed[] $config Group key => enabled.
      * @param int $questionid Question the editor is rendered for.
      * @return array<mixed> Config with unavailable groups switched off.
      */
@@ -356,7 +356,7 @@ class editor_injector {
     /**
      * Build variable modes from slot configs.
      *
-     * @param array<mixed> $slotconfigs Slot => config.
+     * @param mixed[] $slotconfigs Slot => config.
      * @return array<mixed> Slot => mode string.
      */
     private static function build_variable_modes(array $slotconfigs): array {
@@ -386,7 +386,7 @@ class editor_injector {
      * an empty array.  The JS runtime does not find a slot entry and
      * therefore does not suppress any input field.
      *
-     * @param array<mixed> $slotconfigs Slot => merged config array.
+     * @param mixed[] $slotconfigs Slot => merged config array.
      * @return array<mixed> Slot => bool (true = activate MathQuill).
      */
     private static function build_slot_enabled(array $slotconfigs): array {
@@ -419,8 +419,8 @@ class editor_injector {
      * merged slot config carries the quiz and question values, so the AND is over the site
      * setting and whatever the config holds.
      *
-     * @param array<mixed> $slotconfigs Slot => merged config array.
-     * @param array<mixed> $slotenabled Slot => whether the editor is active there.
+     * @param mixed[] $slotconfigs Slot => merged config array.
+     * @param mixed[] $slotenabled Slot => whether the editor is active there.
      * @return array<mixed> Slot => bool.
      */
     private static function build_slot_student_toggle(
@@ -448,7 +448,7 @@ class editor_injector {
      * The client is handed the resolved number, never the levels it came from: resolving a
      * hierarchy is a server's job, and a browser that knows only the answer cannot get it wrong.
      *
-     * @param array<mixed> $slotconfigs Slot => merged config array.
+     * @param mixed[] $slotconfigs Slot => merged config array.
      * @return array<mixed> Slot => int.
      */
     private static function build_slot_max_dimension(array $slotconfigs): array {
@@ -469,7 +469,7 @@ class editor_injector {
      * The slot configs are already merged question over quiz over site, so a slot's own value
      * wins and everything else falls back to the site default.
      *
-     * @param array<mixed> $slotconfigs Slot => merged config.
+     * @param mixed[] $slotconfigs Slot => merged config.
      * @return array<string> Slot => definitions::FREETEXT_EDITOR_* constant.
      */
     private static function build_slot_freetext_editor(array $slotconfigs): array {

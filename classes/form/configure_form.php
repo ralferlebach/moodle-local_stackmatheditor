@@ -425,8 +425,8 @@ class configure_form extends \moodleform {
     /**
      * Refuse a dimension the plugin cannot honour.
      *
-     * @param array<mixed> $data Submitted data.
-     * @param array<mixed> $files Submitted files.
+     * @param mixed[] $data Submitted data.
+     * @param mixed[] $files Submitted files.
      * @return array<mixed> Errors by element name.
      */
     public function validation($data, $files) {

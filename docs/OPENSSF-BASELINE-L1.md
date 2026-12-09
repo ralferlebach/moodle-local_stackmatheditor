@@ -4,8 +4,9 @@ Criteria version **v2026.08.28** (https://baseline.openssf.org/versions/2026-08-
 Level-1 controls. Project entry: https://www.bestpractices.dev/projects/17699 (state when this
 was written: Baseline 1 at 88 %, with QA-05.01 and VM-02.01 "Unmet").
 
-"Badge entry" is what the entry says today; "Status here" is the state of this candidate with its
-evidence. Repository settings (MFA, rulesets, secret scanning) are the owner's and cannot be seen
+"Badge entry" is what the entry said when it was read on 8 December 2026; it has not been read
+again since and may have changed (nothing here claims what is stored online now). "Status here"
+is the state of this candidate with its evidence. Repository settings (MFA, rulesets, secret scanning) are the owner's and cannot be seen
 in the code; they are marked as the owner's statements.
 
 | Control | Requirement (v2026.08.28) | Badge entry 17699 | Status here | Evidence | Where |
@@ -32,7 +33,7 @@ in the code; they are marked as the owner's statements.
 | OSPS-QA-02.01 | When the package management system supports it, the source code repository MUST contain a dependency list that accounts for the direct language dependencies. | Met | Met | version.php ($plugin->dependencies: qtype_stack), thirdpartylibs.xml, tests/jest and tests/playwright package.json/lock, .github/sast/composer.json/lock, .github/semgrep and .github/tools requirements. | version.php |
 | OSPS-QA-04.01 | Projects with multiple repositories MUST document a list of codebases that are part of the project. | Met | Met | README.md and thirdparty/readme_moodle.txt name the MathQuill fork https://github.com/ralferlebach/mathquill as the second codebase. | README.md |
 | OSPS-QA-05.01 | The version control system MUST NOT contain generated executable artifacts. | Unmet | Deviation | Decision below: amd/build (Moodle's required AMD build output) and thirdparty/mathquill (vendored fork build) stay in the repository; both are reproducible and checked. | this section |
-| OSPS-QA-05.02 | The version control system MUST NOT contain unreviewable binary artifacts. | Met | Met | Five binaries, each reviewable and listed with sha256 (docs/BINARY-INVENTORY.md); tests/security/binary_inventory_test.sh fails on any new or changed binary. | tests/security/binary-inventory.sha256 |
+| OSPS-QA-05.02 | The version control system MUST NOT contain unreviewable binary artifacts. | Met | Met | Six binaries, each reviewable and listed with sha256 (docs/BINARY-INVENTORY.md; the sixth is the GeoGebra test applet `tests/fixtures/geogebra/angle.ggb`, 568 bytes, a zip of XML, build 2026120801); tests/security/binary_inventory_test.sh fails on any new or changed binary. | tests/security/binary-inventory.sha256 |
 | OSPS-VM-02.01 | The project documentation MUST contain security contacts. | Unmet | Met | SECURITY.md "Who handles reports": Ralf Erlebach (@ralferlebach) via GitHub private vulnerability reporting. The badge entry is still "Unmet" and can be switched with this file. | SECURITY.md |
 
 ## What changes in the badge entry
@@ -41,8 +42,16 @@ in the code; they are marked as the owner's statements.
 * **QA-05.01** stays a documented deviation (`docs/BINARY-INVENTORY.md`): the AMD build output and
   the vendored MathQuill build are required by Moodle's plugin conventions; both are reproducible
   and verified in CI.
-* **BR-01.01, AC-03.01, AC-03.02:** the justification texts are shifted by one row in the entry;
-  the texts above belong to each control.
+* **BR-01.01, AC-03.01, AC-03.02:** in the entry as read on 8 December 2026 the justification
+  texts were shifted by one row. Prepared texts for the owner to enter, one per control (not
+  entered from here):
+  * AC-03.01: "The ruleset 'Protect main' requires a pull request for every change to main and has
+    an empty bypass list, so a direct commit to main is rejected."
+  * AC-03.02: "The ruleset 'Protect main' blocks deleting main; its bypass list is empty."
+  * BR-01.01: "Workflow expressions reach scripts only through environment variables (checked by
+    .github/tools/check_workflows.py, rule R2); the release ref is validated by
+    .github/tools/valid-ref.sh and resolved with --end-of-options; tests in
+    tests/security/workflow_checks_test.sh. See docs/SUPPLY-CHAIN.md."
 
 Level 2 and 3 controls are outside the 1.4 scope. Several are already covered by this candidate
 (AC-04.01/02 read-only default permissions, BR-05.01 locked dependencies, GV-03.02

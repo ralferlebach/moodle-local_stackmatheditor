@@ -42,3 +42,33 @@ if (!$root || !is_dir($root)) {
 \PhpstanMoodle\Moodle\CoreComponentBridge::fixClassloader();
 \PhpstanMoodle\Moodle\CoreComponentBridge::addMissingClassAliasDeclarations();
 \PhpstanMoodle\Moodle\CoreComponentBridge::addCommonIncludes();
+
+// Moodle's own composer autoloader (vendor/autoload.php, read by the standard libraries above)
+// registers itself in front of every loader that is already there. Moodle's vendor holds
+// nikic/php-parser 5 (a PHPUnit dependency); Psalm 5 is built on php-parser 4 from this lock file.
+// With Moodle's loader in front, Psalm got Moodle's PhpParser classes and crashed in CI
+// ("Emulative::__construct(): Argument #1 must be of type ?PhpParser\PhpVersion, array given",
+// dev CI run 48266155421). The tools' loader goes back in front, so every class the tools need comes
+// from .github/sast/vendor; Moodle's classes are not in that vendor and still come from Moodle.
+// psalm-loaders.php prints the order and the file each loader gives for the parser class.
+local_stackmatheditor_sast_tools_first();
+
+/**
+ * Put the composer class loader of .github/sast/vendor in front of all other autoloaders.
+ *
+ * @return void
+ */
+function local_stackmatheditor_sast_tools_first(): void {
+    $vendor = realpath(__DIR__ . '/vendor');
+    if ($vendor === false || !is_file($vendor . '/composer/autoload_real.php')) {
+        // Not a composer vendor: the tools are phars that carry their own, prefixed dependencies.
+        return;
+    }
+    $loaders = \Composer\Autoload\ClassLoader::getRegisteredLoaders();
+    if (!isset($loaders[$vendor])) {
+        fwrite(STDERR, "psalm-bootstrap: no composer loader for $vendor\n");
+        exit(2);
+    }
+    $loaders[$vendor]->unregister();
+    $loaders[$vendor]->register(true);
+}

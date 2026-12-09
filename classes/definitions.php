@@ -675,6 +675,8 @@ class definitions {
             'freetext_cutsregion',
             'freetext_edit',
             'freetext_formatted_toolbar',
+            'freetext_held_notstorable',
+            'freetext_held_toolong',
             'freetext_insert',
             'freetext_insert_block',
             'freetext_inserted',
@@ -689,6 +691,11 @@ class definitions {
             'freetext_notstorable',
             'freetext_panel',
             'freetext_removed',
+            'freetext_restored',
+            'freetext_restored_notstorable',
+            'freetext_restored_toolong',
+            'freetext_switch_held_notstorable',
+            'freetext_switch_held_toolong',
             'freetext_toolbar',
             'freetext_toolong',
             'freetext_unsaved',
@@ -942,7 +949,7 @@ class definitions {
      * are such names: a question that offers their buttons without allowing them gets an
      * "unknown function" message for every answer that uses one (#96).
      *
-     * @param array<mixed> $config Configuration: group key => enabled.
+     * @param mixed[] $config Configuration: group key => enabled.
      * @return array<mixed> Sorted list of words.
      */
     public static function get_required_words(array $config): array {
@@ -1116,7 +1123,7 @@ class definitions {
      *
      * The dimension setting has no meaning without them, which is why the form disables it.
      *
-     * @param array<mixed> $config Group key => enabled.
+     * @param mixed[] $config Group key => enabled.
      * @return bool True when the matrix or the vector group is on.
      */
     public static function has_structured_groups(array $config): bool {

@@ -119,7 +119,7 @@ class dependency_resolver {
     /**
      * Status of one requirement.
      *
-     * @param array<mixed> $requirement Requirement with 'type' and 'package'.
+     * @param mixed[] $requirement Requirement with 'type' and 'package'.
      * @param string|null $variables Question variables, or null when unknown.
      * @return array<mixed> Requirement plus 'status' and 'instruction'.
      */
@@ -162,7 +162,7 @@ class dependency_resolver {
      * All requirements have to be met; a group without requirements is always available.
      *
      * @param string $group Group key.
-     * @param array<mixed> $requires Requirements of the group.
+     * @param mixed[] $requires Requirements of the group.
      * @param string|null $variables Question variables, or null when unknown.
      * @return array<mixed> Status object: group, available, unknown and the checked requirements.
      */

@@ -17,9 +17,20 @@ Requirements
 
 This plugin requires Moodle 4.5+ and PHP 8.2+. The CI covers Moodle 4.5 to 5.3 with PHP 8.2 to 8.4.
 
-It also requires **qtype_stack** (STACK 4.13 or later) together with the plugins STACK depends on:
+It also requires **qtype_stack** together with the plugins STACK depends on:
 qbehaviour_adaptivemultipart, qbehaviour_dfexplicitvaildate, qbehaviour_dfcbmexplicitvaildate and
 qbank_importasversion. STACK needs a working Maxima installation (Maxima 5.46 or later).
+
+Which STACK version:
+
+* `version.php` declares STACK build 2024010400 as the minimum for installation; that number has
+  not been raised.
+* Tested: STACK 4.15.0 on Moodle 4.5 and 5.3 (every suite), and STACK 4.12.0 on Moodle 4.5 for
+  the editor on the classic inputs (`tests/release/legacy`, build 2026120802). Older STACK
+  versions are not tested.
+* Formulas in free-text answers (#107, #108) need STACK 4.13.0 or later: STACK's `freetext`
+  input exists from 4.13.0 on. On an older STACK there is no such input and the rest of the
+  editor works as before.
 
 No activity module is required. The editor attaches itself wherever Moodle's question engine
 renders an editable STACK input - see *Where the editor runs* below.

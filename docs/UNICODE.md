@@ -260,6 +260,17 @@ and has no typed meaning of its own - typed, it goes to STACK with `unicode_unsu
   never touched (MathQuill's rule for every structure, the same as after the toolbar's x^n).
 * MathQuill fork: `test/unit/typedUnicode.test.js` (12 cases) in the fork's Mocha suite, 847/847
   passing with sme.8 (thirdparty/readme_moodle.txt).
-* Physical keyboards and devices (Windows DE AltGr+2/3, Linux DE AltGr+Komma, Android long press,
-  macOS, a real IME) were not available here: no device evidence is claimed. They are listed for a
-  manual check in `docs/MANUAL-ACCEPTANCE.md`.
+* **A real keyboard layout (build 2026120802):** `keyboard-xkb.spec.js`, run by
+  `tests/release/xkb/run-xkb.sh`, types through an X server with the German layout (`setxkbmap
+  de`, keys sent by xdotool over XTEST) into a visible Chromium: AltGr+2 (`²`), AltGr+3 (`³`),
+  AltGr+, (`·`) and AltGr+Shift+, (`×`). Each case records the page's keydown events - the
+  character arrives as the key of its key code (`Digit2`, `Comma`) with AltGr held, not composed
+  and not as inserted text - then Check: request, stored answer and the field after the reload
+  (`x^2+n`, `x^3+n`, `1+3*x+n`, `2*3+n`). Green on Moodle 4.5 and 5.3. This is the X11 path of a
+  Linux desktop; the key events are synthesised by the X server (XTEST), not by a hardware
+  keyboard.
+* Not available in the development environment: Windows (its AltGr+2/3 go through Windows'
+  own layout and input stack), an Android device or emulator (no hardware virtualisation for the
+  emulator) for the long press and its IME, macOS, and a real East Asian IME. No evidence is
+  claimed for them; the CDP composition case stands in for the IME event sequence and is named
+  "simulated". They stay on the manual check list in `docs/MANUAL-ACCEPTANCE.md`.

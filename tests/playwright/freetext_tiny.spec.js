@@ -297,9 +297,12 @@ test.describe('#108: a STACK free-text answer in the text editor', () => {
 
         // Activating the object opens it; Cancel changes nothing. STACK's preview next to the
         // editor grows while it typesets, so the page can still move under the pointer: the
-        // double click is aimed again until it hits, as a student would.
+        // double click is aimed again until it hits, as a student would. The editor is put in
+        // the middle of the window without animation first: on 5.3 (Bootstrap 5 smooth
+        // scrolling, fixed navigation bar) Playwright's own scrolling left it under the bar or
+        // still moving, and in one run of 09.12. no double click was ever performed.
         await expect(async() => {
-            await editArea(page).scrollIntoViewIfNeeded();
+            await editArea(page).evaluate((el) => el.scrollIntoView({block: 'center', behavior: 'instant'}));
             await formulas(page).dblclick();
             await expect(dialog(page)).toBeVisible({timeout: 3000});
         }).toPass({timeout: 30000});
@@ -484,6 +487,21 @@ test.describe('#108: a STACK free-text answer in the text editor', () => {
         await expect(tox(page)).toHaveCount(0);
         await answer(page).fill('Still `x+1`');
         expect(await answer(page).inputValue()).toBe('Still `x+1`');
+        // What a host that waits for Moodle's pending JS (Behat) sees: Moodle's own
+        // setupForTarget() keeps its marker after the failed plugin import (core, not SME);
+        // nothing of SME is left pending.
+        // (STACK's validation request for the typed answer is pending for a moment: "jq".)
+        const pendingNow = () => page.evaluate(() => (window.M && M.util && M.util.pending_js || []).map(String));
+        await expect.poll(async() => (await pendingNow()).filter((key) => !/^editor_tiny\/editor:setupForTarget/.test(key)),
+            {timeout: 30000}).toEqual([]);
+        const pending = await pendingNow();
+        test.info().annotations.push({type: 'pending-after-failed-import', description: JSON.stringify(pending)});
+        // The answer still goes to STACK: Check sends what the student typed.
+        const sent = page.waitForRequest((r) => r.method() === 'POST' && /\/mod\/quiz\//.test(r.url()), {timeout: 60000});
+        await page.locator('.que').nth(0).locator('[type="submit"][name$="-submit"]').click();
+        const posted = (await sent).postData() || '';
+        expect(posted.includes('Still `x+1`') || decodeURIComponent(posted.replace(/\+/g, ' ')).includes('Still `x+1`'))
+            .toBe(true);
         await closePage(page);
     });
 

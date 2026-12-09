@@ -72,7 +72,7 @@ class restore_local_stackmatheditor_plugin extends restore_local_plugin {
     /**
      * One configuration row of the backup.
      *
-     * @param array<mixed> $data Row data.
+     * @param mixed[] $data Row data.
      * @return void
      */
     public function process_stackmatheditor_config($data) {

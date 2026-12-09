@@ -31,9 +31,14 @@ module.exports = defineConfig({
     // plugins/ holds the runs that need other plugins on the site (mod_geogebra, R5): they run
     // with SME_PLUGINS=1 only, on a site where those plugins are installed and seeded
     // (plugins/seed-plugins.php).
+    // keyboard-xkb.spec.js types with a real X keyboard layout (#106): it needs an X display with
+    // that layout and xdotool, so it runs only with SME_XKB_DISPLAY set
+    // (tests/release/xkb/run-xkb.sh), in a visible browser on that display.
     testMatch: process.env.SME_PLUGINS ? 'plugins/**/*.spec.js' : '**/*.spec.js',
     testIgnore: process.env.SME_PLUGINS ? []
-        : (process.env.SME_NVDA ? ['**/plugins/**'] : ['**/a11y-nvda.spec.js', '**/plugins/**']),
+        : (process.env.SME_NVDA ? ['**/plugins/**', '**/keyboard-xkb.spec.js']
+            : (process.env.SME_XKB_DISPLAY ? ['**/plugins/**', '**/a11y-nvda.spec.js']
+                : ['**/a11y-nvda.spec.js', '**/plugins/**', '**/keyboard-xkb.spec.js'])),
     projects: process.env.SME_NVDA ? [
         {
             name: 'nvda',
@@ -41,7 +46,14 @@ module.exports = defineConfig({
             use: {headless: false},
             timeout: 300000,
         },
-    ] : undefined,
+    ] : (process.env.SME_XKB_DISPLAY ? [
+        {
+            name: 'xkb',
+            testMatch: '**/keyboard-xkb.spec.js',
+            use: {headless: false, launchOptions: {env: Object.assign({}, process.env, {DISPLAY: process.env.SME_XKB_DISPLAY})}},
+            timeout: 300000,
+        },
+    ] : undefined),
     timeout: 60000,
     expect: {timeout: 10000},
     // One retry in CI only; a flaky pass is still visible in the report.

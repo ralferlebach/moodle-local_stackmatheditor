@@ -175,7 +175,7 @@ class config_manager {
      * read returns is the same one collapse_scope() keeps.
      *
      * @param string $where SQL WHERE clause.
-     * @param array<mixed>  $params Query parameters.
+     * @param mixed[]  $params Query parameters.
      * @return \stdClass|null
      */
     private static function get_one(string $where, array $params): ?\stdClass {
@@ -254,8 +254,8 @@ class config_manager {
     /**
      * Merge a raw config layer into an effective config.
      *
-     * @param array<mixed> $base
-     * @param array<mixed>|null $layer
+     * @param mixed[] $base
+     * @param mixed[]|null $layer
      * @return array<mixed>
      */
     private static function merge_config_layer(array $base, ?array $layer): array {
@@ -421,8 +421,8 @@ class config_manager {
      * Batch-load configs for multiple questions in one quiz.
      *
      * @param int   $cmid
-     * @param array<mixed> $qbeids
-     * @param array<mixed> $questionids Optional qbeid => questionid map for the questionid layer.
+     * @param mixed[] $qbeids
+     * @param mixed[] $questionids Optional qbeid => questionid map for the questionid layer.
      * @return array<mixed> Map of qbeid => config.
      */
     public static function get_configs(
@@ -565,7 +565,7 @@ class config_manager {
      *
      * @param int   $cmid
      * @param int   $qbeid      Question bank entry ID (>0).
-     * @param array<mixed> $elements   Config array.
+     * @param mixed[] $elements   Config array.
      * @param int   $questionid Optional questionid to resolve qbeid.
      * @throws \moodle_exception If qbeid cannot be determined.
      */
@@ -589,7 +589,7 @@ class config_manager {
      * Save quiz-level default config (cmid, questionbankentryid = 0).
      *
      * @param int   $cmid
-     * @param array<mixed> $elements Config array.
+     * @param mixed[] $elements Config array.
      */
     public static function save_quiz_default(int $cmid, array $elements): void {
         global $USER;
@@ -607,7 +607,7 @@ class config_manager {
      *
      * @param int      $cmid
      * @param int|null $qbeid  null for quiz-level default.
-     * @param array<mixed>    $elements
+     * @param mixed[]    $elements
      * @param int      $userid
      * @throws \moodle_exception When the scope lock cannot be obtained in time.
      */

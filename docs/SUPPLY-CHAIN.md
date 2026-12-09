@@ -24,10 +24,20 @@ The badge (`https://api.scorecard.dev/projects/github.com/ralferlebach/moodle-lo
 goes into the README after the first published `main` run; before that the endpoint has no data
 and a badge would show nothing true.
 
-### Local scan of the candidate (Scorecard CLI v5.7.0, `--local`)
+### Local scan of an earlier candidate (Scorecard CLI v5.7.0, `--local`)
+
+**Historical, not the current commit.** This scan was run on the candidate of build 2026120800
+(8 December 2026). It has not been repeated for later builds and its score is not a statement
+about them: build 2026120801 added a sixth reviewed binary and changed workflows, build
+2026120802 changed workflows again. A current Scorecard result comes from the Scorecard workflow
+on `main` (after the merge) or from a CLI run by someone allowed to run it. For build 2026120802
+the CLI was not run again: the copy in the development container could not be checked against an
+upstream checksum (the checksum file was not available), an unverified external binary is not
+executed, and the API checks would need a GitHub token, which is not used here. No score is
+claimed for 2026120802.
 
 The CLI's local mode runs the checks that need no GitHub API. Before (development
-192f827) and after this work:
+192f827) and after the work of build 2026120800:
 
 | Check | 192f827 | candidate | Cause / triage |
 |---|---|---|---|
@@ -126,4 +136,4 @@ development workflow, which holds only public packages).
 | Default `GITHUB_TOKEN` read-only; Actions may not create or approve PRs | OSPS-BR-01.03, Token-Permissions | enabled (owner screenshot) |
 | Require SHA pinning for actions | Pinned-Dependencies | to enable now that every workflow is pinned (rule R1 green) |
 | Private vulnerability reporting | SECURITY.md | enabled (owner screenshot) |
-| Coveralls: repository activated | #123 badge and upload | owner action, see TEST-ARCHITECTURE.md coverage section |
+| Coveralls: repository activated | #123 badge and upload | done: the upload of dev CI run 48266155421 succeeded (Coveralls job 193018159); the README badge shows `main` after the merge |

@@ -104,6 +104,18 @@ expect 1 'psalm taint: SQL injection in the probe' psalm_run taint "$probe"
 grep -q "classes/sast_probe.php:.* TaintedSql" "$tmp/out" \
     || { fail=$((fail + 1)); echo 'FAIL  psalm taint did not report the probe'; }
 
+echo '# Reports and loaders (#121: CI run 48266155421)'
+# CI passes a relative report directory; the report must land there, not in Psalm's work directory.
+mkdir -p "$tmp/rel"
+expect 0 'psalm types with a relative report dir' bash -c \
+    "cd '$tmp/rel' && MOODLE_DIR='$MOODLE_DIR' PLUGIN_DIR='$PLUGIN_DIR' bash '$sast/run-psalm.sh' types ci-logs"
+[ -s "$tmp/rel/ci-logs/psalm-types.json" ] && { pass=$((pass + 1)); echo 'ok    the report is in the relative report dir'; } \
+    || { fail=$((fail + 1)); echo 'FAIL  no report in the relative report dir'; }
+# The tools' own class loader is in front of Moodle's after the bootstrap: Moodle's vendor holds
+# another php-parser than Psalm needs.
+expect 0 'psalm bootstrap: the tools are loaded from their own vendor' env MOODLE_DIR="$MOODLE_DIR" \
+    php "$sast/psalm-loaders.php"
+
 echo '# Configuration errors fail'
 printf 'includes:\n    - does-not-exist.neon\n' > "$sast/phpstan-broken.neon.tmp"
 expect_nonzero 'phpstan: missing include' phpstan_run "$PLUGIN_DIR" phpstan-broken.neon.tmp
@@ -111,6 +123,12 @@ rm -f "$sast/phpstan-broken.neon.tmp"
 printf '<NotAnIssueType errorLevel="suppress"\n' > "$tmp/broken.xml.inc"
 expect 2 'psalm: broken exceptions file' env PSALM_EXCEPTIONS="$tmp/broken.xml.inc" \
     MOODLE_DIR="$MOODLE_DIR" PLUGIN_DIR="$PLUGIN_DIR" bash "$sast/run-psalm.sh" types "$tmp/psalm-broken"
+# A report of an earlier, passing run must not survive a run that fails before writing one.
+mkdir -p "$tmp/psalm-stale" && echo '[]' > "$tmp/psalm-stale/psalm-types.json"
+expect 2 'psalm: a failing run next to an old passing report' env PSALM_EXCEPTIONS="$tmp/broken.xml.inc" \
+    MOODLE_DIR="$MOODLE_DIR" PLUGIN_DIR="$PLUGIN_DIR" bash "$sast/run-psalm.sh" types "$tmp/psalm-stale"
+[ ! -e "$tmp/psalm-stale/psalm-types.json" ] && { pass=$((pass + 1)); echo 'ok    the old report is gone'; } \
+    || { fail=$((fail + 1)); echo 'FAIL  the old report is still there'; }
 python3 -I "$sast/psalm-filter.py" "$tmp/no-report.json" "$PLUGIN_DIR" >/dev/null 2>&1
 [ $? -eq 2 ] && { pass=$((pass + 1)); echo 'ok    psalm-filter: missing report (exit 2)'; } \
     || { fail=$((fail + 1)); echo 'FAIL  psalm-filter accepted a missing report'; }

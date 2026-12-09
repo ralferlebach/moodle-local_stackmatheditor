@@ -30,15 +30,17 @@ acknowledgement in the advisory thread and be kept informed there.
 
 ## Supported versions
 
-Security fixes are made for the **current release line** published in the Moodle plugins
-directory and on the `main` branch, and for the `development` branch. Older release lines
-receive no fixes; please update to the current release.
+Security fixes are made for the **current published release line** (Moodle plugins directory,
+`main` branch) and for the `development` branch. Older release lines receive no fixes; please
+update to the current release.
 
-| Version | Supported |
-|---|---|
-| 1.4.x (current) | yes |
-| development branch | yes |
-| 1.3.x and older | no |
+| Version | Status | Supported |
+|---|---|---|
+| 1.3.x (1.3.0, build 2026100700) | current published release | yes |
+| 1.4.0 (builds 2026100801 - 2026120802) | in development on `development`, not published | yes, as the development branch |
+| 1.2.x and older | earlier releases | no |
+
+When 1.4.0 is published, 1.4.x becomes the supported line and 1.3.x is no longer supported.
 
 The plugin supports the Moodle versions listed in `version.php` and the README.
 
@@ -60,6 +62,13 @@ Out of scope, please report to the respective project: Moodle core
 as `mod_geogebra` or StackMathGame. If you are unsure, report here; the report will be forwarded
 if it belongs elsewhere.
 
-Development tooling under `tests/`, `tools/` and `.github/` is not part of the release archive
-(`.gitattributes` export-ignore) and does not run on a Moodle site; findings there are welcome as
+What the release archive contains is decided by `.gitattributes` (export-ignore). It ships the
+plugin's code, `amd/build`, the MathQuill build, `docs/CHANGES.md` (the rest of `docs/` stays in the
+repository), and from `tests/` the PHPUnit tests
+(`tests/unit`, `tests/phpunit.xml`, `tests/coverage.php`), the Behat features and the fixtures
+they read (`tests/behat`, `tests/fixtures`) - Moodle's convention. It does not ship the browser,
+load, upgrade, concurrency, release and security harnesses (`tests/playwright`, `tests/jest`,
+`tests/load`, `tests/upgrade`, `tests/concurrency`, `tests/release`, `tests/security`), `tools/`
+or `.github/`. None of the test code runs on a Moodle site in normal operation (PHPUnit and Behat
+only run in their own test environments); findings in the development tooling are welcome as
 ordinary issues unless they affect the CI's secrets or the release process.

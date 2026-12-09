@@ -191,7 +191,7 @@ class stack_inputs {
      * @param int $questionid Question id.
      * @param int $courseid Course id.
      * @param string $returnurl Return URL for the question editor.
-     * @param array<mixed> $requiredwords Words the enabled buttons need allowed (definitions::get_required_words()).
+     * @param mixed[] $requiredwords Words the enabled buttons need allowed (definitions::get_required_words()).
      * @return array<mixed> Array with 'inputs' (name, value, label, missingwords) and 'editurl' (moodle_url|null).
      */
     public static function get_semantics_summary(

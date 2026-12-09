@@ -773,6 +773,15 @@ jobs:
           rc=${PIPESTATUS[0]}
           vendor/bin/phpstan analyse -c phpstan.neon --no-progress --memory-limit=2G --error-format=json > "$GITHUB_WORKSPACE/ci-logs/phpstan.json" || true
           exit "$rc"
+      # #121: which class loader serves the tools, with the php-parser file Psalm gets - Moodle's
+      # vendor holds another php-parser than Psalm (run 48266155421 crashed on it).
+      - name: SAST tool versions and class loaders
+        if: ${{ always() }}
+        run: |
+          set -o pipefail
+          composer show -d plugin/.github/sast vimeo/psalm nikic/php-parser phpstan/phpstan 2>&1 \
+            | grep -E '^(name|versions)' | tee ci-logs/sast-tool-versions.log
+          php plugin/.github/sast/psalm-loaders.php 2>&1 | tee ci-logs/psalm-loaders.log
       - name: Psalm type analysis (errorLevel 2)
         if: ${{ always() }}
         run: bash plugin/.github/sast/run-psalm.sh types ci-logs 2>&1 | tee ci-logs/psalm-types.log; test "${PIPESTATUS[0]}" -eq 0

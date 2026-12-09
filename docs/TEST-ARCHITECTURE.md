@@ -57,6 +57,15 @@ cheaper layer can prove.
 | options, context, fallback reasons, one component (no `tiny_stackmatheditor`) | PHPUnit | `freetext_tiny_test.php`, `freetext_editor_test.php` |
 | the real editor in an attempt: typing, check, reload, review, locks, replaced fields, TinyMCE off, a failing component, the profile editor untouched | Playwright | `freetext.spec.js`, `freetext_tiny.spec.js`, `freetext_lifecycle.spec.js` |
 
+## Older STACK and real keyboard layouts
+
+- `tests/release/legacy/legacy_smoke.sh` (#107, #71): a Moodle 4.5 site with STACK 4.12.0, which has
+  no free-text input. The seed imports what that STACK can read; the classic-input suites run
+  strictly. Build 2026120802: 52 of 53; the one difference is STACK 4.12's format of the PRT
+  summary (`(EMPTYCHAR,...)` without the test name `ATEquivFirst:`), the values are the same.
+- `tests/release/xkb/run-xkb.sh` with `keyboard-xkb.spec.js` (#106): the German layout under X11,
+  keys sent through the X server; runs only with `SME_XKB_DISPLAY`.
+
 ## Coverage (#123)
 
 PHPUnit coverage is measured where PHPUnit already runs, never in a suite of its own for the
@@ -74,13 +83,14 @@ files only (not Moodle, STACK or `tests/`), fails below the floor and writes the
 (`coverallsapp/github-action` v2.3.8 by SHA, Clover, flag `phpunit-moodle45`, one report per
 workflow, so no parallel merge). The upload job is not part of "CI complete" - an outage of
 Coveralls is no test failure - but `fail-on-error` makes a failed upload a red job, never a green
-one. Badge: README, `main` branch. Local candidate run (Moodle 4.5.17, pcov): 72.39 %
-(1702/2351 statements in 20 files). `tests/security/coverage_gate_test.sh` (18 cases) covers the
+one. Badge: README, `main` branch. Local candidate run of build 2026120801 (Moodle 4.5.17, pcov): 73.12 %
+(1812/2478 statements in 21 files; CI run 48266155421: the same). `tests/security/coverage_gate_test.sh` (16 cases) covers the
 gate: above/below the floor, missing, unparsable and non-Clover reports, no plugin files, missing
 counters, missing floor.
 
-Owner step: activate the repository on coveralls.io (GitHub login, add repo); the workflows need
-no secret beyond the run's `GITHUB_TOKEN`.
+The repository is active on coveralls.io: the upload of dev CI run 48266155421 succeeded
+(Coveralls job 193018159, 73.12 % as in the local run). The workflows need no secret beyond the
+run's `GITHUB_TOKEN`.
 
 ## Static analysis (#121, #122)
 
