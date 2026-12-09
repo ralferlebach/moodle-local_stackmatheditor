@@ -1,0 +1,62 @@
+# OpenSSF Scorecard (#124), the official minimal workflow (https://github.com/ossf/scorecard-action).
+#
+# Runs on the default branch only - push to main, weekly, and when branch protection changes -
+# because Scorecard publishes for the default branch: results go to the OpenSSF API (the public
+# badge in the README) and as SARIF into the repository's code scanning. No pull request code
+# runs here, and the job runs nothing but the two pinned actions: the publish policy of the
+# Scorecard API refuses results from a workflow with other steps.
+#
+# Scorecard is an assessment, not a certification and not a release condition (#99): a low
+# check is a finding to look at, it blocks nothing.
+
+name: Scorecard supply-chain security
+
+on:
+  branch_protection_rule:
+  schedule:
+    - cron: '31 4 * * 1'
+  push:
+    branches:
+      - main
+
+# Nothing by default; the one job gets exactly what publishing needs.
+permissions: read-all
+
+jobs:
+  analysis:
+    name: Scorecard analysis
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      # Upload the SARIF into code scanning.
+      security-events: write
+      # Sign the published results (OIDC); only this job, only for publishing.
+      id-token: write
+      contents: read
+      actions: read
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Run the analysis
+        uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          # Public repository: publish to the OpenSSF API, which serves the badge.
+          publish_results: true
+
+      - name: Keep the SARIF as an artefact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scorecard-sarif
+          path: results.sarif
+          retention-days: 14
+
+      - name: Upload to code scanning
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: results.sarif

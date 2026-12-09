@@ -18,11 +18,12 @@
  *
  * The quiz (seed.php, SME_DIMENSION_CMID): quiz default 11, question 1 allows 15, question 2
  * allows 20. Cases:
- * - the teacher stores 15 for the quiz, sees it after a reload, and 21 is refused, not cut down;
+ * - the teacher stores 15 and 20 for the quiz, sees each after a reload, and 21 is refused, not cut
+ *   down;
  * - question 1 offers a 15 x 15 grid; the keyboard builds a 15 x 2 matrix, Check sends a Maxima
  *   matrix with 15 rows, and the stored answer has them;
  * - question 2 offers a 20 x 20 grid; a pointer drag builds 20 x 3, the vector chooser a
- *   20-dimensional column vector;
+ *   20-dimensional column vector; each is sent with Check and stored with exactly its values;
  * - on a 380 pixel touch screen the 20 grid fits without scrolling the page sideways, and a tap
  *   chooses a size.
  *
@@ -126,6 +127,71 @@ async function openChooser(page, slot, kind) {
     await page.locator(kind === 'matrix' ? '.sme-matrix-grid' : '.sme-vector-popup').waitFor();
 }
 
+/**
+ * Fill the structure the chooser built in a slot's editor, press Check, and return what was sent
+ * and what the question engine stored.
+ *
+ * The cells are written through MathQuill's latex() - 60 or 20 cells by keyboard would only test
+ * the keyboard - in the environment the chooser built, so the structure under test is the
+ * chooser's. A value of this run keeps the answer new: STACK disables Check for an answer it has
+ * already checked.
+ *
+ * @param {import('@playwright/test').Page} page Page.
+ * @param {number} slot Slot.
+ * @param {number} rows Rows.
+ * @param {number} columns Columns.
+ * @returns {Promise<Object>} {expected, sent, stored} as compact Maxima strings.
+ */
+async function fillAndCheck(page, slot, rows, columns) {
+    const salt = Date.now() % 997;
+    await page.evaluate(([sel, rowcount, colcount, base]) => {
+        const editable = document.querySelector(sel).previousElementSibling.querySelector('.mq-editable-field');
+        const mq = window.MathQuill.getInterface(2)(editable);
+        const env = (mq.latex().match(/\\begin\{([bp]matrix)\}/) || [])[1];
+        if (!env) {
+            throw new Error('no matrix in the editor: ' + mq.latex());
+        }
+        const lines = [];
+        for (let r = 1; r <= rowcount; r++) {
+            const cells = [];
+            for (let c = 1; c <= colcount; c++) {
+                cells.push(String(base + r * 10 + c));
+            }
+            lines.push(cells.join('&'));
+        }
+        mq.latex('\\begin{' + env + '}' + lines.join('\\\\') + '\\end{' + env + '}');
+    }, [field(slot), rows, columns, salt]);
+    const expected = [];
+    for (let r = 1; r <= rows; r++) {
+        const cells = [];
+        for (let c = 1; c <= columns; c++) {
+            cells.push(String(salt + r * 10 + c));
+        }
+        expected.push('[' + cells.join(',') + ']');
+    }
+    const requested = page.waitForRequest((r) => r.method() === 'POST' && /processattempt\.php/.test(r.url()),
+        {timeout: 90000});
+    const button = page.locator(`${que(slot)} [type="submit"][name$="-submit"]`);
+    await button.scrollIntoViewIfNeeded();
+    await expect(button).toBeEnabled({timeout: 30000});
+    await Promise.all([
+        page.waitForURL(/attempt\.php/, {waitUntil: 'domcontentloaded', timeout: 90000}),
+        button.click(),
+    ]);
+    const request = await requested;
+    const body = decodeURIComponent((request.postData() || '').replace(/\+/g, ' '));
+    const re = new RegExp(`:${slot}_ans1(?:"\\r\\n\\r\\n|=)(matrix\\([^\\r&]*\\))`);
+    const compactValue = (v) => String(v || '').replace(/\s+/g, '');
+    const sent = compactValue((body.match(re) || [])[1]);
+    // The stored step, once the processed attempt is saved.
+    await expect.poll(() => compactValue(stored().slots[String(slot)].vars.ans1), {timeout: 15000}).toBe(sent);
+    return {
+        expected: 'matrix(' + expected.join(',') + ')',
+        sent,
+        stored: compactValue(stored().slots[String(slot)].vars.ans1),
+    };
+}
+
 test.describe('#113: matrices and vectors up to 20', () => {
     /** @type {import('@playwright/test').Page} */
     let student;
@@ -138,7 +204,7 @@ test.describe('#113: matrices and vectors up to 20', () => {
         await closeLeftovers();
     });
 
-    test('the teacher stores 15 for the quiz; 21 is refused and nothing is cut down', async({browser}) => {
+    test('the teacher stores 15 and 20 for the quiz; 21 is refused and nothing is cut down', async({browser}) => {
         const page = await openPage(browser);
         const [user, pass] = ADMIN();
         await loginAs(page, user, pass);
@@ -153,13 +219,20 @@ test.describe('#113: matrices and vectors up to 20', () => {
         await open(page, url);
         await expect(input).toHaveValue('15');
 
+        // The largest allowed value is stored as it is (re-audit 08.12., #113 D02).
+        await input.fill('20');
+        await page.getByRole('button', {name: /Save configuration/}).click();
+        await page.waitForLoadState('domcontentloaded');
+        await open(page, url);
+        await expect(input).toHaveValue('20');
+
         await input.fill('21');
         await page.getByRole('button', {name: /Save configuration/}).click();
         await page.waitForLoadState('domcontentloaded');
         await expect(page.locator('#id_error_maxdimension, .invalid-feedback, .error')
             .filter({hasText: /between 2 and 20/})).toBeVisible();
         await open(page, url);
-        await expect(input).toHaveValue('15');
+        await expect(input).toHaveValue('20');
 
         // Back to the seeded value for the other cases.
         await input.fill('11');
@@ -233,6 +306,11 @@ test.describe('#113: matrices and vectors up to 20', () => {
         await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {steps: 8});
         await page.mouse.up();
         await expect.poll(() => editorMatrixSize(page, 2), {timeout: 5000}).toEqual([20, 3]);
+        // Re-audit 08.12.: the 20-row matrix is sent and stored with exactly these values.
+        const matrix = await fillAndCheck(page, 2, 20, 3);
+        expect(matrix.sent).toBe(matrix.expected);
+        expect(matrix.stored).toBe(matrix.expected);
+        await page.locator(`${que(2)} .mq-editable-field`).first().waitFor({timeout: 60000});
 
         await openChooser(page, 2, 'vector');
         await expect(page.locator('.sme-vector-dimension')).toHaveCount(19);
@@ -240,6 +318,10 @@ test.describe('#113: matrices and vectors up to 20', () => {
         await page.locator('.sme-vector-orientation[data-orientation="column"]').click();
         await page.locator('.sme-vector-popup').press('Enter');
         await expect.poll(() => editorMatrixSize(page, 2), {timeout: 5000}).toEqual([20, 1]);
+        // ... and the 20-dimensional column vector likewise.
+        const vector = await fillAndCheck(page, 2, 20, 1);
+        expect(vector.sent).toBe(vector.expected);
+        expect(vector.stored).toBe(vector.expected);
     });
 
     test('380 px touch screen: the 20 grid fits, a tap chooses a size', async({browser}) => {

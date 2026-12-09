@@ -1,0 +1,257 @@
+# Static analysis (SAST): PHPStan, Psalm, Semgrep
+
+Issues #121 (PHPStan/Psalm with the Moodle taint model) and #122 (Semgrep with Moodle SQL,
+Mustache and DOM-XSS rules). Both add to the existing CI; they replace no part of the test
+matrix (#96) and are no release formality (#99). All tools run in CI only: nothing here is a
+runtime dependency, and none of the files is part of the release archive (`.github`,
+`.semgrepignore` and `tests/security` are `export-ignore`).
+
+## Where they run
+
+| Workflow | Job | What |
+|---|---|---|
+| `moodle-plugin-ci-dev.yml` (push/PR to development) | `SAST / MOODLE_405_STABLE`, `SAST / MOODLE_503_STABLE` | PHPStan level 8, Psalm errorLevel 2, Psalm taint analysis, taint fixtures, negative tests |
+| same | `Semgrep` | rule tests, full scan, vendor inventory, negative tests |
+| `moodle-plugin-ci-main.yml` (push/PR to main) | the same three jobs | the same |
+
+Both workflows' `CI complete` needs `sast` and `semgrep`: a red analysis is a red build. No step
+has `continue-on-error` except the report upload; every report is uploaded with `if: always()`,
+also when the analysis failed. The existing PHP/database/browser matrix is unchanged.
+
+## PHPStan and Psalm (#121)
+
+### Tools
+
+`.github/sast/composer.json` and `composer.lock` (platform PHP 8.3.0), installed with
+`composer install` from the lock file in the job:
+
+| Tool | Version | Why this version |
+|---|---|---|
+| phpstan/phpstan | 2.4.0 | current 2.x |
+| micaherne/phpstan-moodle | 1.1.0 | Moodle's component class loader, standard libraries and class aliases, without a database; supports the 5.x `public/` layout |
+| vimeo/psalm | 5.26.1 | Psalm 6 and 7 need PHP >= 8.3.16; 5.26 runs on the 8.3 of every runner |
+
+Local evidence run (Psalm and PHPStan as phars of the same versions): Moodle 4.5.17
+(9bf85a81cca25af2547355ad8950c40118567833) and Moodle 5.3.2
+(07e0b772dd712500fb508b6c0515da33f323b1f6), STACK 4.15.0
+(81283e6a2590a00133042b6b39bd3e470f63d1a2) on both. CI installs the branches
+MOODLE_405_STABLE / MOODLE_503_STABLE and STACK `$STACK_BRANCH` with moodle-plugin-ci
+(`--no-init`: the analysis reads code, no test site is initialised).
+
+### What is analysed
+
+* **Analysis target:** the plugin's shipped PHP - `classes/`, `backup/`, `cli/`, `db/` and the
+  `*.php` files of the plugin root.
+* **Type references, not analysed:** Moodle core and STACK. PHPStan scans them through
+  phpstan-moodle; Psalm loads them through `psalm-bootstrap.php` (the same bridge), reads the class
+  directories as `extraFiles` and Moodle's function libraries (`lib/*lib.php`, `lib/xmldb/*`,
+  `mod/quiz/locallib.php`) as stubs (Psalm takes global functions only from stubs or included
+  files). `psalm-aliases.php` generates the class-alias stub (179 aliases on 4.5, 338 on 5.3).
+* Psalm also analyses the Moodle files the plugin `require`s (`config.php`, `lib/setup.php`,
+  ...). Those are Moodle's code: `psalm-filter.py` reports them as a count and gives the verdict
+  on the plugin's own findings only.
+* **Not analysed, with reason:** `tests/`, `tools/`, `.github/` (development code with its own
+  gates), `thirdparty/`, `amd/`, `docs/` (not PHP of the plugin). PHPStan excludes STACK's
+  standalone `api/` emulation and Composer packages' `tests/` from scanning: they re-declare
+  Moodle's `get_string()` / `s()` and would shadow the real ones.
+
+### Levels and the verdict
+
+* PHPStan level 8 (`.github/sast/phpstan.neon`), `reportUnmatchedIgnoredErrors: true`.
+* Psalm `errorLevel="2"` (`run-psalm.sh` writes the configuration for the given paths), then a
+  separate `--taint-analysis` run.
+* `run-psalm.sh` exit codes: 0 no finding in the plugin, 1 a finding, 2 Psalm crashed, the
+  configuration is invalid, the plugin or Moodle is missing, or the report is missing/empty.
+
+### The Moodle taint model (`stubs/moodle-taint.phpstub`)
+
+| Kind | Moodle API | Note |
+|---|---|---|
+| source `input` | `optional_param`, `required_param`, `optional_param_array`, `required_param_array` | whatever the `PARAM_` type: cleaning is not escaping |
+| source `input` | `external_api::validate_parameters()` | web-service parameters |
+| source `input` | `$DB->get_record`, `get_records`, `get_field`, `get_records_menu`, `get_record(s)_sql`, `get_field(set)_sql`, `get_records_sql_menu`, `get_record(s)_select`, `get_recordset_*`, `get_fieldset_select` | stored data is user content (stored XSS, second-order SQL) |
+| sink `sql` | the SQL text of `get_*_sql`, `count_records_sql`, `record_exists_sql`, `execute`, and the WHERE fragment of every `*_select` method | the parameter array is never a sink: placeholders (`:name`, `?`) and `get_in_or_equal()` are safe |
+| sink `html` | `html_writer::tag`, `div`, `span`, `link` content; `echo` (Psalm built-in) | |
+| escape `html` + `has_quotes` | `s()` | safe in text and quoted attributes |
+| escape `html` only | `format_string()`, `format_text()` | safe in element text, not in an attribute (they escape no quotes) and not in SQL |
+| flow, no escape | `clean_param()`, `shorten_text()` | `PARAM_RAW`/`PARAM_TEXT` change nothing a sink cares about |
+
+`stubs/moodle-signatures.phpstub` corrects three Moodle signatures Psalm would otherwise misread:
+`get_coursemodule_from_id()` and `context_module::instance()` never return false with
+`MUST_EXIST`, and `xmldb_index`'s type parameter is the boolean `XMLDB_INDEX_UNIQUE`.
+
+### Fixtures (`.github/sast/fixtures`, #121 D02)
+
+Each fixture names its expected result (`// @expect TaintedSql|TaintedHtml|none`);
+`run-psalm.sh fixtures` fails when an unsafe fixture is not reported or a safe one is.
+
+| Unsafe (must be reported) | Safe counterpart (must not) |
+|---|---|
+| `unsafe_sql.php` request value concatenated into SQL | `safe_sql.php` named placeholder + `get_in_or_equal()` |
+| `unsafe_sql_select.php` request value as `*_select` WHERE | |
+| `unsafe_external_sql.php` web-service parameter in ORDER BY | `safe_external_sql.php` positional placeholder |
+| `unsafe_html.php` request value echoed | `safe_html.php` `s()` / `format_string()` in `html_writer` |
+| `unsafe_html_writer.php` request value as `html_writer::div` content | |
+| `unsafe_stored_html.php` stored name echoed raw | `safe_stored_html.php` `format_string()` in `html_writer::tag` |
+| `unsafe_param_clean.php` `clean_param(PARAM_RAW)` echoed | |
+| `unsafe_format_string_sql.php` `format_string()` output in SQL | |
+
+The fixtures are test data: `.github` is export-ignore, and `.moodle-plugin-ci.yml` excludes them
+from the code checker.
+
+### Exceptions
+
+PHPStan: `.github/sast/phpstan-exceptions.neon` - each entry names the message, the file and
+the count, with the reason above it. Psalm: `.github/sast/psalm-exceptions.xml.inc`:
+
+| Issue type | Scope | Reason |
+|---|---|---|
+| `MissingClassConstType` | all | typed class constants need PHP 8.3; the plugin supports Moodle 4.5 on PHP 8.1 |
+| `UnresolvableInclude` | plugin dir | Moodle's `require_once($CFG->dirroot . ...)` idiom; the declarations come from bootstrap, extraFiles and stubs |
+| `RedundantCastGivenDocblockType`, `RedundantConditionGivenDocblockType`, `DocblockTypeContradiction` | all | Moodle documents ids and times as `int`, the database drivers return strings: the plugin's casts stay |
+| `RiskyTruthyFalsyComparison` | all | Moodle ids start at 1; `0`, `''` and `null` all mean "none" |
+| `PropertyNotSetInConstructor` | the two `admin_setting_*` subclasses | inherited from Moodle's admin settings |
+| `ImplementedParamTypeMismatch` | `classes/privacy/provider.php` | core_privacy documents `context` inside its namespace; Moodle means `\context` |
+| `ArgumentTypeCoercion` | calls of `local_stackmatheditor_find_restore_key` | 5.x `navigation_node` alias seen as a subclass by the alias stub |
+
+Plugin code fixed for the analysis (no behaviour change): `configure.php` (heading only with a
+question record, redundant cast), `lib.php` (`returnurl` parameter is a string or nothing),
+`quiz_helper::can_configure()` (missing course module returns false first),
+`configure_form` (activity name without an activity), `data_maintenance`,
+`privacy\provider`, `restore` (records as `stdClass`), `external\get_config` (redundant cast).
+
+### Negative tests (#121 D03)
+
+`tests/security/sast_checks_test.sh` (14 cases): the gates pass on the plugin and the fixtures;
+a copy of the plugin with a type error and a SQL injection makes PHPStan, Psalm types and Psalm
+taint red and names the probe; a missing PHPStan include and a broken Psalm exceptions file are
+red; a missing plugin, a missing Moodle and a missing report or fixture set are red.
+
+Run locally:
+
+```
+cd .github/sast && composer install
+MOODLE_DIR=/path/moodle PLUGIN_DIR=/path/moodle/local/stackmatheditor RUNNER_TMP_PHPSTAN=/tmp/phpstan \
+    vendor/bin/phpstan analyse -c phpstan.neon
+MOODLE_DIR=... PLUGIN_DIR=... bash run-psalm.sh types|taint|fixtures /tmp/psalm
+MOODLE_DIR=... PLUGIN_DIR=... bash ../../tests/security/sast_checks_test.sh
+```
+
+### Limits
+
+Psalm's taint analysis follows calls into the plugin's own code, but Moodle's functions are
+declarations (stubs), not analysed bodies: a taint flows through a Moodle function only where the
+stub says so (`@psalm-flow`). `echo` counts as an attribute context too, so `format_string()`
+output must go into `html_writer` content, not be echoed raw.
+
+## Semgrep (#122)
+
+### Tool and rules
+
+* Semgrep CE 1.188.0, installed with `pip install --require-hashes -r
+  .github/semgrep/requirements.txt` (resolved for Python 3.12, the runner's Python).
+* Local only: `--metrics=off`, `SEMGREP_SEND_METRICS=off`, `--disable-version-check`, no login,
+  no `--config auto`, nothing is uploaded.
+* **Registry snapshot:** the rule files of `semgrep/semgrep-rules` at commit
+  8eb1ac1eaf0926a8b0434a68552f74edcda40db4 (2026-12-05), listed with their sha256 in
+  `.github/semgrep/registry.lock`: `php/lang/security` (23 + audit), `javascript/browser/security`
+  (10), `javascript/lang/security` (10 + audit), `javascript/jquery/security/audit` (3) - 79 rule
+  files, the OWASP-tagged rules for the plugin's languages. The registry's `p/...` packs change
+  without a version, so the job fetches this commit and `run-semgrep.sh` checks every hash. The
+  plugin has no React/JSX (checked in the scan inventory: no `.jsx`/`.tsx`, no React import), so
+  no React rules are loaded.
+* **The plugin's rules** (`.github/semgrep/rules`, 6 rules, each with a test file of positive
+  `ruleid:` and negative `ok:` cases):
+
+| Rule | Covers | Not reported |
+|---|---|---|
+| `sme-moodle-sql-taint` (taint mode) | request, web-service and stored data into the SQL text or `*_select` WHERE of the DML API, also through variables | `PARAM_INT/BOOL/FLOAT`, `(int)` casts, `get_in_or_equal()`, `$DB->sql_*()`, the parameter array |
+| `sme-moodle-sql-unbound-value` | any variable concatenated or interpolated into the SQL text, directly or through `$sql = ...` / `$sql .= ...` | `{" . $table . "}` table names, variables holding a literal or class constant, `get_in_or_equal()` / `sql_*()` fragments |
+| `sme-mustache-raw-html` | `{{{name}}}` and `{{& name}}`, dotted names, in every `*.mustache` at any depth | a sink with `{{! sme-raw-html <name>: <reason> }}` directly above it |
+| `sme-dom-xss-html-sink` | computed values into `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, jQuery `.html()` | constant strings, template literals without substitution |
+| `sme-dom-xss-jquery-string-insert` | strings built from values into `.append/.prepend/.before/.after/.replaceWith/.wrap*`, and `$("<..." + x)` | jQuery elements and text nodes; selectors (a string not starting with `<`) |
+| `sme-dom-xss-url-taint` (taint mode) | URL hash/search, `document.URL/referrer/cookie`, `window.name`, form values, `message` event data into `href/src/action` attributes, redirects, `window.open`, HTML sinks | `encodeURIComponent`, numeric conversion |
+
+Semgrep CE analyses one function at a time: the SQL rules make no claim of interprocedural
+completeness - that is the Psalm taint analysis's part.
+
+### Scope (`.semgrepignore`, `run-semgrep.sh`)
+
+The scan covers the whole plugin except what `.semgrepignore` lists (`.git`, `thirdparty/`,
+`amd/build/`, the rule tests and Psalm fixtures - which must contain findings -, installed tools,
+generated test reports). With that file Semgrep's built-in default ignores (which skip `tests/`
+and minified files) are off, and `--no-git-ignore` keeps `.gitignore` out of it: nothing is
+skipped silently. `--max-target-bytes=0` scans large files too.
+
+* **Shipped code** (everything the release archive contains, decided by the same
+  `export-ignore` attributes `git archive` applies): blocking, `semgrep --error --strict`.
+  Candidate run (build 2026120801): 144 files (PHP 76, JavaScript 32, others with the generic
+  rules), **0 findings**. The TinyMCE component is part of this plugin (`amd/src/tiny_*.js`,
+  `formula_contract.js`, `classes/output/freetext_tiny.php`) and is scanned as shipped code;
+  there is no second plugin and no special rule in `split_targets.py` any more.
+* **Development code** (`tests/jest`, `tests/playwright`, `tests/concurrency`, `tools`, `.github`,
+  ...): scanned with the same rules, reported, not blocking. Candidate run (build 2026120801):
+  223 files, 93 findings, all in test harnesses: Jest fixtures built with `innerHTML`/template
+  strings and dynamic helpers (75; the new free-text and TinyMCE tests build their fake editor
+  documents the same way), Playwright with file paths, patterns and form parsing from its own
+  configuration (16), the absent harness (1), `proc_open` of the concurrency harness's own PHP
+  workers (1). None runs on a Moodle site.
+* **amd/build** is the grunt output of `amd/src`; the javascript job's build-freshness check keeps
+  the two identical, so the scanned source is what ships.
+* **Vendored MathQuill** (`thirdparty/mathquill/*.js`, `run-semgrep.sh vendor`): inventoried, not
+  blocking. 35 findings: `parseHTML()` writes MathQuill's own command templates into the body of an
+  inert `createHTMLDocument('')` document (3 rules, both builds); `detect-redos` (8) on MathQuill's
+  own constant patterns; prototype-pollution patterns (13) on MathQuill's command tables keyed by
+  its own command names; `unsafe-dynamic-method` (10) on its command dispatch. Typed input reaches
+  MathQuill as LaTeX commands and text blocks, which MathQuill escapes. Changes to MathQuill are
+  made in the fork (`docs/mathquill/`), not here.
+
+### Inline exceptions
+
+Every `nosemgrep` names its rule ids and has its reason in the comment line directly above it;
+`nosemgrep_inventory.py` lists them (`semgrep-exceptions.tsv`) and fails the scan when one has no
+reason. A `nosemgrep` that does not name every rule that fires is a Semgrep warning, which
+`--strict` turns red. Current exceptions, all in `amd/src`:
+
+| Place | Rule | Reason |
+|---|---|---|
+| `toolbar.js` `$btn.html(labelInfo.html)` | `sme-dom-xss-html-sink`, `prohibit-jquery-html` | only `display_html`, a constant of `classes/definitions.php` (the fraction glyph) |
+| `configure_links.js` `$select.append($option)`, `input_fields.js` `$input.before($wrap)` | `jquery-insecure-method` | jQuery elements, not strings |
+| `input_fields.js` `$(input)`, `textarea_fields.js` `$(textarea)` | `jquery-insecure-selector` | the DOM element itself |
+| `configure_links.js` redirect to the configure page | `js-open-redirect-from-function` | the server's `moodle_url`, now checked to be on this site (`sameSite()`) |
+| `max2tex.js` (4), `tex2max.js` (4) `new RegExp(...)` | `detect-non-literal-regexp` | names from the site's configuration, now escaped with `escapeRegExp()`; or constant tables |
+
+Code changed for the scan: LaTeX toolbar labels are text nodes (no markup from a label), the
+configure-link lookups compare ids and hrefs instead of building selectors and patterns, the
+MathQuill stylesheet check compares `href` attributes, the constant function and Greek tables are
+one literal-built pattern each, configured names are escaped before they become a pattern, and the
+quiz-navigation redirect only follows a URL of this site.
+
+### Mustache
+
+The plugin ships no Mustache templates; the rule runs on every `*.mustache` the plugin will have
+and is tested on `rules/moodle-mustache.mustache` (both raw syntaxes, dotted names, justified
+pre-rendered HTML, a wrong or too short justification). Syntax and context checks stay with
+`moodle-plugin-ci mustache`.
+
+### Exit contract and negative tests (#122 AK05/D03)
+
+`run-semgrep.sh`: 0 green, 1 blocking finding / failed rule test / exception without reason,
+2 tool, setup, rule or scan error. Reports (JSON, SARIF, text, scope lists, loaded rules,
+exceptions) are written also when the run fails.
+
+`tests/security/semgrep_checks_test.sh` (19 cases): rule tests, full scan and vendor inventory
+green on the plugin; a DOM-XSS probe in `amd/src` and a SQL probe in `classes` are red and named,
+with reports; an exception without a reason is red; a broken rule is red in validation and scan;
+a rule test whose expected finding does not come is red; a missing or altered registry snapshot,
+a missing Semgrep, an unknown mode and a missing report are red.
+
+Run locally:
+
+```
+python3 -m venv /tmp/sg && /tmp/sg/bin/pip install --require-hashes -r .github/semgrep/requirements.txt
+git init /tmp/rules && git -C /tmp/rules fetch --depth 1 https://github.com/semgrep/semgrep-rules <commit> \
+    && git -C /tmp/rules checkout FETCH_HEAD
+SEMGREP=/tmp/sg/bin/semgrep SEMGREP_RULES_DIR=/tmp/rules bash .github/semgrep/run-semgrep.sh rules|scan|vendor /tmp/sg-reports
+SEMGREP=/tmp/sg/bin/semgrep SEMGREP_RULES_DIR=/tmp/rules bash tests/security/semgrep_checks_test.sh
+```

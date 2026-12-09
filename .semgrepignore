@@ -1,0 +1,32 @@
+# Semgrep scan scope of local_stackmatheditor (#122 AK04/D02). With this file Semgrep's built-in
+# default ignores (which skip tests/ and minified files) are off: everything not listed here is
+# scanned. run-semgrep.sh adds --no-git-ignore, so .gitignore does not exclude anything either.
+# Not part of the release archive (.gitattributes export-ignore).
+
+# Version control metadata.
+/.git/
+
+# Vendored MathQuill: inventoried by its own scan (run-semgrep.sh vendor), not silently skipped.
+/thirdparty/
+
+# grunt output of amd/src (scanned); the javascript job keeps the two consistent.
+/amd/build/
+
+# Intentionally insecure test data of the analysers themselves: the Semgrep rule tests and the
+# Psalm taint fixtures must contain findings.
+/.github/semgrep/rules/
+/.github/sast/fixtures/
+
+# Installed tools and harness dependencies, not this plugin's code.
+/.github/sast/vendor/
+node_modules/
+/tests/load/apache-jmeter-5.6.3/
+
+# Generated reports of local test runs.
+/tests/playwright/playwright-report/
+/tests/playwright/test-results/
+/tests/playwright/transcripts/
+/tests/a11y-nvda/playwright-report/
+/tests/a11y-nvda/test-results/
+/tests/a11y-nvda/transcripts/
+/tests/load/jmeter-report/

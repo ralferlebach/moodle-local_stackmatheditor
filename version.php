@@ -24,7 +24,7 @@
 
 defined('MOODLE_INTERNAL') || die();
 
-$plugin->version      = 2026120700;
+$plugin->version      = 2026120801;
 $plugin->requires     = 2024100700;
 $plugin->supported    = [405, 503];
 $plugin->component    = 'local_stackmatheditor';

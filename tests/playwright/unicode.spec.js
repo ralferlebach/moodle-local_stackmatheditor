@@ -150,6 +150,7 @@ const CASES = [
     // [title, commits, the Maxima STACK must receive]
     ['middle dot (AltGr+Komma, Linux)', ['1', '+', '3', '·', 'x', '+', ...String(RUN).split('')], `1+3*x+${RUN}`],
     ['superscript two (AltGr+2, Windows)', ['x', '²', '+', ...String(RUN).split('')], `x^2+${RUN}`],
+    ['superscript three (AltGr+3, Windows)', ['x', '³', '+', ...String(RUN).split('')], `x^3+${RUN}`],
     ['superscript one two', ['x', '¹', '²', '+', ...String(RUN).split('')], `x^12+${RUN}`],
     ['superscript minus one', ['x', '⁻', '¹', '+', ...String(RUN).split('')], `x^(-1)+${RUN}`],
     ['vulgar fraction one half (long press)', ['½', '+', ...String(RUN).split('')], `(1)/(2)+${RUN}`],
@@ -157,6 +158,8 @@ const CASES = [
     ['Greek pi (Option+P, macOS)', ['2', 'π', '+', ...String(RUN).split('')], `2pi+${RUN}`],
     ['minus sign and multiplication sign between numbers', ['2', '×', '3', '−', ...String(RUN).split('')], `2*3-${RUN}`],
     ['fullwidth IME commit', ['３', '＋', 'ｘ', '＋', ...String(RUN).split('')], `3+x+${RUN}`],
+    // Re-audit 08.12.: a typed × next to a number is the product, also before a letter.
+    ['multiplication sign between a number and a letter', ['2', '×', 'x', '+', ...String(RUN).split('')], `2*x+${RUN}`],
 ];
 
 test.describe('#106: typed mathematical characters reach STACK as their keys do', () => {
@@ -219,6 +222,14 @@ test.describe('#106: typed mathematical characters reach STACK as their keys do'
         expect(value).toContain('≈');
         const notice = page.locator(`${que(2)} .sme-local-validation:not([hidden])`);
         await expect(notice).toHaveAttribute('data-problems', /unicode_approx/);
+    });
+
+    test('× typed between letters is not decided by the editor: notice, sent as typed', async() => {
+        await commit(page, ['a', '×', 'b']);
+        expect(await latexOf(page, 2)).toBe('a\\timessign b');
+        expect(await page.locator(field(2)).inputValue()).toContain('×');
+        const notice = page.locator(`${que(2)} .sme-local-validation:not([hidden])`);
+        await expect(notice).toHaveAttribute('data-problems', /unicode_times/);
     });
 
     test('equiv input: a step with a middle dot is stored as the key would write it', async() => {

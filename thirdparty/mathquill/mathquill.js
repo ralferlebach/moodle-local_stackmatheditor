@@ -5863,7 +5863,8 @@ var __assign = (this && this.__assign) || function () {
             else if (options && options.typingSlashWritesDivisionSymbol && ch === '/')
                 return LatexCmds['\u00f7'](ch);
             else if (options && options.typingAsteriskWritesTimesSymbol && ch === '*')
-                return LatexCmds['\u00d7'](ch);
+                // The times command, not the typed times character (\timessign).
+                return LatexCmds.times(ch);
             else if (options && options.typingPercentWritesPercentOf && ch === '%')
                 return LatexCmds.percentof(ch);
             else if ((cons = CharCmds[ch] || LatexCmds[ch])) {
@@ -9646,6 +9647,12 @@ var __assign = (this && this.__assign) || function () {
         return class_14;
     }(NthRoot));
     LatexCmds['\u00b7'] = LatexCmds['\u22c5'] = LatexCmds.cdot;
+    // The times sign typed as a character (AltGr+Shift+Komma on Linux, the
+    // character viewer) is shown as \u00d7 but written as \timessign, so a consumer can
+    // tell it from \times, which the times/cross key writes: a typed \u00d7 between two
+    // letters may be a product or a cross product, and the consumer decides by its
+    // operands. \timessign is read back to the same command.
+    LatexCmds.timessign = LatexCmds['\u00d7'] = bindBinaryOperator('\\timessign ', '&times;', '[x]', 'times');
     LatexCmds['\u2044'] = CharCmds['/'];
     // The full build only: the basic build has no logic and set symbols.
     if (LatexCmds.iff)

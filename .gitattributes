@@ -51,6 +51,7 @@ makefile   text eol=lf
 /.editorconfig          export-ignore
 /.gitignore             export-ignore
 /.moodle-plugin-ci.yml  export-ignore
+/.semgrepignore         export-ignore
 /.eslintrc              export-ignore
 /.eslintignore          export-ignore
 /.stylelintrc           export-ignore

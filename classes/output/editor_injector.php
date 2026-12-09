@@ -43,7 +43,7 @@ class editor_injector {
      * the library URLs: the plugin version stays the same when only the library is rebuilt, and a
      * browser must not keep running the previous build.
      */
-    public const MATHQUILL_VERSION = '0.10.1-sme.7';
+    public const MATHQUILL_VERSION = '0.10.1-sme.8';
 
     /**
      * Inject MathQuill CSS, init call, and runtime JSON.
@@ -82,6 +82,8 @@ class editor_injector {
         $slottoggle = self::build_slot_student_toggle($slotconfigs, $slotenabled);
         // Largest structure the choosers offer in each slot.
         $slotmax = self::build_slot_max_dimension($slotconfigs);
+        // And which editor free-text answers get (#108).
+        $slotfreetext = self::build_slot_freetext_editor($slotconfigs);
 
         $instancevarmode = config_manager::get_instance_variable_mode();
 
@@ -89,6 +91,7 @@ class editor_injector {
         // The JS runtime picks up any quiz-level customisation even though the
         // per-slot maps are empty.
         $instancedefaults = self::resolve_instance_defaults($cmid);
+        $freetextdefault = self::resolve_freetext_editor($instancedefaults);
 
         // AMD init call.
         $PAGE->requires->js_call_amd(
@@ -116,7 +119,50 @@ class editor_injector {
             'slotMaxDimension' => !empty($slotmax) ? $slotmax : new \stdClass(),
             'maxDimension'     => definitions::get_instance_max_dimension(),
             'instanceDefaults' => $instancedefaults,
+            'slotFreetextEditor' => !empty($slotfreetext) ? $slotfreetext : new \stdClass(),
+            'freetextEditor'   => $freetextdefault,
+            // Options for the formatted free-text editor, or null where TinyMCE cannot serve it.
+            'freetextTiny'     => self::resolve_freetext_tiny($freetextdefault, $slotfreetext),
         ]);
+    }
+
+    /**
+     * Free-text editor for fields the slot map says nothing about.
+     *
+     * @param array<mixed> $instancedefaults Defaults the runtime falls back to.
+     * @return string One of the definitions::FREETEXT_EDITOR_* constants.
+     */
+    private static function resolve_freetext_editor(array $instancedefaults): string {
+        return definitions::clean_freetext_editor($instancedefaults['_freetextEditor'] ?? null)
+            ?? definitions::get_instance_freetext_editor();
+    }
+
+    /**
+     * TinyMCE options for the formatted free-text editor (#108), when a field may use it.
+     *
+     * Built only when the site default or a slot of the page asks for the formatted editor.
+     * freetext_tiny decides whether Moodle's TinyMCE can serve this user here (enabled, the
+     * user's preferred editor); without it the plain textarea with formula regions stays.
+     *
+     * @param string $default Free-text editor for fields the slot map says nothing about.
+     * @param array<int|string, string> $slots Free-text editor per slot.
+     * @return array<mixed>|null Options for editor_tiny/editor::setupForTarget(), or null.
+     */
+    private static function resolve_freetext_tiny(string $default, array $slots): ?array {
+        global $PAGE;
+
+        $wanted = array_merge([$default], array_values($slots));
+        if (!in_array(definitions::FREETEXT_EDITOR_FORMATTED, $wanted, true)) {
+            return null;
+        }
+
+        // A boundary: a failing TinyMCE setup costs the formatted editor, not the whole editor.
+        try {
+            return freetext_tiny::editor_options($PAGE->context);
+        } catch (\Throwable $e) {
+            quiz_helper::caught($e, 'freetext_tiny options');
+            return null;
+        }
     }
 
     /**
@@ -162,7 +208,7 @@ class editor_injector {
      * ensures any quiz-level toolbar customisation is honoured.
      *
      * @param int $cmid Course module ID.
-     * @return array Instance defaults config array.
+     * @return array<mixed> Instance defaults config array.
      */
     private static function resolve_instance_defaults(int $cmid): array {
         global $PAGE;
@@ -185,7 +231,7 @@ class editor_injector {
      * every input it finds.
      *
      * @param int $cmid Course module ID.
-     * @return array Slot => config.
+     * @return array<mixed> Slot => config.
      */
     private static function resolve_slot_configs(int $cmid): array {
         global $PAGE;
@@ -204,7 +250,7 @@ class editor_injector {
      * Resolve configs from a quiz attempt.
      *
      * @param int $cmid Course module ID.
-     * @return array Slot => config.
+     * @return array<mixed> Slot => config.
      */
     private static function resolve_attempt_configs(int $cmid): array {
         $attemptid = optional_param('attempt', 0, PARAM_INT);
@@ -252,7 +298,7 @@ class editor_injector {
      * Resolve configs for question preview.
      *
      * @param int $cmid Course module ID.
-     * @return array Slot => config.
+     * @return array<mixed> Slot => config.
      */
     private static function resolve_preview_configs(int $cmid): array {
         global $CFG, $DB;
@@ -293,9 +339,9 @@ class editor_injector {
      * reason is an author's concern. The configuration itself is untouched - the author keeps
      * their choice, and it takes effect as soon as the question loads the package.
      *
-     * @param array $config Group key => enabled.
+     * @param array<mixed> $config Group key => enabled.
      * @param int $questionid Question the editor is rendered for.
-     * @return array Config with unavailable groups switched off.
+     * @return array<mixed> Config with unavailable groups switched off.
      */
     private static function drop_unavailable_groups(array $config, int $questionid): array {
         foreach (dependency_resolver::get_unavailable_groups($questionid) as $group) {
@@ -310,8 +356,8 @@ class editor_injector {
     /**
      * Build variable modes from slot configs.
      *
-     * @param array $slotconfigs Slot => config.
-     * @return array Slot => mode string.
+     * @param array<mixed> $slotconfigs Slot => config.
+     * @return array<mixed> Slot => mode string.
      */
     private static function build_variable_modes(array $slotconfigs): array {
         $modes   = [];
@@ -340,8 +386,8 @@ class editor_injector {
      * an empty array.  The JS runtime does not find a slot entry and
      * therefore does not suppress any input field.
      *
-     * @param array $slotconfigs Slot => merged config array.
-     * @return array Slot => bool (true = activate MathQuill).
+     * @param array<mixed> $slotconfigs Slot => merged config array.
+     * @return array<mixed> Slot => bool (true = activate MathQuill).
      */
     private static function build_slot_enabled(array $slotconfigs): array {
         $instancemode = config_manager::get_instance_enabled_mode();
@@ -373,9 +419,9 @@ class editor_injector {
      * merged slot config carries the quiz and question values, so the AND is over the site
      * setting and whatever the config holds.
      *
-     * @param array $slotconfigs Slot => merged config array.
-     * @param array $slotenabled Slot => whether the editor is active there.
-     * @return array Slot => bool.
+     * @param array<mixed> $slotconfigs Slot => merged config array.
+     * @param array<mixed> $slotenabled Slot => whether the editor is active there.
+     * @return array<mixed> Slot => bool.
      */
     private static function build_slot_student_toggle(
         array $slotconfigs,
@@ -402,8 +448,8 @@ class editor_injector {
      * The client is handed the resolved number, never the levels it came from: resolving a
      * hierarchy is a server's job, and a browser that knows only the answer cannot get it wrong.
      *
-     * @param array $slotconfigs Slot => merged config array.
-     * @return array Slot => int.
+     * @param array<mixed> $slotconfigs Slot => merged config array.
+     * @return array<mixed> Slot => int.
      */
     private static function build_slot_max_dimension(array $slotconfigs): array {
         $site = definitions::get_instance_max_dimension();
@@ -415,5 +461,25 @@ class editor_injector {
         }
 
         return $max;
+    }
+
+    /**
+     * Free-text editor per slot (#108).
+     *
+     * The slot configs are already merged question over quiz over site, so a slot's own value
+     * wins and everything else falls back to the site default.
+     *
+     * @param array<mixed> $slotconfigs Slot => merged config.
+     * @return array<string> Slot => definitions::FREETEXT_EDITOR_* constant.
+     */
+    private static function build_slot_freetext_editor(array $slotconfigs): array {
+        $site = definitions::get_instance_freetext_editor();
+        $editors = [];
+
+        foreach ($slotconfigs as $slot => $cfg) {
+            $editors[$slot] = definitions::clean_freetext_editor($cfg['_freetextEditor'] ?? null) ?? $site;
+        }
+
+        return $editors;
     }
 }

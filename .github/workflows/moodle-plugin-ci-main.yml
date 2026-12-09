@@ -48,6 +48,11 @@ env:
   DFCBMEXPLICITVAILDATE_BRANCH: master
   IMPORTASVERSION_BRANCH: main
 
+# Least privilege (#124): the jobs read the repository and nothing else; no job of this
+# workflow writes to GitHub.
+permissions:
+  contents: read
+
 jobs:
   test:
     name: "CI / ${{ matrix.moodle }} / PHP ${{ matrix.php }} / ${{ matrix.database }}"
@@ -94,19 +99,20 @@ jobs:
           - { moodle: MOODLE_503_STABLE, php: '8.4', database: mariadb, grunt: false, mariadb: '11.4', behat: true }
     steps:
       - name: Check out repository code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          persist-credentials: false
           path: plugin
       - name: Prepare log directory
         run: mkdir -p ci-logs
       - name: Setup PHP ${{ matrix.php }}
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: ${{ matrix.php }}
           ini-values: max_input_vars=5000
           coverage: none
       - name: Cache Composer downloads
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/composer
           key: composer-${{ runner.os }}-${{ github.sha }}
@@ -128,11 +134,14 @@ jobs:
           moodle-plugin-ci add-plugin --branch "$DFEXPLICITVAILDATE_BRANCH" maths/moodle-qbehaviour_dfexplicitvaildate
           moodle-plugin-ci add-plugin --branch "$DFCBMEXPLICITVAILDATE_BRANCH" maths/moodle-qbehaviour_dfcbmexplicitvaildate
           moodle-plugin-ci add-plugin --branch "$IMPORTASVERSION_BRANCH" maths/moodle-qbank_importasversion
-          # mod_adaptivequiz on the 4.5 rows: the adaptive quiz navigation test (#86, #90) runs
-          # the real callback against a real instance there and skips where the module is absent.
-          # Its master branch declares Moodle 4.4 as minimum and is not tested beyond 4.5.
+          # mod_adaptivequiz on the 4.5 rows (master, up to 4.5) and on the 5.3 PostgreSQL row
+          # (MOODLE_500 = release 2.6.0 for Moodle 5.0 - 5.3, #111): the adaptive quiz navigation
+          # test (#86, #90) runs the real callback against a real instance there and skips where
+          # the module is absent.
           if [ "$MOODLE_BRANCH" = "MOODLE_405_STABLE" ]; then
             moodle-plugin-ci add-plugin --branch master vtos/moodle-mod_adaptivequiz
+          elif [ "$MOODLE_BRANCH" = "MOODLE_503_STABLE" ] && [ "$DB" = "pgsql" ]; then
+            moodle-plugin-ci add-plugin --branch MOODLE_500 vtos/moodle-mod_adaptivequiz
           fi
           moodle-plugin-ci install --plugin ./plugin --db-host=127.0.0.1
         env:
@@ -162,11 +171,14 @@ jobs:
       # above are moving targets; these are the revisions this run actually used.
       - name: Record dependency revisions
         if: ${{ always() }}
+        env:
+          GH_SHA: ${{ github.sha }}
+          MATRIX_MOODLE: ${{ matrix.moodle }}
         run: |
           mkdir -p ci-logs
           {
-            echo "plugin: ${{ github.sha }}"
-            echo "moodle: ${{ matrix.moodle }}"
+            echo "plugin: ${GH_SHA}"
+            echo "moodle: ${MATRIX_MOODLE}"
             for dep in moodle/question/type/stack \
                        moodle/question/behaviour/adaptivemultipart \
                        moodle/question/behaviour/dfexplicitvaildate \
@@ -217,6 +229,8 @@ jobs:
         env:
           # #96: cas_contract_test must not skip its CAS part here.
           SME_REQUIRE_CAS: '1'
+          # #111: where mod_adaptivequiz is installed (4.5), its tests must run, not skip.
+          SME_REQUIRE_ADAPTIVEQUIZ: ${{ (matrix.moodle == 'MOODLE_405_STABLE' || (matrix.moodle == 'MOODLE_503_STABLE' && matrix.database == 'pgsql')) && '1' || '' }}
       - name: Initialise STACK CAS for the Behat site
         id: stackinit
         if: ${{ always() && matrix.behat }}
@@ -248,7 +262,7 @@ jobs:
       - name: Upload Behat timings
         if: ${{ always() && matrix.behat }}
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: behat-timings-${{ matrix.moodle }}-${{ matrix.php }}-${{ matrix.database }}
           path: ci-logs/behat-timings
@@ -256,6 +270,13 @@ jobs:
           if-no-files-found: warn
       - name: Collect error summary
         if: ${{ always() }}
+        env:
+          GH_JOB: ${{ github.job }}
+          MATRIX_MOODLE: ${{ matrix.moodle }}
+          MATRIX_PHP: ${{ matrix.php }}
+          MATRIX_DATABASE: ${{ matrix.database }}
+          JOB_STATUS: ${{ job.status }}
+          GH_REF: ${{ github.ref }}
         run: |
           for dir in behat_dump behat_faildump; do
             if [ -d "$GITHUB_WORKSPACE/moodledata/$dir" ]; then
@@ -264,9 +285,9 @@ jobs:
             fi
           done
           {
-            echo "job: ${{ github.job }} (${{ matrix.moodle }} / PHP ${{ matrix.php }} / ${{ matrix.database }})"
-            echo "status: ${{ job.status }}"
-            echo "ref:    ${{ github.ref }}"
+            echo "job: ${GH_JOB} (${MATRIX_MOODLE} / PHP ${MATRIX_PHP} / ${MATRIX_DATABASE})"
+            echo "status: ${JOB_STATUS}"
+            echo "ref:    ${GH_REF}"
             echo ""
             ls -1 ci-logs
           } > ci-logs/summary.txt
@@ -277,7 +298,7 @@ jobs:
         # has answered 403 on an otherwise green run (2026-09-14). The logs are a convenience,
         # not a gate.
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: error-summary-main-${{ matrix.moodle }}-${{ matrix.php }}-${{ matrix.database }}
           path: ci-logs
@@ -289,8 +310,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '22'
           cache: npm
@@ -308,8 +331,9 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Check out plugin
-        uses: actions/checkout@v6
-
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
       - name: Build the release archive exactly as it will be distributed
         run: |
           # git archive is what honours .gitattributes export-ignore. Building the artefact here
@@ -385,11 +409,12 @@ jobs:
         options: --health-cmd=pg_isready --health-interval=10s --health-timeout=5s --health-retries=3
     steps:
       - name: Check out plugin
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          persist-credentials: false
           path: plugin
       - name: Set up PHP with a coverage driver
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.3'
           # pcov is enough for line coverage and far faster than xdebug.
@@ -423,7 +448,7 @@ jobs:
           # measure exactly this plugin. The report is written to $PWD/coverage.xml.
           moodle-plugin-ci phpunit --coverage-clover --coverage-pcov
       - name: Enforce the coverage floor for this plugin
-        run: php plugin/tools/coverage_gate.php coverage.xml "$COVERAGE_FLOOR"
+        run: php plugin/tools/coverage_gate.php coverage.xml "$COVERAGE_FLOOR" coverage-plugin.xml
         env:
           # Ratchet: measured 42.41 % (545/1285) on 2026-09-10 (Moodle 4.5, PHP 8.3, pcov).
           # Raise it whenever new tests lift the figure; never lower it silently.
@@ -434,12 +459,52 @@ jobs:
         # has answered 403 on an otherwise green run (2026-09-14). The logs are a convenience,
         # not a gate.
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-clover
           path: coverage.xml
           retention-days: 7
           if-no-files-found: ignore
+      # The plugin-only report the floor was measured on, for the publication job (#123).
+      - name: Keep the plugin coverage report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-plugin-main
+          path: coverage-plugin.xml
+          retention-days: 7
+          if-no-files-found: error
+
+  coverage-publish:
+    # #123: publishes the plugin coverage of the main build to Coveralls - the report the Coverage
+    # job measured on this commit, not a second test run. Not part of "CI complete": an outage of the
+    # external service is no test failure. It is not hidden either: a failed upload fails this
+    # job (fail-on-error), visibly red as "Coverage publication", never a green upload.
+    name: Coverage publication (Coveralls)
+    needs: [coverage]
+    if: ${{ needs.coverage.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check out plugin
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Fetch the plugin coverage report
+        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          name: coverage-plugin-main
+      - name: Upload to Coveralls
+        uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          file: coverage-plugin.xml
+          format: clover
+          flag-name: phpunit-moodle45
+          fail-on-error: true
+          # Commit and branch come from the reporter's own GitHub Actions detection (GITHUB_SHA,
+          # GITHUB_REF, GITHUB_HEAD_REF): no branch name is handed to the action as an input.
 
   stale-files:
     name: Stale files
@@ -447,7 +512,9 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Check out plugin
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
       - name: Files removed in earlier releases must not still be present
         run: |
           list=db/removed_files.txt
@@ -507,8 +574,9 @@ jobs:
       DB_TYPE: ${{ matrix.database }}
     steps:
       - name: Check out this commit
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          persist-credentials: false
           path: plugin-new
 
       # The package moodle.org hands to a site administrator - the newest published version
@@ -518,7 +586,7 @@ jobs:
         run: bash plugin-new/.github/fetch-previous-release.sh plugin-new plugin
 
       - name: Set up PHP
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.3'
           extensions: pgsql, mysqli, gd, intl, zip, soap, mbstring, curl, xml, exif
@@ -597,11 +665,12 @@ jobs:
       DB_TYPE: ${{ matrix.database }}
     steps:
       - name: Check out this commit
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          persist-credentials: false
           path: plugin
       - name: Set up PHP
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.3'
           extensions: pgsql, mysqli, gd, intl, zip, soap, mbstring, curl, xml, exif
@@ -629,12 +698,219 @@ jobs:
             php plugin/tests/concurrency/concurrent_save.php "$web" --workers=12 --rounds=30
           done
 
+  sast:
+    # #121: static analysis of the plugin's PHP with Moodle core and STACK as type references.
+    # PHPStan level 8, Psalm errorLevel 2 and a separate Psalm taint analysis (request data into
+    # SQL, HTML and shell sinks), each with narrow, justified exceptions (.github/sast). The
+    # tools come from .github/sast/composer.lock. The taint fixtures prove the rules find what
+    # they must and nothing else; tests/security/sast_checks_test.sh proves that a finding, a
+    # configuration error and a missing target each fail the job.
+    name: "SAST / ${{ matrix.moodle }}"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:${{ matrix.pg }}
+        env:
+          POSTGRES_USER: 'postgres'
+          POSTGRES_HOST_AUTH_METHOD: 'trust'
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 3
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { moodle: MOODLE_405_STABLE, pg: '16' }
+          - { moodle: MOODLE_503_STABLE, pg: '17' }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          path: plugin
+      - name: Prepare log directory
+        run: mkdir -p ci-logs
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.3'
+          ini-values: max_input_vars=5000, memory_limit=2G
+          coverage: none
+      - name: Install the SAST tools from the lock file
+        working-directory: plugin/.github/sast
+        run: composer install --no-interaction --no-progress --prefer-dist
+      - name: Initialise moodle-plugin-ci
+        run: |
+          composer create-project -n --no-dev --prefer-dist moodlehq/moodle-plugin-ci ci ^4
+          echo "$(cd ci/bin; pwd)" >> "$GITHUB_PATH"
+          echo "$(cd ci/vendor/bin; pwd)" >> "$GITHUB_PATH"
+          sudo locale-gen en_AU.UTF-8
+          echo "NVM_DIR=$HOME/.nvm" >> "$GITHUB_ENV"
+      # The analysis reads code, not data: --no-init, nothing calls Maxima.
+      - name: Install Moodle, STACK and plugin (no test init)
+        run: |
+          moodle-plugin-ci add-plugin --branch "$STACK_BRANCH" maths/moodle-qtype_stack
+          moodle-plugin-ci add-plugin --branch "$ADAPTIVEMULTIPART_BRANCH" maths/moodle-qbehaviour_adaptivemultipart
+          moodle-plugin-ci add-plugin --branch "$DFEXPLICITVAILDATE_BRANCH" maths/moodle-qbehaviour_dfexplicitvaildate
+          moodle-plugin-ci add-plugin --branch "$DFCBMEXPLICITVAILDATE_BRANCH" maths/moodle-qbehaviour_dfcbmexplicitvaildate
+          moodle-plugin-ci add-plugin --branch "$IMPORTASVERSION_BRANCH" maths/moodle-qbank_importasversion
+          moodle-plugin-ci install --plugin ./plugin --db-host=127.0.0.1 --no-init
+        env:
+          DB: pgsql
+          MOODLE_BRANCH: ${{ matrix.moodle }}
+      - name: Locate Moodle and the installed plugin
+        run: |
+          moodle="$GITHUB_WORKSPACE/moodle"
+          web="$moodle"; [ -d "$moodle/public" ] && web="$moodle/public"
+          test -f "$web/local/stackmatheditor/version.php"
+          echo "MOODLE_DIR=$moodle" >> "$GITHUB_ENV"
+          echo "PLUGIN_DIR=$web/local/stackmatheditor" >> "$GITHUB_ENV"
+          echo "RUNNER_TMP_PHPSTAN=$RUNNER_TEMP/phpstan" >> "$GITHUB_ENV"
+      - name: PHPStan level 8
+        if: ${{ always() }}
+        working-directory: plugin/.github/sast
+        run: |
+          vendor/bin/phpstan analyse -c phpstan.neon --no-progress --memory-limit=2G 2>&1 | tee "$GITHUB_WORKSPACE/ci-logs/phpstan.log"
+          rc=${PIPESTATUS[0]}
+          vendor/bin/phpstan analyse -c phpstan.neon --no-progress --memory-limit=2G --error-format=json > "$GITHUB_WORKSPACE/ci-logs/phpstan.json" || true
+          exit "$rc"
+      - name: Psalm type analysis (errorLevel 2)
+        if: ${{ always() }}
+        run: bash plugin/.github/sast/run-psalm.sh types ci-logs 2>&1 | tee ci-logs/psalm-types.log; test "${PIPESTATUS[0]}" -eq 0
+      - name: Psalm taint analysis
+        if: ${{ always() }}
+        run: bash plugin/.github/sast/run-psalm.sh taint ci-logs 2>&1 | tee ci-logs/psalm-taint.log; test "${PIPESTATUS[0]}" -eq 0
+      - name: Taint fixtures and negative tests of the gates
+        if: ${{ always() }}
+        run: |
+          bash plugin/.github/sast/run-psalm.sh fixtures ci-logs 2>&1 | tee ci-logs/psalm-fixtures.log
+          test "${PIPESTATUS[0]}" -eq 0
+          bash plugin/tests/security/sast_checks_test.sh 2>&1 | tee ci-logs/sast-checks-test.log
+          test "${PIPESTATUS[0]}" -eq 0
+      - name: Upload reports
+        if: ${{ always() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sast-${{ matrix.moodle }}
+          path: ci-logs
+          retention-days: 14
+          if-no-files-found: warn
+
+  semgrep:
+    # #122: Semgrep CE, local only (no login, no upload, metrics off), version and hashes from
+    # .github/semgrep/requirements.txt. Rules: the plugin's Moodle SQL, Mustache and DOM-XSS rules
+    # (.github/semgrep/rules, with their own positive/negative tests) plus a pinned snapshot of the
+    # Semgrep registry rules for PHP, JavaScript and jQuery (registry.lock: commit and the sha256
+    # of every rule file). Full scan: findings in shipped code are blocking, development code and
+    # the vendored MathQuill are reported. tests/security/semgrep_checks_test.sh proves that a
+    # finding, a broken rule and a scan that cannot run are red.
+    name: Semgrep
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out plugin
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Install Semgrep (hashes verified) and the pinned registry snapshot
+        run: |
+          mkdir -p ci-logs
+          python3 -m venv "$RUNNER_TEMP/semgrep"
+          "$RUNNER_TEMP/semgrep/bin/pip" install --quiet --require-hashes -r .github/semgrep/requirements.txt
+          echo "SEMGREP=$RUNNER_TEMP/semgrep/bin/semgrep" >> "$GITHUB_ENV"
+          commit="$(sed -n 's/^commit //p' .github/semgrep/registry.lock)"
+          git init -q "$RUNNER_TEMP/semgrep-rules"
+          git -C "$RUNNER_TEMP/semgrep-rules" fetch -q --depth 1 https://github.com/semgrep/semgrep-rules "$commit"
+          git -C "$RUNNER_TEMP/semgrep-rules" checkout -q FETCH_HEAD
+          echo "SEMGREP_RULES_DIR=$RUNNER_TEMP/semgrep-rules" >> "$GITHUB_ENV"
+      - name: Rule tests
+        if: ${{ always() }}
+        run: bash .github/semgrep/run-semgrep.sh rules ci-logs 2>&1 | tee ci-logs/semgrep-rules.log; test "${PIPESTATUS[0]}" -eq 0
+      - name: Full scan (shipped code blocking)
+        if: ${{ always() }}
+        run: bash .github/semgrep/run-semgrep.sh scan ci-logs 2>&1 | tee ci-logs/semgrep-scan.log; test "${PIPESTATUS[0]}" -eq 0
+      - name: Vendored MathQuill inventory
+        if: ${{ always() }}
+        run: bash .github/semgrep/run-semgrep.sh vendor ci-logs 2>&1 | tee ci-logs/semgrep-vendor.log; test "${PIPESTATUS[0]}" -eq 0
+      - name: Negative tests of the gate
+        if: ${{ always() }}
+        run: bash tests/security/semgrep_checks_test.sh 2>&1 | tee ci-logs/semgrep-checks-test.log; test "${PIPESTATUS[0]}" -eq 0
+      - name: Upload reports
+        if: ${{ always() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: semgrep
+          path: ci-logs
+          retention-days: 14
+          if-no-files-found: warn
+
+  workflow-security:
+    # #124 (OSPS-BR-01.01/01.03): the workflows themselves. actionlint (syntax and expressions),
+    # zizmor (injection, permissions, credentials, caches - .github/zizmor.yml names every
+    # exception), the repository's own rules (.github/tools/check_workflows.py: SHA pins, no
+    # expression in a script, read-only defaults, no persisted credentials) and their tests with
+    # positive and negative fixtures, including the release ref validator. Tool versions are
+    # pinned and verified by checksum.
+    name: Workflow security
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out plugin
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Install actionlint 1.7.12 and zizmor 1.33.1 (checksums verified)
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin" ci-logs
+          curl -sSfL -o "$RUNNER_TEMP/actionlint.tgz" \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/actionlint.tgz" -C "$RUNNER_TEMP/bin" actionlint
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r .github/tools/requirements-workflow-security.txt
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+      - name: actionlint
+        run: actionlint -shellcheck= -color .github/workflows/*.yml 2>&1 | tee ci-logs/actionlint.log; test "${PIPESTATUS[0]}" -eq 0
+      - name: zizmor
+        run: |
+          zizmor --offline --config .github/zizmor.yml --min-severity low .github/workflows/ 2>&1 | tee ci-logs/zizmor.log
+          test "${PIPESTATUS[0]}" -eq 0
+          zizmor --offline --config .github/zizmor.yml --format sarif .github/workflows/ > ci-logs/zizmor.sarif || true
+      - name: Repository rules, inventory and their tests
+        run: |
+          python3 -I .github/tools/check_workflows.py | tee ci-logs/check-workflows.log
+          test "${PIPESTATUS[0]}" -eq 0
+          python3 -I .github/tools/check_workflows.py --inventory > ci-logs/workflow-inventory.tsv
+          bash tests/security/workflow_checks_test.sh | tee ci-logs/workflow-checks-test.log
+          test "${PIPESTATUS[0]}" -eq 0
+      # #123/#125: the coverage gate's own tests, the binary inventory (OSPS-QA-05.02) and the
+      # cryptography inventory of the shipped code (OpenSSF crypto_*).
+      - name: Repository inventories and gate tests
+        run: |
+          bash tests/security/binary_inventory_test.sh | tee ci-logs/binary-inventory.log
+          test "${PIPESTATUS[0]}" -eq 0
+          bash tests/security/crypto_inventory_test.sh | tee ci-logs/crypto-inventory.log
+          test "${PIPESTATUS[0]}" -eq 0
+          bash tests/security/coverage_gate_test.sh | tee ci-logs/coverage-gate-test.log
+          test "${PIPESTATUS[0]}" -eq 0
+      - name: Upload reports
+        if: ${{ always() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: workflow-security
+          path: ci-logs
+          retention-days: 14
+          if-no-files-found: warn
+
   ci-complete:
     name: CI complete
     # #99: the status check depends directly on the jobs that test something. There is no
     # release-formality job (maturity, sign-off) in between any more: a pending administrative
     # decision cannot keep a functionally green build red, and a real test failure stays red.
-    needs: [test, jest, release-artefact, coverage, stale-files, upgrade, concurrency]
+    needs: [test, jest, release-artefact, coverage, stale-files, upgrade, concurrency, sast, semgrep, workflow-security]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     # Without always() this job is skipped whenever one of its dependencies fails - and a skipped
@@ -642,16 +918,32 @@ jobs:
     if: always()
     steps:
       - name: Check out plugin
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
       - name: The aggregation itself - a real failure is red, a formality is no job (#99)
         run: bash .github/ci-complete.sh --self-test
       - name: All functional jobs must have succeeded
+        env:
+          NEEDS_TEST_RESULT: ${{ needs.test.result }}
+          NEEDS_JEST_RESULT: ${{ needs.jest.result }}
+          NEEDS_RELEASE_ARTEFACT_RESULT: ${{ needs.release-artefact.result }}
+          NEEDS_COVERAGE_RESULT: ${{ needs.coverage.result }}
+          NEEDS_STALE_FILES_RESULT: ${{ needs.stale-files.result }}
+          NEEDS_UPGRADE_RESULT: ${{ needs.upgrade.result }}
+          NEEDS_CONCURRENCY_RESULT: ${{ needs.concurrency.result }}
+          NEEDS_SAST_RESULT: ${{ needs.sast.result }}
+          NEEDS_SEMGREP_RESULT: ${{ needs.semgrep.result }}
+          NEEDS_WORKFLOW_SECURITY_RESULT: ${{ needs.workflow-security.result }}
         run: |
           bash .github/ci-complete.sh \
-            "test=${{ needs.test.result }}" \
-            "jest=${{ needs.jest.result }}" \
-            "release-artefact=${{ needs.release-artefact.result }}" \
-            "coverage=${{ needs.coverage.result }}" \
-            "stale-files=${{ needs.stale-files.result }}" \
-            "upgrade=${{ needs.upgrade.result }}" \
-            "concurrency=${{ needs.concurrency.result }}"
+            "test=${NEEDS_TEST_RESULT}" \
+            "jest=${NEEDS_JEST_RESULT}" \
+            "release-artefact=${NEEDS_RELEASE_ARTEFACT_RESULT}" \
+            "coverage=${NEEDS_COVERAGE_RESULT}" \
+            "stale-files=${NEEDS_STALE_FILES_RESULT}" \
+            "upgrade=${NEEDS_UPGRADE_RESULT}" \
+            "concurrency=${NEEDS_CONCURRENCY_RESULT}" \
+            "sast=${NEEDS_SAST_RESULT}" \
+            "semgrep=${NEEDS_SEMGREP_RESULT}" \
+            "workflow-security=${NEEDS_WORKFLOW_SECURITY_RESULT}"

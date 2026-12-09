@@ -54,7 +54,7 @@ class data_maintenance {
     /**
      * Parameters of orphan_condition().
      *
-     * @return array Named parameters.
+     * @return array<mixed> Named parameters.
      */
     public static function orphan_params(): array {
         return ['orphanmodulelevel' => CONTEXT_MODULE];
@@ -131,11 +131,11 @@ class data_maintenance {
         $result = [];
         $rs = $DB->get_recordset_sql($sql);
         foreach ($rs as $row) {
-            $result[] = (object)[
-                'cmid'                => (int) $row->cmid,
-                'questionbankentryid' => (int) $row->qbeid,
-                'records'             => (int) $row->records,
-            ];
+            $scope = new \stdClass();
+            $scope->cmid = (int) $row->cmid;
+            $scope->questionbankentryid = (int) $row->qbeid;
+            $scope->records = (int) $row->records;
+            $result[] = $scope;
         }
         $rs->close();
         return $result;
@@ -148,7 +148,7 @@ class data_maintenance {
      * read returns, the one the upgrade keeps and the one repair_config.php --duplicates keeps:
      * the newest timemodified, then the highest id (config_manager::READ_ORDER).
      *
-     * @return array "cmid/qbeid" => ['cmid', 'questionbankentryid', 'ids' (read order), 'kept'].
+     * @return array<mixed> "cmid/qbeid" => ['cmid', 'questionbankentryid', 'ids' (read order), 'kept'].
      */
     public static function describe_duplicate_scopes(): array {
         global $DB;

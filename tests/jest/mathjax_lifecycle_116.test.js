@@ -165,6 +165,18 @@ describe('#116: early bootstrap, late load', () => {
         expect(Shim._polling()).toBe(false);
     });
 
+    test('MathJax 4 (Moodle 5.3): the loader with its version comes before the API - still waited for', () => {
+        window.MathJax = {version: '4.1.3', loader: {}, startup: {}, config: {}};
+        expect(Shim.install()).toBe(false);
+        jest.advanceTimersByTime(1000);
+        expect(window.MathJax.Hub).toBeUndefined();
+        expect(Shim._polling()).toBe(true);
+        window.MathJax.typesetPromise = jest.fn(() => Promise.resolve());
+        jest.advanceTimersByTime(50);
+        expect(window.MathJax.Hub[Shim.MARKER]).toBe(2);
+        expect(Shim._polling()).toBe(false);
+    });
+
     test('MathJax never comes: the poll ends after ten seconds, and nothing else runs', () => {
         Shim.install();
         jest.advanceTimersByTime(9950);

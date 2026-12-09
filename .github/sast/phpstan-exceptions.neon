@@ -1,0 +1,59 @@
+# Narrow, justified exceptions for PHPStan level 8 (#121 AK03). Each entry names the rule, the
+# file, the number of places and why the finding is not a defect. No global ignores, no baseline.
+# reportUnmatchedIgnoredErrors (phpstan.neon) makes a stale entry an error.
+parameters:
+    ignoreErrors:
+        # Moodle core declares get_coursemodule_from_id() as stdClass|false and
+        # context_module::instance() as context_module|false. With MUST_EXIST - the argument these
+        # calls pass, or the default of instance() - neither returns false: they throw. PHPStan
+        # cannot see that the strictness argument removes false from the return type.
+        -
+            identifier: property.nonObject
+            message: '#^Cannot access property \$(id|instance|modname|course) on stdClass\|false\.$#'
+            path: %env.PLUGIN_DIR%/configure.php
+            count: 3
+        -
+            identifier: argument.type
+            message: '#^Parameter \#3 \$cm of function require_login expects object\|null, stdClass\|false given\.$#'
+            path: %env.PLUGIN_DIR%/configure.php
+            count: 1
+        -
+            identifier: argument.type
+            message: '#core\\context, core\\context\\module\|false given\.$#'
+            path: %env.PLUGIN_DIR%/configure.php
+            count: 5
+        -
+            identifier: property.nonObject
+            message: '#^Cannot access property \$(id|instance) on stdClass\|false\.$#'
+            path: %env.PLUGIN_DIR%/classes/external/get_config.php
+            count: 2
+        -
+            identifier: argument.type
+            message: '#core\\context, core\\context\\module\|false given\.$#'
+            path: %env.PLUGIN_DIR%/classes/external/get_config.php
+            count: 2
+        -
+            identifier: argument.type
+            message: '#core\\context, core\\context\\module\|false given\.$#'
+            path: %env.PLUGIN_DIR%/classes/quiz_helper.php
+            count: 1
+        # XMLDB: the index type is the core constant XMLDB_INDEX_UNIQUE (true) or
+        # XMLDB_INDEX_NOTUNIQUE (false), as everywhere in Moodle; xmldb_index's phpdoc says
+        # string|null.
+        -
+            identifier: argument.type
+            message: '#^Parameter \#2 \$type of class xmldb_index constructor expects string\|null, (true|false) given\.$#'
+            path: %env.PLUGIN_DIR%/db/upgrade.php
+            count: 2
+        -
+            identifier: argument.type
+            message: '#^Parameter \#2 \$type of class xmldb_index constructor expects string\|null, true given\.$#'
+            path: %env.PLUGIN_DIR%/classes/data_maintenance.php
+            count: 1
+        # settings.php is included by core's admin tree builder (admin/settings.php, lib/adminlib.php),
+        # which defines $hassiteconfig before the include.
+        -
+            identifier: variable.undefined
+            message: '#^Variable \$hassiteconfig might not be defined\.$#'
+            path: %env.PLUGIN_DIR%/settings.php
+            count: 1

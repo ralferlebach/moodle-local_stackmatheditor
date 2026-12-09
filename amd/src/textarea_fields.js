@@ -501,6 +501,8 @@ define([
      * @param {Object} ctx Initialisation context.
      */
     function EquivEditor(textarea, ctx) {
+        // The textarea element itself, not a selector string (#122).
+        // nosemgrep: jquery-insecure-selector
         var $ta = $(textarea);
         var name = $ta.attr('name') || '';
 
@@ -672,8 +674,11 @@ define([
         this.watchExternalChanges();
 
         toolbar.typeset(this.$tb);
+        // The first step is the active one, but the page keeps its focus: an editor that took it
+        // at load would scroll the page to the last multi-line question and keep a blinking
+        // cursor there (the idle page never came to rest; WCAG 3.2.1).
         if (this.rows.length > 0) {
-            this.focusStep(0, 0);
+            this.setActive(0, 0);
         }
 
         dbg('created: ' + this.rows.length + ' steps, id=' + this.$ta.attr('id'));
@@ -822,6 +827,8 @@ define([
         }
         // Reading the textarea is not a change by the student (see debouncedSync()).
         this.loading = true;
+        var hadFocus = !!(this.$wrap && this.$wrap[0] && document.activeElement
+            && this.$wrap[0].contains(document.activeElement));
 
         this.rows = [];
         this.$rows.empty();
@@ -832,8 +839,11 @@ define([
             this.addStep(steps[i]);
         }
 
-        if (this.rows.length) {
+        // Focus only where the student was: a script that changed the answer does not move it.
+        if (this.rows.length && hadFocus) {
             this.focusStep(0, 0);
+        } else if (this.rows.length) {
+            this.setActive(0, 0);
         }
         this.loading = false;
         this.dirty = false;
@@ -1014,6 +1024,8 @@ define([
         } else {
             stepData.fields.push(fieldData);
         }
+        // A typed integral sign starts the integral template where the toolbar offers it (#106).
+        toolbar.bindTypedStructures(mq, self.$tb);
 
         $mqWrap.on('click', function() {
             mq.focus();

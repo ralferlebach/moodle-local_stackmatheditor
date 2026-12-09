@@ -656,6 +656,47 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
     var CROSS_MARKER = '\uE004';
 
     /**
+     * Marker for the times sign typed as a character (#106).
+     *
+     * MathQuill writes the typed "×" as \timessign, the cross product button writes \times.
+     * A typed sign says nothing about its operands: it is a product where one of them is a number
+     * (a number is a scalar), otherwise it stays as typed and the editor asks for "·" or the
+     * cross product button. A vector group being offered is no evidence that "a×b" means a cross
+     * product.
+     *
+     * @type {string}
+     */
+    var TYPED_TIMES = '\uE005';
+
+    /**
+     * Resolve the typed times signs: a product next to a number, otherwise the sign itself.
+     *
+     * @param {string} s Maxima expression with typed times markers.
+     * @returns {string} Expression.
+     */
+    function resolveTypedTimes(s) {
+        var guard = 0;
+        while (s.indexOf(TYPED_TIMES) !== -1 && guard < 50) {
+            guard++;
+            var at = s.indexOf(TYPED_TIMES);
+            var leftend = at;
+            var rightstart = at + TYPED_TIMES.length;
+            while (leftend > 0 && /\s/.test(s.charAt(leftend - 1))) {
+                leftend--;
+            }
+            while (rightstart < s.length && /\s/.test(s.charAt(rightstart))) {
+                rightstart++;
+            }
+            var left = readOperandBefore(s, leftend);
+            var right = readOperandAfter(s, rightstart);
+            var number = /^[0-9]+(\.[0-9]*)?$|^\.[0-9]+$/;
+            var scalar = (left !== null && number.test(left.text)) || (right !== null && number.test(right.text));
+            s = s.replace(TYPED_TIMES, left !== null && right !== null && scalar ? '*' : '\u00d7');
+        }
+        return s;
+    }
+
+    /**
      * Turn the cross product into what Maxima can evaluate.
      *
      * There is no cross product function in Maxima or in STACK. The operator is `~` from the
@@ -900,7 +941,11 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
         Object.keys(DIFFERENTIAL_OPERATOR_LABELS).forEach(function(semantic) {
             var label = DIFFERENTIAL_OPERATOR_LABELS[semantic];
             var name = '(?:\\\\operatorname|\\\\mathrm)\\{' + label + '\\}(?:\\\\,)?';
+            // The label is a constant of DIFFERENTIAL_OPERATOR_LABELS (letters only), #122.
+            // nosemgrep: detect-non-literal-regexp
             var applied = new RegExp(name + '(\\s*(?:\\\\left)?\\()', 'g');
+            // Same constant label.
+            // nosemgrep: detect-non-literal-regexp
             var bare = new RegExp(name, 'g');
 
             // MathQuill keeps \operatorname{rot} only as the letters "rot", so the label applied
@@ -908,6 +953,8 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
             // Without one, "rot(F)" stays what the student typed.
             if (operators[semantic]) {
                 s = s.replace(
+                    // The same constant label (#122).
+                    // nosemgrep: detect-non-literal-regexp
                     new RegExp('(^|[^A-Za-z0-9_\\\\{])' + label + '(\\s*(?:\\\\left)?\\()', 'g'),
                     '$1' + operators[semantic] + '$2'
                 );
@@ -1117,6 +1164,8 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
         ops.forEach(function(op) {
             op.latex.forEach(function(cmd) {
                 s = s.replace(
+                    // A command of the central operator table, escaped (#122).
+                    // nosemgrep: detect-non-literal-regexp
                     new RegExp(escapeRegExp(cmd) + '(?![a-zA-Z])', 'g'),
                     ' ' + (op.marker || op.maxima) + ' '
                 );
@@ -1662,7 +1711,7 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
         var opts = options || {};
         // #106: characters typed directly (keyboard layout, long press, IME) mean what their key
         // or button means; the micro sign before a unit is the unit's micro prefix.
-        var source = normaliseMicro(UnicodeMap.normaliseLatex(latex || ''), opts.defs);
+        var source = normaliseMicro(UnicodeMap.normaliseLatex(latex || ''), opts.defs, !!opts.units);
         var maxima = convertInner(source, opts, ctx, false);
         return {
             maxima: ctx.problems.length ? '' : maxima,
@@ -1675,26 +1724,26 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
     /**
      * The micro sign (U+00B5, AltGr+M): the micro prefix of a unit, otherwise the Greek mu.
      *
-     * "µm" is STACK's "um" where "um" is a unit name, "µ" alone or before anything else is the
-     * letter mu - as the toolbar's mu button writes it. The Greek letter mu (U+03BC) is always the
-     * letter.
+     * Only in a STACK units input, and only where the micro sign and the letters right after it
+     * are one whole unit token: "µm" is STACK's "um" there, "µm/s" is "um/s", but "µms" is no
+     * unit and stays the letter mu followed by "ms". In every other input - an algebraic input,
+     * where nothing is a unit - and anywhere else the micro sign is the letter mu, as the toolbar's
+     * mu button writes it. A prefix match alone is no evidence of a unit (#106). The Greek letter
+     * mu (U+03BC) is always the letter.
      *
      * @param {string} latex LaTeX.
      * @param {Object} defs Runtime definitions (units).
+     * @param {boolean} units True for a STACK units input.
      * @returns {string} LaTeX.
      */
-    function normaliseMicro(latex, defs) {
+    function normaliseMicro(latex, defs, units) {
         if (latex.indexOf('\u00b5') === -1) {
             return latex;
         }
-        var units = getUnitSet(defs);
+        var unitset = units ? getUnitSet(defs) : null;
         return latex.replace(/\u00b5([A-Za-z]*)/g, function(all, word) {
-            var stem = word;
-            while (stem.length) {
-                if (units['u' + stem]) {
-                    return 'u' + stem + word.substring(stem.length);
-                }
-                stem = stem.substring(0, stem.length - 1);
+            if (unitset && word && unitset['u' + word]) {
+                return 'u' + word;
             }
             return '\\mu ' + word;
         });
@@ -2410,6 +2459,8 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
         // The times sign is the cross product here, not multiplication: there is no times
         // button for multiplication (that is \cdot), so it can only come from the cross
         // product button or from imported content that meant a cross product.
+        // The typed times sign first: \times is a prefix of \timessign.
+        s = s.replace(/\\timessign\s?/g, TYPED_TIMES);
         s = s.replace(/\\times/g, CROSS_MARKER);
         s = convertGeometry(s, defs);
         // The double bar is a norm, not an absolute value: abs() of a vector is not what the
@@ -2494,12 +2545,8 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
             'arcsin', 'arccos', 'arctan',
             'sinh', 'cosh', 'tanh'
         ];
-        funcs.forEach(function(fn) {
-            s = s.replace(
-                new RegExp('\\\\' + fn + '(?![a-zA-Z])', 'g'),
-                fn
-            );
-        });
+        // One pattern from the constant list (#122): \sin -> sin; the lookahead keeps \sinh whole.
+        s = s.replace(new RegExp('\\\\(' + funcs.join('|') + ')(?![a-zA-Z])', 'g'), '$1');
 
         s = s.replace(/\\ln(?![a-zA-Z])/g, 'log');
         s = s.replace(/\\log(?![a-zA-Z])/g, 'log');
@@ -2553,24 +2600,14 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
             'tau', 'upsilon', 'phi', 'chi',
             'psi', 'omega'
         ];
-        greek.forEach(function(letter) {
-            s = s.replace(
-                new RegExp('\\\\' + letter + '(?![a-zA-Z])', 'g'),
-                letter
-            );
-        });
+        s = s.replace(new RegExp('\\\\(' + greek.join('|') + ')(?![a-zA-Z])', 'g'), '$1');
 
         var greekUpper = [
             'Gamma', 'Delta', 'Theta', 'Lambda',
             'Xi', 'Pi', 'Sigma', 'Upsilon',
             'Phi', 'Psi', 'Omega'
         ];
-        greekUpper.forEach(function(letter) {
-            s = s.replace(
-                new RegExp('\\\\' + letter + '(?![a-zA-Z])', 'g'),
-                letter
-            );
-        });
+        s = s.replace(new RegExp('\\\\(' + greekUpper.join('|') + ')(?![a-zA-Z])', 'g'), '$1');
 
         // Set-theory and logic operators from the central table. Operators
         // that need their operands become marker characters here and function
@@ -2624,6 +2661,7 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
         });
 
         s = resolveBoundaries(s);
+        s = resolveTypedTimes(s);
         s = resolveCrossProducts(s, opts.crossProduct);
         // The typed space becomes an ordinary space here, after every pass that could have
         // dropped it. What it means is STACK's decision, not the editor's.

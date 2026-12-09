@@ -94,7 +94,7 @@ class configure_form extends \moodleform {
             'static',
             'activityname',
             $activitylabelstr,
-            format_string($activity->name, true, ['context' => $customdata['activitycontext'] ?? null])
+            format_string((string) ($activity->name ?? ''), true, ['context' => $customdata['activitycontext'] ?? null])
         );
 
         if ($mode === 'question' && $questionrecord) {
@@ -252,6 +252,7 @@ class configure_form extends \moodleform {
         );
         $mform->setExpanded('toolbarsection', true);
 
+        /** @var \MoodleQuickForm_select $select */
         $select = $mform->addElement(
             'select',
             'groups',
@@ -277,6 +278,23 @@ class configure_form extends \moodleform {
         );
         $mform->setType('maxdimension', PARAM_RAW_TRIMMED);
         $mform->addHelpButton('maxdimension', 'setting_maxstructureddimension', 'local_stackmatheditor');
+
+        // Editor for free-text answers (#108). Empty inherits from the level above.
+        $mform->addElement(
+            'select',
+            'freetexteditor',
+            get_string('setting_freetexteditor', 'local_stackmatheditor'),
+            [
+                '' => get_string('setting_freetexteditor_inherit', 'local_stackmatheditor'),
+                \local_stackmatheditor\definitions::FREETEXT_EDITOR_FORMATTED =>
+                    get_string('setting_freetexteditor_formatted', 'local_stackmatheditor'),
+                \local_stackmatheditor\definitions::FREETEXT_EDITOR_TEXT =>
+                    get_string('setting_freetexteditor_text', 'local_stackmatheditor'),
+            ],
+            ['id' => 'id_sme_freetexteditor']
+        );
+        $mform->setType('freetexteditor', PARAM_ALPHA);
+        $mform->addHelpButton('freetexteditor', 'setting_freetexteditor', 'local_stackmatheditor');
 
         // Groups whose CAS packages this question does not load. The choice can still be
         // made and saved: the author configures the group now and loads the package afterwards.
@@ -407,9 +425,9 @@ class configure_form extends \moodleform {
     /**
      * Refuse a dimension the plugin cannot honour.
      *
-     * @param array $data Submitted data.
-     * @param array $files Submitted files.
-     * @return array Errors by element name.
+     * @param array<mixed> $data Submitted data.
+     * @param array<mixed> $files Submitted files.
+     * @return array<mixed> Errors by element name.
      */
     public function validation($data, $files) {
         $errors = parent::validation($data, $files);

@@ -80,13 +80,13 @@ class context_resolver {
      *
      * A new question-engine consumer should not need a code change to be usable.
      *
-     * @return array Page types, lowercased and trimmed.
+     * @return array<mixed> Page types, lowercased and trimmed.
      */
     public static function get_extra_page_types(): array {
         $raw = (string) get_config('local_stackmatheditor', 'extrapagetypes');
         $types = [];
 
-        foreach (preg_split('/[\s,]+/', $raw, -1, PREG_SPLIT_NO_EMPTY) as $type) {
+        foreach (preg_split('/[\s,]+/', $raw, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $type) {
             $type = strtolower(trim($type));
             if (preg_match('/^[a-z0-9_-]+$/', $type)) {
                 $types[] = $type;

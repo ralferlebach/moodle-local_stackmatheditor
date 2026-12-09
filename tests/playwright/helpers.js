@@ -130,7 +130,10 @@ const opened = new Set();
  * @returns {Promise<import('@playwright/test').Page>} A page in a new context.
  */
 async function openPage(browser, options) {
-    const context = await browser.newContext(options);
+    // A local run behind a TLS-intercepting proxy whose CA the browser's own store does not hold
+    // (Firefox keeps its own): SME_IGNORE_HTTPS_ERRORS=1. Never set in CI.
+    const tls = process.env.SME_IGNORE_HTTPS_ERRORS === '1' ? {ignoreHTTPSErrors: true} : {};
+    const context = await browser.newContext(Object.assign(tls, options || {}));
 
     opened.add(context);
     return context.newPage();

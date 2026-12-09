@@ -95,7 +95,7 @@ class definitions {
      * through Moodle's get_string() so they are delivered in the current user
      * language. Pure mathematical symbols used as button faces stay as literals.
      *
-     * @return array Associative array keyed by group identifier.
+     * @return array<mixed> Associative array keyed by group identifier.
      */
     public static function get_element_groups(): array {
         $p = 'local_stackmatheditor';
@@ -479,7 +479,7 @@ class definitions {
     /**
      * Return the default enabled state for each group.
      *
-     * @return array Group key => bool.
+     * @return array<mixed> Group key => bool.
      */
     public static function get_default_config(): array {
         $defaults = [];
@@ -492,7 +492,7 @@ class definitions {
     /**
      * Return all known function names for tex2max/max2tex conversion.
      *
-     * @return array List of function name strings.
+     * @return array<mixed> List of function name strings.
      */
     public static function get_functions(): array {
         return [
@@ -508,7 +508,7 @@ class definitions {
     /**
      * Return all known Maxima constant names.
      *
-     * @return array List of constant strings.
+     * @return array<mixed> List of constant strings.
      */
     public static function get_constants(): array {
         return ['pi', 'inf', 'minf', 'true', 'false'];
@@ -517,7 +517,7 @@ class definitions {
     /**
      * Return operator symbols used in tex2max conversion.
      *
-     * @return array List of operator strings.
+     * @return array<mixed> List of operator strings.
      */
     public static function get_operators(): array {
         return ['*', '/', '+', '-'];
@@ -526,7 +526,7 @@ class definitions {
     /**
      * Return comparison operator LaTeX commands.
      *
-     * @return array List of LaTeX comparison strings.
+     * @return array<mixed> List of LaTeX comparison strings.
      */
     public static function get_comparison(): array {
         return ['=', '\\neq', '\\leq', '\\geq', '<', '>', '\\approx'];
@@ -535,7 +535,7 @@ class definitions {
     /**
      * Return Greek letter names used for variable detection.
      *
-     * @return array List of Greek letter name strings.
+     * @return array<mixed> List of Greek letter name strings.
      */
     public static function get_greek(): array {
         return [
@@ -554,7 +554,7 @@ class definitions {
     /**
      * Return SI and common unit abbreviations for the units input type.
      *
-     * @return array List of unit abbreviation strings.
+     * @return array<mixed> List of unit abbreviation strings.
      */
     public static function get_units(): array {
         return [
@@ -578,7 +578,7 @@ class definitions {
     /**
      * Return display symbols for units (maps abbreviation to Unicode symbol).
      *
-     * @return array Unit abbreviation => display symbol string.
+     * @return array<mixed> Unit abbreviation => display symbol string.
      */
     public static function get_unit_symbols(): array {
         return [
@@ -612,7 +612,7 @@ class definitions {
     /**
      * Return function names for LaTeX-to-Maxima detection.
      *
-     * @return array List of function name strings.
+     * @return array<mixed> List of function name strings.
      */
     public static function get_function_names(): array {
         return [
@@ -633,7 +633,7 @@ class definitions {
     /**
      * Return reserved Maxima keywords.
      *
-     * @return array List of reserved word strings.
+     * @return array<mixed> List of reserved word strings.
      */
     public static function get_reserved_words(): array {
         return [
@@ -649,7 +649,7 @@ class definitions {
     /**
      * Return names treated as percent-prefixed constants in Maxima.
      *
-     * @return array List of percent-constant strings (including % prefix).
+     * @return array<mixed> List of percent-constant strings (including % prefix).
      */
     public static function get_percent_constants(): array {
         return ['%pi', '%e', '%i', '%phi', '%gamma'];
@@ -658,7 +658,7 @@ class definitions {
     /**
      * Language strings the editor needs synchronously (accessible names of its controls).
      *
-     * @return array Map string key => text in the current language.
+     * @return array<mixed> Map string key => text in the current language.
      */
     public static function get_js_strings(): array {
         $keys = [
@@ -667,6 +667,33 @@ class definitions {
             'aria_formula_input',
             'aria_remove_row',
             'aria_remove_step',
+            'freetext_apply',
+            'freetext_aslatex',
+            'freetext_cancel',
+            'freetext_cannotopen',
+            'freetext_changed',
+            'freetext_cutsregion',
+            'freetext_edit',
+            'freetext_formatted_toolbar',
+            'freetext_insert',
+            'freetext_insert_block',
+            'freetext_inserted',
+            'freetext_kept_changed',
+            'freetext_kept_conflict',
+            'freetext_kept_external',
+            'freetext_kept_failed',
+            'freetext_kept_lossy',
+            'freetext_mode_formatted',
+            'freetext_mode_text',
+            'freetext_notregion',
+            'freetext_notstorable',
+            'freetext_panel',
+            'freetext_removed',
+            'freetext_toolbar',
+            'freetext_toolong',
+            'freetext_unsaved',
+            'freetext_unsupported',
+            'freetext_updated',
             'resize_confirm',
             'toggle_editor',
             'toggle_editor_off',
@@ -687,7 +714,7 @@ class definitions {
      * has named one - without that, the double bar would become abs(), a different function.
      *
      * @param string $p Plugin component name for get_string().
-     * @return array Toolbar elements.
+     * @return array<mixed> Toolbar elements.
      */
     private static function get_vector_elements(string $p): array {
         $elements = [
@@ -728,7 +755,7 @@ class definitions {
      * STACK type, and this plugin does not invent one.
      *
      * @param string $p Plugin component name for get_string().
-     * @return array Toolbar elements.
+     * @return array<mixed> Toolbar elements.
      */
     private static function get_geometry_elements(string $p): array {
         $separator = self::get_coordinate_separator();
@@ -799,7 +826,7 @@ class definitions {
      * name.
      *
      * @param string $p Plugin component name for get_string().
-     * @return array Toolbar elements, possibly empty.
+     * @return array<mixed> Toolbar elements, possibly empty.
      */
     private static function get_differential_operator_elements(string $p): array {
         $operators = [
@@ -850,7 +877,7 @@ class definitions {
      *
      * An empty value means the operator is not available on this site.
      *
-     * @return array Semantic id => Maxima function name.
+     * @return array<mixed> Semantic id => Maxima function name.
      */
     public static function get_differential_operators(): array {
         $operators = [];
@@ -869,7 +896,7 @@ class definitions {
      * The catalogue behind the contract test: a visible button has to have a mapping, and the
      * mapping is the template - not the label, which is why no language strings are in here.
      *
-     * @return array List of buttons with group, display, kind, template and semantic id.
+     * @return array<mixed> List of buttons with group, display, kind, template and semantic id.
      */
     public static function export_button_catalogue(): array {
         $catalogue = [];
@@ -915,8 +942,8 @@ class definitions {
      * are such names: a question that offers their buttons without allowing them gets an
      * "unknown function" message for every answer that uses one (#96).
      *
-     * @param array $config Configuration: group key => enabled.
-     * @return array Sorted list of words.
+     * @param array<mixed> $config Configuration: group key => enabled.
+     * @return array<mixed> Sorted list of words.
      */
     public static function get_required_words(array $config): array {
         $diffops = self::get_differential_operators();
@@ -939,7 +966,7 @@ class definitions {
             }
         }
 
-        $words = array_values(array_unique(array_filter($words, 'strlen')));
+        $words = array_values(array_unique(array_filter($words, static fn($word): bool => (string) $word !== '')));
         sort($words);
         return $words;
     }
@@ -960,6 +987,43 @@ class definitions {
      * The value the plugin has always used, so an upgrade changes nothing.
      */
     public const DEFAULT_STRUCTURED_DIMENSION = 5;
+
+    /**
+     * Free-text answers are edited in the formatted editor (#108): bold, italic, lists and
+     * formula objects, written back to STACK as Markdown with AsciiMath formulas.
+     */
+    public const FREETEXT_EDITOR_FORMATTED = 'formatted';
+
+    /**
+     * Free-text answers stay a plain textarea; formulas are inserted region by region (#107).
+     */
+    public const FREETEXT_EDITOR_TEXT = 'text';
+
+    /**
+     * Read a stored free-text editor choice, or null when the level said nothing.
+     *
+     * @param mixed $value Stored value.
+     * @return string|null One of the FREETEXT_EDITOR_* constants, or null.
+     */
+    public static function clean_freetext_editor($value): ?string {
+        if ($value === self::FREETEXT_EDITOR_FORMATTED || $value === self::FREETEXT_EDITOR_TEXT) {
+            return $value;
+        }
+        return null;
+    }
+
+    /**
+     * Site default for the free-text editor.
+     *
+     * A site that never saved the setting gets the formatted editor - where the optional
+     * TinyMCE adapter is not installed, the runtime falls back to the plain textarea anyway.
+     *
+     * @return string One of the FREETEXT_EDITOR_* constants.
+     */
+    public static function get_instance_freetext_editor(): string {
+        return self::clean_freetext_editor(get_config('local_stackmatheditor', 'freetexteditor'))
+            ?? self::FREETEXT_EDITOR_FORMATTED;
+    }
 
     /**
      * Read a stored dimension, or null when there is none.
@@ -1024,7 +1088,7 @@ class definitions {
     /**
      * The limits of the matrix and vector choosers, for the browser.
      *
-     * @return array min, max and default size.
+     * @return array<mixed> min, max and default size.
      */
     public static function get_structured_dimension_contract(): array {
         return [
@@ -1052,7 +1116,7 @@ class definitions {
      *
      * The dimension setting has no meaning without them, which is why the form disables it.
      *
-     * @param array $config Group key => enabled.
+     * @param array<mixed> $config Group key => enabled.
      * @return bool True when the matrix or the vector group is on.
      */
     public static function has_structured_groups(array $config): bool {
@@ -1065,7 +1129,7 @@ class definitions {
      * The popup runs in JavaScript and cannot call get_string(), so the strings travel with the
      * definitions export.
      *
-     * @return array Map of label keys to translated strings.
+     * @return array<mixed> Map of label keys to translated strings.
      */
     public static function get_popup_strings(): array {
         $p = 'local_stackmatheditor';
@@ -1126,7 +1190,7 @@ class definitions {
      *
      * Called by mathjax_injector to pass definitions to JavaScript modules.
      *
-     * @return array Nested data structure suitable for json_encode().
+     * @return array<mixed> Nested data structure suitable for json_encode().
      */
     public static function export_for_js(): array {
         return [
@@ -1165,7 +1229,7 @@ class definitions {
      * Used to populate the multi-select on the admin settings page and the
      * configure form, giving teachers a preview of what each group contains.
      *
-     * @return array Group key => label string (with examples appended).
+     * @return array<mixed> Group key => label string (with examples appended).
      */
     public static function get_group_labels_with_examples(): array {
         $groups = self::get_element_groups();
@@ -1193,7 +1257,7 @@ class definitions {
     /**
      * Return only the default enabled state for each group.
      *
-     * @return array Group key => bool.
+     * @return array<mixed> Group key => bool.
      */
     public static function get_default_enabled(): array {
         $result = [];

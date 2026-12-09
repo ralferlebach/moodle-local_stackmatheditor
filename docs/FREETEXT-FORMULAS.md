@@ -1,71 +1,253 @@
-# Formulas in STACK free text (#107) and in Moodle's text editor (#108) - concept for 1.4
+# Formulas in STACK free text (#107) and in Moodle's text editor (#108)
 
-Status on 7 December 2026: **concept, not implemented in build 2026120700.** The maintainer
-assigned both to 1.4 (answer of 30 November 2026). This file fixes the contract before code is
-written, so the implementation can be reviewed against it. Nothing here changes what the editor
-does today: STACK's `freetext` input and its `[[ascii]]` preview are left alone (#104, AK02/AK06).
+Versioned contract for release 1.4 (build 2026120801). Two contracts, each with a version string
+the code carries, and one shared formula contract for both editor modes (`amd/src/formula_contract.js`):
 
-## #107 - explicit formula regions in a STACK free-text answer
+| Contract | Version | Code | Proof |
+|---|---|---|---|
+| AsciiMath subset of formula regions | `freetext-asciimath-1` | `amd/src/asciimath_codec.js` | `tests/fixtures/freetext_contracts.json`, `tests/jest/freetext_codec_107.test.js`, `tests/unit/freetext_contract_test.php` (STACK parser + Maxima) |
+| Markdown of the formatted editor | `freetext-markdown-1` | `amd/src/markdown_codec.js` | `tests/jest/markdown_codec_108.test.js`, `tests/jest/freetext_tiny_108.test.js`, `tests/playwright/freetext_tiny.spec.js` (STACK's own preview), `tests/playwright/freetext_lifecycle.spec.js` |
 
-### Contract
+What STACK stores, previews, extracts and grades does not change: in both modes the answer is the
+text of STACK's free-text textarea - Markdown with formula regions, as STACK's free-text input
+documents it. There is no second answer store and no HTML in the answer.
 
-1. **Byte-faithful prose.** Every character outside a formula region reaches STACK exactly as
-   typed: line breaks, backslashes, Markdown, `*`, `_`, `$`, AsciiMath. The adapter never
-   rewrites the answer as a whole; it replaces only the text of a region the student edited.
-2. **Explicit regions only.** A region is created by the student (formula button or a keyboard
-   shortcut) or already exists as a delimited region in the stored answer. There is no heuristic
-   detection of "something that looks like a formula" - `x^2` typed into prose stays prose.
-3. **Delimiters are the question's**, not the editor's: the free-text input's syntax decides
-   (`\( … \)` for LaTeX text, `` ` … ` `` for AsciiMath as STACK's `[[ascii]]` renders it). The
-   codec is chosen per input from STACK's own settings, never guessed from content.
-4. **Codec round trip.** For every region: stored text → editor (MathQuill LaTeX) → stored text
-   gives the same characters for everything the editor can show; a region the codec cannot show
-   exactly stays read-only text with an explanation, it is not "normalised".
-5. **Preview and grading stay STACK's.** STACK's native preview renders the answer; extractors
-   (`[[ascii]]`, the PRT) and the grade are computed from the stored text. Tests compare the grade
-   and PRT notes with the editor off and on for the same typed answer.
-6. **One component.** The region editor is a small AMD module that takes a text field and a codec
-   and is reused by #108.
+## STACK's side: what exists, what does not
 
-### Planned evidence
+Checked in STACK 4.15.0 (`stack/input/freetext/freetext.class.php`, `amd/src/stackjsvle.js`,
+`stack/cas/castext2/blocks/ascii.block.php`):
 
-Jest: codec round trips (LaTeX and AsciiMath), prose bytes untouched (including `\\`, `$`, CRLF),
-no region without a delimiter. Playwright 4.5/5.3: STACK free-text question with `[[ascii]]`,
-regions inserted with the button, Check, Reload, grade and PRT equal with the editor off.
+- The free-text input renders a plain `<textarea class="freetextinput">` with
+  `data-stack-input-type="freetext"` ("metadata for JS users") and a `maxlength`. It has no
+  editor option and does not call Moodle's editor API (`editors_get_preferred_editor()` is used
+  only in STACK's authoring form).
+- `[[ascii]]` renders the answer client-side in a STACK-JS iframe (Markdown via markdown-it, then
+  the math filter) and runs the extractors there. STACK-JS reads the textarea on `change`, and on
+  `input` for the first input of the block.
+- Regions STACK's markdown-math filter treats as mathematics: `` `...` `` (inline AsciiMath), a
+  block between two lines holding a single backtick (one formula per line), `\(...\)` and
+  `\[...\]`.
 
-## #108 - Moodle's TinyMCE and SME formula objects
+There is no documented hook for a text editor on a free-text input. So SME does not change
+STACK's input; it works on the textarea STACK renders and talks to STACK only through that
+textarea's value and the two events STACK-JS listens to.
 
-### Shape
+## #107 - formula regions in the plain textarea
 
-An optional subplugin `tiny_stackmatheditor` (a TinyMCE plugin for Moodle's editor), shipped as
-its own archive; local_stackmatheditor does not depend on it. A formula is an inline object
-holding its **source** (LaTeX) as data; what the page stores is the text format the field
-already uses (`\( … \)` in HTML, rendered by the MathJax filter). No new storage format.
+1. **Positive activation.** Only a textarea with `data-stack-input-type="freetext"`, named
+   `q<usage>:<slot>_<input>`, editable, in a slot where SME is on. Never a field by its name alone,
+   never a read-only field (review).
+2. **Byte-faithful prose.** The bar above the textarea inserts or edits one delimited region at a
+   time through the browser's text editing (`insertText`), so the textarea's own Undo/Redo include
+   it; exactly one `input` and one `change` event per change. No other byte changes.
+3. **Explicit regions only.** Nothing that merely looks like a formula is touched. Code spans of
+   two or more backticks, fenced code and escaped characters are text (`freetext_regions.js`).
+4. **The subset (`freetext-asciimath-1`).** The formula editor writes AsciiMath only where STACK's
+   `[[ascii]]` renders it as intended and an extractor can hand it to an algebraic input with the
+   same value (insert stars for implied multiplication and spaces, as STACK's free-text
+   documentation recommends). 39 contract cases, each proven with STACK's parser and Maxima.
+   Everything else is refused with a reason; the student can insert it as LaTeX (`\(...\)`), which
+   STACK shows but does not read as an answer.
+5. **Unchanged is unchanged.** Opening and applying a formula without a change keeps its
+   spelling; a region the codec cannot open stays as written.
+6. **Another script wins.** If the answer changed while the editor was open, nothing is written.
+7. **The x sign (#106).** A typed times sign (MathQuill `\timessign`) is written as `*` only with
+   a number on one side (`2*3`, `2*a`, `(a+b)*3`); between two other operands it is not decided,
+   and the cross product (`\times`, the button) has no AsciiMath of the subset: both are refused
+   with the reason (LaTeX on request), never written as a scalar product.
+8. **The answer's own limit.** A formula that would make the answer longer than its `maxlength`
+   is not written; the panel says so.
+9. **Lifecycle.** One editor per textarea (a registry), one dispose path. MathQuill exists only
+   once a formula is opened, so prose never reaches it. The formula editor never sets the answer
+   read-only: a lock is STACK's alone and is never undone by SME. A textarea that leaves the
+   document or becomes read-only/disabled loses its bar at once (a MutationObserver on removals
+   and on `readonly`/`disabled`); an open formula is then cancelled without a write. Every write
+   checks, right before it happens, connection, lock, generation and the snapshot of the answer.
+   A replaced textarea (question fragment) gets exactly one new bar.
 
-### Limited codec
+### The formula contract both modes share (`formula_contract.js`)
 
-Only what the formula editor can represent without loss: the LaTeX subset the toolbar writes and
-`tex2max`/`max2tex` already handle. Anything else is left as text and opened read-only.
+- `load(field, kind, source)`: the formula editor opens a formula only when it shows exactly that
+  formula (AsciiMath: the subset and its round trip; LaTeX: MathQuill gives it back unchanged).
+- `result(spec, latex, asLatex, latexAllowed)`: unchanged keeps its bytes; AsciiMath that cannot
+  hold the formula is refused with the reason and LaTeX of the same display kind is offered
+  where the place allows it (not inside an AsciiMath block line).
+- `maxDimension(ctx, slot)`, `slotConfig(ctx, slot)`: the slot's own toolbar and chooser limit,
+  the same in the plain bar and in the dialog of the formatted editor.
 
-### Upstream proposal (draft for the STACK team)
+## #108 - the answer in Moodle's text editor
 
-> **Subject: an explicit hook for formula editors in STACK's free-text and essay-like inputs**
+### Shape: one component
+
+- **local_stackmatheditor** is the only Moodle component. It decides per slot which editor a
+  free-text answer gets (`freetexteditor`: site setting, quiz and question level in the
+  configuration page; values `formatted` and `text`, empty inherits), hosts the editor
+  (`amd/src/freetext_tiny.js`), owns the codec (`amd/src/markdown_codec.js`) and offers the
+  formula editor as a dialog (`amd/src/formula_dialog.js`).
+- **Its TinyMCE part** is internal: the AMD modules `tiny_plugin` (registration), `tiny_commands`
+  (formula objects), `tiny_configuration` (what the editor admits), `tiny_options`, `tiny_common`
+  and the class `output\freetext_tiny` (availability and the options of the one instance).
+- **Integration path.** Moodle's `editor_tiny/editor::setupForTarget(target, options)` takes the
+  plugin list from `options.plugins`; `importPluginList()` imports every key with a slash as an
+  AMD module and expects `[name, configuration]` from it; `configure()` of that configuration
+  adapts the instance (checked in the core of 4.5.17 and 5.3.2, identical `importPluginList`; the
+  5.0/5.2 sources read the same; 5.1 is not installed here and not checked). So the free-text
+  editor passes `local_stackmatheditor/tiny_plugin` for its own instance; the module registers
+  its TinyMCE plugin with TinyMCE's PluginManager once per loaded TinyMCE, and acts only in an
+  editor whose options mark it as a free-text editor. Moodle's plugin discovery
+  (`editor_tiny\manager`, plugininfo) never sees it: no other editor of the site loads it, and
+  no global default is changed. This uses a core behaviour Moodle documents in its code, not a
+  documented third-party API; a Moodle version that changes it is caught by the Playwright suites
+  (`freetext_tiny.spec.js` checks the registration and that the profile editor is untouched).
+- **Not available:** TinyMCE disabled on the site, the user's preferred editor is not TinyMCE, the
+  component fails to load, or the slot says `text`: the #107 textarea, unchanged, with a message
+  where the student asked for the formatted editor. SME switched off for the slot: STACK's own
+  textarea and nothing else.
+
+### Lifecycle and ownership (one writer)
+
+1. STACK's textarea stays in the form with its name and value. It is hidden only after the
+   formatted editor has been set up completely; until then the projection waits off the screen,
+   so there are never two visible inputs, and a failed setup leaves no dead one.
+2. A second textarea **without a name** (never submitted) receives `toHtml(answer)` and becomes the
+   TinyMCE instance with the options of `output\freetext_tiny`.
+3. The editor is used only if the projection is lossless for this answer
+   (`toMarkdown(toHtml(md)) === md`, no spacing the editor drops) **and** TinyMCE loaded it without
+   a change. Otherwise nothing is written; the answer stays in the textarea with a message.
+   Opening an answer never rewrites it.
+4. **Generation.** Every start has a generation; after each asynchronous step the editor checks
+   that it is still the current one and that the answer is still connected and editable. A start
+   that was overtaken (mode switch, removal, lock) removes its TinyMCE instance and never shows up.
+5. **Ownership.** `lastSynced` is the answer as the editor last read or wrote it. A write happens
+   only for an edit of the student (TinyMCE's input, keyup, paste, cut, undo/redo, commands,
+   change, or TinyMCE's own dirty state) and only while the answer is still `lastSynced`.
+   NodeChange and SetContent are no edits. Every write is checked first: the Markdown must project
+   back to what the editor shows (`markdown_codec.storable`) and fit the answer's `maxlength`;
+   otherwise nothing is written and the student is told.
+6. **Changes by others.** A value set by another script - with or without an event - is never
+   overwritten. Without an edit of the student the editor shows it (on the event, or when the
+   editor is next used). With one, the answer wins: the editor hands over to the textarea and shows
+   the student's unsaved edit below the answer, in a read-only field without a name (conflict).
+7. **Events.** One `input` event per write, none without a change; one `change` event after a run
+   of edits (leaving the editor, submitting).
+8. **Capture.** The editor registers with `stack_bridge`, whose capture-phase listeners run on the
+   pointer, keyboard and click of every submit control and on submit, before STACK's Check,
+   Moodle's navigation and autosave read the form; a jQuery-triggered submit is covered by a
+   handler in a namespace of this editor only. Writes are synchronous, so there is nothing late.
+9. **Locks and removal.** A locked (read-only, disabled) or removed answer is never written: the
+   editor hands back without a write, STACK's own field is visible again.
+10. **Teardown.** Each editor removes exactly its own listeners, its bridge registration, its
+    TinyMCE instance, projection and label. Other slots and Moodle's other editors keep theirs.
+11. "Edit as plain text" switches to the #107 textarea and back; the answer is the same text.
+12. Review pages (read-only) get no editor; Check, reload, question change and autosave all read
+    STACK's textarea. The quiz's autosave calls `tinyMCE.triggerSave()` first; that writes into
+    the editor's own projection, which has no name and is never sent
+    (`freetext_lifecycle.spec.js`, autosave case).
+
+### Format (`freetext-markdown-1`)
+
+| Editor | Markdown |
+|---|---|
+| paragraph | block, separated by one blank line |
+| line break | `\n` inside a block |
+| bold / italic | `**...**` / `*...*` |
+| bulleted / numbered list | `- item` / `1. item` (numbers in sequence) |
+| inline formula object | `` `source` `` (AsciiMath) or `\(source\)` (LaTeX) |
+| display formula object | a backtick line, the source, a backtick line (AsciiMath) or `\[source\]` |
+| any other character | itself; `\ ` `` ` `` `*` `_` `<` escaped with a backslash, `&` before an entity escaped, `](` written `]&#40;`, `#` `>` `+` `- ` `1. ` escaped at the start of a line |
+
+The escaping is checked against STACK's own renderer: the Playwright suite types prose with
+`2*3 # x_1 <b> [x](y) \ 1.` into the editor and requires STACK's `[[ascii]]` preview to show exactly
+that text, and bold as bold.
+
+Not part of the format, and not offered: headings, links, images and media, files, tables,
+quotes, code, colours, alignment, HTML source, menu bar, quick toolbars, TinyMCE's autosave. The
+editor's content filter admits only the elements above (`valid_elements`), pasted content is
+text. An answer that already contains any of these stays in the textarea, untouched.
+
+### Formula objects
+
+- A formula object is a `span` (inline) or `div` (display) with `contenteditable="false"`,
+  `data-sme-id` (its own identity), `data-sme-kind` (`am-inline`, `am-block`, `tex-inline`,
+  `tex-display`) and `data-sme-source`. Its visible text is the source: no rendered formula is the
+  only copy of anything, and neither MathJax nor MathQuill ever own a node in the document.
+- "Formula" / "Formula block" insert one at the cursor; the same buttons while an object is
+  selected, a double click, or Enter on a selected object open it. Typing or clicking prose never
+  opens anything.
+- The formula editor is SME's MathQuill field in a Moodle modal (`formula_dialog.open()`), with
+  the shared formula contract; it returns the new source or nothing, and `tiny_commands` replaces
+  the object in one undo step, keeping its identity. The AsciiMath subset is the #107 contract;
+  outside it the dialog stays open and offers LaTeX.
+- **The result goes to the document it was opened for.** When the dialog closes, the result is
+  applied only if the editor still exists, its content is unchanged since the dialog opened, and -
+  for an existing object - that object is found again by its identity. Otherwise the result is
+  dropped with a notice; a removed object is never inserted anew. One dialog per page at a time.
+- Only objects of the own schema open: an unknown `data-sme-kind` is refused; an object of an
+  unknown kind is not storable (the write is refused).
+
+### Security
+
+- The projection HTML is built by the codec from text with every character escaped; formula
+  sources are attribute values, escaped.
+- The editor admits only the format's elements; scripts, event handlers, links, images, frames,
+  forms, SVG and MathML are removed on input and paste (`invalid_elements`, `paste_as_text`).
+- The answer is Markdown text; STACK renders it in its sandboxed STACK-JS iframe as before.
+- No file area, no draft item, no upload, no file picker, no external link (TinyMCE branding off),
+  no new request type. The TinyMCE component is loaded only by SME's own instance: Moodle's other
+  editors (forums, question text, essays, profile) never see it, as it is no tiny plugin.
+- Formula objects are built from the DOM API (text stays text), never from pasted HTML attributes:
+  pasting is plain text, and the formatted editor admits only the format's elements and
+  attributes (`valid_elements`, `invalid_elements`).
+
+### Tests
+
+- Jest: `markdown_codec_108.test.js` (format, escaping, losslessness, TinyMCE's own helper nodes,
+  storability before every write, one edit changing only its place), `freetext_tiny_108.test.js`
+  (lifecycle: one writer, events, lossy and changed answers, external changes with and without an
+  event, conflict, locks, removal, overtaken starts, maxlength, two answers in one form, Check
+  through stack_bridge, dispose; mode switch; formula dialog), `tiny_commands_108.test.js` (on the
+  built module: the dialog result only for the same editor, content and object),
+  `freetext_regions_107.test.js` (regions, lazy MathQuill, locks and replaced fields, two answers,
+  maxlength, the x sign), `freetext_codec_107.test.js` (subset, the x sign).
+- PHPUnit: `tests/unit/freetext_editor_test.php` (setting and inheritance per slot, the runtime
+  with and without TinyMCE for the user, no second plugin), `tests/unit/freetext_tiny_test.php`
+  (options, Moodle's editors never get it, unavailable cases, one component),
+  `tests/unit/freetext_contract_test.php` (STACK parser + Maxima).
+- Playwright 4.5 and 5.3 with TinyMCE, production AMD build and cachejs (`freetext_tiny.spec.js`):
+  the registration as this plugin's module and no tiny_stackmatheditor, formatting, formula
+  objects, undo/redo, Check with the Markdown sent, STACK's extractor and PRT, reload, question
+  change, plain text and back, review; STACK's preview against the escaping; pasted HTML; the
+  student whose editor is plain text; a quiz asking for plain text; SME off; TinyMCE off on the
+  site; the component failing to load; Moodle's profile editor untouched; keyboard only, axe WCAG
+  2.1 AA, 390 px touch screen. `freetext_lifecycle.spec.js`: two free-text answers and an
+  algebraic input on one page in both modes - one bar or editor each, each writes its own, Check
+  right after typing, locks, a replaced field, values set without an event, conflict, a formula
+  object replaced while its dialog is open. The #107 suite (`freetext.spec.js`) runs on its own
+  quiz set to `text`.
+
+## Roadmap 2.0: an official STACK editor hook
+
+For SME 2.0, not 1.4: the injection above stays behind the same codec and formula contract, so a
+hook agreed with the STACK team could replace only the integration. Draft of the proposal:
+
+> **Subject: an explicit hook for formula and text editors on STACK's free-text input**
 >
-> Third-party editors (MathQuill-based ones among them) want to help students write formulas
-> inside free text without changing what STACK stores or how it grades. Today they can only
-> guess at the DOM. We propose three small, opt-in things in qtype_stack:
+> Free-text answers are Markdown with delimited formula regions. Editors that help students
+> write them (SME's formula regions and its TinyMCE projection) currently have to work on the
+> textarea STACK renders. We propose three small, opt-in things in qtype_stack:
 >
-> 1. a data attribute on free-text inputs naming the formula syntax of the input
->    (`data-stack-formula-syntax="latex|asciimath"`), derived from the question's settings;
+> 1. a data attribute naming the answer format of the input
+>    (`data-stack-freetext-format="markdown-math"`), so an editor never has to infer it;
 > 2. a documented event STACK listens to after a script changed the field
->    (`stack:inputchanged`, bubbling), so validation and `[[ascii]]` previews refresh;
-> 3. a statement in the documentation that delimited regions are the only formula regions
->    STACK expects, so editors do not invent heuristics.
+>    (`stack:inputchanged`, bubbling) - today editors must fire `input` and `change`;
+> 3. optionally, an input option "editor: plain | moodle", where STACK itself initialises Moodle's
+>    editor on a projection and keeps the Markdown as the stored value - the contract above,
+>    owned by STACK.
 >
 > Nothing changes for questions or sites without such an editor. We would contribute the patch
 > and tests.
 
-## What 1.4 delivers for these issues
-
-The concept above, and the guarantees already tested: free text and `[[ascii]]` are never
-touched by the editor (`interop.spec.js`, Jest foreign input types). The implementation is open.
+Until STACK offers this, the integration relies only on what STACK documents for JavaScript
+users: the textarea, its `data-stack-input-type`, and the `input`/`change` events STACK-JS
+listens to. A STACK release that changes them is caught by the Playwright suites, which run
+against STACK's current master in CI.

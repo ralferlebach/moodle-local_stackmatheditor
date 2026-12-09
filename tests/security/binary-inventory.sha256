@@ -1,0 +1,9 @@
+# Binary files in the repository (#125, OSPS-QA-05.02), with their sha256. Every other tracked
+# file is text. binary_inventory_test.sh fails for a binary that is not listed here or whose
+# content changed; docs/BINARY-INVENTORY.md says where each comes from and how to review it.
+5a1b449564ad03ceac424d329a1b2438196c2ea003564dc0811060b4c43ba259  tests/fixtures/geogebra/activity.ggb
+f25cd0d1c8e99d1323f362b2daedba1bcf7e9b932da81e5067ce5a71ae3dd94e  tests/fixtures/geogebra/angle.ggb
+4949c0a663c8ed57b842c8a03cfdeed29a85cc43c8c751d480cc2e05de38d031  thirdparty/mathquill/fonts/Symbola.eot
+add2591d91f0bc03d8912501023e36e24d71946ba7973527e09e0ec7489bd6ec  thirdparty/mathquill/fonts/Symbola.ttf
+05e002f36faeec8942d0a9d6b8be988c070df5c41af7e556f860f9e4d3e885e4  thirdparty/mathquill/fonts/Symbola.woff
+4c5074033fdf5d494bb5c12bf2dbb6208302dbe4b5bc19d08a5470e3ccb5b8c6  thirdparty/mathquill/fonts/Symbola.woff2

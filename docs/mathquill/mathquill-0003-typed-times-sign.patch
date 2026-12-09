@@ -1,0 +1,83 @@
+From 58052b15751f2a65d99523e46c267380cc563612 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 07:00:00 +0100
+Subject: [PATCH] Write the typed times sign as \timessign, keep \times for the
+ key (sme.8)
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- The character × typed (keyboard layout, character viewer) becomes \timessign,
+  shown as ×; \times stays what the times/cross key and typingAsteriskWritesTimesSymbol write
+- A consumer can tell a typed sign from the key: local_stackmatheditor decides
+  by the operands instead of reading every × as a cross product (#106)
+- Test: typed × gives \timessign, the key and the latex() round trip are unchanged
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/commands/math.ts           |  3 ++-
+ src/commands/math/commands.ts  | 11 +++++++++++
+ test/unit/typedUnicode.test.js | 11 +++++++++++
+ 3 files changed, 24 insertions(+), 1 deletion(-)
+
+diff --git a/src/commands/math.ts b/src/commands/math.ts
+index d3438bb7..bf833af5 100644
+--- a/src/commands/math.ts
++++ b/src/commands/math.ts
+@@ -648,7 +648,8 @@ class MathBlock extends MathElement {
+     else if (options && options.typingSlashWritesDivisionSymbol && ch === '/')
+       return (LatexCmds as LatexCmdsSingleCharBuilder)['÷'](ch);
+     else if (options && options.typingAsteriskWritesTimesSymbol && ch === '*')
+-      return (LatexCmds as LatexCmdsSingleCharBuilder)['×'](ch);
++      // The times command, not the typed times character (\timessign).
++      return (LatexCmds as LatexCmdsSingleCharBuilder).times(ch);
+     else if (options && options.typingPercentWritesPercentOf && ch === '%')
+       return (LatexCmds as LatexCmdsSingleCharBuilder).percentof(ch);
+     else if (
+diff --git a/src/commands/math/commands.ts b/src/commands/math/commands.ts
+index 033b1662..e6185336 100644
+--- a/src/commands/math/commands.ts
++++ b/src/commands/math/commands.ts
+@@ -1298,6 +1298,17 @@ LatexCmds['∜'] = class extends NthRoot {
+   }
+ };
+ LatexCmds['·'] = LatexCmds['⋅'] = LatexCmds.cdot;
++// The times sign typed as a character (AltGr+Shift+Komma on Linux, the
++// character viewer) is shown as × but written as \timessign, so a consumer can
++// tell it from \times, which the times/cross key writes: a typed × between two
++// letters may be a product or a cross product, and the consumer decides by its
++// operands. \timessign is read back to the same command.
++LatexCmds.timessign = LatexCmds['×'] = bindBinaryOperator(
++  '\\timessign ',
++  '&times;',
++  '[x]',
++  'times'
++);
+ LatexCmds['⁄'] = (CharCmds as CharCmdsAny)['/'];
+ // The full build only: the basic build has no logic and set symbols.
+ if (LatexCmds.iff) LatexCmds['⇔'] = LatexCmds.iff;
+diff --git a/test/unit/typedUnicode.test.js b/test/unit/typedUnicode.test.js
+index 98c02737..db39ff08 100644
+--- a/test/unit/typedUnicode.test.js
++++ b/test/unit/typedUnicode.test.js
+@@ -17,6 +17,17 @@ suite('typed mathematical characters', function () {
+     assert.equal(typed('a⋅b'), 'a\\cdot b');
+   });
+ 
++  test('the typed times sign is \\timessign, the key keeps \\times', function () {
++    assert.equal(typed('2×3'), '2\\timessign3');
++    mq.latex('');
++    assert.equal(typed('a×b'), 'a\\timessign b');
++    mq.latex('');
++    mq.cmd('\\times');
++    assert.equal(mq.latex(), '\\times');
++    mq.latex('a\\timessign b');
++    assert.equal(mq.latex(), 'a\\timessign b');
++  });
++
+   test('superscript digits, signs and letters join one exponent', function () {
+     assert.equal(typed('x¹²'), 'x^{12}');
+     mq.latex('');
+-- 
+2.43.0
+

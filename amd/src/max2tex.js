@@ -26,6 +26,17 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
     'use strict';
 
     /**
+     * Escape a string for use inside a regular expression (#122): names from the site's
+     * configuration are text, not patterns.
+     *
+     * @param {string} str Literal text.
+     * @returns {string} Escaped text.
+     */
+    function escapeRegExp(str) {
+        return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+
+    /**
      * Apply regex in fixpoint loop.
      *
      * @param {string} s Input.
@@ -742,7 +753,9 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
     function extractMatrixCalls(s, options, store) {
         var defs = options.defs || {};
         var normfunction = defs.normFunction || 'norm';
-        var names = ['matrix', 'determinant', 'det', normfunction];
+        var names = ['matrix', 'determinant', 'det', normfunction].map(escapeRegExp);
+        // The norm function's name comes from the site's configuration: escaped (#122).
+        // nosemgrep: detect-non-literal-regexp
         var re = new RegExp(
             '(^|[^A-Za-z0-9_%])(\'?)(' + names.join('|') + ')\\('
         );
@@ -1336,7 +1349,9 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
                 return;
             }
             s = s.replace(
-                new RegExp('(^|[^A-Za-z0-9_%])' + name + '\\s*(?=(?:\\\\left)?\\()', 'g'),
+                // The CAS name of a configured operator, escaped (#122).
+                // nosemgrep: detect-non-literal-regexp
+                new RegExp('(^|[^A-Za-z0-9_%])' + escapeRegExp(name) + '\\s*(?=(?:\\\\left)?\\()', 'g'),
                 '$1' + DIFFERENTIAL_OPERATOR_LATEX[semantic]
             );
         });
@@ -1444,7 +1459,9 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
                 continue;
             }
             s = s.replace(
-                new RegExp(cmpItem.maxima.replace(/([<>=#])/g, '\\$1'), 'g'),
+                // A comparison operator from the definitions, escaped as a whole (#122).
+                // nosemgrep: detect-non-literal-regexp
+                new RegExp(escapeRegExp(cmpItem.maxima), 'g'),
                 cmpItem.latex_write || cmpItem.maxima
             );
         }
@@ -1673,7 +1690,9 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
                 continue;
             }
             s = s.replace(
-                new RegExp('(?<![a-zA-Z\\\\])' + sorted[k] + '(?![a-zA-Z])', 'g'),
+                // A Greek letter name from the definitions, escaped (#122).
+                // nosemgrep: detect-non-literal-regexp
+                new RegExp('(?<![a-zA-Z\\\\])' + escapeRegExp(sorted[k]) + '(?![a-zA-Z])', 'g'),
                 '\\' + sorted[k] + ' '
             );
         }

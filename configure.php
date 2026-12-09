@@ -49,7 +49,7 @@ $returnurl  = optional_param('returnurl', '', PARAM_LOCALURL);
 
 // Resolve the course module without committing to a specific modname yet.
 // This allows the page to serve both mod_quiz and mod_adaptivequiz.
-$cm = get_coursemodule_from_id(null, $cmid, 0, false, MUST_EXIST);
+$cm = get_coursemodule_from_id('', $cmid, 0, false, MUST_EXIST);
 
 $modname = $cm->modname;
 $isadaptivequiz = ($modname === 'adaptivequiz');
@@ -67,8 +67,13 @@ $course = get_course($cm->course);
 $context = \context_module::instance($cmid);
 require_login($course, false, $cm);
 
-// A write capability of the module, the same one the navigation link requires.
-require_capability(\local_stackmatheditor\quiz_helper::configure_capability($modname), $context);
+// A write capability of the module, the same one the navigation link requires. Both supported
+// modules have one; anything else was refused above.
+$capability = \local_stackmatheditor\quiz_helper::configure_capability($modname);
+if ($capability === null) {
+    throw new \moodle_exception('invalidcoursemodule');
+}
+require_capability($capability, $context);
 
 // Load the activity record (not needed for the login gate).
 $activity = $DB->get_record($modname, ['id' => $cm->instance], '*', MUST_EXIST);
@@ -295,9 +300,10 @@ if (!$quizmode) {
 
 $formdata = [
     'maxdimension'       => $own['_maxStructuredDimension'] ?? '',
+    'freetexteditor'     => definitions::clean_freetext_editor($own['_freetextEditor'] ?? null) ?? '',
     'groups'             => $selectedkeys,
     'enabled'            => (int) $currentenabled,
-    'allowstudenttoggle' => (int) ((bool) $currentstudenttoggle),
+    'allowstudenttoggle' => (int) $currentstudenttoggle,
 ];
 $mform->set_data($formdata);
 
@@ -332,7 +338,15 @@ if ($mform->is_cancelled()) {
         $elements['_maxStructuredDimension'] = (int) $own['_maxStructuredDimension'];
     }
 
-
+    // Free-text editor (#108): empty inherits, so nothing is stored.
+    $freetexteditor = property_exists($data, 'freetexteditor')
+        ? definitions::clean_freetext_editor($data->freetexteditor)
+        : definitions::clean_freetext_editor($own['_freetextEditor'] ?? null);
+    if ($freetexteditor === null) {
+        unset($elements['_freetextEditor']);
+    } else {
+        $elements['_freetextEditor'] = $freetexteditor;
+    }
 
     // Store activation only when it differs from inheritance; otherwise saving unrelated settings
     // (such as the toolbar groups) would create an unintended override.
@@ -391,7 +405,7 @@ if ($quizmode) {
         (string) $activity->name,
         $context
     ));
-} else {
+} else if ($questionrecord !== null) {
     echo $OUTPUT->heading(\local_stackmatheditor\output\configure_page::heading(
         'question',
         (string) $questionrecord->name,

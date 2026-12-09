@@ -771,3 +771,66 @@
 .sme-structured-popup-label {
     unicode-bidi: plaintext;
 }
+
+/* Formula regions in STACK free-text answers (#107). The textarea stays the answer. */
+.sme-ft-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+    margin-bottom: 0.25rem;
+}
+
+.sme-ft-bar[hidden] {
+    display: none;
+}
+
+/* The buttons sit on the question's tinted background: a solid face keeps the text contrast. */
+.sme-ft-btn.btn-outline-secondary:not(:hover):not(:focus) {
+    background-color: var(--bs-body-bg, #fff);
+}
+
+/* #108: the formatted editor takes the answer's place and never gets wider than the question. */
+.sme-ft-tiny + .tox-tinymce,
+.que .tox-tinymce {
+    max-width: 100%;
+}
+
+.sme-ft-status {
+    font-size: 0.875em;
+    margin-left: 0.5rem;
+}
+
+.sme-ft-panel {
+    border: 1px solid var(--bs-border-color, #dee2e6);
+    border-radius: 0.25rem;
+    padding: 0.5rem;
+    margin-bottom: 0.5rem;
+    max-width: 100%;
+}
+
+.sme-ft-panel[hidden] {
+    display: none;
+}
+
+.sme-ft-field {
+    display: block;
+    min-height: 2.25em;
+    min-width: 12em;
+    margin: 0.25rem 0;
+    padding: 0.25rem;
+    background: var(--bs-body-bg, #fff);
+    color: var(--bs-body-color, #212529);
+}
+
+.sme-ft-notice {
+    font-size: 0.875em;
+    color: var(--bs-danger-text-emphasis, #842029);
+    margin-bottom: 0.25rem;
+}
+
+.sme-ft-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+}

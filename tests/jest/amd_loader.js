@@ -70,6 +70,45 @@ function loadAmd(name, deps = {}) {
 }
 
 /**
+ * Load a module from amd/build, as Moodle's build made it (ES modules: tiny_*.js).
+ *
+ * The build is a named AMD module whose first dependency may be "exports" (Babel's output).
+ * Modules of this plugin it needs are loaded from amd/src (loadAmd) unless passed in deps.
+ *
+ * @param {string} name Module name without component, e.g. 'tiny_commands'.
+ * @param {Object} [deps] Map of dependency id => value.
+ * @returns {*} The module.
+ */
+function loadBuilt(name, deps = {}) {
+    const file = path.join(AMD_SRC, '..', 'build', name + '.min.js');
+    const source = fs.readFileSync(file, 'utf8');
+    let exported;
+    const define = (id, ids, factory) => {
+        const exportsObject = {};
+        const args = ids.map((dep) => {
+            if (dep === 'exports') {
+                return exportsObject;
+            }
+            if (Object.prototype.hasOwnProperty.call(deps, dep)) {
+                return deps[dep];
+            }
+            if (dep.indexOf('local_stackmatheditor/tiny_') === 0) {
+                return loadBuilt(dep.substring('local_stackmatheditor/'.length), deps);
+            }
+            if (dep.indexOf('local_stackmatheditor/') === 0) {
+                return loadAmd(dep.substring('local_stackmatheditor/'.length), deps);
+            }
+            throw new Error(`Built module '${name}' needs '${dep}' - pass it to loadBuilt().`);
+        });
+        const returned = factory(...args);
+        exported = typeof returned === 'undefined' ? exportsObject : returned;
+    };
+    // eslint-disable-next-line no-new-func
+    new Function('define', source)(define);
+    return exported;
+}
+
+/**
  * Load the server-side definitions the converters receive in production.
  *
  * tests/jest/fixtures/definitions.json is an export of definitions::export_for_js() (the keys the
@@ -87,4 +126,4 @@ function loadDefinitions(overrides = {}) {
 /** All implicit-multiplication / variable modes the converters support. */
 const VARIABLE_MODES = ['explicit_single', 'explicit_multi', 'space_single', 'space_multi', 'stack'];
 
-module.exports = {loadAmd, loadDefinitions, VARIABLE_MODES};
+module.exports = {loadAmd, loadBuilt, loadDefinitions, VARIABLE_MODES};

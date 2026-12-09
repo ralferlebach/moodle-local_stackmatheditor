@@ -55,7 +55,7 @@ class config_manager {
     /**
      * Returns instance-wide default enabled state for all element groups.
      *
-     * @return array Group key => bool.
+     * @return array<mixed> Group key => bool.
      */
     public static function get_instance_defaults(): array {
         $groups = definitions::get_element_groups();
@@ -95,7 +95,7 @@ class config_manager {
      * This includes the toolbar defaults plus non-toolbar keys that must also
      * inherit cleanly across instance → quiz → question levels.
      *
-     * @return array
+     * @return array<mixed>
      */
     public static function get_instance_base_config(): array {
         $config = self::get_instance_defaults();
@@ -175,7 +175,7 @@ class config_manager {
      * read returns is the same one collapse_scope() keeps.
      *
      * @param string $where SQL WHERE clause.
-     * @param array  $params Query parameters.
+     * @param array<mixed>  $params Query parameters.
      * @return \stdClass|null
      */
     private static function get_one(string $where, array $params): ?\stdClass {
@@ -238,7 +238,7 @@ class config_manager {
      * and lower precedence sources for keys it does not even contain.
      *
      * @param string|null $json
-     * @return array|null
+     * @return array<mixed>|null
      */
     private static function decode_raw_config(?string $json): ?array {
         if (empty($json)) {
@@ -254,9 +254,9 @@ class config_manager {
     /**
      * Merge a raw config layer into an effective config.
      *
-     * @param array $base
-     * @param array|null $layer
-     * @return array
+     * @param array<mixed> $base
+     * @param array<mixed>|null $layer
+     * @return array<mixed>
      */
     private static function merge_config_layer(array $base, ?array $layer): array {
         if ($layer === null) {
@@ -285,7 +285,7 @@ class config_manager {
      * @param int $cmid       Course module ID (0 for global).
      * @param int $qbeid      Question bank entry ID (0 to auto-resolve).
      * @param int $questionid Question ID (for resolving qbeid and the questionid lookup).
-     * @return array Merged config array.
+     * @return array<mixed> Merged config array.
      */
     public static function get_config(
         int $cmid,
@@ -373,7 +373,7 @@ class config_manager {
      *
      * @param int $cmid Course module ID.
      * @param int $qbeid Question bank entry ID, 0 for the quiz level.
-     * @return array|null The level's own stored values, null when it has no record.
+     * @return array<mixed>|null The level's own stored values, null when it has no record.
      */
     public static function get_own_config(int $cmid, int $qbeid = 0): ?array {
         $col = self::get_config_column();
@@ -398,7 +398,7 @@ class config_manager {
      * Returns null if no quiz-level record exists yet.
      *
      * @param int $cmid
-     * @return array|null Decoded config or null.
+     * @return array<mixed>|null Decoded config or null.
      */
     public static function get_quiz_default(int $cmid): ?array {
         $col = self::get_config_column();
@@ -421,9 +421,9 @@ class config_manager {
      * Batch-load configs for multiple questions in one quiz.
      *
      * @param int   $cmid
-     * @param array $qbeids
-     * @param array $questionids Optional qbeid => questionid map for the questionid layer.
-     * @return array Map of qbeid => config.
+     * @param array<mixed> $qbeids
+     * @param array<mixed> $questionids Optional qbeid => questionid map for the questionid layer.
+     * @return array<mixed> Map of qbeid => config.
      */
     public static function get_configs(
         int $cmid,
@@ -565,7 +565,7 @@ class config_manager {
      *
      * @param int   $cmid
      * @param int   $qbeid      Question bank entry ID (>0).
-     * @param array $elements   Config array.
+     * @param array<mixed> $elements   Config array.
      * @param int   $questionid Optional questionid to resolve qbeid.
      * @throws \moodle_exception If qbeid cannot be determined.
      */
@@ -589,7 +589,7 @@ class config_manager {
      * Save quiz-level default config (cmid, questionbankentryid = 0).
      *
      * @param int   $cmid
-     * @param array $elements Config array.
+     * @param array<mixed> $elements Config array.
      */
     public static function save_quiz_default(int $cmid, array $elements): void {
         global $USER;
@@ -607,7 +607,7 @@ class config_manager {
      *
      * @param int      $cmid
      * @param int|null $qbeid  null for quiz-level default.
-     * @param array    $elements
+     * @param array<mixed>    $elements
      * @param int      $userid
      * @throws \moodle_exception When the scope lock cannot be obtained in time.
      */
@@ -626,7 +626,7 @@ class config_manager {
         $resource = self::scope_lock_key($cmid, $qbeid);
         $timeout  = (int) (get_config('local_stackmatheditor', 'locktimeout') ?: self::LOCK_TIMEOUT);
         $lock     = $factory->get_lock($resource, max(1, $timeout));
-        if (!$lock) {
+        if (!$lock instanceof \core\lock\lock) {
             throw new \moodle_exception('locktimeout', 'moodle');
         }
 
@@ -688,7 +688,7 @@ class config_manager {
      *
      * @param int      $cmid  Course module id.
      * @param int|null $qbeid Question bank entry id; null or 0 for the quiz-level default.
-     * @return array [where, params]
+     * @return array<mixed> [where, params]
      */
     private static function scope_condition(int $cmid, ?int $qbeid): array {
         return ['cmid = :cmid AND questionbankentryid = :qbeid', ['cmid' => $cmid, 'qbeid' => $qbeid ?? self::QUIZ_DEFAULT]];

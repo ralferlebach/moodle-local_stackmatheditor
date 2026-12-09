@@ -1,0 +1,29 @@
+# Moodle Mustache raw output (#122 AK03). {{{name}}} and {{& name}} print a value without
+# escaping: only HTML that Moodle has already rendered or sanitised (format_text(), a renderer's
+# output, a core template) may go there, and each such sink carries its reason directly above it:
+#
+#   {{! sme-raw-html previewhtml: question_engine render() output, already format_text()ed }}
+#   {{{previewhtml}}}
+#
+# The comment must name the same variable and give a reason of at least ten characters; nothing
+# else exempts a sink. Syntax and context checks stay with moodle-plugin-ci mustache.
+rules:
+  - id: sme-mustache-raw-html
+    message: >-
+      Unescaped Mustache output. Use {{name}} (escaped), or justify pre-rendered Moodle HTML with
+      "{{! sme-raw-html <name>: <reason> }}" on the line above.
+    severity: ERROR
+    languages: [generic]
+    paths:
+      include:
+        - '*.mustache'
+    metadata:
+      category: security
+      cwe: ['CWE-79: Improper Neutralization of Input During Web Page Generation']
+      references: ['https://moodledev.io/docs/4.5/guides/templates']
+    patterns:
+      - pattern-either:
+          - pattern-regex: \{\{\{\s*[\w.]+\s*\}\}\}
+          - pattern-regex: \{\{&\s*[\w.]+\s*\}\}
+      # The justification directly above the sink; an HTML comment line in between is allowed.
+      - pattern-not-regex: \{\{!\s*sme-raw-html\s+([\w.]+):\s*[^}]{10,}\}\}[ \t]*\r?\n([ \t]*<!--[^\n]*-->[ \t]*\r?\n)?[^\n]*?(\{\{\{\s*\1\s*\}\}\}|\{\{&\s*\1\s*\}\})

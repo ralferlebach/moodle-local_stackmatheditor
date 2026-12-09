@@ -21,6 +21,8 @@
  * - STACK's validation of a typed answer is typeset (MathJax output in the validation area),
  *   before and after a reload.
  * - One MathQuill script on the page, window.$ untouched.
+ * - A question fragment replaced in the running page: the same Hub, no second MathQuill script or
+ *   download, the new editor works, mathematics in the new fragment is typeset through the Hub.
  * - MathQuill blocked: the plain STACK input stays visible and usable, and Check stores the
  *   typed answer.
  *
@@ -123,6 +125,71 @@ test.describe('#116: MathJax and MathQuill lifecycle', () => {
         await page.locator(`${QUE} .mq-editable-field`).first().waitFor({timeout: 60000});
         const second = await mathjaxState(page);
         expect(second).toEqual(first);
+        await closePage(page);
+    });
+
+    test('question fragment replaced in the page: one Hub, no second loader, new editor typeset', async({browser}) => {
+        // #116 D02 (re-audit 08.12.): a consumer that swaps question fragments (CAPQuiz,
+        // StudentQuiz, StackMathGame) puts a new copy of the question into the running page.
+        const page = await openPage(browser);
+        const loads = [];
+        page.on('request', (r) => {
+            if (/\/thirdparty\/mathquill\/mathquill(\.min)?\.js/.test(r.url())) {
+                loads.push(r.url());
+            }
+        });
+        await loginAs(page, STUDENT, env('SME_USER_PASS'));
+        await attempt(page);
+        await page.locator(`${QUE} .mq-editable-field`).first().waitFor({timeout: 60000});
+        await page.waitForFunction(() => window.MathJax && window.MathJax.Hub, null, {timeout: 30000});
+        const before = await mathjaxState(page);
+        await page.evaluate(() => {
+            window.MathJax.Hub.__probe = 'kept';
+        });
+        const loadsBefore = loads.length;
+
+        await page.evaluate(async(selector) => {
+            const html = await (await fetch(window.location.href, {credentials: 'same-origin'})).text();
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            const old = document.querySelector(selector);
+            old.setAttribute('data-sme-old', '1');
+            old.replaceWith(document.importNode(doc.querySelector(selector), true));
+        }, QUE);
+        // The new fragment gets its editor through the page's observer.
+        await page.locator(`${QUE} .mq-editable-field`).first().waitFor({timeout: 30000});
+        await expect(page.locator('[data-sme-old]')).toHaveCount(0);
+        await expect(page.locator(`${QUE} .mq-editable-field`)).toHaveCount(1);
+
+        // Same Hub object and contract, no second MathQuill script, no new download.
+        expect(await page.evaluate(() => window.MathJax.Hub.__probe)).toBe('kept');
+        expect(await mathjaxState(page)).toEqual(before);
+        expect(await page.locator('script[src*="thirdparty/mathquill/"]').count()).toBe(1);
+        expect(loads.length).toBe(loadsBefore);
+        // The new editor works: typing reaches the STACK input.
+        await page.locator(`${QUE} .sme-mq-container`).click();
+        await page.keyboard.press('Control+a');
+        await page.keyboard.press('Backspace');
+        const typed = `x+${Date.now() % 97}`;
+        await page.keyboard.type(typed);
+        await expect.poll(() => page.locator(FIELD).inputValue(), {timeout: 10000}).toBe(typed);
+        // Mathematics in the new fragment is typeset through that one Hub's queue, the contract
+        // STACK and filters use (STACK's own validation script is not re-run by a fragment swap -
+        // that is the consumer's job, not the editor's).
+        const rendered = await page.evaluate((selector) => new Promise((resolve) => {
+            const span = document.createElement('span');
+            span.className = 'sme-probe-math';
+            span.textContent = '\\(x^{2}+1\\)';
+            document.querySelector(selector).appendChild(span);
+            window.MathJax.Hub.Queue(['Typeset', window.MathJax.Hub, span], () => {
+                resolve(!!span.parentNode.querySelector('mjx-container, .MathJax, .MathJax_Display, .MJXc-display, script[type^="math/tex"]'));
+            });
+        }), QUE);
+        expect(rendered).toBe(true);
+        // One flush per editor on the page, none left for the replaced one.
+        const flushes = await page.evaluate(() => new Promise((resolve) => {
+            window.require(['local_stackmatheditor/stack_bridge'], (bridge) => resolve(bridge.registeredCount()));
+        }));
+        expect(flushes).toBe(await page.locator('.que.stack [data-sme-init="1"]').count());
         await closePage(page);
     });
 

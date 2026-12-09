@@ -67,7 +67,7 @@ class get_config extends external_api {
      *
      * @param int   $cmid        Course module ID of the quiz.
      * @param int[] $questionids List of question IDs (version-specific).
-     * @return array List of {questionid, config (JSON string)} objects.
+     * @return array<mixed> List of {questionid, config (JSON string)} objects.
      */
     public static function execute(int $cmid, array $questionids): array {
         $params = self::validate_parameters(
@@ -111,7 +111,7 @@ class get_config extends external_api {
         $result = [];
         foreach ($qbeidmap as $qbeid => $qid) {
             $result[] = [
-                'questionid' => (int) $qid,
+                'questionid' => $qid,
                 'config'     => json_encode(
                     $configs[$qbeid] ?? [],
                     JSON_UNESCAPED_UNICODE | JSON_HEX_TAG

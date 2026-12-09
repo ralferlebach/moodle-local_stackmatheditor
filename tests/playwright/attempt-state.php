@@ -31,7 +31,9 @@
 
 define('CLI_SCRIPT', true);
 
-require(__DIR__ . '/../../../../config.php');
+// The site's config.php: four levels up inside the plugin; SME_MOODLE_CONFIG for the #101 absent run,
+// where the plugin is not installed and this file is run from the repository.
+require(getenv('SME_MOODLE_CONFIG') ?: __DIR__ . '/../../../../config.php');
 require_once($CFG->dirroot . '/mod/quiz/locallib.php');
 
 [$username, $cmid] = [$argv[1] ?? '', (int) ($argv[2] ?? 0)];

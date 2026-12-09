@@ -165,7 +165,7 @@ define([
      * label (plain text).
      *
      * @param {Object} el Element definition.
-     * @returns {Object} {html, text, needsTypeset} or null.
+     * @returns {Object} {html, latex, text, needsTypeset} or null.
      */
     function resolveLabel(el) {
         // Property display_html: raw HTML label, highest priority, no MathJax.
@@ -183,22 +183,16 @@ define([
         }
 
         // Property display_latex / displayLatex: MathJax-rendered label.
+        // The LaTeX goes in as text: MathJax typesets the text content, and a "<" or "&" in it
+        // stays a character instead of becoming markup (#122).
         var dl = el.display_latex || el.displayLatex;
         if (dl) {
-            return {
-                html: '<span class="sme-tb-lbl">'
-                    + '\\(' + dl + '\\)</span>',
-                needsTypeset: true
-            };
+            return {html: null, latex: '\\(' + dl + '\\)', needsTypeset: true};
         }
 
         // Label containing backslash: treat as LaTeX, render with MathJax.
         if (el.label && el.label.indexOf('\\') >= 0) {
-            return {
-                html: '<span class="sme-tb-lbl">'
-                    + '\\(' + el.label + '\\)</span>',
-                needsTypeset: true
-            };
+            return {html: null, latex: '\\(' + el.label + '\\)', needsTypeset: true};
         }
 
         // Plain label: render as text.
@@ -440,7 +434,12 @@ define([
 
         // Apply label.
         if (labelInfo && labelInfo.html) {
+            // Only display_html, a constant of classes/definitions.php (the fraction glyph
+            // <sup>a</sup>&#x2044;<sub>b</sub>), never user or teacher content (#122).
+            // nosemgrep: sme-dom-xss-html-sink, prohibit-jquery-html
             $btn.html(labelInfo.html);
+        } else if (labelInfo && labelInfo.latex) {
+            $btn.append($('<span>').addClass('sme-tb-lbl').text(labelInfo.latex));
         } else if (labelInfo && labelInfo.text) {
             $btn.text(labelInfo.text);
         } else {
@@ -452,6 +451,14 @@ define([
             e.preventDefault();
             e.stopPropagation();
         });
+
+        // A template button whose symbol is one character (the integral "∫") is what that
+        // character means when it is typed (#106): bindTypedStructures() routes it here. Not a
+        // letter or digit: the "i" and "e" buttons must not turn typed letters into constants.
+        if (action === 'write' && typeof el.display === 'string' && Array.from(el.display).length === 1
+                && el.display.charCodeAt(0) >= 128) {
+            $btn.attr('data-sme-glyph', el.display);
+        }
 
         if (action === 'popup') {
             $btn.attr('aria-haspopup', 'dialog').attr('aria-expanded', 'false');
@@ -502,7 +509,46 @@ define([
         return $btn;
     }
 
+    /**
+     * A typed character that is the symbol of a template button starts that template (#106).
+     *
+     * The integral sign typed through a keyboard layout or the character viewer becomes the same
+     * structure the integral button builds - limits, integrand, "dx" - with the cursor in the
+     * integrand, and only where the question offers that button. Elsewhere the character goes
+     * to MathQuill as before; nothing is rebuilt from text typed later. Only a plain text insert
+     * is taken over: an IME commit cannot be cancelled and is left alone.
+     *
+     * @param {Object} field MathQuill field.
+     * @param {jQuery} $bar Its toolbar.
+     */
+    function bindTypedStructures(field, $bar) {
+        var textarea = field && field.el && field.el().querySelector('textarea');
+        if (!textarea || !$bar || !$bar.length) {
+            return;
+        }
+        textarea.addEventListener('beforeinput', function(e) {
+            if (e.inputType !== 'insertText' || !e.data || Array.from(e.data).length !== 1) {
+                return;
+            }
+            // Only typed symbols (∫, ∂, ...): a letter or digit on the keyboard stays what it is,
+            // even where a button shows it as its glyph (the imaginary unit i, Euler's e).
+            if (e.data.charCodeAt(0) < 128) {
+                return;
+            }
+            var $btn = $bar.find('button[data-sme-glyph]').filter(function() {
+                return this.getAttribute('data-sme-glyph') === e.data;
+            }).first();
+            if (!$btn.length || $btn.prop('disabled')) {
+                return;
+            }
+            e.preventDefault();
+            $btn.trigger('click');
+        }, true);
+    }
+
     return /** @alias module:local_stackmatheditor/toolbar */ {
+
+        bindTypedStructures: bindTypedStructures,
 
         /**
          * Build a toolbar from config and definitions.

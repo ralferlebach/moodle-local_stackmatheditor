@@ -155,13 +155,17 @@ define(['jquery'], function($) {
         if (!slot) {
             return $();
         }
-        var $c = $('[id$="-' + slot + '"].que');
+        // Compared, not built into a selector or a pattern (#122): the id ends in "-<slot>".
+        var suffix = '-' + slot;
+        var $c = $('.que').filter(function() {
+            return this.id.slice(-suffix.length) === suffix;
+        });
         if ($c.length) {
             return $c.first();
         }
-        var re = new RegExp('^question-\\d+-' + slot + '$');
         var $m = $('[id^="question-"]').filter(function() {
-            return re.test(this.id);
+            var m = /^question-\d+-(\d+)$/.exec(this.id);
+            return m !== null && m[1] === String(slot);
         });
         return $m.length ? $m.first() : $();
     }
@@ -239,6 +243,17 @@ define(['jquery'], function($) {
      * @returns {void}
      */
     function injectQuizNavOption(data) {
+        /**
+         * Whether a URL belongs to this Moodle site (#122): the redirect never leaves it.
+         *
+         * @param {string} url Absolute URL.
+         * @returns {boolean} True for this site's wwwroot.
+         */
+        function sameSite(url) {
+            var root = (window.M && window.M.cfg && window.M.cfg.wwwroot) ? window.M.cfg.wwwroot + '/' : '';
+            return root !== '' && String(url).indexOf(root) === 0;
+        }
+
         if (!data.quizConfigureUrl || !data.quizLinkText) {
             dbg('quiz nav: no quizConfigureUrl, skipping');
             return;
@@ -264,6 +279,8 @@ define(['jquery'], function($) {
             .attr('data-sme', 'quiz')
             .text(data.quizLinkText);
 
+        // A jQuery element, not a string (#122).
+        // nosemgrep: jquery-insecure-method
         $select.append($option);
 
         // Intercept change on the select. We use stopImmediatePropagation so
@@ -273,7 +290,11 @@ define(['jquery'], function($) {
             var $sel = $(this).find('option:selected');
             if ($sel.attr('data-sme') === 'quiz') {
                 e.stopImmediatePropagation();
-                window.location.href = fullUrl;
+                if (sameSite(fullUrl)) {
+                    // The server's moodle_url of configure.php, checked to be on this site (#122).
+                    // nosemgrep: js-open-redirect-from-function
+                    window.location.href = fullUrl;
+                }
             }
         });
 
@@ -310,15 +331,28 @@ define(['jquery'], function($) {
      * @returns {bool}
      */
     function doEditQuestion(data, q) {
+        /**
+         * The question bank's edit links of one id: compared, not built into a selector (#122).
+         *
+         * @param {number} id Question or entry id.
+         * @returns {jQuery} Matching anchors.
+         */
+        function editLinks(id) {
+            var needle = 'id=' + id;
+            return $('a[href*="editquestion"]').filter(function() {
+                return (this.getAttribute('href') || '').indexOf(needle) !== -1;
+            });
+        }
+
         var url = buildUrl(data.configureUrl, data.cmid,
             q.qbeid, q.questionid, data.returnUrl);
         var $icon = createIconLink(url, data.linkText);
 
         var qid = intId(q.questionid);
         var qbeid = intId(q.qbeid);
-        var $edit = qid ? $('a[href*="editquestion"][href*="id=' + qid + '"]') : $();
+        var $edit = qid ? editLinks(qid) : $();
         if (!$edit.length && qbeid) {
-            $edit = $('a[href*="editquestion"][href*="id=' + qbeid + '"]');
+            $edit = editLinks(qbeid);
         }
 
         if ($edit.length) {

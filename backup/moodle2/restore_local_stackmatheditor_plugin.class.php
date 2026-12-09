@@ -57,9 +57,22 @@ class restore_local_stackmatheditor_plugin extends restore_local_plugin {
     }
 
     /**
+     * The course module being restored.
+     *
+     * The plugin hooks into the module structure only, so the task is the activity task; any
+     * other task has no module and gives 0, which matches nothing.
+     *
+     * @return int Course module id, or 0.
+     */
+    private function restored_cmid(): int {
+        $task = $this->task;
+        return $task instanceof \restore_activity_task ? (int) $task->get_moduleid() : 0;
+    }
+
+    /**
      * One configuration row of the backup.
      *
-     * @param array $data Row data.
+     * @param array<mixed> $data Row data.
      * @return void
      */
     public function process_stackmatheditor_config($data) {
@@ -77,21 +90,20 @@ class restore_local_stackmatheditor_plugin extends restore_local_plugin {
         $userid = (int) $this->get_mappingid('user', (int) $data->usermodified, 0);
 
         $column = \local_stackmatheditor\config_manager::get_config_column_public();
-        $record = (object) [
-            'cmid'                => (int) $this->task->get_moduleid(),
-            'questionbankentryid' => $qbeid,
-            $column                => $data->allowed_elements,
-            'usermodified'        => $userid,
-            'timecreated'         => (int) $data->timecreated,
-            'timemodified'        => (int) $data->timemodified,
-        ];
+        $record = new \stdClass();
+        $record->cmid = $this->restored_cmid();
+        $record->questionbankentryid = $qbeid;
+        $record->{$column} = $data->allowed_elements;
+        $record->usermodified = $userid;
+        $record->timecreated = (int) $data->timecreated;
+        $record->timemodified = (int) $data->timemodified;
 
         // One row per scope is a unique index. A backup of a site that still had two rows for a
         // scope, or two entries the restore maps onto the same one, keeps the newer configuration
         // - the one the source site showed.
         $existing = $DB->get_record($table, ['cmid' => $record->cmid, 'questionbankentryid' => $qbeid]);
         if ($existing) {
-            if ((int) $record->timemodified >= (int) $existing->timemodified) {
+            if ($record->timemodified >= (int) $existing->timemodified) {
                 $record->id = $existing->id;
                 $DB->update_record($table, $record);
             }
@@ -114,7 +126,7 @@ class restore_local_stackmatheditor_plugin extends restore_local_plugin {
             return;
         }
         $table = \local_stackmatheditor\config_manager::TABLE;
-        $cmid = (int) $this->task->get_moduleid();
+        $cmid = $this->restored_cmid();
         $cm = get_coursemodule_from_id('', $cmid, 0, false, IGNORE_MISSING);
 
         [$insql, $params] = $DB->get_in_or_equal($this->restoredids);

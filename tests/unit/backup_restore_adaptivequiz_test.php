@@ -49,6 +49,10 @@ final class backup_restore_adaptivequiz_test extends \advanced_testcase {
         parent::setUp();
         $this->resetAfterTest();
         if (!file_exists($CFG->dirroot . '/mod/adaptivequiz/version.php')) {
+            // The CI cell that installs AdaptiveQuiz sets this (#111): there the branch must run.
+            if (getenv('SME_REQUIRE_ADAPTIVEQUIZ') === '1') {
+                $this->fail('SME_REQUIRE_ADAPTIVEQUIZ=1, but mod_adaptivequiz is not installed');
+            }
             $this->markTestSkipped('mod_adaptivequiz is not installed on this site');
         }
         require_once($CFG->dirroot . '/course/lib.php');

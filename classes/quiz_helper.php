@@ -24,10 +24,10 @@ namespace local_stackmatheditor;
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class quiz_helper {
-    /** @var array Per-request cache for attempt slot data. */
+    /** @var array<mixed> Per-request cache for attempt slot data. */
     private static array $attemptcache = [];
 
-    /** @var array Per-request cache for quiz question data. */
+    /** @var array<mixed> Per-request cache for quiz question data. */
     private static array $quizcache = [];
 
     /**
@@ -96,16 +96,16 @@ class quiz_helper {
             return self::quiz_uses_entry((int) $cm->instance, $qbeid);
         }
         if ($cm->modname === 'adaptivequiz') {
-            if (!$DB->get_manager()->table_exists('adaptivequiz_question')) {
+            [$pool, $params] = self::adaptivequiz_pool_sql((int) $cm->instance);
+            if ($pool === null) {
                 return false;
             }
             $sql = "SELECT 1
-                      FROM {adaptivequiz_question} aq
-                      JOIN {question_bank_entries} qbe ON qbe.questioncategoryid = aq.questioncategory
+                      FROM ($pool) pool
+                      JOIN {question_bank_entries} qbe ON qbe.questioncategoryid = pool.categoryid
                       JOIN {question_versions} qv ON qv.questionbankentryid = qbe.id
-                     WHERE aq.instance = :instance
-                       AND qv.questionid = :questionid";
-            return $DB->record_exists_sql($sql, ['instance' => $cm->instance, 'questionid' => $questionid]);
+                     WHERE qv.questionid = :questionid";
+            return $DB->record_exists_sql($sql, $params + ['questionid' => $questionid]);
         }
         return false;
     }
@@ -157,7 +157,7 @@ class quiz_helper {
      * Result is cached per request.
      *
      * @param int $quizinstanceid Quiz instance ID (not cmid).
-     * @return array List of STACK question data.
+     * @return array<mixed> List of STACK question data.
      */
     public static function load_quiz_stack_questions(int $quizinstanceid): array {
         if (isset(self::$quizcache[$quizinstanceid])) {
@@ -188,7 +188,7 @@ class quiz_helper {
      * type: the question is "does this quiz use it", not "is it a STACK question".
      *
      * @param int $quizinstanceid Quiz instance id.
-     * @return array Question bank entry ids, as a set (qbeid => true).
+     * @return array<mixed> Question bank entry ids, as a set (qbeid => true).
      */
     public static function load_quiz_qbeids(int $quizinstanceid): array {
         global $DB;
@@ -306,34 +306,73 @@ class quiz_helper {
     }
 
     /**
-     * Does an adaptive quiz draw from a question category that holds a STACK question?
+     * The question categories an adaptive quiz draws from, as SQL.
      *
-     * mod_adaptivequiz has no slots: an instance names question categories in
-     * {adaptivequiz_question}, and the questions are whatever those categories contain. The
-     * settings navigation offers the configuration link only when one of them is a STACK
-     * question; the caller wraps this in a fail-soft boundary, so a defect here only hides the
-     * link and is reported through caught().
+     * mod_adaptivequiz has no slots. Up to 2.5 an instance names question categories in
+     * {adaptivequiz_question}; from 2.6 (Moodle 5.0 and later) it links whole question banks in
+     * {adaptivequiz_qbank}, and its pool is every category of those banks' contexts, plus any
+     * single categories it still names (mod_adaptivequiz item_bank_helper::get_question_categories).
+     * Both are read, as far as the installed version has the table.
      *
      * @param int $instanceid Adaptive quiz instance id.
-     * @return bool True if at least one question in the instance's categories is a STACK question.
+     * @return array{0: ?string, 1: array<string, int>} SQL selecting "categoryid" (null without
+     *     mod_adaptivequiz), and its parameters.
+     */
+    private static function adaptivequiz_pool_sql(int $instanceid): array {
+        global $DB;
+
+        $manager = $DB->get_manager();
+        $parts = [];
+        $params = [];
+        if ($manager->table_exists('adaptivequiz_question')) {
+            $parts[] = "SELECT aq.questioncategory AS categoryid
+                          FROM {adaptivequiz_question} aq
+                         WHERE aq.instance = :aqinstance";
+            $params['aqinstance'] = $instanceid;
+        }
+        if ($manager->table_exists('adaptivequiz_qbank')) {
+            $parts[] = "SELECT qc.id AS categoryid
+                          FROM {adaptivequiz_qbank} aqb
+                          JOIN {question_categories} qc ON qc.contextid = aqb.qbankcontextid
+                         WHERE aqb.adaptivequizid = :aqbinstance";
+            $params['aqbinstance'] = $instanceid;
+        }
+        if (!$parts) {
+            return [null, []];
+        }
+        return [implode(' UNION ', $parts), $params];
+    }
+
+    /**
+     * Does an adaptive quiz draw from a question category that holds a STACK question?
+     *
+     * The pool is what adaptivequiz_pool_sql() describes. The settings navigation offers the
+     * configuration link only when one of its questions is a STACK question; the caller wraps
+     * this in a fail-soft boundary, so a defect here only hides the link and is reported through
+     * caught().
+     *
+     * @param int $instanceid Adaptive quiz instance id.
+     * @return bool True if at least one question in the instance's pool is a STACK question.
      */
     public static function adaptivequiz_has_stack_questions(int $instanceid): bool {
         global $DB;
 
-        // Without mod_adaptivequiz there is nothing to look at.
-        if ($instanceid <= 0 || !$DB->get_manager()->table_exists('adaptivequiz_question')) {
+        if ($instanceid <= 0) {
+            return false;
+        }
+        [$pool, $params] = self::adaptivequiz_pool_sql($instanceid);
+        if ($pool === null) {
             return false;
         }
 
         $sql = "SELECT 1
-                  FROM {adaptivequiz_question} aq
-                  JOIN {question_bank_entries} qbe ON qbe.questioncategoryid = aq.questioncategory
+                  FROM ($pool) pool
+                  JOIN {question_bank_entries} qbe ON qbe.questioncategoryid = pool.categoryid
                   JOIN {question_versions} qv ON qv.questionbankentryid = qbe.id
                   JOIN {question} q ON q.id = qv.questionid
-                 WHERE aq.instance = :instance
-                   AND q.qtype = :qtype";
+                 WHERE q.qtype = :qtype";
 
-        return $DB->record_exists_sql($sql, ['instance' => $instanceid, 'qtype' => 'stack']);
+        return $DB->record_exists_sql($sql, $params + ['qtype' => 'stack']);
     }
 
     /**
@@ -379,7 +418,7 @@ class quiz_helper {
      * Used on Moodle 4.x where the column is present.
      *
      * @param int $quizid Quiz instance ID.
-     * @return array List of STACK question data.
+     * @return array<mixed> List of STACK question data.
      */
     private static function load_questions_direct(int $quizid): array {
         global $DB;
@@ -448,7 +487,7 @@ class quiz_helper {
      * Used as fallback when quiz_slots lacks questionbankentryid.
      *
      * @param int $quizid Quiz instance ID.
-     * @return array List of STACK question data.
+     * @return array<mixed> List of STACK question data.
      */
     private static function load_questions_via_refs(int $quizid): array {
         global $DB;
@@ -536,7 +575,7 @@ class quiz_helper {
      *
      * @param int $attemptid Quiz attempt ID.
      * @param int $quizinstanceid Quiz the attempt has to belong to; 0 for no check.
-     * @return array Slot mapping data.
+     * @return array<mixed> Slot mapping data.
      */
     public static function load_attempt_stack_slots(int $attemptid, int $quizinstanceid = 0): array {
         $key = $attemptid . ':' . $quizinstanceid;
@@ -559,7 +598,7 @@ class quiz_helper {
      *
      * @param int $attemptid Quiz attempt ID.
      * @param int $quizinstanceid Quiz the attempt has to belong to; 0 for no check.
-     * @return array Slot mapping data.
+     * @return array<mixed> Slot mapping data.
      */
     private static function do_load_attempt_slots(int $attemptid, int $quizinstanceid = 0): array {
         global $DB;
@@ -653,7 +692,10 @@ class quiz_helper {
         }
         try {
             $cm = get_coursemodule_from_id('', $cmid, 0, false, IGNORE_MISSING);
-            $capability = $cm ? self::configure_capability($cm->modname) : null;
+            if ($cm === false) {
+                return false;
+            }
+            $capability = self::configure_capability($cm->modname);
             if ($capability === null) {
                 return false;
             }
@@ -667,7 +709,8 @@ class quiz_helper {
             if (!can_access_course($course)) {
                 return false;
             }
-            return get_fast_modinfo($course)->get_cm($cmid)->uservisible;
+            $modinfo = get_fast_modinfo($course);
+            return $modinfo !== null && $modinfo->get_cm($cmid)->uservisible;
         } catch (\moodle_exception $e) {
             // A module or course that cannot be read: nobody configures it.
             self::caught($e, 'can_configure');

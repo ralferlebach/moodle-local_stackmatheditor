@@ -162,8 +162,7 @@ describe('#106: the reported and the named cases', () => {
         ['a÷b+1', 'a/b+1'],
         ['2×3', '2*3'],
         ['½+x', '(1)/(2)+x'],
-        ['３＋ｘ', '3+x'],
-        ['µm', 'um']
+        ['３＋ｘ', '3+x']
     ])('%s -> %s, typed and as a character', (input, want) => {
         expect(compact(convert(typed(input)).maxima)).toBe(compact(want));
         expect(compact(convert(input).maxima)).toBe(compact(want));
@@ -174,10 +173,12 @@ describe('#106: the reported and the named cases', () => {
         expect(convert('1⁄2+x').maxima).toBe(convert('1/2+x').maxima);
     });
 
-    test('the Greek mu is the letter, as the toolbar writes it; the micro sign the unit prefix', () => {
+    test('the Greek mu is the letter, as the toolbar writes it; the micro sign the unit prefix in a units input', () => {
         expect(convert(typed('μm')).maxima).toBe(convert('\\mu m').maxima);
         expect(convert(typed('µ')).maxima).toBe('mu');
         expect(compact(convert(typed('µx')).maxima)).toBe(compact(convert('\\mu x').maxima));
+        expect(compact(convert(typed('µm'), {units: true}).maxima)).toBe('um');
+        expect(compact(convert('µm', {units: true}).maxima)).toBe('um');
     });
 
     test('x² is not x2: no compatibility normalisation', () => {
@@ -229,13 +230,16 @@ describe('#106: characters without a contract are not guessed', () => {
         expect(convert('x\\approx 2').maxima).not.toContain('~=');
     });
 
-    test('× between numbers is the product, between letters the cross product only where offered', () => {
+    test('a typed × next to a number is the product; between letters it is asked about, never guessed', () => {
+        expect(typed('2×3')).toBe('2\\timessign3');
         expect(compact(convert(typed('2×3'), {crossProduct: false}).maxima)).toBe('2*3');
-        const plain = convert(typed('a×b'), {crossProduct: false});
-        expect(plain.maxima).toContain('×');
-        expect(plain.notices).toEqual(['unicode_times']);
-        expect(compact(convert(typed('a×b'), {crossProduct: true}).maxima)).toBe('express(a~b)');
-        // Unset (the converter used on its own) keeps the cross product: the button is unchanged.
+        [false, true].forEach((crossProduct) => {
+            const plain = convert(typed('a×b'), {crossProduct});
+            expect(plain.maxima).toContain('×');
+            expect(plain.notices).toEqual(['unicode_times']);
+        });
+        // The cross product button writes \\times: that is the structured cross product, unchanged.
+        expect(compact(convert('a\\times b', {crossProduct: true}).maxima)).toBe('express(a~b)');
         expect(compact(convert('a\\times b').maxima)).toBe('express(a~b)');
     });
 });

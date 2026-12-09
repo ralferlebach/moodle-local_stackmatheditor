@@ -4,7 +4,7 @@ Recorded 6 October 2026 against version 2026100603, with `npm audit` on the two 
 repository carries (#69). Re-run on 8 October 2026 for build 2026100801, and again on
 7 December 2026 for build 2026120700 (results below). Neither package is part of the plugin a site
 installs: everything under `tests/` is excluded from the release archive by `.gitattributes`.
-The vendored MathQuill build is now 0.10.1-sme.7 (#106); its provenance and checksums are in
+The vendored MathQuill build is now 0.10.1-sme.8 (#106); its provenance and checksums are in
 `thirdparty/readme_moodle.txt`.
 
 ## What would ship

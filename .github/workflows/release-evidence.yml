@@ -29,19 +29,24 @@ jobs:
 
     steps:
       - name: Check out the commit under test
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
+          persist-credentials: false
           ref: ${{ inputs.sha || github.sha }}
           fetch-depth: 0
 
       - name: Record what is being certified
+        env:
+          GH_REPOSITORY: ${{ github.repository }}
+          GH_SERVER_URL: ${{ github.server_url }}
+          GH_RUN_ID: ${{ github.run_id }}
         run: |
           mkdir -p evidence
           {
-            echo "repository: ${{ github.repository }}"
+            echo "repository: ${GH_REPOSITORY}"
             echo "commit: $(git rev-parse HEAD)"
             echo "commit date: $(git show -s --format=%cI HEAD)"
-            echo "workflow run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            echo "workflow run: ${GH_SERVER_URL}/${GH_REPOSITORY}/actions/runs/${GH_RUN_ID}"
             echo "started: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
             echo ""
             echo "version.php:"
@@ -56,7 +61,7 @@ jobs:
                       thirdparty/mathquill/mathquill.css
           } | tee evidence/artefact.txt
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22.x
 
@@ -90,10 +95,11 @@ jobs:
       - name: Require the code, browser, screen reader and load runs on this SHA
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPOSITORY: ${{ github.repository }}
         run: |
           sha=$(git rev-parse HEAD)
           rc=0
-          bash .github/required-runs.sh "${{ github.repository }}" "$sha" > evidence/required-runs.txt || rc=$?
+          bash .github/required-runs.sh "${GH_REPOSITORY}" "$sha" > evidence/required-runs.txt || rc=$?
           cat evidence/required-runs.txt
           if [ "$rc" -ne 0 ]; then
             echo "::error::A required run is missing, unfinished or not green for $sha."
@@ -117,13 +123,17 @@ jobs:
           fi
 
       - name: What still needs a human
+        env:
+          GH_SERVER_URL: ${{ github.server_url }}
+          GH_REPOSITORY: ${{ github.repository }}
+          GH_RUN_ID: ${{ github.run_id }}
         run: |
           zipsum=$(sha256sum evidence/stackmatheditor.zip | cut -d' ' -f1)
           {
             echo "Release candidate"
             echo "  commit:          $(git rev-parse HEAD)"
             echo "  archive SHA-256: $zipsum"
-            echo "  evidence run:    ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            echo "  evidence run:    ${GH_SERVER_URL}/${GH_REPOSITORY}/actions/runs/${GH_RUN_ID}"
             echo ""
             echo "Required runs on this commit (all green, links in required-runs.txt):"
             sed -n 's/^  /  /p' evidence/required-runs.txt
@@ -145,7 +155,7 @@ jobs:
       - name: Upload the evidence
         if: ${{ always() }}
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-evidence-${{ github.run_id }}
           path: evidence

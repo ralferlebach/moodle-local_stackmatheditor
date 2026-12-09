@@ -66,7 +66,7 @@ class configure_page {
     public static function question_context(\stdClass $question, \context $fallback): \context {
         if (!empty($question->contextid)) {
             $context = \context::instance_by_id((int) $question->contextid, IGNORE_MISSING);
-            if ($context) {
+            if ($context instanceof \context) {
                 return $context;
             }
         }

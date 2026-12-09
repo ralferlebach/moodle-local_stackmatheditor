@@ -177,9 +177,11 @@ class provider implements core_userlist_provider, metadata_provider, request_pro
                 ];
             }
 
+            $export = new \stdClass();
+            $export->configurations = $data;
             writer::with_context($context)->export_data(
                 [get_string('pluginname', 'local_stackmatheditor')],
-                (object)['configurations' => $data]
+                $export
             );
         }
     }
@@ -271,7 +273,7 @@ class provider implements core_userlist_provider, metadata_provider, request_pro
      * SQL condition selecting the records that belong to a context.
      *
      * @param \context $context Context to scope to.
-     * @return array [where, params]; where is null for contexts this plugin does not use.
+     * @return array<mixed> [where, params]; where is null for contexts this plugin does not use.
      */
     protected static function scope_for_context(\context $context): array {
         if ($context->contextlevel === CONTEXT_MODULE) {

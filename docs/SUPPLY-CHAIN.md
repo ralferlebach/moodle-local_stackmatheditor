@@ -1,0 +1,129 @@
+# Supply chain and workflow security (#124)
+
+OpenSSF Scorecard, pinned GitHub Actions, least-privilege tokens and the handling of untrusted
+input in the workflows (OSPS-BR-01.01, OSPS-BR-01.03). Scorecard is an indicator, not a security
+certification and not a release gate (#99): no job fails on a score.
+
+## Scorecard
+
+`.github/workflows/scorecard.yml` follows the publish policy of
+[ossf/scorecard-action](https://github.com/ossf/scorecard-action):
+
+* Triggers: `push` to `main`, weekly `schedule`, `branch_protection_rule`. No `pull_request`: no
+  untrusted code runs in it.
+* Workflow default `permissions: read-all`; only the `analysis` job gets `security-events: write`
+  (SARIF upload to code scanning) and `id-token: write` (OIDC for `publish_results: true`).
+* The job has exactly the steps the policy allows: checkout (no persisted credentials),
+  `ossf/scorecard-action` v2.6.0, `actions/upload-artifact`, `github/codeql-action/upload-sarif`
+  v4.39.5 - all pinned by commit SHA.
+* Results: SARIF in the repository's code scanning (bound to the analysed commit), the
+  `scorecard-results` artifact, and the public API
+  `https://api.scorecard.dev/projects/github.com/ralferlebach/moodle-local_stackmatheditor`.
+
+The badge (`https://api.scorecard.dev/projects/github.com/ralferlebach/moodle-local_stackmatheditor/badge`)
+goes into the README after the first published `main` run; before that the endpoint has no data
+and a badge would show nothing true.
+
+### Local scan of the candidate (Scorecard CLI v5.7.0, `--local`)
+
+The CLI's local mode runs the checks that need no GitHub API. Before (development
+192f827) and after this work:
+
+| Check | 192f827 | candidate | Cause / triage |
+|---|---|---|---|
+| Binary-Artifacts | 10 | 10 | five reviewed binaries, see BINARY-INVENTORY.md |
+| Dangerous-Workflow | 10 | 10 | no `pull_request_target`, no expression in a script |
+| Dependency-Update-Tool | 0 | 10 | `.github/dependabot.yml` (Actions, npm, Composer, pip) |
+| Fuzzing | 0 | 0 | not fuzzed; no fuzzing in the 1.4 scope |
+| License | 9 | 9 | GPL-3.0-or-later; the CLI does not recognise the GPL text as FSF/OSI (it is) |
+| Packaging | -1 | -1 | the release is a Moodle plugin ZIP, not a package registry release |
+| Pinned-Dependencies | 1 | 10 | every action by commit SHA, pip with `--require-hashes`, Composer from lock files |
+| SAST | 0 | 0 | the CLI counts SAST only from merged pull requests (none in a local scan); the SAST jobs exist (docs/SAST.md) |
+| Security-Policy | 0 | 10 | `SECURITY.md` |
+| Token-Permissions | 0 | 10 | read-only defaults, write only where needed (below) |
+| Vulnerabilities | 9 | 3 | see below |
+| **Score** | **4.3** | **7.5** | |
+
+Raw reports: Nachweis ZIP (`scorecard-local-192f827.json`, `scorecard-local-candidate.json`).
+
+**Vulnerabilities** (OSV, all in CI-only development tools, none in the plugin or its release
+archive):
+
+| Advisory | Package | Where | Exposure | Decision |
+|---|---|---|---|---|
+| GHSA-5h93-6whr-6q8j, GHSA-84m7-p3x7-pcfv, GHSA-qx49-fqc8-xw99, GHSA-rwrf-2pqf-9j8j, GHSA-w4fh-qvv9-3v23 | PyPI `mcp` 1.29.0 (fixed 1.30.0) | `.github/semgrep/requirements.txt` | the MCP SDK's HTTP transports and OAuth; Semgrep only uses it for `semgrep mcp`, which the jobs never run | Semgrep 1.188.0 (latest) pins `mcp==1.29.0`; update when Semgrep does (Dependabot pip) |
+| GHSA-53pm-wgxf-c6qf | PyPI `wcmatch` 8.5.2 (fixed 11.2) | same | ReDoS on untrusted names; Semgrep matches the repository's own file names | Semgrep pins `wcmatch~=8.3`; same |
+| GHSA-c6wh-w8c3-cv3g | npm `glob` (fixed 14.0.6) | Jest/Playwright development dependencies | an absolute `ignore` pattern with braces in the root path; the test runners' own globs on the checkout | no fixed version within Jest's dependency range; development only |
+
+## Pinning and updates
+
+* Every `uses:` names a full commit SHA with the version as a comment;
+  `.github/tools/check_workflows.py` rule R1 fails on a tag, a branch, a short SHA or a missing
+  version comment.
+* Python tools are installed with `pip install --require-hashes` from compiled requirement files
+  (`.github/tools/requirements-workflow-security.txt`, `.github/semgrep/requirements.txt`), PHP
+  tools from `.github/sast/composer.lock`, downloaded binaries (actionlint) against a sha256.
+* Updates: Dependabot (`.github/dependabot.yml`) proposes Actions, npm, Composer and pip updates
+  as pull requests to development, where every workflow check runs on them.
+
+## Permissions
+
+| Workflow | Triggers | Default | Write access |
+|---|---|---|---|
+| moodle-plugin-ci-dev | push, pull_request | contents: read | none |
+| moodle-plugin-ci-main | push, pull_request, workflow_dispatch | contents: read | none |
+| playwright, load-k6, load-jmeter | workflow_dispatch | contents: read | none |
+| a11y-nvda, release-evidence | workflow_dispatch | contents/actions: read | none |
+| release-artefact | push (tags), workflow_dispatch | contents/checks/actions: read | job `publish`: contents/actions write (creating the release) |
+| scorecard | push main, schedule, branch_protection_rule | read-all | job `analysis`: security-events, id-token |
+
+`actions/checkout` runs with `persist-credentials: false` everywhere (rule R4); no workflow uses
+`pull_request_target` or `workflow_run` with untrusted code (R5). The Coveralls publication jobs
+have `contents: read` and only the run's `GITHUB_TOKEN`; no repository secret is used anywhere
+except that token.
+
+## Untrusted input (OSPS-BR-01.01) and untrusted code (OSPS-BR-01.03)
+
+`python3 .github/tools/check_workflows.py --inventory` lists every `${{ }}` expression of every
+workflow with file, line, the key it feeds and its trust boundary (`outside`: refs, branch and PR
+metadata, dispatch inputs, matrix values; `repository`: the repository's own values). The
+candidate has 322 entries (Nachweis ZIP `124-workflow-inventory.tsv`); rule R2 guarantees that
+none of them is inside a `run:` script - they reach scripts only through `env:` and are quoted
+there. Rules:
+
+| Rule | Checks |
+|---|---|
+| R1 | actions pinned by full SHA with a version comment |
+| R2 | no expression inside `run:` (all through `env:`) |
+| R3 | a top-level `permissions:` block, read-only by default |
+| R4 | `persist-credentials: false` on every checkout |
+| R5 | no `pull_request_target` |
+
+`release-artefact.yml` (the finding of the issue): the requested ref
+(`github.event.inputs.ref || github.ref`) arrives as an environment variable, is validated by
+`.github/tools/valid-ref.sh` (only `refs/heads|tags/` plus a plain name; no option, no revision
+syntax, no shell metacharacter) and resolved with `git rev-parse --verify --end-of-options`.
+
+Untrusted pull-request code runs only in the read-only `pull_request` workflows, without secrets;
+the publishing job (`release-artefact` `publish`) runs on tags and dispatch by maintainers only,
+and the Coveralls upload receives only the coverage file of the run.
+
+Tests (`tests/security/workflow_checks_test.sh`, 35 cases, in the `Workflow security` job of
+development and main): the checker accepts the good fixture and refuses each bad one for its own
+rule; the ref validator accepts plain branch and tag refs and refuses `--upload-pack=...`,
+`HEAD@{1}`, `main^`, `a..b`, `$(id)`, backticks, `;`, newlines, spaces and empty refs; the
+repository's own workflows pass. The same job runs actionlint 1.7.12 and zizmor 1.33.1
+(`.github/zizmor.yml` lists its one justified exception: the Composer download cache of the
+development workflow, which holds only public packages).
+
+## Owner tasks (repository settings, not code)
+
+| Setting | Why | State |
+|---|---|---|
+| Branch protection / ruleset for `main` (PR required, no force push, no deletion) | Scorecard Branch-Protection, OSPS-AC-03 | ruleset "Protect main" active (owner statement on bestpractices.dev 17699) |
+| Same for `development` | the pre-merge branch | owner decision |
+| Workflow approval for outside contributors | OSPS-BR-01.03 | enabled (owner screenshot) |
+| Default `GITHUB_TOKEN` read-only; Actions may not create or approve PRs | OSPS-BR-01.03, Token-Permissions | enabled (owner screenshot) |
+| Require SHA pinning for actions | Pinned-Dependencies | to enable now that every workflow is pinned (rule R1 green) |
+| Private vulnerability reporting | SECURITY.md | enabled (owner screenshot) |
+| Coveralls: repository activated | #123 badge and upload | owner action, see TEST-ARCHITECTURE.md coverage section |

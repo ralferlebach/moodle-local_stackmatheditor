@@ -151,7 +151,10 @@ define([
      * @param {string} url CSS URL.
      */
     function loadCss(url) {
-        if ($('link[href="' + url + '"]').length) {
+        var loaded = $('link').filter(function() {
+            return this.getAttribute('href') === url;
+        });
+        if (loaded.length) {
             return;
         }
         var l = document.createElement('link');
@@ -282,6 +285,10 @@ define([
             slotStudentToggle: runtime.slotStudentToggle || {},
             slotMaxDimension: runtime.slotMaxDimension || {},
             maxDimension: runtime.maxDimension || 0,
+            // Free-text editor per slot and site default, and the optional adapter's options (#108).
+            slotFreetextEditor: runtime.slotFreetextEditor || {},
+            freetextEditor: runtime.freetextEditor || 'text',
+            freetextTiny: runtime.freetextTiny || null,
             allowStudentToggle: runtime.allowStudentToggle !== false,
             instanceDefaults: instanceDefaults,
             instanceVarMode: instanceVarMode,
@@ -301,6 +308,19 @@ define([
             },
             function(err) {
                 dbg('input_fields load error: ' + err);
+            }
+        );
+
+        // Formula regions in STACK free-text answers (#107): a bar above the free-text
+        // textarea, which stays the answer.
+        require(
+            ['local_stackmatheditor/freetext_fields'],
+            function(freetextFields) {
+                dbg('freetext_fields module loaded.');
+                freetextFields.init(ctx);
+            },
+            function(err) {
+                dbg('freetext_fields load error: ' + err);
             }
         );
 

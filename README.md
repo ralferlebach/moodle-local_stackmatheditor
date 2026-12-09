@@ -3,6 +3,8 @@ moodle-local_stackmatheditor
 
 [![Moodle Plugin CI](https://github.com/ralferlebach/moodle-local_stackmatheditor/actions/workflows/moodle-plugin-ci-main.yml/badge.svg?branch=main)](https://github.com/ralferlebach/moodle-local_stackmatheditor/actions/workflows/moodle-plugin-ci-main.yml?query=branch%3Amain)
 [![MDL Shield](https://img.shields.io/endpoint?url=https%3A%2F%2Fmdlshield.com%2Fapi%2Fbadge%2Flocal_stackmatheditor)](https://mdlshield.com/plugins/local_stackmatheditor)
+[![Coverage Status](https://coveralls.io/repos/github/ralferlebach/moodle-local_stackmatheditor/badge.svg?branch=main)](https://coveralls.io/github/ralferlebach/moodle-local_stackmatheditor?branch=main)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17699/badge)](https://www.bestpractices.dev/projects/17699)
 
 STACK Math Editor replaces the plain text answer inputs of **STACK** questions with a visual
 **MathQuill** formula editor and a configurable toolbar. Students write mathematics as they would
@@ -46,6 +48,11 @@ question which toolbar groups are offered.
   answer travels with it.
 * Works with touch, pen and soft keyboards, and the toolbar follows the width of the editor.
 * Stays in step with scripts that write into the STACK input, such as JSXGraph sliders.
+* Formulas in STACK free-text answers: a formula bar writes AsciiMath regions into the text, and,
+  where Moodle's TinyMCE is the student's editor, the answer can be written in Moodle's own text
+  editor with bold, italic, lists and formula objects (the TinyMCE part is built into this
+  plugin). STACK still stores, previews and grades the same Markdown text
+  (docs/FREETEXT-FORMULAS.md). An official STACK editor hook is planned for 2.0.
 
 
 Installation
@@ -55,6 +62,11 @@ Install the plugin like any other plugin to folder
 /local/stackmatheditor
 
 See https://docs.moodle.org/en/Installing_plugins for details on installing Moodle plugins.
+
+This is the only component to install: the formatted free-text editor (#108) uses Moodle's own
+TinyMCE and this plugin's built-in TinyMCE modules - there is no separate TinyMCE plugin. A site that
+installed the experimental tiny_stackmatheditor of build 2026120800 can uninstall it (Site
+administration > Plugins > Plugins overview); nothing depends on it.
 
 
 Usage & Settings
@@ -95,6 +107,11 @@ There, you find these settings:
 * **Draw lists as points** – whether a stored list such as `[2,3]` is shown as `P(2|3)` again.
 * **Additional page types** – further activities that render STACK questions through the question
   engine.
+
+"Editor for free-text answers" (site, quiz and question; empty inherits) chooses how students edit
+STACK free-text answers: "Formatted" (Moodle's text editor with formula objects, where TinyMCE is
+enabled and the student's editor, and the answer can be shown without a change) or
+"Plain text with formula buttons".
 
 There is no setting for implicit multiplication. STACK decides that per input, and the
 configuration page shows its current value read-only with a link into the question.
@@ -186,7 +203,7 @@ renders an editable `qtype_stack` input, the editor attaches itself to it.
 | Quiz attempt | yes | yes |
 | Quiz review, where the answer is still editable | yes | yes |
 | Question preview | yes | yes |
-| Adaptive Quiz (`mod_adaptivequiz`) | yes | per activity - one setting for all its questions |
+| Adaptive Quiz (`mod_adaptivequiz`; tested: its master branch (3.0.0dev) on Moodle 4.5, release 2.6.0 on Moodle 5.3) | yes | per activity - one setting for all its questions |
 | CAPQuiz (`mod_capquiz`) | yes | site defaults |
 | Embedded questions (`filter_embedquestion`), including Page, Book and Lesson content | yes | site defaults |
 | StudentQuiz (`mod_studentquiz`) | yes, where STACK is an allowed question type | site defaults |
@@ -415,7 +432,7 @@ duplicate configuration of one quiz or question to the one in use.
 Third-party libraries
 ---------------------
 
-MathQuill 0.10.1-sme.7 (https://mathquill.com), Mozilla Public License 2.0 – see
+MathQuill 0.10.1-sme.8 (https://mathquill.com), Mozilla Public License 2.0 – see
 `thirdpartylibs.xml`. This is a build of the fork
 https://github.com/ralferlebach/mathquill, which adds editable matrix and vector
 environments and keeps soft-keyboard input on Android; `thirdparty/readme_moodle.txt` records the

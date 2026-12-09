@@ -362,8 +362,8 @@ async function play(browser, s, mode) {
             return el;
         };
     });
-    const errors = [];
-    page.on('pageerror', (e) => errors.push(e.message));
+    const collected = collectErrors(page);
+    const errors = collected.errors;
     for (const pattern of s.block || []) {
         // A widget whose script or content cannot load, as behind a blocking CSP or proxy.
         await page.route(pattern, (route) => route.abort('blockedbyclient'));
@@ -397,6 +397,32 @@ async function play(browser, s, mode) {
         siteMode(previous);
         await page.context().close();
     }
+}
+
+/**
+ * Collect the page's script errors, apart from those raised while the page is being left.
+ *
+ * Firefox reports a script or module load that a navigation (a Check, a reload) aborts as an
+ * error of the page that is unloading ("Script error for ...", "error loading dynamically imported
+ * module"); Chromium does not. Such errors are kept apart (unloading), not counted as errors of
+ * the page the test checks.
+ *
+ * @param {import('@playwright/test').Page} page Page.
+ * @returns {Object} {errors: Array<string>, unloading: Array<string>}.
+ */
+function collectErrors(page) {
+    const out = {errors: [], unloading: []};
+    let leaving = false;
+    page.on('request', (r) => {
+        if (r.isNavigationRequest() && r.frame() === page.mainFrame()) {
+            leaving = true;
+        }
+    });
+    page.on('domcontentloaded', () => {
+        leaving = false;
+    });
+    page.on('pageerror', (e) => (leaving ? out.unloading : out.errors).push(e.message));
+    return out;
 }
 
 /**
@@ -434,32 +460,53 @@ async function widgetFrame(page, n) {
  *
  * @param {import('@playwright/test').Page} page Page.
  * @param {number} n Board (iframe) index.
- * @param {number} pick Index among the board's draggable objects.
+ * @param {number|string} pick Index among the board's draggable objects, or 'inner': the first one
+ *     clear of the board's edges (a board that places its points at random can put one under its
+ *     own navigation bar or coordinate label, where no pointer reaches it).
  * @param {number} dx Pixels right.
  * @param {number} dy Pixels down.
  * @param {number} [pause] Milliseconds to wait after the drop (0: none, for fast changes).
  * @returns {Promise<void>}
  */
 async function dragJsx(page, n, pick, dx, dy, pause = 500) {
-    const first = await widgetFrame(page, n);
-    await first.frame.waitForFunction(() => window.JXG && Object.keys(window.JXG.boards).length > 0, null,
-        {timeout: 30000});
-    // Measured again once the board exists (#103): while it is built, the page above it can still
-    // move - the editor's toolbars are typeset late, other frames load - and a drag at the
-    // position measured before lands next to the point. That was the flaky retry of the 4.5 run.
-    const {frame, box} = await widgetFrame(page, n);
-    const at = await frame.evaluate((i) => {
-        const board = Object.values(window.JXG.boards)[0];
-        const objects = board.objectsList.filter((o) => ['point', 'glider', 'slider'].includes(o.elType)
-            && o.isDraggable && o.visPropCalc && o.visPropCalc.visible);
-        const o = objects[i];
-        const rect = board.containerObj.getBoundingClientRect();
-        return {x: rect.left + o.coords.scrCoords[1], y: rect.top + o.coords.scrCoords[2], count: objects.length};
-    }, pick);
-    await page.mouse.move(box.x + at.x, box.y + at.y);
-    await page.mouse.down();
-    await page.mouse.move(box.x + at.x + dx, box.y + at.y + dy, {steps: pause ? 10 : 3});
-    await page.mouse.up();
+    // A drag the object did not follow - the pointer came down next to it because the page or
+    // the frame still moved after the measurement - is not a student's drag. It is measured and
+    // done again (at most twice), and recorded as an annotation of the test: the scenario's
+    // assertions then judge a board that was really dragged. (#103; in the 5.3 matrix of
+    // 2026120801 all three fast drags of the custom board missed: its random point 0 lay under the
+    // board's navigation bar. Such a board is now dragged at a point clear of the edges.)
+    for (let attempt = 1; attempt <= 3; attempt++) {
+        const first = await widgetFrame(page, n);
+        await first.frame.waitForFunction(() => window.JXG && Object.keys(window.JXG.boards).length > 0, null,
+            {timeout: 30000});
+        // Measured again once the board exists (#103): while it is built, the page above it can
+        // still move - the editor's toolbars are typeset late, other frames load - and a drag at
+        // the position measured before lands next to the point.
+        const {frame, box} = await widgetFrame(page, n);
+        const draggable = (i) => {
+            const board = Object.values(window.JXG.boards)[0];
+            const objects = board.objectsList.filter((o) => ['point', 'glider', 'slider'].includes(o.elType)
+                && o.isDraggable && o.visPropCalc && o.visPropCalc.visible);
+            const rect = board.containerObj.getBoundingClientRect();
+            const clear = (o) => o.coords.scrCoords[1] > 40 && o.coords.scrCoords[1] < rect.width - 40
+                && o.coords.scrCoords[2] > 40 && o.coords.scrCoords[2] < rect.height - 60;
+            const o = i === 'inner' ? objects.find(clear) : objects[i];
+            return {x: rect.left + o.coords.scrCoords[1], y: rect.top + o.coords.scrCoords[2],
+                wx: o.X(), wy: o.Y(), count: objects.length};
+        };
+        const at = await frame.evaluate(draggable, pick);
+        await page.mouse.move(box.x + at.x, box.y + at.y);
+        await page.mouse.down();
+        await page.mouse.move(box.x + at.x + dx, box.y + at.y + dy, {steps: pause ? 10 : 3});
+        await page.mouse.up();
+        const now = await frame.evaluate(draggable, pick);
+        if (now.wx !== at.wx || now.wy !== at.wy) {
+            break;
+        }
+        test.info().annotations.push({type: 'jsx-drag-missed',
+            description: `board ${n}, object ${pick}, attempt ${attempt}: the object did not move`});
+        await page.waitForTimeout(500);
+    }
     if (pause) {
         await page.waitForTimeout(pause);
     }
@@ -478,6 +525,20 @@ async function jsxPoints(page, n) {
     return frame.evaluate(() => Object.values(window.JXG.boards)[0].objectsList
         .filter((o) => ['point', 'glider', 'slider'].includes(o.elType) && o.isDraggable)
         .map((o) => [Math.round(o.X() * 1000) / 1000, Math.round(o.Y() * 1000) / 1000]));
+}
+
+/**
+ * The value of a board's first slider.
+ *
+ * @param {import('@playwright/test').Page} page Page.
+ * @param {number} n Board index.
+ * @returns {Promise<number>} Value.
+ */
+async function jsxSlider(page, n) {
+    const {frame} = await widgetFrame(page, n);
+    await frame.waitForFunction(() => window.JXG && Object.keys(window.JXG.boards).length > 0, null, {timeout: 30000});
+    return frame.evaluate(() => Object.values(window.JXG.boards)[0].objectsList
+        .filter((o) => o.elType === 'slider')[0].Value());
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -574,8 +635,17 @@ test.describe('STACK widgets next to the editor (#102, #103, #104)', () => {
                 await typeAlgebraic(page, mode, '1:bp', '[2,-1]');
                 await page.waitForTimeout(800);
                 notes.typed = (await jsxPoints(page, 0))[0];
-                // bind_slider.
+                // bind_slider. Nothing has the focus before the drag (the editor of bp had it
+                // from the typing above; a pointer on the board does not take it away).
+                await page.evaluate(() => document.activeElement && document.activeElement.blur());
                 await dragJsx(page, 1, 0, 30, 0);
+                // #103 AK13: a drag on the board does not hand the focus to an editor.
+                notes.focusInEditor = await page.evaluate(() => !!(document.activeElement
+                    && document.activeElement.closest('.sme-input-wrap')));
+                // #103 AK02: a negative value with a decimal point, typed: the slider follows.
+                await typeAlgebraic(page, mode, '1:bs', '-1.35');
+                await page.waitForTimeout(800);
+                notes.slider = await jsxSlider(page, 1);
                 // bind_point_dual, bind_point_relative, bind_point_direction on one pair.
                 await dragJsx(page, 2, 0, 25, 25);
                 // bind_point twice and bind_list_of on a triangle: move the third, unbound corner.
@@ -587,12 +657,17 @@ test.describe('STACK widgets next to the editor (#102, #103, #104)', () => {
                 notes.custom = await value('custom');
                 return notes;
             },
-            afterReload: async(page) => ({bp: (await jsxPoints(page, 0))[0], dual: await jsxPoints(page, 2)}),
+            afterReload: async(page) => ({bp: (await jsxPoints(page, 0))[0], dual: await jsxPoints(page, 2),
+                slider: await jsxSlider(page, 1)}),
         };
         const runs = {off: await play(browser, scenario, 'off'), on: await play(browser, scenario, 'on')};
         for (const mode of ['off', 'on']) {
             const r = runs[mode];
             expectContract(r, mode, supported, rounded);
+            expect(r.notes.focusInEditor, `no editor took the focus during the drag (${mode})`).toBe(false);
+            expect(r.notes.slider, `typed -1.35 moves the slider (${mode})`).toBeCloseTo(-1.35, 6);
+            expect(r.posted['1:bs'], `the slider value is sent with its decimal point (${mode})`).toBe('-1.35');
+            expect(r.after.slider, `the reload restores the slider (${mode})`).toBeCloseTo(-1.35, 6);
             expect(r.notes.typed, `typing [2,-1] moves the point (${mode})`).toEqual([2, -1]);
             expect(r.before['1:bp'].value).toBe('[2,-1]');
             ['bs', 'dp', 'dpr', 'dpd', 'poly', 'p1b', 'p2b', 'polyb', 'custom'].forEach((n) => {
@@ -683,6 +758,241 @@ test.describe('STACK widgets next to the editor (#102, #103, #104)', () => {
         ['1', '2', '3'].forEach((slot) => expect(runs.on.graded[slot]).toEqual(runs.off.graded[slot]));
     });
 
+    // #102 AK04/AK05: values that must arrive unchanged - floats, negative coordinates, the empty
+    // state, a remember string with several objects - through Check, reload and continuing the
+    // attempt later; and the applet's own late write (watch polls about every 300 ms) wins over a
+    // value typed into the same field just before: the editor shows it and no old flush of the
+    // editor puts the typed value back.
+    test('GeoGebra values: floats, negatives, empty, several remembered objects; late polling wins; continue',
+        async({browser}) => {
+            requireFixture(test, Number(env('SME_INTEROP_GGB_CMID', '0')) > 0, 'SME Interop GeoGebra Quiz');
+            const user = 'sme_student28';
+            const cmid = env('SME_INTEROP_GGB_CMID');
+            const value = (page, k) => page.locator(`[name$=":${k.replace(':', '_')}"]`).inputValue();
+            const runs = {};
+            for (const mode of ['off', 'on']) {
+                const previous = siteMode(MODES[mode]);
+                const page = await openPage(browser);
+                await page.addInitScript(() => {
+                    window.wrapOf = (input) => {
+                        let el = input ? input.previousElementSibling : null;
+                        while (el && !el.classList.contains('sme-input-wrap')) {
+                            el = el.previousElementSibling;
+                        }
+                        return el;
+                    };
+                });
+                const errors = collectErrors(page).errors;
+                try {
+                    await loginAs(page, user, env('SME_USER_PASS'));
+                    await freshAttempt(page, cmid);
+                    await settled(page, mode, 2);
+                    await ggb(page, 0, () => true);
+                    await ggb(page, 1, () => true);
+                    const r = {mode};
+                    // Empty state: nothing moved yet - what the fields hold is what a Check sends.
+                    r.empty = {r1: await value(page, '1:remember'), r2: await value(page, '2:remember')};
+
+                    const [m1] = await ggb(page, 0, (api) => [api.getValue('m')]);
+                    const [m2] = await ggb(page, 1, (api) => [api.getValue('m')]);
+                    // A value typed into the watched field first ...
+                    await typeAlgebraic(page, mode, '1:ans1', '7');
+                    // ... then the applet moves (floats, negative coordinates): its watch writes later.
+                    await ggb(page, 0, (api, m) => {
+                        api.setCoords('A', -1.25, 3.5);
+                        api.setCoords('B', -1.25 + 0.5 * m, 3);
+                    }, m1);
+                    await ggb(page, 1, (api, m) => {
+                        api.setCoords('A', 0.75, -2.25);
+                        api.setCoords('B', 0.75 + m, -3.25);
+                    }, m2);
+                    await page.waitForTimeout(1500);
+                    r.fields = {q1: await value(page, '1:ans1'), q2a: await value(page, '2:A'),
+                        r1: await value(page, '1:remember'), r2: await value(page, '2:remember')};
+                    if (mode === 'on') {
+                        r.latex1 = await editorLatex(page, '1:ans1');
+                    }
+                    // Check at once: what the field holds now is what is sent.
+                    const request = await check(page, 1);
+                    r.posted = postedFields(request);
+                    r.stored = stored(user, cmid);
+                    await settled(page, mode, 2);
+                    r.reloaded = {q1: await value(page, '1:ans1'), r1: await value(page, '1:remember'),
+                        r2: await value(page, '2:remember')};
+                    // Continue later: away to the quiz page, "Continue your attempt".
+                    await open(page, `/mod/quiz/view.php?id=${cmid}`);
+                    await page.getByRole('button', {name: /Continue your attempt|Continue the last attempt/}).click();
+                    await page.waitForURL(/attempt\.php/);
+                    await settled(page, mode, 2);
+                    r.continued = {
+                        q1: await value(page, '1:ans1'), r1: await value(page, '1:remember'),
+                        board1: await ggb(page, 0, (api) => [api.getXcoord('A'), api.getYcoord('A'), api.getYcoord('B')]),
+                        board2: await ggb(page, 1, (api) => [api.getXcoord('A'), api.getYcoord('A'), api.getYcoord('B')]),
+                    };
+                    r.m = [m1, m2];
+                    expect(errors, 'no script error').toEqual([]);
+                    await finishAttempt(page, cmid);
+                    r.graded = grades(user, cmid);
+                    runs[mode] = r;
+                } finally {
+                    siteMode(previous);
+                    await page.context().close();
+                }
+            }
+            await test.info().attach('ggb-values', {body: JSON.stringify(runs, null, 2), contentType: 'application/json'});
+            for (const mode of ['off', 'on']) {
+                const r = runs[mode];
+                const [m1] = r.m;
+                // The applet's late write won over the typed 7, in the field and in the editor.
+                expect(parseFloat(r.fields.q1), `watched gradient after the typed value (${mode})`).toBeCloseTo(-1 / m1, 4);
+                expect(r.fields.q1).not.toBe('7');
+                if (mode === 'on') {
+                    expect(r.latex1).not.toBe('7');
+                    expect(r.latex1).toMatch(/\d/);
+                }
+                // Floats and negative coordinates of a watched point, unchanged.
+                expect(r.fields.q2a).toMatch(/^\[\s*0\.75\s*,\s*-2\.25\s*\]$/);
+                // remember with several objects: A and B, with their float coordinates.
+                const rem1 = JSON.parse(r.fields.r1);
+                expect(Object.keys(rem1).sort()).toEqual(['A', 'B']);
+                expect(JSON.stringify(rem1.A)).toMatch(/-1\.25/);
+                expect(JSON.stringify(rem1.A)).toMatch(/3\.5/);
+                // Sent, stored, reloaded and continued exactly as the fields held them.
+                expect(r.posted['1:ans1']).toBe(r.fields.q1);
+                expect(r.posted['1:remember']).toBe(r.fields.r1);
+                expect(r.posted['2:remember']).toBe(r.fields.r2);
+                expect(r.stored['1:ans1']).toBe(r.fields.q1);
+                expect(r.stored['1:remember']).toBe(r.fields.r1);
+                expect(r.reloaded).toEqual({q1: r.fields.q1, r1: r.fields.r1, r2: r.fields.r2});
+                expect(r.continued.q1).toBe(r.fields.q1);
+                expect(r.continued.r1).toBe(r.fields.r1);
+                expect(r.continued.board1).toEqual([-1.25, 3.5, 3]);
+                expect(r.continued.board2).toEqual([0.75, -2.25, -3.25]);
+                // The empty state was empty (nothing remembered before the first move).
+                expect(r.empty.r1).toBe('');
+                // Both boards graded right: the perpendicular line was built from the set values.
+                expect(r.graded['1'].fraction).toBe(1);
+                expect(r.graded['2'].fraction).toBe(1);
+            }
+        });
+
+    test('GeoGebra angles in radians on two local boards; a question part removed and put back', async({browser}) => {
+        // #102 AK04: an angle object of the applet (radians), moved through the applet's own API,
+        // reaches STACK's field as GeoGebra writes it and is sent, stored, reloaded and graded so.
+        // AK06: two boards and an editor on one page; the algebraic question's part leaves the
+        // page and comes back (as a re-rendered fragment does) - one editor, one registration,
+        // one value sent. The applet is a local file in the question (no geogebra.org material).
+        requireFixture(test, Number(env('SME_INTEROP_GGB_ANGLE_CMID', '0')) > 0, 'SME Interop GeoGebra Angle Quiz');
+        const user = 'sme_student28';
+        const cmid = env('SME_INTEROP_GGB_ANGLE_CMID');
+        const value = (page, k) => page.locator(`[name$=":${k.replace(':', '_')}"]`).inputValue();
+        const registrations = (page) => page.evaluate(() => new Promise((resolve) => {
+            window.require(['local_stackmatheditor/stack_bridge'], (bridge) => resolve(bridge.registeredCount()));
+        }));
+        const runs = {};
+        for (const mode of ['off', 'on']) {
+            const previous = siteMode(MODES[mode]);
+            const page = await openPage(browser);
+            await page.addInitScript(() => {
+                window.wrapOf = (input) => {
+                    let el = input ? input.previousElementSibling : null;
+                    while (el && !el.classList.contains('sme-input-wrap')) {
+                        el = el.previousElementSibling;
+                    }
+                    return el;
+                };
+            });
+            const errors = collectErrors(page).errors;
+            try {
+                await loginAs(page, user, env('SME_USER_PASS'));
+                await freshAttempt(page, cmid);
+                await settled(page, mode, 2);
+                await ggb(page, 0, () => true);
+                await ggb(page, 1, () => true);
+                const r = {mode};
+                r.initial = await ggb(page, 0, (api) => [api.getValue('phi')]);
+                // Board 1: B to (1, 1) - pi/4. Board 2: B to (-1, 1) - 3pi/4.
+                await ggb(page, 0, (api) => api.setCoords('B', 1, 1));
+                await ggb(page, 1, (api) => api.setCoords('B', -1, 1));
+                await page.waitForTimeout(1500);
+                r.applet = [(await ggb(page, 0, (api) => [api.getValue('phi')]))[0],
+                    (await ggb(page, 1, (api) => [api.getValue('phi')]))[0]];
+                r.fields = {p1: await value(page, '1:phi'), p2: await value(page, '2:phi'),
+                    r1: await value(page, '1:remember')};
+
+                // The algebraic question's part leaves the page and comes back.
+                if (mode === 'on') {
+                    r.regBefore = await registrations(page);
+                }
+                await page.evaluate(() => {
+                    const que = document.querySelector('.que:has([name$=":3_ans1"])');
+                    const parent = que.parentNode;
+                    const next = que.nextSibling;
+                    que.remove();
+                    return new Promise((resolve) => setTimeout(() => {
+                        parent.insertBefore(que, next);
+                        resolve();
+                    }, 300));
+                });
+                await page.waitForTimeout(800);
+                if (mode === 'on') {
+                    r.editors3 = await page.locator('.que:has([name$=":3_ans1"]) .sme-mq-container').count();
+                    r.regAfter = await registrations(page);
+                }
+                await typeAlgebraic(page, mode, '3:ans1', 'a*b');
+                r.fields.a3 = await value(page, '3:ans1');
+
+                const request = await check(page, 1);
+                r.posted = postedFields(request);
+                r.postedNames = (request.postData() || '').split(/name="([^"]+)"/).filter((x, i) => i % 2 === 1)
+                    .filter((n) => /:3_ans1$/.test(n)).length;
+                r.stored = stored(user, cmid);
+                await settled(page, mode, 2);
+                r.reloaded = {p1: await value(page, '1:phi'), p2: await value(page, '2:phi')};
+                r.reloadedApplet = (await ggb(page, 0, (api) => [api.getValue('phi')]))[0];
+                expect(errors, 'no script error').toEqual([]);
+                await finishAttempt(page, cmid);
+                r.graded = grades(user, cmid);
+                runs[mode] = r;
+            } finally {
+                siteMode(previous);
+                await page.context().close();
+            }
+        }
+        await test.info().attach('ggb-angle', {body: JSON.stringify(runs, null, 2), contentType: 'application/json'});
+        for (const mode of ['off', 'on']) {
+            const r = runs[mode];
+            // GeoGebra's angle value is radians: pi/4 and 3pi/4.
+            expect(r.applet[0]).toBeCloseTo(Math.PI / 4, 6);
+            expect(r.applet[1]).toBeCloseTo(3 * Math.PI / 4, 6);
+            // What the watch wrote is a number in radians (not degrees), unchanged by the editor.
+            expect(parseFloat(r.fields.p1), `phi 1 (${mode})`).toBeCloseTo(Math.PI / 4, 4);
+            expect(parseFloat(r.fields.p2), `phi 2 (${mode})`).toBeCloseTo(3 * Math.PI / 4, 4);
+            expect(JSON.parse(r.fields.r1)).toHaveProperty('B');
+            // Sent, stored and reloaded exactly as the fields held them; the applet restores it.
+            expect(r.posted['1:phi']).toBe(r.fields.p1);
+            expect(r.posted['2:phi']).toBe(r.fields.p2);
+            expect(r.stored['1:phi']).toBe(r.fields.p1);
+            expect(r.stored['2:phi']).toBe(r.fields.p2);
+            expect(r.reloaded).toEqual({p1: r.fields.p1, p2: r.fields.p2});
+            expect(r.reloadedApplet).toBeCloseTo(Math.PI / 4, 6);
+            // The part that left and came back: one field sent, with what was typed afterwards.
+            expect(r.postedNames).toBe(1);
+            expect(r.posted['3:ans1'].replace(/\s/g, '')).toBe(r.fields.a3.replace(/\s/g, ''));
+            expect(r.fields.a3.replace(/\s/g, '')).toMatch(/^a\*?b$/);
+            if (mode === 'on') {
+                expect(r.editors3, 'one editor after the part came back').toBe(1);
+                expect(r.regAfter, 'no second flush registration').toBe(r.regBefore);
+            }
+            // Board 1 right (pi/4), board 2 not (3pi/4): STACK graded the radians it received.
+            expect(r.graded['1'].fraction).toBe(1);
+            expect(r.graded['2'].fraction).toBe(0);
+        }
+        // Editor on and off: the same values, the same grades.
+        expect(runs.on.posted['1:phi']).toBe(runs.off.posted['1:phi']);
+        expect(runs.on.graded).toEqual(runs.off.graded);
+    });
+
     // Only GeoGebra: when JSXGraph's script cannot load, STACK's own Check does not submit the
     // page (STACK 4.13.1, with the editor off as well), so there is nothing of the editor to test.
     test('GeoGebra that cannot load (blocked geogebra.org): the editor still works and sends', async({browser}) => {
@@ -718,6 +1028,92 @@ test.describe('STACK widgets next to the editor (#102, #103, #104)', () => {
         }
     });
 
+    test('JSXGraph: one input bound to a point, a slider and a point (bind_list_of, mixed)', async({browser}) => {
+        // #103 AK05: STACK's own bind_list_of with a mixed, flat list. Real drags of the two points
+        // and of the slider; the input holds [[x,y],v,[x,y]] as STACK serialises it, and that is
+        // what is sent, stored, reloaded (the board restores it) and graded - with and without
+        // the editor next to it.
+        requireFixture(test, Number(env('SME_INTEROP_JSX_LIST_CMID', '0')) > 0, 'SME Interop JSXGraph List Quiz');
+        const user = 'sme_student19';
+        const cmid = env('SME_INTEROP_JSX_LIST_CMID');
+        const runs = {};
+        for (const mode of ['off', 'on']) {
+            const previous = siteMode(MODES[mode]);
+            const page = await openPage(browser);
+            const errors = collectErrors(page).errors;
+            try {
+                await loginAs(page, user, env('SME_USER_PASS'));
+                await freshAttempt(page, cmid);
+                await settled(page, mode, 1);
+                const r = {mode};
+                r.before = await page.locator('[name$=":1_mix"]').inputValue();
+                // The board's objects by name: A, B and the slider s.
+                const named = async() => {
+                    const {frame} = await widgetFrame(page, 0);
+                    await frame.waitForFunction(() => window.JXG && Object.keys(window.JXG.boards).length > 0, null,
+                        {timeout: 30000});
+                    return frame.evaluate(() => {
+                        const board = Object.values(window.JXG.boards)[0];
+                        const at = (name) => {
+                            const o = board.objectsList.find((x) => x.name === name && x.elType === 'point');
+                            return [Math.round(o.X() * 1000) / 1000, Math.round(o.Y() * 1000) / 1000];
+                        };
+                        const slider = board.objectsList.find((x) => x.elType === 'slider');
+                        return {A: at('A'), B: at('B'), s: slider.Value()};
+                    });
+                };
+                r.start = await named();
+                // Draggable and visible, in board order: A, the slider's handle, B.
+                await dragJsx(page, 0, 0, 40, -40);
+                await dragJsx(page, 0, 1, 30, 0);
+                await dragJsx(page, 0, 2, -20, 20);
+                await page.waitForTimeout(800);
+                r.moved = await named();
+                r.field = await page.locator('[name$=":1_mix"]').inputValue();
+                const request = await check(page, 1);
+                r.posted = postedFields(request);
+                r.stored = stored(user, cmid);
+                await settled(page, mode, 1);
+                r.reloaded = await page.locator('[name$=":1_mix"]').inputValue();
+                r.reloadedBoard = await named();
+                expect(errors, 'no script error').toEqual([]);
+                await finishAttempt(page, cmid);
+                r.graded = grades(user, cmid);
+                runs[mode] = r;
+            } finally {
+                siteMode(previous);
+                await page.context().close();
+            }
+        }
+        await test.info().attach('jsx-mixed-list', {body: JSON.stringify(runs, null, 2), contentType: 'application/json'});
+        for (const mode of ['off', 'on']) {
+            const r = runs[mode];
+            // Nothing is written before an object moved (no invented answer).
+            expect(r.before, `untouched board (${mode})`).toBe('');
+            const list = JSON.parse(r.field);
+            expect(list, `flat list of three (${mode})`).toHaveLength(3);
+            expect(list[0]).toHaveLength(2);
+            expect(typeof list[1]).toBe('number');
+            expect(list[2]).toHaveLength(2);
+            // Every object moved, and the values are the board's own: A, the slider, B.
+            expect(r.moved.A).not.toEqual(r.start.A);
+            expect(r.moved.B).not.toEqual(r.start.B);
+            expect(r.moved.s).not.toBeCloseTo(r.start.s, 4);
+            expect(list[0][0]).toBeCloseTo(r.moved.A[0], 2);
+            expect(list[0][1]).toBeCloseTo(r.moved.A[1], 2);
+            expect(list[1]).toBeCloseTo(r.moved.s, 4);
+            expect(list[2][0]).toBeCloseTo(r.moved.B[0], 2);
+            expect(list[2][1]).toBeCloseTo(r.moved.B[1], 2);
+            // Sent, stored and reloaded as the field held it; the board shows it again.
+            expect(r.posted['1:mix']).toBe(r.field);
+            expect(r.stored['1:mix']).toBe(r.field);
+            expect(r.reloaded).toBe(r.field);
+            expect(r.reloadedBoard.A).toEqual(r.moved.A);
+            expect(r.reloadedBoard.s).toBeCloseTo(r.moved.s, 4);
+            expect(r.graded['1'].fraction).toBe(1);
+        }
+    });
+
     test('JSXGraph: fast drags and typing right before the Check, and a replaced question', async({browser}) => {
         requireFixture(test, Number(env('SME_INTEROP_JSX_CMID', '0')) > 0, 'SME Interop JSXGraph Quiz');
         const supported = ['bp', 'bs', 'dp', 'dpr', 'dpd', 'p1', 'p2', 'poly', 'p1b', 'p2b', 'polyb'].map((n) => `1:${n}`);
@@ -729,8 +1125,9 @@ test.describe('STACK widgets next to the editor (#102, #103, #104)', () => {
             immediate: true,
             act: async(page, mode) => {
                 // Fast changes without a pause: the custom binding's serializer stays in charge.
+                // The custom board places its ten points at random: one clear of the board's edges.
                 for (const [dx, dy] of [[20, 0], [0, 20], [-15, -5]]) {
-                    await dragJsx(page, 5, 0, dx, dy, 0);
+                    await dragJsx(page, 5, 'inner', dx, dy, 0);
                 }
                 for (const [dx, dy] of [[30, 0], [0, -25], [10, 10]]) {
                     await dragJsx(page, 0, 0, dx, dy, 0);
@@ -801,38 +1198,25 @@ test.describe('STACK widgets next to the editor (#102, #103, #104)', () => {
             slot: 6,
             act: async(page, mode) => {
                 const notes = {};
-                // Parsons proof: move two named steps into the proof with STACK's double-click.
-                // The steps are picked by their key, not by their place in the shuffled list, so
-                // both runs build the same proof.
-                let {frame} = await widgetFrame(page, 0);
-                for (const key of ['Y29udHJh', 'YXNzdW1l']) {
-                    await frame.locator(`#availableList li[data-id="${key}"]`).dblclick();
-                    await page.waitForTimeout(500);
-                }
-                // Parsons grid: drag the first available item into the first cell. The press is a
-                // real mouse press; the HTML5 drag events are dispatched in the iframe, because
-                // Chromium under Playwright does not complete a native drag inside an iframe.
-                ({frame} = await widgetFrame(page, 1));
-                const item = await frame.locator('#availableList li[data-id="Zw=="]').boundingBox();
-                await page.mouse.move(item.x + item.width / 2, item.y + item.height / 2);
-                await page.mouse.down();
-                await frame.evaluate(() => {
-                    const dragged = document.querySelector('#availableList li[data-id="Zw=="]');
-                    const cell = document.querySelector('#usedList_00');
-                    const rect = cell.getBoundingClientRect();
-                    const transfer = new DataTransfer();
-                    const fire = (el, type) => el.dispatchEvent(new DragEvent(type, {bubbles: true, cancelable: true,
-                        dataTransfer: transfer, clientX: rect.left + 10, clientY: rect.top + 10}));
-                    fire(dragged, 'dragstart');
-                    return new Promise((resolve) => setTimeout(() => {
-                        fire(cell, 'dragenter');
-                        fire(cell, 'dragover');
-                        fire(cell, 'drop');
-                        fire(dragged, 'dragend');
-                        resolve();
-                    }, 100));
-                });
-                await page.mouse.up();
+                // Parsons proof (#104 AK05): real drags in the question's frame - pointer down on
+                // the step, moves, pointer up over the proof - as a student does. The steps are
+                // picked by their key, not by their place in the shuffled list, so both runs build
+                // the same proof. The second step is dropped onto the top edge of the first: the
+                // order in the proof is then "assume", "contra".
+                await widgetFrame(page, 0);
+                const proofFrame = page.frameLocator('#responseform iframe').nth(0);
+                await proofFrame.locator('#availableList li[data-id="Y29udHJh"]')
+                    .dragTo(proofFrame.locator('#usedList_0'));
+                await page.waitForTimeout(500);
+                await proofFrame.locator('#availableList li[data-id="YXNzdW1l"]')
+                    .dragTo(proofFrame.locator('#usedList_0 li[data-id="Y29udHJh"]'), {targetPosition: {x: 20, y: 2}});
+                await page.waitForTimeout(500);
+                notes.proofOrder = await proofFrame.locator('#usedList_0 li').evaluateAll(
+                    (items) => items.map((li) => li.getAttribute('data-id')));
+                // Parsons grid: a real drag of the first available item into the first cell.
+                await widgetFrame(page, 1);
+                const gridFrame = page.frameLocator('#responseform iframe').nth(1);
+                await gridFrame.locator('#availableList li[data-id="Zw=="]').dragTo(gridFrame.locator('#usedList_00'));
                 await page.waitForTimeout(800);
                 notes.proof = await page.locator('[name$=":1_ans1"]').inputValue();
                 notes.grid = await page.locator('[name$=":2_ans1"]').inputValue();
@@ -857,6 +1241,11 @@ test.describe('STACK widgets next to the editor (#102, #103, #104)', () => {
                 await page.locator('[name$=":5_ans2"]').press('Tab');
                 await page.waitForTimeout(1500);
                 notes.stackjs = await page.locator('[name$=":5_ans1"]').inputValue();
+                // #104 AK08: STACK-JS writes from its iframe, later, with events that do not
+                // bubble - the editor takes the value over and shows it.
+                if (mode === 'on') {
+                    notes.stackjsLatex = await editorLatex(page, '5:ans1');
+                }
                 await typeAlgebraic(page, mode, '6:ans1', 'a+b');
                 // Free text: STACK's [[ascii]] extractor writes the last line into a hidden algebraic
                 // field, which the editor shows and must not rewrite. The hint opens and closes.
@@ -880,8 +1269,15 @@ test.describe('STACK widgets next to the editor (#102, #103, #104)', () => {
             const proof = JSON.parse(r.notes.proof)[0][0];
             const grid = JSON.parse(r.notes.grid)[0][0];
             expect(proof.used[0][0].length, `two proof steps used (${mode})`).toBe(2);
+            // The order the drags made is the order STACK received and stored.
+            expect(r.notes.proofOrder, `proof order on the page (${mode})`).toEqual(['YXNzdW1l', 'Y29udHJh']);
+            expect(proof.used[0][0], `proof order sent (${mode})`).toEqual(r.notes.proofOrder);
+            expect(JSON.parse(r.stored['1:ans1'])[0][0].used[0][0], `proof order stored (${mode})`).toEqual(r.notes.proofOrder);
             expect(grid.used[0][0].length, `one grid cell filled (${mode})`).toBe(1);
             expect(r.notes.stackjs, `STACK-JS wrote the algebraic field (${mode})`).toBe('pound(a,b)');
+            if (mode === 'on') {
+                expect(r.notes.stackjsLatex, 'the editor shows what STACK-JS wrote').toMatch(/pound/);
+            }
             expect(r.posted['5:ans1']).toBe('pound(a,b)');
             expect(r.notes.extracted, `the extractor wrote the hidden field (${mode})`).toBe('x = 1');
             expect(r.posted['7:ans2']).toBe('x = 1');

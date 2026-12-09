@@ -54,12 +54,13 @@ jobs:
 
     steps:
       - name: Check out plugin
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          persist-credentials: false
           path: plugin
 
       - name: Set up PHP
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.3'
           extensions: pgsql, gd, intl, zip, soap, mbstring, curl, xml, exif
@@ -150,7 +151,7 @@ jobs:
           cat handoff/site.env | sed 's/PASS=.*/PASS=***/'
 
       - name: Hand the site to the Windows job
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nvda-site
           path: handoff/site.env
@@ -159,12 +160,14 @@ jobs:
       - name: Stay up until NVDA is done
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPOSITORY: ${{ github.repository }}
+          GH_RUN_ID: ${{ github.run_id }}
         run: |
           # The Windows job uploads "nvda-done" when it has finished, whatever the outcome.
           for _ in $(seq 1 240); do
             curl -s -o /dev/null --max-time 10 http://127.0.0.1:8000/login/index.php \
               || echo "::warning::the local server stopped answering"
-            done=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" \
+            done=$(gh api "repos/${GH_REPOSITORY}/actions/runs/${GH_RUN_ID}/artifacts" \
               --jq '.artifacts[] | select(.name=="nvda-done") | .name' 2>/dev/null || true)
             if [ "$done" = "nvda-done" ]; then
               echo "NVDA finished; closing the site."
@@ -191,10 +194,11 @@ jobs:
 
     steps:
       - name: Check out plugin
-        uses: actions/checkout@v6
-
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
       - name: Set up Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '22'
 
@@ -236,12 +240,14 @@ jobs:
       - name: Wait for the test site
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPOSITORY: ${{ github.repository }}
+          GH_RUN_ID: ${{ github.run_id }}
         run: |
           for _ in $(seq 1 120); do
-            id=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" \
+            id=$(gh api "repos/${GH_REPOSITORY}/actions/runs/${GH_RUN_ID}/artifacts" \
               --jq '.artifacts[] | select(.name=="nvda-site") | .id' 2>/dev/null || true)
             if [ -n "$id" ]; then
-              gh api "repos/${{ github.repository }}/actions/artifacts/$id/zip" > site.zip
+              gh api "repos/${GH_REPOSITORY}/actions/artifacts/$id/zip" > site.zip
               unzip -o -q site.zip -d handoff
               cat handoff/site.env >> "$GITHUB_ENV"
               sed 's/PASS=.*/PASS=***/' handoff/site.env
@@ -289,7 +295,7 @@ jobs:
       - name: Collect the transcripts
         if: ${{ always() }}
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: a11y-nvda-${{ github.run_id }}
           path: |
@@ -306,7 +312,7 @@ jobs:
 
       - name: Signal completion
         if: ${{ always() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nvda-done
           path: done/done.txt

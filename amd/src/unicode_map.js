@@ -20,7 +20,7 @@
  * a soft keyboard, the character viewer and IME commits put Unicode characters into the editor.
  * Each character of the plugin's mathematical space maps to the LaTeX the corresponding key or
  * toolbar button already writes, so it means exactly what that button means. The bundled
- * MathQuill (0.10.1-sme.7) applies the same table while typing, so the editor shows the structure
+ * MathQuill (0.10.1-sme.8) applies the same table while typing, so the editor shows the structure
  * (an exponent, a fraction, a root) at once; this module is the converter's side and the
  * reference both are tested against (tests/jest/unicode_106.test.js, docs/UNICODE.md).
  *
@@ -50,9 +50,11 @@ define([], function() {
         '\u2265': '\\ge ', // ≥
         '\u2260': '\\ne ', // ≠
         '\u00b1': '\\pm ', // ±
-        // × (Linux DE AltGr+Shift+Komma): the product of two numbers, the cross product only where
-        // the question offers it, otherwise left for STACK with a notice (tex2max).
-        '\u00d7': '\\times ',
+        // × (Linux DE AltGr+Shift+Komma) is not the times key: MathQuill writes the typed sign as
+        // \timessign, and tex2max decides by the operands - a product where one of them is a
+        // number, otherwise left for STACK with a notice. Only the cross product button writes
+        // \times, the cross product.
+        '\u00d7': '\\timessign ',
         '\u2213': '\\mp ', // ∓
         // Constants.
         '\u03c0': '\\pi ', // Pi π (macOS DE Option+P)
@@ -63,6 +65,8 @@ define([], function() {
         '\u2287': '\\supseteq ', '\u228a': '\\subsetneq ', '\u228b': '\\supsetneq ',
         '\u00ac': '\\neg ', '\u2227': '\\wedge ', '\u2228': '\\vee ', '\u21d2': '\\Rightarrow ',
         '\u21d0': '\\Leftarrow ', '\u21d4': '\\Leftrightarrow ',
+        // Geometry: the angle button writes \angle, as MathQuill does for the typed sign.
+        '\u2220': '\\angle ', // ∠
         // Structures the toolbar builds: the derivative and the square root.
         '\u2202': '\\partial ', // ∂
         '\u221a': '\\sqrt ', // √ (only meaningful before a group; the editor builds the root)
@@ -145,7 +149,7 @@ define([], function() {
         '\u2032': 'unicode_prime', '\u2033': 'unicode_prime', '\u2034': 'unicode_prime', // ′ ″ ‴
         '\u212f': 'unicode_constant', '\u2147': 'unicode_constant', // ℯ ⅇ
         '\u2139': 'unicode_constant', '\u2148': 'unicode_constant', // ℹ ⅈ
-        '\u00d7': 'unicode_times', // × where it cannot be the cross product (see tex2max).
+        '\u00d7': 'unicode_times', // A typed × with no number on either side (see tex2max).
         '\u221b': 'unicode_root', '\u221c': 'unicode_root', // ∛ ∜ outside the editor.
         '\u2192': 'unicode_arrow' // → is no implication.
     };
@@ -177,11 +181,42 @@ define([], function() {
     }
 
     /**
+     * The plain group "^{...}" (or "_{...}") at position i of chars, or null.
+     *
+     * Only a group without nested braces: anything structured is left alone.
+     *
+     * @param {string[]} chars Characters.
+     * @param {number} i Position.
+     * @param {string} mark "^" or "_".
+     * @returns {?Object} {content, end} with end the position after the group.
+     */
+    function plainGroupAt(chars, i, mark) {
+        if (chars[i] !== mark || chars[i + 1] !== '{') {
+            return null;
+        }
+        var content = '';
+        for (var j = i + 2; j < chars.length; j++) {
+            if (chars[j] === '}') {
+                return {content: content, end: j + 1};
+            }
+            if (chars[j] === '{') {
+                return null;
+            }
+            content += chars[j];
+        }
+        return null;
+    }
+
+    /**
      * Replace the characters with a contract in a LaTeX string.
      *
-     * Runs of superscript (subscript) characters become one exponent (index), and an exponent
-     * written directly after them joins it: "x⁻¹" -> "x^{-1}", "x₁₂" -> "x_{12}". The micro sign
-     * is left to the converter, which knows the unit names.
+     * Runs of superscript (subscript) characters become one exponent (index). An exponent written
+     * directly after such a run joins it: "x⁻¹" -> "x^{-1}", "x⁻^{1}" -> "x^{-1}", "x₁₂" ->
+     * "x_{12}". Joining happens only where a run of these characters stands: exponents and indices
+     * that were LaTeX already are never merged with each other, so "x^{2}^{3}+π" keeps both
+     * exponents (#106). The micro sign is left to the converter, which knows the unit names.
+     * ASCII input comes back unchanged, and the result is a fixed point: normalising it again
+     * changes nothing.
      *
      * @param {string} latex LaTeX, possibly with Unicode characters.
      * @returns {string} LaTeX.
@@ -202,29 +237,32 @@ define([], function() {
                 table = SUBSCRIPT;
             }
             if (table) {
+                var mark = table === SUPERSCRIPT ? '^' : '_';
                 var run = '';
-                while (i < chars.length && Object.prototype.hasOwnProperty.call(table, chars[i])) {
-                    run += table[chars[i]];
-                    i++;
+                for (;;) {
+                    if (i < chars.length && Object.prototype.hasOwnProperty.call(table, chars[i])) {
+                        run += table[chars[i]];
+                        i++;
+                        continue;
+                    }
+                    // A plain group directly after the run continues it: MathQuill writes "^{1}"
+                    // when the student switches from the character to the key inside one exponent.
+                    var group = plainGroupAt(chars, i, mark);
+                    if (group) {
+                        run += group.content;
+                        i = group.end;
+                        continue;
+                    }
+                    break;
                 }
-                out += (table === SUPERSCRIPT ? '^{' : '_{') + run + '}';
+                out += mark + '{' + run + '}';
                 continue;
             }
             var mapped = latexFor(ch);
             out += mapped === null ? ch : mapped;
             i++;
         }
-        // An exponent (index) right after one made of characters belongs to it: "x⁻^{1}".
-        var guard = 0;
-        var merged = out.replace(/\^\{([^{}]*)\}\^\{([^{}]*)\}/g, '^{$1$2}')
-            .replace(/_\{([^{}]*)\}_\{([^{}]*)\}/g, '_{$1$2}');
-        while (merged !== out && guard < 20) {
-            out = merged;
-            merged = out.replace(/\^\{([^{}]*)\}\^\{([^{}]*)\}/g, '^{$1$2}')
-                .replace(/_\{([^{}]*)\}_\{([^{}]*)\}/g, '_{$1$2}');
-            guard++;
-        }
-        return merged;
+        return out;
     }
 
     /**

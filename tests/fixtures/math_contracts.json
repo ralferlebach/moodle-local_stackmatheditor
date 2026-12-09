@@ -1591,5 +1591,34 @@
         "cas": "accept",
         "browserSmoke": false,
         "note": "The final sigma is sigma; the toolbar has no own button for it."
+    },
+    {
+        "id": "unicode-times-number",
+        "group": "basic_operators",
+        "latex": "2×a",
+        "maxima": "2*a",
+        "packages": [],
+        "cas": "accept",
+        "browserSmoke": false,
+        "note": "#106 (re-audit 08.12.): a typed × next to a number is the product, whatever the question offers."
+    },
+    {
+        "id": "unicode-times-group",
+        "group": "basic_operators",
+        "latex": "(a+b)×3",
+        "maxima": "(a+b)*3",
+        "packages": [],
+        "cas": "accept",
+        "browserSmoke": false
+    },
+    {
+        "id": "unicode-times-letters",
+        "group": "basic_operators",
+        "latex": "a×b",
+        "maxima": "a×b",
+        "packages": [],
+        "cas": "accept",
+        "browserSmoke": false,
+        "note": "#106 (re-audit 08.12.): a typed × between letters may be a product or a cross product. The editor does not decide - also where the question offers the cross product - and sends the sign as typed with the notice unicode_times. STACK itself reads × as multiplication (qtype_stack maximaparser/unicode/symbols-stack.json), which its validation shows."
     }
 ]

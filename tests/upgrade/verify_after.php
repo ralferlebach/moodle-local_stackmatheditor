@@ -85,15 +85,26 @@ $global = config_manager::get_config(9002, 7002);
 check(!empty($global['trigonometry']), 'the global question default still reaches another quiz');
 
 // What the old version could leave behind is gone (#85, #87).
-check(($state['leftover'] ?? 0) > 0, 'the deleted quiz had left rows before the upgrade (the case is real)');
+// Which release the site came from decides which leftovers it can have: before 2026100800 nothing
+// removed the configuration of a deleted quiz (#85); from 2026100800 on the observer does.
+$legacybase = ($state['before'] ?? 0) < 2026100800;
+echo 'Previous release: ' . ($state['before'] ?? 'unknown')
+    . ($legacybase ? ' (before the #85 fix)' : ' (with the #85 fix)') . "\n";
+if ($legacybase) {
+    check(($state['leftover'] ?? 0) > 0, 'the deleted quiz had left rows before the upgrade (the case is real)');
+} else {
+    check(($state['leftover'] ?? -1) === 0, 'the previous release already removed the deleted quiz\'s rows itself');
+}
 check(
     $DB->count_records('local_stackmatheditor', ['cmid' => $state['quizb'] ?? -1]) === 0,
     'the rows of the quiz deleted before the upgrade are gone'
 );
-check(
-    $DB->count_records('local_stackmatheditor', ['cmid' => 987654]) === 0,
-    'the row of a course module that never existed is gone'
-);
+if ($legacybase) {
+    check(
+        $DB->count_records('local_stackmatheditor', ['cmid' => 987654]) === 0,
+        'the row of a course module that never existed is gone'
+    );
+}
 check($DB->record_exists('local_stackmatheditor', ['id' => $state['newer'] ?? -1]), 'of the duplicate pair the newer row stays');
 check(!$DB->record_exists('local_stackmatheditor', ['id' => $state['older'] ?? -1]), 'the older row is gone');
 

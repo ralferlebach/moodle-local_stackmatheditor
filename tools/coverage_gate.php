@@ -21,7 +21,12 @@
  * plugin (it reported ~2% simply because core dominates the line count). The Clover XML carries
  * per-file counters, so the figure can be restricted to the plugin's own shipped code.
  *
- * Usage: php tools/coverage_gate.php <clover.xml> <floor-percent>
+ * Usage: php tools/coverage_gate.php <clover.xml> <floor-percent> [<plugin-clover.xml>]
+ *
+ * With a third argument the plugin's part of the report is written there as a Clover file of its
+ * own, with repository-relative paths (classes/config_manager.php), for the coverage service
+ * (#123): the same files and counters the floor is measured on, nothing of Moodle, STACK or the
+ * tests. The input is validated as Clover first; a malformed report fails, it is not skipped.
  *
  * @package    local_stackmatheditor
  * @copyright  2026 Ralf Erlebach
@@ -37,13 +42,14 @@ if (PHP_SAPI !== 'cli') {
     exit(1);
 }
 
-if ($argc < 3) {
-    fwrite(STDERR, "Usage: coverage_gate.php <clover.xml> <floor-percent>\n");
+if ($argc < 3 || !is_numeric($argv[2])) {
+    fwrite(STDERR, "Usage: coverage_gate.php <clover.xml> <floor-percent> [<plugin-clover.xml>]\n");
     exit(1);
 }
 
 $reportfile = $argv[1];
 $floor = (float) $argv[2];
+$outfile = $argv[3] ?? null;
 
 if (!is_readable($reportfile)) {
     fwrite(STDERR, "Clover report not readable: $reportfile\n");
@@ -53,6 +59,12 @@ if (!is_readable($reportfile)) {
 $xml = simplexml_load_file($reportfile);
 if ($xml === false) {
     fwrite(STDERR, "Clover report could not be parsed.\n");
+    exit(1);
+}
+// Clover: <coverage generated=".."><project timestamp=".."> with <file name=".."><line ../>
+// <metrics statements=".." coveredstatements=".."/></file> directly or inside <package>.
+if ($xml->getName() !== 'coverage' || !isset($xml->project)) {
+    fwrite(STDERR, "Not a Clover report: the root must be <coverage> with a <project>.\n");
     exit(1);
 }
 
@@ -81,18 +93,25 @@ echo "Component: $component (path filter: $needle)\n";
 
 $covered = 0;
 $total = 0;
+$files = [];
 foreach ($xml->xpath('//file') as $file) {
     $name = (string) $file['name'];
     // Restricted to this plugin: qtype_stack and core are installed alongside it, but their
     // tests do not run in this job. Counting their statements would put uncovered code in the
     // denominator and make the figure meaningless. Test files are excluded as well - they are the
     // instrument, not the subject.
-    if (strpos($name, $needle) === false || strpos($name, '/tests/') !== false) {
+    $pos = strpos($name, $needle);
+    if ($pos === false || strpos($name, '/tests/') !== false) {
         continue;
     }
     $metrics = $file->metrics;
+    if (!isset($metrics['statements'], $metrics['coveredstatements'])) {
+        fwrite(STDERR, "Not a Clover report: $name has no statement counters.\n");
+        exit(1);
+    }
     $total += (int) $metrics['statements'];
     $covered += (int) $metrics['coveredstatements'];
+    $files[substr($name, $pos + strlen($needle))] = $file;
 }
 
 if ($total === 0) {
@@ -101,5 +120,40 @@ if ($total === 0) {
 }
 
 $pct = round($covered / $total * 100, 2);
-printf("Line coverage (this plugin only): %s%% (%d/%d), floor %s%%\n", $pct, $covered, $total, $floor);
+$summary = sprintf(
+    "Line coverage (this plugin only): %s%% (%d/%d) in %d files, floor %s%%\n",
+    $pct,
+    $covered,
+    $total,
+    count($files),
+    $floor
+);
+echo $summary;
+
+if ($outfile !== null) {
+    // The plugin's files with repository-relative names, sorted; their <line> entries and
+    // <metrics> as measured. The project metrics are the sums the floor was measured on.
+    ksort($files);
+    $out = new DOMDocument('1.0', 'UTF-8');
+    $out->formatOutput = true;
+    $coverage = $out->appendChild($out->createElement('coverage'));
+    $coverage->setAttribute('generated', (string) ($xml['generated'] ?? time()));
+    $project = $coverage->appendChild($out->createElement('project'));
+    $project->setAttribute('timestamp', (string) ($xml->project['timestamp'] ?? time()));
+    $project->setAttribute('name', $component);
+    foreach ($files as $relative => $file) {
+        $node = $out->importNode(dom_import_simplexml($file), true);
+        $node->setAttribute('name', $relative);
+        $project->appendChild($node);
+    }
+    $metrics = $project->appendChild($out->createElement('metrics'));
+    $metrics->setAttribute('files', (string) count($files));
+    $metrics->setAttribute('statements', (string) $total);
+    $metrics->setAttribute('coveredstatements', (string) $covered);
+    if ($out->save($outfile) === false) {
+        fwrite(STDERR, "Could not write $outfile.\n");
+        exit(1);
+    }
+    echo "Plugin report: $outfile (" . count($files) . " files, repository-relative paths)\n";
+}
 exit($pct < $floor ? 1 : 0);

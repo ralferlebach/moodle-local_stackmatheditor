@@ -236,6 +236,10 @@ final class configure_capability_test extends \advanced_testcase {
     public function test_adaptivequiz_navigation_link(): void {
         global $CFG;
         if (!file_exists($CFG->dirroot . '/mod/adaptivequiz/version.php')) {
+            // The CI cell that installs AdaptiveQuiz sets this (#111): there the branch must run.
+            if (getenv('SME_REQUIRE_ADAPTIVEQUIZ') === '1') {
+                $this->fail('SME_REQUIRE_ADAPTIVEQUIZ=1, but mod_adaptivequiz is not installed');
+            }
             $this->markTestSkipped('mod_adaptivequiz is not installed on this site');
         }
         set_config('enabled', 3, 'local_stackmatheditor');
@@ -243,23 +247,46 @@ final class configure_capability_test extends \advanced_testcase {
         $this->setAdminUser();
         $generator = $this->getDataGenerator();
         $questions = $generator->get_plugin_generator('core_question');
-        $context = \context_course::instance($this->course->id);
-        $withstack = $questions->create_question_category(['contextid' => $context->id]);
-        $without = $questions->create_question_category(['contextid' => $context->id]);
-        $questions->create_question('stack', 'test3', ['category' => $withstack->id]);
+        // Up to 2.5, mod_adaptivequiz names question categories; 2.6 (Moodle 5.x) links whole
+        // question banks (#111): each pool is then a question bank module of its own.
+        global $DB;
+        $itembank = $DB->get_manager()->table_exists('adaptivequiz_qbank');
+        $category = function () use ($generator, $questions, $itembank): \stdClass {
+            if ($itembank) {
+                $qbank = $generator->create_module('qbank', ['course' => $this->course->id]);
+                $contextid = \context_module::instance($qbank->cmid)->id;
+            } else {
+                $contextid = \context_course::instance($this->course->id)->id;
+            }
+            return $questions->create_question_category(['contextid' => $contextid]);
+        };
+        $withstack = $category();
+        $without = $category();
+        $stackquestion = $questions->create_question('stack', 'test3', ['category' => $withstack->id]);
         $questions->create_question('truefalse', null, ['category' => $without->id]);
 
-        $make = function (array $pool): \stdClass {
+        $make = function (array $pool) use ($itembank): \stdClass {
             $instance = $this->getDataGenerator()->create_module('adaptivequiz', [
                 'course' => $this->course->id,
-                'questionpool' => $pool,
+                'questionpool' => array_map(fn($c) => (int) $c->id, $pool),
             ]);
+            if ($itembank) {
+                foreach ($pool as $cat) {
+                    $this->getDataGenerator()->get_plugin_generator('mod_adaptivequiz')->create_link_with_question_bank([
+                        'adaptivequizid' => $instance->id,
+                        'qbankcontextid' => $cat->contextid,
+                    ]);
+                }
+            }
             return get_coursemodule_from_instance('adaptivequiz', $instance->id);
         };
-        $stackcm = $make([(int) $withstack->id]);
-        $plaincm = $make([(int) $without->id]);
+        $stackcm = $make([$withstack]);
+        $plaincm = $make([$without]);
         $this->assertTrue(quiz_helper::adaptivequiz_has_stack_questions((int) $stackcm->instance));
         $this->assertFalse(quiz_helper::adaptivequiz_has_stack_questions((int) $plaincm->instance));
+        // The preview context (#111): a question belongs to the adaptive quiz whose pool holds it.
+        $this->assertTrue(quiz_helper::question_belongs_to_cm((int) $stackcm->id, (int) $stackquestion->id));
+        $this->assertFalse(quiz_helper::question_belongs_to_cm((int) $plaincm->id, (int) $stackquestion->id));
 
         $teacher = $this->enrol('editingteacher');
         $this->setUser($teacher);

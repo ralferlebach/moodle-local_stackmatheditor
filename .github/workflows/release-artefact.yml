@@ -35,10 +35,12 @@ on:
         required: false
         default: ''
 
+# Least privilege (#124): read for every job; the publish job alone gets what it needs to create
+# the release and to remove the internal artefact (contents: write, actions: write).
 permissions:
-  contents: write
-  actions: write
+  contents: read
   checks: read
+  actions: read
 
 concurrency:
   group: release-artefact-${{ github.ref }}
@@ -62,17 +64,24 @@ jobs:
 
     steps:
       - name: Check out the repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          persist-credentials: false
           path: plugin
           fetch-depth: 0
 
       - name: Move to the ref this release is built from
         id: ref
+        env:
+          REF_REQUESTED: ${{ github.event.inputs.ref || github.ref }}
         run: |
           cd plugin
-          ref="${{ github.event.inputs.ref || github.ref }}"
-          if ! resolved=$(git rev-parse --verify --quiet "${ref}^{commit}"); then
+          # The requested ref is data (#124, OSPS-BR-01.01): it reaches the shell through the
+          # environment, never as script text, and only a plain tag, branch or commit name is
+          # resolved - no option (leading "-"), no revision syntax (~ ^ : @{ ..), no whitespace.
+          ref="${REF_REQUESTED}"
+          bash .github/tools/valid-ref.sh "$ref" || exit 1
+          if ! resolved=$(git rev-parse --verify --quiet --end-of-options "${ref}^{commit}"); then
             echo "'$ref' laesst sich in diesem Repository nicht aufloesen."
             git tag --list | tail -10
             exit 1
@@ -85,14 +94,17 @@ jobs:
         if: ${{ startsWith(github.ref, 'refs/tags/') }}
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_SHA: ${{ github.sha }}
+          GH_REPOSITORY: ${{ github.repository }}
+          GH_JOB: ${{ github.job }}
         run: |
           # The commit that was tested must be the commit that was tagged. Only conclusions
           # count, so a run still in progress is not a pass; this job is excluded, or it would
           # wait for itself.
-          sha="${{ github.sha }}"
+          sha="${GH_SHA}"
           runs=$(gh api --paginate \
-            "repos/${{ github.repository }}/commits/$sha/check-runs" \
-            --jq '.check_runs[] | select(.name != "${{ github.job }}") | [.name, .status, (.conclusion // "pending")] | @tsv')
+            "repos/${GH_REPOSITORY}/commits/$sha/check-runs" \
+            --jq '.check_runs[] | select(.name != $ENV.GH_JOB) | [.name, .status, (.conclusion // "pending")] | @tsv')
           if [ -z "$runs" ]; then
             echo "Fuer diesen Commit gibt es keine Check-Runs - nicht veroeffentlichen."
             exit 1
@@ -115,20 +127,22 @@ jobs:
         if: ${{ startsWith(github.ref, 'refs/tags/') }}
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPOSITORY: ${{ github.repository }}
+          GH_SHA: ${{ github.sha }}
         run: |
           # Check-runs only list what ran. The gates the release needs - main CI, Playwright on
           # 4.5 and 5.3, NVDA, k6, JMeter - and the release evidence have to have run on exactly
           # this commit, finished, and be green. The gates are checked directly, not only through
           # the evidence: an evidence run made before they finished proves nothing.
           rc=0
-          bash plugin/.github/required-runs.sh "${{ github.repository }}" "${{ github.sha }}" release-evidence.yml || rc=$?
+          bash plugin/.github/required-runs.sh "${GH_REPOSITORY}" "${GH_SHA}" release-evidence.yml || rc=$?
           if [ "$rc" -ne 0 ]; then
-            echo "Starten Sie die fehlenden Workflows auf ${{ github.sha }}, warten Sie sie ab und taggen Sie danach erneut."
+            echo "Starten Sie die fehlenden Workflows auf ${GH_SHA}, warten Sie sie ab und taggen Sie danach erneut."
             exit 1
           fi
 
       - name: Set up PHP
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.3'
           coverage: none
@@ -179,15 +193,18 @@ jobs:
 
       - name: Check the version number against the tagged commit
         if: ${{ startsWith(github.ref, 'refs/tags/') }}
+        env:
+          STEPS_VERSION_OUTPUTS_VERSION: ${{ steps.version.outputs.version }}
+          GH_SHA: ${{ github.sha }}
         run: |
           # Checked, not written: rewriting version.php here would put a number in the ZIP that
           # no commit contains. Unlike mod_vimipad the build number may be older than the
           # tagged commit - a release can be finished and tagged a day after its build number
           # was set - but never newer: a date in the future would make every later build look
           # like a downgrade.
-          version="${{ steps.version.outputs.version }}"
+          version="${STEPS_VERSION_OUTPUTS_VERSION}"
           versiondate="${version:0:8}"
-          commitdate=$(git -C plugin log -1 --format=%cd --date=format:%Y%m%d "${{ github.sha }}")
+          commitdate=$(git -C plugin log -1 --format=%cd --date=format:%Y%m%d "${GH_SHA}")
           if [ "$versiondate" -gt "$commitdate" ]; then
             echo "version.php traegt $versiondate, der getaggte Commit stammt vom $commitdate."
             exit 1
@@ -235,20 +252,25 @@ jobs:
 
       - name: Build the ZIP
         id: zip
+        env:
+          STEPS_VERSION_OUTPUTS_RELEASE: ${{ steps.version.outputs.release }}
+          STEPS_VERSION_OUTPUTS_VERSION: ${{ steps.version.outputs.version }}
         run: |
           # git archive honours .gitattributes export-ignore, so this archive and the one
           # GitHub generates for a tag contain the same files.
           mkdir -p dist
           git -C plugin archive --format=tar --prefix=stackmatheditor/ HEAD | tar -x -C dist
-          name="moodle-local_stackmatheditor-${{ steps.version.outputs.release }}-${{ steps.version.outputs.version }}.zip"
+          name="moodle-local_stackmatheditor-${STEPS_VERSION_OUTPUTS_RELEASE}-${STEPS_VERSION_OUTPUTS_VERSION}.zip"
           (cd dist && zip -qr "../$name" stackmatheditor)
           sha256sum "$name" | tee "$name.sha256"
           echo "name=$name" >> "$GITHUB_OUTPUT"
           unzip -l "$name" | tail -2
 
       - name: Refuse to publish a ZIP with development files or unexpected languages
+        env:
+          STEPS_ZIP_OUTPUTS_NAME: ${{ steps.zip.outputs.name }}
         run: |
-          name="${{ steps.zip.outputs.name }}"
+          name="${STEPS_ZIP_OUTPUTS_NAME}"
           # English, and the German pack this plugin maintains itself (language_strings_test
           # keeps the two in step). Anything else comes from AMOS.
           if unzip -Z1 "$name" | grep -v '/$' | grep -P '/lang/(?!en/|de/)[a-z]'; then
@@ -262,10 +284,12 @@ jobs:
           echo "Keine Fremdartefakte im Archiv."
 
       - name: Refuse to publish an archive with the wrong root directory
+        env:
+          STEPS_ZIP_OUTPUTS_NAME: ${{ steps.zip.outputs.name }}
         run: |
           # Moodle installs by the root folder: exactly one, named after the plugin.
           # core\update\validator rejects anything else with rootdirinvalid.
-          roots=$(unzip -Z1 "${{ steps.zip.outputs.name }}" | cut -d/ -f1 | sort -u)
+          roots=$(unzip -Z1 "${STEPS_ZIP_OUTPUTS_NAME}" | cut -d/ -f1 | sort -u)
           if [ "$(echo "$roots" | wc -l)" != "1" ] || [ "$roots" != "stackmatheditor" ]; then
             echo "Das Archiv muss genau ein Wurzelverzeichnis 'stackmatheditor' haben. Gefunden:"
             echo "$roots" | sed 's/^/  /'
@@ -274,6 +298,8 @@ jobs:
           echo "Wurzelverzeichnis: stackmatheditor"
 
       - name: Refuse to publish without the files a site needs at runtime
+        env:
+          STEPS_ZIP_OUTPUTS_NAME: ${{ steps.zip.outputs.name }}
         run: |
           missing=""
           for path in \
@@ -295,11 +321,13 @@ jobs:
             stackmatheditor/classes/privacy/provider.php \
             stackmatheditor/styles.css \
             stackmatheditor/amd/build/mathquill_init.min.js \
+            stackmatheditor/amd/build/freetext_tiny.min.js \
+            stackmatheditor/amd/build/tiny_plugin.min.js \
             stackmatheditor/thirdparty/mathquill/mathquill.min.js \
             stackmatheditor/thirdparty/mathquill/mathquill.css \
             stackmatheditor/docs/CHANGES.md
           do
-            if ! unzip -l "${{ steps.zip.outputs.name }}" | grep -qF " $path"; then
+            if ! unzip -l "${STEPS_ZIP_OUTPUTS_NAME}" | grep -qF " $path"; then
               missing="$missing $path"
             fi
           done
@@ -308,17 +336,26 @@ jobs:
             exit 1
           fi
           echo "Alle Pflichtdateien im Archiv vorhanden."
+          # #108: one component. A second version.php would be a second plugin.
+          extra=$(unzip -Z1 "${STEPS_ZIP_OUTPUTS_NAME}" | grep '/version\.php$' | grep -vx 'stackmatheditor/version.php' || true)
+          if [ -n "$extra" ]; then
+            echo "Das Archiv enthält eine weitere Plugin-Komponente: $extra"
+            exit 1
+          fi
 
       # Reported for the release notes, not enforced (#99): the maturity is the maintainer's
       # declaration, not a test result.
       - name: Declared maturity
+        env:
+          STEPS_VERSION_OUTPUTS_RELEASE: ${{ steps.version.outputs.release }}
+          STEPS_VERSION_OUTPUTS_MATURITY: ${{ steps.version.outputs.maturity }}
         run: |
-          echo "Release ${{ steps.version.outputs.release }}, maturity ${{ steps.version.outputs.maturity }}" \
+          echo "Release ${STEPS_VERSION_OUTPUTS_RELEASE}, maturity ${STEPS_VERSION_OUTPUTS_MATURITY}" \
             "(200 = MATURITY_STABLE)." | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Keep the artefact for the install check
         id: intern
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: intern-pruefpaket
           path: |
@@ -327,8 +364,13 @@ jobs:
           retention-days: 7
 
       - name: Say where the archive is
+        env:
+          STEPS_ZIP_OUTPUTS_NAME: ${{ steps.zip.outputs.name }}
+          STEPS_VERSION_OUTPUTS_VERSION: ${{ steps.version.outputs.version }}
+          STEPS_VERSION_OUTPUTS_RELEASE: ${{ steps.version.outputs.release }}
+          STEPS_REF_OUTPUTS_RESOLVED: ${{ steps.ref.outputs.resolved }}
         run: |
-          name="${{ steps.zip.outputs.name }}"
+          name="${STEPS_ZIP_OUTPUTS_NAME}"
           sum=$(cut -d' ' -f1 < "$name.sha256")
           {
             echo "## Release-Artefakt"
@@ -337,9 +379,9 @@ jobs:
             echo "|---|---|"
             echo "| Datei | \`$name\` |"
             echo "| SHA-256 | \`$sum\` |"
-            echo "| Version | ${{ steps.version.outputs.version }} |"
-            echo "| Release | ${{ steps.version.outputs.release }} |"
-            echo "| Commit | \`${{ steps.ref.outputs.resolved }}\` |"
+            echo "| Version | ${STEPS_VERSION_OUTPUTS_VERSION} |"
+            echo "| Release | ${STEPS_VERSION_OUTPUTS_RELEASE} |"
+            echo "| Commit | \`${STEPS_REF_OUTPUTS_RESOLVED}\` |"
             echo
             echo "Nach den Pruefjobs liegt \`$name\` unten unter **Artifacts** -"
             echo "direkt installierbar, ohne zusaetzliche ZIP-Huelle."
@@ -373,8 +415,9 @@ jobs:
       # Only the helper scripts (site build, smoke, concurrency), from the very commit the archive
       # was built from. The plugin itself comes from the ZIP and nowhere else.
       - name: Check out the helper scripts
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          persist-credentials: false
           ref: ${{ needs.artefact.outputs.resolved }}
           path: helpers
           sparse-checkout: |
@@ -384,7 +427,7 @@ jobs:
             tests/upgrade
 
       - name: Set up PHP
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.3'
           extensions: pgsql, zip, gd, intl, soap, mbstring, curl, xml, exif
@@ -392,7 +435,7 @@ jobs:
           coverage: none
 
       - name: Download the release ZIP
-        uses: actions/download-artifact@v6
+        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
         with:
           name: intern-pruefpaket
           path: artefact
@@ -510,8 +553,9 @@ jobs:
       DB_TYPE: ${{ matrix.database }}
     steps:
       - name: Check out the helper scripts
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          persist-credentials: false
           ref: ${{ needs.artefact.outputs.resolved }}
           path: helpers
           sparse-checkout: |
@@ -519,7 +563,7 @@ jobs:
             tests/upgrade
 
       - name: Set up PHP
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.3'
           extensions: pgsql, mysqli, zip, gd, intl, soap, mbstring, curl, xml, exif
@@ -527,7 +571,7 @@ jobs:
           coverage: none
 
       - name: Download the release ZIP
-        uses: actions/download-artifact@v6
+        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
         with:
           name: intern-pruefpaket
           path: artefact
@@ -603,14 +647,15 @@ jobs:
         options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 3
     steps:
       - name: Check out the helper scripts
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          persist-credentials: false
           ref: ${{ needs.artefact.outputs.resolved }}
           path: helpers
           sparse-checkout: .github
 
       - name: Download the release ZIP
-        uses: actions/download-artifact@v6
+        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
         with:
           name: intern-pruefpaket
           path: artefact
@@ -623,7 +668,7 @@ jobs:
           mv unpacked/stackmatheditor plugin
 
       - name: Set up PHP
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.3'
           extensions: pgsql, zip, gd, intl, soap, mbstring, curl, xml, exif
@@ -631,9 +676,12 @@ jobs:
           coverage: none
 
       - name: Set up Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '22'
+          # No cache in the release lane (#124): what is published must not depend on a cache
+          # another run could have written.
+          package-manager-cache: false
 
       - name: Install Maxima (STACK CAS)
         run: bash helpers/.github/install-maxima.sh
@@ -674,9 +722,14 @@ jobs:
     name: Publish the release
     needs: [artefact, install, upgrade, archive-tests]
     runs-on: ubuntu-24.04
+    # The only job that writes: the release (contents) and the removal of the internal artefact
+    # (actions). It runs no code from the repository - it downloads the tested ZIP and publishes it.
+    permissions:
+      contents: write
+      actions: write
     steps:
       - name: Download the release ZIP
-        uses: actions/download-artifact@v6
+        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
         with:
           name: intern-pruefpaket
 
@@ -684,14 +737,14 @@ jobs:
       # second ZIP - the nested archive browsers flagged as malware. The input needs
       # upload-artifact v7.
       - name: Offer the plugin package
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: ${{ needs.artefact.outputs.name }}
           archive: false
           retention-days: 30
 
       - name: Offer its checksum
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: ${{ needs.artefact.outputs.name }}.sha256
           archive: false
@@ -700,16 +753,18 @@ jobs:
       - name: Remove the internal copy
         env:
           GH_TOKEN: ${{ github.token }}
+          NEEDS_ARTEFACT_OUTPUTS_INTERNID: ${{ needs.artefact.outputs.internid }}
+          GH_REPOSITORY: ${{ github.repository }}
         run: |
-          id="${{ needs.artefact.outputs.internid }}"
+          id="${NEEDS_ARTEFACT_OUTPUTS_INTERNID}"
           if [ -n "$id" ]; then
-            gh api --method DELETE "repos/${{ github.repository }}/actions/artifacts/$id"
+            gh api --method DELETE "repos/${GH_REPOSITORY}/actions/artifacts/$id"
             echo "Internes Pruefpaket entfernt."
           fi
 
       - name: Publish the release
         if: ${{ startsWith(github.ref, 'refs/tags/') }}
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           files: |
             ${{ needs.artefact.outputs.name }}

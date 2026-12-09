@@ -128,6 +128,17 @@ define([
     }
 
     /**
+     * May a callback that runs after creation still touch this input? Not once it has left the
+     * page (a replaced question fragment) or became read-only or disabled (#112).
+     *
+     * @param {HTMLElement} el Input.
+     * @returns {boolean} True while the input is attached and editable.
+     */
+    function attachedAndEditable(el) {
+        return $.contains(document.documentElement, el) && !el.readOnly && !el.disabled;
+    }
+
+    /**
      * Sync MathQuill to hidden input.
      *
      * @param {Object} mqField MathQuill field.
@@ -552,6 +563,9 @@ define([
         });
 
         rows.push(row);
+        if (rows.$tb) {
+            toolbar.bindTypedStructures(row.mqField, rows.$tb);
+        }
 
         if (row.prefilling) {
             setTimeout(function() {
@@ -718,6 +732,8 @@ define([
      * @param {Object} ctx Shared context.
      */
     function initField(input, ctx) {
+        // The input element itself, not a selector string (#122).
+        // nosemgrep: jquery-insecure-selector
         var $input = $(input);
 
         if (skipField($input, ctx)) {
@@ -751,8 +767,10 @@ define([
             commaDecimal: commaDecimal,
             defs: ctx.defs,
             variableMode: varMode,
-            // #106: a typed "×" is the cross product only where the question offers it.
-            crossProduct: !!(config && config.vector_products)
+            // #106: the cross product button writes \times only where the question offers it.
+            crossProduct: !!(config && config.vector_products),
+            // #106: the micro sign is a unit prefix only in a STACK units input.
+            units: inputType === 'units'
         };
 
         // Build editor wrapper.
@@ -784,6 +802,8 @@ define([
         // Insert BEFORE the input, keep input in
         // its original DOM position so STACK's
         // validation feedback stays correctly placed.
+        // A jQuery element, not a string (#122).
+        // nosemgrep: jquery-insecure-method
         $input.before($wrap);
         Toggle.hideOriginal($input[0]);
         $input.attr('data-sme-init', '1');
@@ -812,6 +832,8 @@ define([
 
         if (systemParts) {
             var rows = [];
+            // Each row's field routes typed template symbols to this toolbar (#106).
+            rows.$tb = $tb;
             var $systemWrap = $('<div>').addClass('sme-system-wrap');
             var $brace = $('<div>').addClass('sme-system-brace')
                 .append($('<span>').addClass('sme-system-brace-top'))
@@ -925,6 +947,9 @@ define([
             // rows have settled (two ticks, as for the single-line pre-fill).
             setTimeout(function() {
                 setTimeout(function() {
+                    if (!attachedAndEditable($input[0])) {
+                        return;
+                    }
                     systemToggle.apply(
                         mayToggleEditor(ctx, slot) ? !Toggle.startsOff() : true,
                         true
@@ -1080,6 +1105,50 @@ define([
         $input[0].addEventListener('change', adoptExternalValue);
 
         /**
+         * May a callback that runs after creation still touch this field? (#112)
+         *
+         * @returns {boolean} True while the field is attached and editable.
+         */
+        function mayWriteLate() {
+            return attachedAndEditable($input[0]);
+        }
+
+        /**
+         * Show a value that reached the input without an event during the pre-fill (#112 AK04).
+         *
+         * Into the editor only: the input already holds the value and keeps it, no event is
+         * raised and nothing is written back.
+         *
+         * @param {string} value The input's current value.
+         */
+        function adoptLateValue(value) {
+            if (editorHidden()) {
+                lastwritten = value;
+                return;
+            }
+            ctx.dbg('Late external value on ' + ($input.attr('name') || '') + ': "' + value + '"');
+            prefilling = true;
+            adopting = true;
+            try {
+                if (value && value.trim()) {
+                    prefill(mqField, value, ctx.defs, varMode, ctx.dbg);
+                } else {
+                    mqField.latex('');
+                }
+                markShown();
+                if ($input.val() !== value) {
+                    $input.val(value);
+                }
+                lastwritten = value;
+            } finally {
+                adopting = false;
+            }
+            setTimeout(function() {
+                prefilling = false;
+            }, 0);
+        }
+
+        /**
          * Does the input hold a value this editor was given but could not show?
          *
          * A single-line editor cannot display everything a script may write into the input - a
@@ -1133,6 +1202,8 @@ define([
 
         // Check / Submit send the visible state: the editor's while it is on, the input's own
         // while it is off (#100).
+        // A typed integral sign starts the integral template where the toolbar offers it (#106).
+        toolbar.bindTypedStructures(mqField, $tb);
         Bridge.register(writeEditorState, $input[0]);
         Bridge.guardStaleValidation($input[0]);
 
@@ -1142,6 +1213,9 @@ define([
         // Apply the remembered choice after the pre-fill has settled, so that switching off
         // right away still hands the answer over correctly.
         setTimeout(function() {
+            if (!mayWriteLate()) {
+                return;
+            }
             // Without the permission the editor stays as the author configured it, whatever
             // the browser remembers.
             toggle.apply(mayToggle ? !Toggle.startsOff() : true, true);
@@ -1165,6 +1239,11 @@ define([
         // produce a slightly different Maxima string.
         if (initialMaxima && initialMaxima.trim()) {
             setTimeout(function() {
+                if (!mayWriteLate()) {
+                    prefilling = false;
+                    initialPending = false;
+                    return;
+                }
                 // The value now, not the one at creation: a late external write wins.
                 var raw = currentValue($input[0]);
                 // Write the pre-filled LaTeX into the MathQuill field.
@@ -1182,20 +1261,35 @@ define([
                 // still suppressed before normal user-edit handling resumes.
                 setTimeout(function() {
                     prefilling = false;
+                    if (!mayWriteLate()) {
+                        return;
+                    }
+                    // The value the retry works from is the one the input holds now (#112 AK04).
+                    // Somebody may have written between the two ticks - with an event, which
+                    // adoptExternalValue() took, or without one. Either way that value is the
+                    // answer; the snapshot from the first tick must never be put back over it.
+                    var now = currentValue($input[0]);
                     // Final consistency check: if MathQuill is still empty at
                     // this point (e.g. latex() silently failed), try once more.
-                    if (raw && raw.trim() && !mqField.latex().trim()) {
-                        ctx.dbg('Pre-fill retry for: ' + raw);
+                    if (now && now.trim() && !mqField.latex().trim()) {
+                        ctx.dbg('Pre-fill retry for: ' + now);
                         prefilling = true;
-                        prefill(mqField, raw,
+                        prefill(mqField, now,
                             ctx.defs, varMode, ctx.dbg);
                         markShown();
-                        if ($input.val() !== raw) {
-                            $input.val(raw);
+                        // Only undo what MathQuill's own edit events may have written meanwhile;
+                        // the input keeps the value it held a moment ago.
+                        if ($input.val() !== now) {
+                            $input.val(now);
                         }
+                        lastwritten = now;
                         setTimeout(function() {
                             prefilling = false;
                         }, 0);
+                    } else if (now !== raw && now !== lastwritten) {
+                        // Changed without an event since the first tick and the editor shows
+                        // something else: take the new value into the editor, write nothing out.
+                        adoptLateValue(now);
                     }
                 }, 0);
             }, 0);

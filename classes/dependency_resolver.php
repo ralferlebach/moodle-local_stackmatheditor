@@ -119,9 +119,9 @@ class dependency_resolver {
     /**
      * Status of one requirement.
      *
-     * @param array $requirement Requirement with 'type' and 'package'.
+     * @param array<mixed> $requirement Requirement with 'type' and 'package'.
      * @param string|null $variables Question variables, or null when unknown.
-     * @return array Requirement plus 'status' and 'instruction'.
+     * @return array<mixed> Requirement plus 'status' and 'instruction'.
      */
     public static function check_requirement(array $requirement, ?string $variables): array {
         $type = $requirement['type'] ?? '';
@@ -162,9 +162,9 @@ class dependency_resolver {
      * All requirements have to be met; a group without requirements is always available.
      *
      * @param string $group Group key.
-     * @param array $requires Requirements of the group.
+     * @param array<mixed> $requires Requirements of the group.
      * @param string|null $variables Question variables, or null when unknown.
-     * @return array Status object: group, available, unknown and the checked requirements.
+     * @return array<mixed> Status object: group, available, unknown and the checked requirements.
      */
     public static function check_group(string $group, array $requires, ?string $variables): array {
         $requirements = [];
@@ -194,7 +194,7 @@ class dependency_resolver {
      * Status of every group that declares requirements.
      *
      * @param int $questionid Question id, or 0 when it cannot be determined.
-     * @return array Group key => status object. Groups without requirements are not listed.
+     * @return array<mixed> Group key => status object. Groups without requirements are not listed.
      */
     public static function get_group_status(int $questionid): array {
         $variables = self::get_question_variables($questionid);
@@ -218,7 +218,7 @@ class dependency_resolver {
      * execute, and never sees why.
      *
      * @param int $questionid Question id, or 0 when it cannot be determined.
-     * @return array Group keys to hide.
+     * @return array<mixed> Group keys to hide.
      */
     public static function get_unavailable_groups(int $questionid): array {
         $hidden = [];

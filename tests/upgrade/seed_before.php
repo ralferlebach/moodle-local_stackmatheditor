@@ -84,7 +84,13 @@ $older = $insert((int) $quiza->id, 7001, ['_enabled' => true, 'basic_operators' 
 $newer = $insert((int) $quiza->id, 7001, ['_enabled' => false, 'basic_operators' => true], $now);
 $insert(0, 7002, ['trigonometry' => true], $now);
 $insert((int) $quizb->id, null, ['_enabled' => true], $now);
-$insert(987654, 7003, ['_enabled' => true], $now);
+// A row of a course module that never existed: only a release before 2026100800 could leave one
+// (it had no delete observer and no orphan cleanup). The release moodle.org serves as 1.3.0 is
+// build 2026100800, which has both; seeding the row there would test a state no such site has.
+$legacy = (int) $before < 2026100800;
+if ($legacy) {
+    $insert(987654, 7003, ['_enabled' => true], $now);
+}
 
 // Quiz B deleted while the previous release is installed: before 2026100800 nothing removed its
 // configuration.
@@ -99,6 +105,7 @@ $state = [
     'older' => $older,
     'newer' => $newer,
     'leftover' => $leftover,
+    'before' => (int) $before,
 ];
 file_put_contents($CFG->dataroot . '/sme-upgrade-state.json', json_encode($state));
 

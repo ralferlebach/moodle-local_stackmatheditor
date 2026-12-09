@@ -54,6 +54,8 @@ temp/
 # Dependencies
 /vendor/
 node_modules/
+# The CI-only SAST tools, installed from .github/sast/composer.lock (#121).
+/.github/sast/vendor/
 
 # Frontend build artifacts
 /dist/

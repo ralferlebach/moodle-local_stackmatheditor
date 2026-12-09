@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<quiz>
+<question type="stack">
+    <name>
+      <text>GeoGebra - angle in radians (local applet)</text>
+    </name>
+    <questiontext format="html">
+      <text><![CDATA[[[comment]] #102 AK04: a local applet (no geogebra.org material) with an angle object phi in radians, watched into the input phi; A and B are remembered.[[/comment]]
+[[geogebra watch="phi" remember="A,B"]]
+ params["ggbBase64"]="UEsDBBQAAAAIAHOuiF0S3C/XvgEAAPkDAAAMAAAAZ2VvZ2VicmEueG1snVNNT+MwED1vf4XlO01SQFpVcRF7ZrmgRYjb1JkmBseObKdJ+fU7dprCwgpWe0lm7Dfvw3HKq7HVbI/OK2sEL5Y5Z2ikrZSpBe/D7uw7v9osyhptjVsHbGddC0Hwy4g8zaUOuk5wqcF7JTnrNIQIFnzgbPRqbewttOg7kHgnG2zhxkoIabwJoVtn2TAMy1loaV2dEaPPRl9ldb1d0puIWm284MdiTbx/TA/naW6V50X28PNm0jlTxgcwEjkFwV5qVSkw9wqHzeJb6dULskFVoRH8IqcYDaq6oYTn1GQRIa111d3BB2zZ+IjOCr6KwMNUF5dUewkaIwEtv9Y0XmbvFMtndAZ1JAZTa/xlVGB70II7iKgwTc0oUif3rpfxpFhQIVLTWfehsS5WFYS4EqNpbNEEFg4drXRWERfTsEXivuYpa2MHZrdPKCkfkeJpPzWvaT0bBY9Z0vOFQh6zTBJfiP34D7FVEiv+LiZt24KpmKELJPg9MVqXNJTp+sAgjwEZFFE68do+zBv9RHak+OB8P5HN1vovrO9Ae/zc3nX8qu/c9R9sdY363Fi6HCfdCP+3Q31rLHt7eWI//12bxW9QSwECHgMUAAAACABzrohdEtwv174BAAD5AwAADAAAAAAAAAABAAAApIEAAAAAZ2VvZ2VicmEueG1sUEsFBgAAAAABAAEAOgAAAOgBAAAAAA==";
+ params["width"]=400;
+ params["height"]=300;
+[[/geogebra]]
+<p>Move \(B\) so that the angle of \(\vec{AB}\) is \(\pi/4\).</p>
+<span class="sme-ggb-inputs">[[input:phi]][[validation:phi]] [[input:remember]][[validation:remember]]</span>]]></text>
+    </questiontext>
+    <generalfeedback format="html">
+      <text/>
+    </generalfeedback>
+    <defaultgrade>1</defaultgrade>
+    <penalty>0.1</penalty>
+    <hidden>0</hidden>
+    <idnumber/>
+    <stackversion>
+      <text>2024092500</text>
+    </stackversion>
+    <questionvariables>
+      <text>ta:%pi/4;</text>
+    </questionvariables>
+    <specificfeedback format="html">
+      <text><![CDATA[<p>[[feedback:prt1]]</p>]]></text>
+    </specificfeedback>
+    <questionnote format="html">
+      <text>angle</text>
+    </questionnote>
+    <questiondescription format="markdown">
+      <text>This is an example of a GeoGebra integrated question. This is the question outlined in the `GeoGebra` page of mathematical topics in the documentation. This can be found on your server at `[YOUR SERVER ADDRESS]/question/type/stack/doc/doc.php/Topics/GeoGebra.md` .</text>
+    </questiondescription>
+    <questionsimplify>1</questionsimplify>
+    <assumepositive>0</assumepositive>
+    <assumereal>0</assumereal>
+    <scientificnotation>*10</scientificnotation>
+    <multiplicationsign>dot</multiplicationsign>
+    <sqrtsign>1</sqrtsign>
+    <complexno>i</complexno>
+    <inversetrig>cos-1</inversetrig>
+    <logicsymbol>lang</logicsymbol>
+    <matrixparens>[</matrixparens>
+    <isbroken>0</isbroken>
+    <variantsselectionseed/>
+    <input>
+      <name>phi</name>
+      <type>algebraic</type>
+      <tans>ta</tans>
+      <boxsize>15</boxsize>
+      <strictsyntax>1</strictsyntax>
+      <insertstars>0</insertstars>
+      <syntaxhint/>
+      <syntaxattribute>0</syntaxattribute>
+      <forbidwords/>
+      <allowwords/>
+      <forbidfloat>0</forbidfloat>
+      <requirelowestterms>0</requirelowestterms>
+      <checkanswertype>0</checkanswertype>
+      <mustverify>1</mustverify>
+      <showvalidation>1</showvalidation>
+      <options>hideanswer</options>
+    </input>
+    <input>
+      <name>remember</name>
+      <type>string</type>
+      <tans><![CDATA[" "]]></tans>
+      <boxsize>15</boxsize>
+      <strictsyntax>1</strictsyntax>
+      <insertstars>0</insertstars>
+      <syntaxhint/>
+      <syntaxattribute>0</syntaxattribute>
+      <forbidwords/>
+      <allowwords/>
+      <forbidfloat>1</forbidfloat>
+      <requirelowestterms>0</requirelowestterms>
+      <checkanswertype>0</checkanswertype>
+      <mustverify>1</mustverify>
+      <showvalidation>1</showvalidation>
+      <options>hideanswer</options>
+    </input>
+    <prt>
+      <name>prt1</name>
+      <value>1.0000000</value>
+      <autosimplify>1</autosimplify>
+      <feedbackstyle>1</feedbackstyle>
+      <feedbackvariables>
+        <text/>
+      </feedbackvariables>
+      <node>
+        <name>0</name>
+        <description/>
+        <answertest>NumAbsolute</answertest>
+        <sans>phi</sans>
+        <tans>ta</tans>
+        <testoptions>0.001</testoptions>
+        <quiet>0</quiet>
+        <truescoremode>=</truescoremode>
+        <truescore>1</truescore>
+        <truepenalty/>
+        <truenextnode>-1</truenextnode>
+        <trueanswernote>prt1-1-T</trueanswernote>
+        <truefeedback format="html">
+          <text/>
+        </truefeedback>
+        <falsescoremode>=</falsescoremode>
+        <falsescore>0</falsescore>
+        <falsepenalty/>
+        <falsenextnode>-1</falsenextnode>
+        <falseanswernote>prt1-1-F</falseanswernote>
+        <falsefeedback format="html">
+          <text/>
+        </falsefeedback>
+      </node>
+    </prt>
+  </question>
+</quiz>

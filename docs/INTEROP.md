@@ -44,11 +44,33 @@ the fields. Green on Moodle 4.5 and 5.3 (Chromium).
 | JSXGraph, fast changes | the same | three drags without a pause on the custom board and on the `bind_point` board, then `[1,1]` typed into the editor and checked at once; afterwards the question is replaced in the page | the typed value goes out with the Check itself (`[1,1]` sent, stored, board restored); the custom field holds exactly what its serializer wrote last; after the replacement one flush per editor field and the editor shows the stored value |
 | GeoGebra `set`, `watch`, `remember`, two boards | STACK's minimal GeoGebra question; a second one watching a point into an algebraic input and remembering in a `geogebra` input | the applet's own API: `getValue` reads what `set` put in, `setCoords` moves the points (negative coordinates) | `set` brought the attempt's random gradient and intercept into the applet; the watched gradient is `-1/m`, the watched point a list; `remember` JSON in the string and the geogebra input; the reload restores the remembered points and the same variant; the line built from the `set` values is graded right on both boards, with the editor off and on |
 | GeoGebra that cannot load | the same, with every request to geogebra.org blocked | typing into the editor fields | the page, the editor and the submit work; request, stored step, reload and grading are the same with the editor off and on |
-| Parsons, reveal, adapt, STACK-JS, free text | STACK's samples (`interop/README.md`) | proof steps by double-click, chosen by their key; a grid cell by drag; reveal by answering true; the adapt button; the delayed adapt block; `a£b` into the string field that the STACK-JS script turns into `pound(a,b)` in a hidden algebraic field (its `change` event does not bubble); free text whose `[[ascii]]` extractor writes `x = 1` into a hidden algebraic field; the `[[hint]]` opened | the revealed editor is visible and usable; the STACK-JS and the extractor values are sent unchanged; the Parsons state is identical apart from its timestamp; same grading of all eight questions |
+| GeoGebra values (#102 AK04/AK05) | the same two boards | `7` typed into the watched field first, then the applet moves the points to float and negative coordinates (`A(-1.25,3.5)`, `A(0.75,-2.25)`); Check at once; reload; away to the quiz page and "Continue your attempt" | the applet's later write wins over the typed value - in the field and in the editor, no old flush puts `7` back; the watched point keeps `[0.75,-2.25]`; `remember` holds both objects A and B with their floats; sent, stored, reloaded and continued unchanged; the boards come back at the floats; nothing remembered before the first move (empty state); both boards graded right, editor off and on |
+| JSXGraph slider and focus (#103 AK02/AK13) | the binding demo | `-1.35` typed into the slider's field; a drag on the board with nothing focused | the slider follows the negative decimal value, `-1.35` is sent, the reload restores it; no editor takes the focus during a drag |
+| Parsons, reveal, adapt, STACK-JS, free text | STACK's samples (`interop/README.md`) | proof steps by real pointer drags in STACK's frame (`frameLocator().dragTo()`), chosen by their key, the second dropped onto the top edge of the first (#104 AK05); a grid cell by a real drag; reveal by answering true; the adapt button; the delayed adapt block; `a£b` into the string field that the STACK-JS script turns into `pound(a,b)` in a hidden algebraic field (its `change` event does not bubble); free text whose `[[ascii]]` extractor writes `x = 1` into a hidden algebraic field; the `[[hint]]` opened | the revealed editor is visible and usable; the editor shows the value STACK-JS wrote (asynchronously, from its iframe, with events that do not bubble - #104 AK08); the STACK-JS and the extractor values are sent unchanged; the proof order the drags made (`assume`, `contra`) is the order on the page, in the request and in the stored step; the Parsons state is identical apart from its timestamp; same grading of all eight questions |
+| GeoGebra angle in radians, a part of the page removed and put back (#102 AK04/AK06) | `interop/stack_geogebra_angle.xml` twice (a local applet `geogebra/angle.ggb`: points A, B, the angle `phi` of AB in radians, watched into `phi`; A and B remembered; no geogebra.org material) and an algebraic question | the applet's API moves B to (1,1) and (-1,1); the algebraic question's part leaves the page and comes back; then `a*b` typed into it; Check | the applet says pi/4 and 3pi/4, the fields hold those radians; sent, stored, reloaded and restored by the applet unchanged; board 1 graded right, board 2 wrong, with the editor off and on; after the part came back: one editor, no second flush registration, one value sent |
+| JSXGraph, one input for a point, a slider and a point (#103 AK05) | `interop/stack_jsxgraph_mixed_list.xml` (STACK's `bind_list_of(input, [A, s, B])`, a flat list) | real mouse drags of A, the slider handle and B | nothing written before the first move; the field holds `[[x,y],v,[x,y]]` with the board's own values; sent, stored, reloaded and restored by the board; graded; editor off and on. Lists of lists of objects are not something STACK binds (`bind_list_of` iterates a flat list) |
 
 The Jest matrix (`tests/jest/foreign_input_types_102_104.test.js`, 71 tests) covers the same
 decision for 13 explicit types x 4 name variants, the legacy markers, and a mixed page with
 submit, focus, events and the switch.
+
+PHPUnit (`tests/unit/stack_input_types_test.php`, #104 AK13): every input type the installed STACK
+offers is built and rendered by STACK's own factory; each carries its type in
+`data-stack-input-type` (json and parsons as `string`, as STACK marks them), the editor's type lists
+(`input_fields.js`, `textarea_fields.js`, free text) name only STACK types, every other type stays
+native, and what the question engine stores is the input's own name only. Drag, canvas and applet
+behaviour is not claimed by PHPUnit.
+
+`mod_geogebra` 3.7.6 (#102 AK07): `tests/playwright/plugins/geogebra-activity.spec.js` on a real
+activity, Moodle 4.5 and 5.3, editor on and off - save without submitting, come back, submit,
+stored attempt and grade the same.
+
+Write authority (#102 AK05): a field belongs to whoever wrote it last. A widget (GeoGebra `watch`,
+JSXGraph binding, STACK-JS) writes the field and fires its event; the editor adopts that value and
+shows it, and from then on sends it unchanged unless the student edits it in the editor. The
+editor writes the field only for an edit made in it (and on submit, its own latest edit); a flush
+whose value is older than the field's is dropped (#100). The free-text editors of #107/#108 follow
+the same rule (docs/FREETEXT-FORMULAS.md).
 
 ## Fixtures
 
@@ -79,10 +101,9 @@ reduced to their single question. Changes, so that a test can see and use them:
 
 ## Limits
 
-* Firefox is not tested here; the browser runs are Chromium (R6 in `docs/RESIDUAL-RISKS.md`).
-* `mod_geogebra` is proven only by the page gate above. A browser run on a `mod_geogebra`
-  activity needs that plugin installed on the test site, which was refused in this environment
-  (R5).
+* Firefox: the GeoGebra scenarios of `interop.spec.js` and the mod_geogebra activity (`plugins/geogebra-activity.spec.js`) ran locally in Firefox 155 (Playwright's build) on Moodle 4.5 and 5.3 (build 2026120801, `SME_BROWSER=firefox`); CI runs Chromium. Firefox reports a script load aborted by leaving the page as an error of that page; `collectErrors()` keeps those apart.
+* `mod_geogebra` runs locally on both versions (above); it is not part of the CI matrix (an
+  optional third-party plugin, R5).
 * GeoGebra angles and radians are not covered: the documented applet has no angle object, and
   `watch` can only listen to objects the applet defines. Polling: STACK reads the watched objects
   every 300 ms (`stackgeogebra.js`, "time based listening"); the test moves both points within one

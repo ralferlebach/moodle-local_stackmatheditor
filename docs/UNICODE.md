@@ -8,7 +8,7 @@ typographic variant must not make an answer the student built invalid.
 
 This page is the versioned inventory: every character of the plugin's mathematical space, what it
 means, and what happens to characters without a contract. The table itself is
-`amd/src/unicode_map.js`; the bundled MathQuill (0.10.1-sme.7) applies the same mapping while the
+`amd/src/unicode_map.js`; the bundled MathQuill (0.10.1-sme.8) applies the same mapping while the
 student types, so the editor shows an exponent, an index, a fraction or a root at once;
 `tests/jest/unicode_106.test.js` checks every character both ways (typed into the editor and as a
 character in the LaTeX) against the LaTeX the corresponding key or button writes.
@@ -19,7 +19,11 @@ character in the LaTeX) against the LaTeX the corresponding key or button writes
   operation is derived from the mere availability of a character.
 * No NFKC: it would turn `x²` into `x2`. Superscript and subscript characters are structure:
   typed one after another they are one exponent (`x¹²` → `x^12`, `x⁻¹` → `x^(-1)`) or one index
-  (`x₁₂` → `x_12`, the same name as `x_12`, not `x12`).
+  (`x₁₂` → `x_12`, the same name as `x_12`, not `x12`). An exponent written with the key directly
+  after such a run belongs to it (`x⁻^{1}` → `x^{-1}`). Nothing else is joined: exponents and
+  indices that were LaTeX already stay as they are, even when a Unicode character stands
+  elsewhere in the expression (`x^{2}^{3}+π` keeps both groups; re-audit 08.12.). ASCII and LaTeX
+  input comes back unchanged, and normalising twice gives the same result as once.
 * Characters without a contract are not guessed. They go to STACK unchanged, STACK rejects them in
   its own validation, and the editor shows a notice below the field that says why. The answer is
   not emptied, so nothing the student typed is lost.
@@ -42,7 +46,6 @@ character in the LaTeX) against the LaTeX the corresponding key or button writes
 | ≥ | U+2265 | `\ge` | `a≥b` → `a>= b` |
 | ≠ | U+2260 | `\ne` | `a≠b` → `a# b` |
 | ± | U+00B1 | `\pm` | `x±1` → `(x+1) nounor (x-1)` |
-| × | U+00D7 | `\times` | `a×b` → `see ×` |
 | ∓ | U+2213 | `\mp` | `x∓1` → `(x-1) nounor (x+1)` |
 | π | U+03C0 | `\pi` | `π` → `pi` |
 | ∞ | U+221E | `\infty` | `∞` → `inf` |
@@ -63,6 +66,7 @@ character in the LaTeX) against the LaTeX the corresponding key or button writes
 | ⇒ | U+21D2 | `\Rightarrow` | `a⇒b` → `a implies b` |
 | ⇐ | U+21D0 | `\Leftarrow` | `a⇐b` → `b implies a` |
 | ⇔ | U+21D4 | `\Leftrightarrow` | `a⇔b` → `(a implies b) and (b implies a)` |
+| ∠ | U+2220 | `\angle` | `∠ABC` → `Angle(A,B,C)` |
 | ∂ | U+2202 | `\partial` | `∂` → `del` |
 | √ | U+221A | `\sqrt` | `√` → `` |
 | ¼ | U+00BC | `\frac{1}{4}` | `¼` → `(1)/(4)` |
@@ -151,12 +155,29 @@ the radicand, exactly as the root buttons do; `∫` builds the integral template
 sign the derivative buttons use. Outside the editor (as a bare character in LaTeX) `∛` and `∜` are
 not completed into a root - there is no radicand to guess - and carry the notice `unicode_root`.
 
+The integral sign typed (a layout, the character viewer) starts the integral template - limits,
+integrand in brackets, `dx`, cursor in the integrand - exactly as the integral button does, and
+only where the question offers that button (`toolbar.bindTypedStructures()`). Elsewhere it goes to
+MathQuill as before and the converter reports the missing variable (`integral_variable_missing`);
+nothing is rebuilt from text typed later. An IME commit cannot be cancelled and is left to
+MathQuill. `∂` followed by the slash key builds the derivative fraction (`∂f/∂x` →
+`diff(f,x)`); a bare `∂` is the partial sign, as the button's symbol.
+
+**Fraction slash** `⁄` (U+2044) is the slash key: typed, it builds the fraction the slash key
+builds, with the operand before it as numerator and nothing further to the left (`a+1⁄2` →
+`a+(1)/(2)`); a chain `1⁄2⁄3` is what `1/2/3` with the key gives. As a bare character in the
+LaTeX it is `/` with Maxima's precedence (`a+1⁄2` → `a+1/2`).
+
+**Incomplete superscripts** (`x⁻`, `x⁽`) stay editable in the field and are not completed: the
+converter writes `x^(-)` or `x^(()`, which STACK's validation rejects - no valid formula is made
+up.
+
 ## Characters that need a decision
 
 | Character | Decision |
 |---|---|
-| × U+00D7 | Between two numbers it is the product (`2×3` → `2*3`). Elsewhere it is the cross product only where the question offers it (the vector products toolbar group, which needs `load("vect")`), exactly as the cross product button; otherwise it is not guessed - it stays, STACK rejects it, the notice `unicode_times` asks for `·`. |
-| µ U+00B5 (micro sign, AltGr+M) | Before a unit name with a micro prefix it is that prefix (`µm` → `um`, `µs` → `us`); otherwise the letter mu, as the toolbar's mu button writes it. |
+| × U+00D7 | Typed, MathQuill (0.10.1-sme.8) writes it as `\timessign`, not as `\times`, which only the cross product button writes. With a number on one side it is the product (`2×3` → `2*3`, `2×a` → `2*a`, `(a+b)×3` → `(a+b)*3`): a number is a scalar. Between other operands it is not decided - also where the question offers the cross product, because offering it is no evidence that the student meant it: the sign goes to STACK as typed and the notice `unicode_times` says to use the × button for the cross product. STACK itself reads `×` as multiplication (`maximaparser/unicode/symbols-stack.json`), which its validation shows. The cross product button (`\times`) is unchanged: `express(a ~ b)`. |
+| µ U+00B5 (micro sign, AltGr+M) | In a STACK units input, where it and the letters after it are one whole unit token, the micro prefix (`µm` → `um`, `µm/s` → `um/s`, `µs` → `us`). A prefix match is no evidence: `µms` and `µmax` are the letter mu followed by `ms` and `max`. In every other input it is the letter mu, as the toolbar's mu button writes it. |
 | μ U+03BC (Greek mu) | Always the letter mu. |
 | Α Β Ε Ζ Η Ι Κ Μ Ν Ο Ρ Τ Χ | The Latin letter, as the toolbar writes them. |
 | ϑ ϕ ϵ ϱ ϖ ϰ ς | Their letter (theta, phi, epsilon, rho, pi, kappa, sigma), as for the LaTeX variants. |
@@ -175,7 +196,7 @@ not completed into a root - there is no radicand to guess - and carry the notice
 | ⅇ | U+2147 | `unicode_constant` |
 | ℹ | U+2139 | `unicode_constant` |
 | ⅈ | U+2148 | `unicode_constant` |
-| × | U+00D7 | `unicode_times` |
+| × (no number on either side) | U+00D7 | `unicode_times` |
 | ∛ | U+221B | `unicode_root` |
 | ∜ | U+221C | `unicode_root` |
 | → | U+2192 | `unicode_arrow` |
@@ -189,10 +210,40 @@ not completed into a root - there is no radicand to guess - and carry the notice
   either.
 * `→`: an arrow is no implication (`⇒` is), and there is no limit template.
 
+## Toolbar glyphs (inventory)
+
+Every non-ASCII character on a toolbar button (`classes/definitions.php`), and what typing it does.
+"Contract" means the table above; "label only" means the character is part of a button's picture
+and has no typed meaning of its own - typed, it goes to STACK with `unicode_unsupported`.
+
+| Glyph | Code point | Button | Typed |
+|---|---|---|---|
+| ¬ ± · × ÷ − ∓ | | operators | contract (× as above) |
+| Α … Ω, α … ω, π | U+0391 - U+03C9 | Greek, constants | contract |
+| ⇐ ⇒ ⇔ ∧ ∨ | | logic | contract |
+| ∈ ∉ ∖ ∩ ∪ ⊂ ⊃ ⊆ ⊇ | | set theory | contract |
+| ≠ ≤ ≥ | | comparators | contract |
+| ∞ | U+221E | constants | contract |
+| √ | U+221A | square root | structure (MathQuill's root) |
+| ∫ | U+222B | integral template | template where the button is offered, see above |
+| ∂ | U+2202 | derivative templates (label ∂/∂x) | the partial sign, see above |
+| ∠ | U+2220 | angle (geometry) | contract `\angle` |
+| ⁿ ² | U+207F, U+00B2 | labels xⁿ, ∂ⁿ/∂xⁿ, ∂²/∂x∂y | superscripts (contract) |
+| ᵀ | U+1D40 | label of the transpose button (Aᵀ) | label only: `Aᵀ` could be a power or the transpose, nothing is guessed |
+| ‖ | U+2016 | label of the norm button (‖v‖) | label only: the norm needs the configured norm function and is built by the button; two typed bars are not paired |
+| ◌⃗ | U+20D7 | label of the vector arrow (v⃗) | label only (combining character) |
+| ◌̅ | U+0305 | label of the segment (AB̅) | label only (combining character) |
+| ⋮ ▾ | U+22EE, U+25BE | labels of the matrix and vector choosers | label only |
+
 ## Evidence and limits
 
 * Jest: `tests/jest/unicode_106.test.js` (every character typed and as LaTeX, named cases,
-  notices, idempotence, no compatibility folding); 13 contracts `unicode-*` in
+  notices, idempotence, no compatibility folding) and `tests/jest/unicode_rest_106.test.js` (the
+  points of the re-audit of 08.12.: joining only at the place of the characters, mixed
+  LaTeX/Unicode, ASCII identity and idempotence, × by operands, µ in units inputs and as a whole
+  token, fraction slash, incomplete superscripts, ∠, ∂, the label-only glyphs, the typed integral
+  with and without the button and an IME commit; 24 of its 62 cases fail on the build of
+  2026120700); 16 contracts `unicode-*` in
   `tests/fixtures/math_contracts.json`, checked against STACK and Maxima by
   `tests/unit/cas_contract_test.php`.
 * Browser: `tests/playwright/unicode.spec.js` commits characters with `insertText` (the path a
@@ -207,8 +258,8 @@ not completed into a root - there is no radicand to guess - and carry the notice
 * Backspace after a typed superscript: the cursor stands after the exponent, as after any
   structure, so the first Backspace steps into it and the second removes the digit; the base is
   never touched (MathQuill's rule for every structure, the same as after the toolbar's x^n).
-* MathQuill fork: `test/unit/typedUnicode.test.js` (11 cases) in the fork's Mocha suite, 846/846
-  passing with the change; ten of the eleven fail without it (thirdparty/readme_moodle.txt).
+* MathQuill fork: `test/unit/typedUnicode.test.js` (12 cases) in the fork's Mocha suite, 847/847
+  passing with sme.8 (thirdparty/readme_moodle.txt).
 * Physical keyboards and devices (Windows DE AltGr+2/3, Linux DE AltGr+Komma, Android long press,
   macOS, a real IME) were not available here: no device evidence is claimed. They are listed for a
   manual check in `docs/MANUAL-ACCEPTANCE.md`.

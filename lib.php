@@ -115,8 +115,9 @@ function local_stackmatheditor_extend_settings_navigation(
     // passed on instead, so the parameter never nests.
     $returnurl = \local_stackmatheditor\quiz_helper::get_return_url($cmid, $cm->modname);
     if ($PAGE->has_set_url() && $PAGE->url->compare(new moodle_url('/local/stackmatheditor/configure.php'), URL_MATCH_BASE)) {
+        $passed = $PAGE->url->get_param('returnurl');
         $returnurl = \local_stackmatheditor\quiz_helper::resolve_return_url(
-            (string) $PAGE->url->get_param('returnurl'),
+            is_string($passed) ? $passed : '',
             $cmid,
             $cm->modname
         );
@@ -142,7 +143,7 @@ function local_stackmatheditor_extend_settings_navigation(
     // Before the child whose key matches $beforekey; null means append.
     $beforekey = local_stackmatheditor_find_restore_key($modulenode);
 
-    $modulenode->add_node($newnode, $beforekey);
+    $modulenode->add_node($newnode, $beforekey === null ? null : (string) $beforekey);
 }
 
 /**

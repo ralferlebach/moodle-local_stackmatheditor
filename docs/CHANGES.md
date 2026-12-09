@@ -8,7 +8,7 @@ Version numbers follow `version.php`: the release name (`1.4.0`) and the build
 (`YYYYMMDDNN`).
 
 
-1.4.0 (2026120700) - stable
+1.4.0 (2026120801) - stable
 ----------------------------
 
 1.3.0 (build 2026100700) was published on 7 October 2026. 1.4.0 adds the security, privacy,
@@ -18,7 +18,132 @@ build 2026100800 with these fixes under the release name 1.3.0 existed for testi
 2 November 2026 (#97 - #101); build 2026110201 those of its follow-up (#102 - #104); build
 2026110300 only tests and the CI of the re-audit of 3 November 2026 (#105); build 2026120700 the
 work of the re-audit of 30 November 2026 (#106) and of the MDL Shield follow-up of 7 December 2026
-(#109 - #116). No database change since 2026100801.
+(#109 - #116); build 2026120800 the work of the re-audit of 8 December 2026 (#71, #96 - #125,
+including the formula features #107 and #108); build 2026120801 makes the plugin one component
+again and hardens the free-text editors (re-audit "one plugin" of 8 December 2026). No database
+change since 2026100801.
+
+### Changed (build 2026120801)
+
+* One installable component (#108). The TinyMCE part of the formatted free-text editor is no
+  longer the separate plugin tiny_stackmatheditor: it is this plugin's own AMD modules
+  (`amd/src/tiny_plugin.js`, `tiny_commands.js`, `tiny_configuration.js`, `tiny_options.js`,
+  `tiny_common.js`) and the class `local_stackmatheditor\output\freetext_tiny`. Moodle's
+  `editor_tiny/editor::setupForTarget()` imports a plugin key with a slash as an AMD module, so
+  the free-text editor loads `local_stackmatheditor/tiny_plugin` for its own instance only;
+  Moodle's other editors and their defaults are untouched. No second `version.php`, no second
+  archive, nothing copied into Moodle's editor directories. The formatted editor needs only
+  TinyMCE enabled and preferred by the student. Sites that installed the experimental
+  tiny_stackmatheditor of build 2026120800 can uninstall it; nothing depends on it.
+* One formula contract for both free-text modes (`formula_contract`): opening, saving, the
+  LaTeX fallback and the slot's chooser limit are the same in the formula bar of the plain
+  textarea and in the dialog of the formatted editor.
+* A typed times sign (`\timessign`) becomes `*` in an AsciiMath region only with a number on one
+  side; the cross product (`\times`) and an undecided times sign are refused with the reason,
+  never turned into a scalar product (#106 contract).
+
+### Fixed (build 2026120801)
+
+* mod_adaptivequiz 2.6 (Moodle 5.0 - 5.3) links whole question banks instead of naming question
+  categories (#111). The configuration link, the preview context and the STACK check of an
+  adaptive quiz now read its pool from both {adaptivequiz_qbank} and {adaptivequiz_question}; before,
+  an adaptive quiz of 2.6 showed no configuration link. CI installs 2.6 (branch MOODLE_500) on the
+  Moodle 5.3 PostgreSQL cell, as it installs the master branch on 4.5.
+
+* Formatted editor (#108): a start that is overtaken (mode switch, removed or locked answer)
+  never shows an editor; the answer is hidden only after a complete setup; a value set by another
+  script - with or without an event - is never overwritten by the editor (shown when the student
+  had no edit, handed back visibly as a conflict when both changed); every write is checked to
+  project back to what the editor shows and to fit the answer's maxlength; locked or removed
+  answers are never written; each editor removes only its own listeners (no shared jQuery
+  namespace); submit controls flush through stack_bridge; a formula dialog applies its result only
+  to the same editor, the same content and the same object (by identity), one dialog at a time;
+  the TinyMCE component's loading can fail without leaving a promise pending.
+* Plain free-text editor (#107): MathQuill is created only when a formula is opened; the formula
+  editor no longer sets the answer read-only (a lock of STACK's could be undone); one registry
+  and one dispose path per answer: a removed or locked answer loses its bar at once (observer on
+  removals and on readonly/disabled), an open formula is cancelled without writing; every write
+  checks connection, lock, generation and the answer's maxlength.
+
+### Added (build 2026120800)
+
+* Formula regions in STACK free-text answers (#107). A free-text input (`data-stack-input-type=
+  "freetext"`) of a slot with the editor gets a bar with "Formula", "Formula block" and "Edit
+  formula": the formula editor writes one delimited AsciiMath region (`` `...` `` or a block of
+  backtick lines) at the cursor or replaces the region the cursor is in, through the browser's own
+  text editing (Undo/Redo included, one input event). Prose is never parsed or rewritten. Only the
+  documented AsciiMath subset is written (contract `freetext-asciimath-1`, 39 cases proven with
+  STACK's parser and Maxima); anything else is refused with a reason, or written as LaTeX on
+  request. Contract: docs/FREETEXT-FORMULAS.md.
+* The free-text answer in Moodle's text editor (#108). New setting "Editor for free-text answers"
+  (site, quiz, question; default "formatted"). With the optional adapter **tiny_stackmatheditor**
+  (its own plugin and ZIP, in `adapters/`; it depends on this plugin, not the other way round -
+  since build 2026120801 part of this plugin, see above),
+  the answer is edited in TinyMCE with bold, italic, lists and formula objects; SME's formula
+  editor opens in a dialog (`formula_dialog`). STACK's textarea stays the answer: the editor works
+  on an HTML projection and writes the Markdown back at once (contract `freetext-markdown-1`, one
+  writer, no stale flush), only for answers it can show without a change. Plain text, the
+  student's own plain-text editor preference, a missing adapter or SME off keep the #107 textarea.
+* New AMD modules: asciimath_codec, freetext_regions, freetext_fields, markdown_codec,
+  freetext_tiny, formula_dialog.
+
+### Fixed (build 2026120800)
+
+* A pre-fill retry no longer writes a stale value (#112 AK04): before each delayed write the
+  editor checks lock, detach and the current value; an outside change is adopted or the retry is
+  dropped, without events.
+* Existing LaTeX power and index blocks (`x^{2}^{3}`) are no longer merged globally (#106); typed
+  Unicode superscripts and subscripts are joined only where they are typed. MathQuill
+  0.10.1-sme.8 writes the typed times sign (U+00D7) like the key.
+* Multi-line editors no longer take the focus when the page loads (#96): the last one kept a
+  blinking cursor, the page never came to rest and scrolled to the last question (WCAG 3.2.1).
+* MathJax 4 (the default of Moodle 5.3.2, 4.1.3): the v2 compatibility layer waited only until
+  `MathJax.version` was set, which MathJax 4 does before its typesetting API exists, so the Hub
+  was never installed (#116). It now waits for the API; only MathJax 2 ends the wait.
+* Typed letters stay letters: only non-ASCII glyphs (∫, ∂, ...) start the structure of the
+  toolbar button that shows them; "i" and "e" are no longer turned into the constants.
+* Psalm findings in configure.php, lib.php, quiz_helper, configure_form, data_maintenance, the
+  privacy provider and the restore plugin (#121): explicit types instead of implicit coercion.
+* JavaScript sinks reported by Semgrep (#122): toolbar labels as text nodes, configure links
+  compared by id and href and redirected only within the site.
+
+### Tests, CI and security (build 2026120801)
+
+* One component in CI and release: no adapter is staged, copied or archived any more; the release
+  workflow fails on a second `version.php` in the archive and requires the built TinyMCE modules.
+* New browser suite `freetext_lifecycle.spec.js` (two free-text answers and an algebraic input on
+  one page, both modes, locks, replaced fields, values set without an event, conflict, a formula
+  object replaced while its dialog is open, the quiz's own autosave in both modes);
+  `freetext_tiny.spec.js` now also covers TinyMCE off,
+  a failing component and Moodle's own editors elsewhere, and requires no second plugin.
+* Interop (#102 - #104): Parsons proof and grid moved with real pointer drags in STACK's frame,
+  the order sent and stored; a local GeoGebra applet with an angle in radians on two boards and a
+  question part removed and put back; STACK's `bind_list_of` with a point, a slider and a point.
+* The #101 absent harness also runs StackMathGame's own verified journey (native fields) while this
+  plugin is not installed (`SMG_E2E_DIR`).
+* Jest: ownership and lifecycle of the formatted editor, the formula dialog race (on the built
+  module), storability before every write, the plain editor's lifecycle, the x sign.
+
+### Tests, CI and security (build 2026120800)
+
+* SAST (#121): PHPStan level 8, Psalm errorLevel 2 and a Psalm taint analysis against Moodle 4.5
+  and 5.3 with narrow, documented exceptions and fixtures that must be found (`.github/sast`,
+  docs/SAST.md), as CI jobs in development and main.
+* Semgrep (#122): local, versioned rules with rule tests (SQL, Mustache raw HTML, DOM XSS) and a
+  pinned registry snapshot, blocking for shipped code; inventory of nosemgrep annotations.
+* Coverage (#123): a plugin-only Clover report from the existing PHPUnit run, a floor
+  (`tools/coverage_gate.php`), Coveralls publication (SHA-pinned action) and README badge.
+* Supply chain and OpenSSF (#124, #125): Scorecard workflow, Dependabot for pip, workflow
+  inventory, actionlint/zizmor, binary and cryptography inventories with tests, SECURITY.md,
+  CONTRIBUTING.md, docs/OPENSSF-PASSING.md, docs/OPENSSF-BASELINE-L1.md, docs/SUPPLY-CHAIN.md,
+  docs/BINARY-INVENTORY.md.
+* mod_adaptivequiz in the Moodle 4.5 PHPUnit cell and the browser suite (#111): its tests fail
+  instead of skipping where it is required (`SME_REQUIRE_ADAPTIVEQUIZ`).
+* New browser suites: freetext.spec.js (#107), freetext_tiny.spec.js (#108), configure-links
+  (#115), capture-flush (#100), mathjax-lifecycle fragment swap (#116), dimension 20 (#113),
+  adaptivequiz (#111); the "not installed" journey of #101 (tests/release/absent).
+* The TinyMCE adapter is installed, checked (code checker, PHPDoc, validate, ESLint, AMD build)
+  and tested (PHPUnit, Playwright) in CI from `adapters/`, and released as its own ZIP.
 
 ### Changed (build 2026120700)
 

@@ -76,6 +76,8 @@ echo "Plugins:"
 rm -rf "$web/local/stackmatheditor"
 cp -a plugin "$web/local/stackmatheditor"
 rm -rf "$web/local/stackmatheditor/.git"
+# #108: one component. The formatted free-text editor's TinyMCE part is in amd/src/tiny_*.js;
+# nothing is copied into Moodle's editor directories.
 clone_plugin maths/moodle-qtype_stack "${STACK_BRANCH:-master}" "$web/question/type/stack"
 clone_plugin maths/moodle-qbehaviour_adaptivemultipart "${ADAPTIVEMULTIPART_BRANCH:-master}" \
   "$web/question/behaviour/adaptivemultipart"
@@ -85,6 +87,13 @@ clone_plugin maths/moodle-qbehaviour_dfcbmexplicitvaildate "${DFCBMEXPLICITVAILD
   "$web/question/behaviour/dfcbmexplicitvaildate"
 clone_plugin maths/moodle-qbank_importasversion "${IMPORTASVERSION_BRANCH:-main}" \
   "$web/question/bank/importasversion"
+# #111: mod_adaptivequiz on Moodle 4.5 (master, the line up to 4.5) and 5.3 (MOODLE_500 = release
+# 2.6.0, Moodle 5.0 - 5.3), so the AdaptiveQuiz browser case runs against the real module there.
+if [[ "$MOODLE_BRANCH" == "MOODLE_405_STABLE" ]]; then
+  clone_plugin vtos/moodle-mod_adaptivequiz master "$web/mod/adaptivequiz"
+elif [[ "$MOODLE_BRANCH" == "MOODLE_503_STABLE" ]]; then
+  clone_plugin vtos/moodle-mod_adaptivequiz MOODLE_500 "$web/mod/adaptivequiz"
+fi
 
 # A plugin root must contain exactly one version.php. More than one means a repository was
 # copied into an existing plugin directory, and the tested site would not be reproducible.

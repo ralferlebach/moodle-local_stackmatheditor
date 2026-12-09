@@ -194,6 +194,9 @@ $users = ['sme_teacher' => 'editingteacher'];
 for ($i = 1; $i <= $students; $i++) {
     $users[sprintf('sme_student%02d', $i)] = 'student';
 }
+// Issue #108: one student with Moodle's text editor, one who chose plain text as their editor.
+$users['sme_tiny_student'] = 'student';
+$users['sme_tiny_plain'] = 'student';
 foreach ($users as $username => $role) {
     $user = $DB->get_record('user', ['username' => $username]);
     if (!$user) {
@@ -201,6 +204,12 @@ foreach ($users as $username => $role) {
             'firstname' => $username, 'lastname' => 'SME']);
     }
     $gen->enrol_user($user->id, $course->id, $role);
+    // Their own editor preference (Preferences > Editor preferences); only the second one has one.
+    if ($username === 'sme_tiny_plain') {
+        set_user_preference('htmleditor', 'textarea', $user->id);
+    } else if ($username === 'sme_tiny_student') {
+        unset_user_preference('htmleditor', $user->id);
+    }
 }
 
 $settingscm = local_stackmatheditor_seed_quiz(
@@ -261,6 +270,48 @@ $equivcm = local_stackmatheditor_seed_optional_quiz(
     'SME Equiv Quiz',
     ['stack_equiv.xml']
 );
+
+// Issue #107: a STACK free-text input with an [[ascii]] block whose lastexpr extractor fills a hidden
+// algebraic input; the PRT grades that input. Formula regions are written into the free text.
+$freetextcm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Freetext Quiz',
+    ['stack_freetext.xml']
+);
+// The #107 suite tests the plain textarea with formula regions, so its quiz asks for that editor
+// (written on every run: a test could have changed it).
+if ($freetextcm) {
+    \local_stackmatheditor\config_manager::save_quiz_default($freetextcm, ['_freetextEditor' => 'text']);
+}
+
+// Issue #108: the same free-text question in Moodle's text editor (the quiz says nothing, so the site
+// default "formatted" applies), next to an algebraic input with the ordinary SME field - the widget
+// mix of one page.
+$freetexttinycm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Freetext Tiny Quiz',
+    ['stack_freetext.xml', 'stack_algebraic.xml']
+);
+if ($freetexttinycm) {
+    $DB->delete_records('local_stackmatheditor', ['cmid' => $freetexttinycm]);
+}
+
+// Issues #107/#108: two free-text answers and an algebraic input on one page - several slots of the
+// same kind, both editor modes, lifecycle (lock, removal, external change) per slot.
+$freetextmulticm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Freetext Multi Quiz',
+    ['stack_freetext.xml', 'stack_freetext.xml', 'stack_algebraic.xml']
+);
+if ($freetextmulticm) {
+    $DB->delete_records('local_stackmatheditor', ['cmid' => $freetextmulticm]);
+}
 
 // Issues #100 / #101: what the student sees is what is submitted. Two algebraic inputs (several
 // inputs stay independent), a STACK equiv input with a prescribed first line (firstline,
@@ -339,6 +390,23 @@ $interopggbcm = local_stackmatheditor_seed_optional_quiz(
     'SME Interop GeoGebra Quiz',
     ['interop/stack_geogebra_watch.xml', 'interop/stack_geogebra_input.xml', 'stack_algebraic.xml']
 );
+// #103 AK05: STACK's bind_list_of with a mixed list (point, slider, point) next to an editor.
+$interopjsxlistcm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Interop JSXGraph List Quiz',
+    ['interop/stack_jsxgraph_mixed_list.xml', 'stack_algebraic.xml']
+);
+// #102 AK04/AK06: an angle in radians from a local applet (no geogebra.org material), and a second
+// board on the same page, next to an algebraic input with the editor.
+$interopggbanglecm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Interop GeoGebra Angle Quiz',
+    ['interop/stack_geogebra_angle.xml', 'interop/stack_geogebra_angle.xml', 'stack_algebraic.xml']
+);
 $interopgoodiescm = local_stackmatheditor_seed_optional_quiz(
     $gen,
     $course,
@@ -355,6 +423,14 @@ $interopgoodiescm = local_stackmatheditor_seed_optional_quiz(
         'interop/stack_adapt_delay.xml',
     ]
 );
+// The interop suites test STACK's free-text input as STACK renders it, next to the other widgets
+// (#104); the free-text answer in Moodle's text editor has its own suite (#108, freetext_tiny).
+// So both interop quizzes ask for the plain textarea (written on every run).
+foreach ([$interoptypescm, $interopgoodiescm] as $smeinteropcm) {
+    if ($smeinteropcm) {
+        \local_stackmatheditor\config_manager::save_quiz_default($smeinteropcm, ['_freetextEditor' => 'text']);
+    }
+}
 
 // Warm STACK's CAS result cache: instantiate every question once now. Otherwise the first
 // attempts of all simulated students start at the same moment, each instantiating ten STACK
@@ -417,6 +493,12 @@ if (class_exists('\\theme_boost\\colour_mode')) {
     set_config('enablecolourmodes', 1, 'theme_boost');
 }
 
+// Issue #108: the free-text editor's site default, as shipped (a test may have changed it).
+set_config('freetexteditor', \local_stackmatheditor\definitions::FREETEXT_EDITOR_FORMATTED, 'local_stackmatheditor');
+// The pi notation as shipped: a run that was stopped in the middle of conversion-browser.spec.js
+// cannot hand it back, and every later suite would see %pi.
+set_config('usepercentpi', 0, 'local_stackmatheditor');
+
 // Option --all-groups switches every toolbar group on site-wide. A fresh site offers the default
 // selection only, and a run that has to hear the matrix chooser (NVDA, #69) needs it on the page.
 if (in_array('--all-groups', $argv ?? [], true)) {
@@ -430,6 +512,7 @@ if (in_array('--all-groups', $argv ?? [], true)) {
     set_config('allowstudenttoggle', 1, 'local_stackmatheditor');
 }
 
+require_once($CFG->libdir . '/editorlib.php');
 $exports = [
     'SME_BASE_URL' => $CFG->wwwroot,
     'SME_SETTINGS_QBE1' => $qbeids[0] ?? 0,
@@ -440,12 +523,20 @@ $exports = [
     'SME_JSXGRAPH_CMID' => $jsxgraphcm,
     'SME_UNITS_CMID' => $unitscm,
     'SME_EQUIV_CMID' => $equivcm,
+    'SME_FREETEXT_CMID' => $freetextcm,
+    'SME_FREETEXT_TINY_CMID' => $freetexttinycm,
+    'SME_FREETEXT_MULTI_CMID' => $freetextmulticm,
+    // Moodle's TinyMCE enabled on the site (#108): the formatted editor needs it, nothing else -
+    // the TinyMCE component is part of this plugin.
+    'SME_TINY_ENABLED' => array_key_exists('tiny', editors_get_enabled()) ? 1 : 0,
     'SME_VISIBLE_CMID' => $visiblecm,
     'SME_DIMENSION_CMID' => $dimensioncm,
     'SME_DIMENSION_Q1_ID' => $dimensionq1 ?? 0,
     'SME_INTEROP_TYPES_CMID' => $interoptypescm,
     'SME_INTEROP_JSX_CMID' => $interopjsxcm,
     'SME_INTEROP_GGB_CMID' => $interopggbcm,
+    'SME_INTEROP_GGB_ANGLE_CMID' => $interopggbanglecm,
+    'SME_INTEROP_JSX_LIST_CMID' => $interopjsxlistcm,
     'SME_INTEROP_GOODIES_CMID' => $interopgoodiescm,
     'SME_USER_PASS' => $password,
     'SME_STUDENTS' => $students,

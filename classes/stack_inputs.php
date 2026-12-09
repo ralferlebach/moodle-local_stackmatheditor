@@ -50,7 +50,7 @@ class stack_inputs {
      * Return the insertstars value of every input of a STACK question.
      *
      * @param int $questionid Question id.
-     * @return array Input name => insertstars value, ordered by input name.
+     * @return array<mixed> Input name => insertstars value, ordered by input name.
      */
     public static function get_insertstars(int $questionid): array {
         global $DB;
@@ -83,7 +83,7 @@ class stack_inputs {
      * Return the allowed words of every input of a STACK question.
      *
      * @param int $questionid Question id.
-     * @return array Input name => list of allowed words, ordered by input name.
+     * @return array<mixed> Input name => list of allowed words, ordered by input name.
      */
     public static function get_allowwords(int $questionid): array {
         global $DB;
@@ -104,7 +104,7 @@ class stack_inputs {
             // STACK stores a comma-separated list and compares the words as written.
             $values[$record->name] = array_values(array_filter(
                 array_map('trim', explode(',', (string) $record->allowwords)),
-                'strlen'
+                static fn(string $word): bool => $word !== ''
             ));
         }
 
@@ -191,8 +191,8 @@ class stack_inputs {
      * @param int $questionid Question id.
      * @param int $courseid Course id.
      * @param string $returnurl Return URL for the question editor.
-     * @param array $requiredwords Words the enabled buttons need allowed (definitions::get_required_words()).
-     * @return array Array with 'inputs' (name, value, label, missingwords) and 'editurl' (moodle_url|null).
+     * @param array<mixed> $requiredwords Words the enabled buttons need allowed (definitions::get_required_words()).
+     * @return array<mixed> Array with 'inputs' (name, value, label, missingwords) and 'editurl' (moodle_url|null).
      */
     public static function get_semantics_summary(
         int $questionid,

@@ -14,7 +14,7 @@
 // along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
- * The one MathJax v2 Hub compatibility layer for MathJax v3 (#116).
+ * The one MathJax v2 Hub compatibility layer for MathJax v3 and v4 (#116).
  *
  * STACK and older scripts call the v2 API: MathJax.Hub.Queue(["Typeset", MathJax.Hub, el]),
  * MathJax.Hub.Queue(fn), MathJax.Hub.Config({...}) (the JSXGraph block), MathJax.Callback and
@@ -234,9 +234,10 @@ define([], function() {
             return true;
         }
         if (!isV3(mj)) {
-            // MathJax 3 assigns window.MathJax its configuration object first and the API later:
-            // keep waiting while it is only a configuration.
-            return mj.version !== undefined;
+            // MathJax 3 and 4 assign window.MathJax its configuration object first, then the
+            // loader (with its version), and the typesetting API last: keep waiting until the API
+            // is there. Only MathJax 2 without its Hub yet ends the wait - its Hub follows itself.
+            return /^2\./.test(String(mj.version || ''));
         }
 
         mj.Hub = createHub();

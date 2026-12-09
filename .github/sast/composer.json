@@ -1,0 +1,19 @@
+{
+    "name": "local-stackmatheditor/sast",
+    "description": "CI-only static analysis tools for local_stackmatheditor (#121). Not part of the plugin or its release archive.",
+    "type": "project",
+    "license": "GPL-3.0-or-later",
+    "require-dev": {
+        "phpstan/phpstan": "2.4.0",
+        "micaherne/phpstan-moodle": "1.1.0",
+        "vimeo/psalm": "5.26.1"
+    },
+    "config": {
+        "platform": {
+            "php": "8.3.0"
+        },
+        "allow-plugins": false,
+        "sort-packages": true
+    },
+    "minimum-stability": "stable"
+}

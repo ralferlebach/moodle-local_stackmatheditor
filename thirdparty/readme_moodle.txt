@@ -2,7 +2,7 @@ This plugin includes the following third-party library:
 
 * MathQuill
   - Location: thirdparty/mathquill
-  - Version: 0.10.1-sme.7
+  - Version: 0.10.1-sme.8
   - License: MPL-2.0
   - Upstream repository: https://github.com/mathquill/mathquill
   - Fork used here:      https://github.com/ralferlebach/mathquill
@@ -15,14 +15,22 @@ MathQuill is included here as a build of a fork, not as an upstream release.
           (the build banner still reads "v0.10.1"; upstream has not tagged a
           release since 2017, so the banner is not a usable version marker.)
   Fork:   ralferlebach/mathquill
-  Fork commit: 0df67d6a906bd1858d12d3084caa746e837638c3
-          (one commit on top of d094d8a4, sme.6; see "Build provenance" below
-           for how it reaches the fork repository)
+  Fork commit: 58052b15751f2a65d99523e46c267380cc563612
+          (two commits on top of d094d8a4, sme.6: 0df67d6a = sme.7 and
+           58052b15 = sme.8; see "Build provenance" below for how they reach
+           the fork repository)
   Change: editable LaTeX matrix environments (matrix, pmatrix, bmatrix,
           Bmatrix, vmatrix, Vmatrix), the public API insertMatrix /
           insertColumnVector / insertRowVector, the configuration option
           autoOperatorNamesOnlyWholeWord, and the browser test automation
           around them.
+
+  sme.8:  writes the times sign typed as a character (U+00D7) as
+          \timessign, shown as ×, and keeps \times for the times/cross key and
+          for typingAsteriskWritesTimesSymbol (#106, re-audit 08.12.). The
+          plugin's converter can then tell a typed sign from the cross product
+          key and decides by the operands. One new Mocha case in
+          test/unit/typedUnicode.test.js; it fails without the change.
 
   sme.7:  maps mathematical characters a student types directly (keyboard
           layout, long press, character viewer, IME commit) to the command the
@@ -70,54 +78,52 @@ MathQuill is included here as a build of a fork, not as an upstream release.
           (#58, #61). The option defaults to false upstream; this plugin
           switches it on for every editable field.
 
-The version string 0.10.1-sme.7 identifies this build; -sme.N is incremented
+The version string 0.10.1-sme.8 identifies this build; -sme.N is incremented
 whenever a new fork build is imported.
 
-Build provenance of 0.10.1-sme.7
+Build provenance of 0.10.1-sme.8
 --------------------------------
   Upstream repository: https://github.com/mathquill/mathquill
   Upstream base:       bb9974ab
   Fork repository:     https://github.com/ralferlebach/mathquill
-  Fork commit:         0df67d6a906bd1858d12d3084caa746e837638c3
-                       ("Map typed mathematical Unicode characters to their
-                       commands (sme.7)", parent d094d8a4 = sme.6; changes
-                       src/commands/math.ts, src/commands/math/commands.ts and
-                       adds test/unit/typedUnicode.test.js)
-  Delivered as:        a git bundle with exactly this commit (mathquill-sme7.bundle,
-                       next to the release archive) and the same change as
-                       docs/mathquill/mathquill-0002-typed-unicode-characters.patch.
-                       Fetching the bundle keeps the commit id:
-                         git fetch mathquill-sme7.bundle sme-7-unicode
-                         git push origin FETCH_HEAD:refs/heads/sme-7-unicode
-                       (git am of the patch makes a new commit with another id.)
+  Fork commit:         58052b15751f2a65d99523e46c267380cc563612
+                       ("Write the typed times sign as \timessign, keep \times
+                       for the key (sme.8)", parent 0df67d6a = sme.7, whose
+                       parent is d094d8a4 = sme.6)
+  Delivered as:        the complete fork tree at this commit
+                       (mathquill-0.10.1-sme.8.zip, next to the release archive),
+                       a git bundle with both commits (mathquill-sme8.bundle) and
+                       the two patches in docs/mathquill/. Fetching the bundle
+                       keeps the commit ids:
+                         git fetch mathquill-sme8.bundle sme-8-typed-times
+                         git push origin FETCH_HEAD:refs/heads/sme-8-typed-times
+                       (git am of the patches makes new commits with other ids.)
   Built with:          Node 22.23.5, npm 10.9.9
   Build command:       npm ci && make
-  Imported:            2026-12-07
-  Verified:            d094d8a4 rebuilt unchanged reproduces sme.6 byte for byte;
-                       0df67d6a rebuilt gives the three files below byte for
-                       byte. The fork's Mocha suite (test/unit.html) in
-                       Chromium: 846 passing, 0 failing; without the change ten
-                       of the eleven new cases fail. mathquill.css and the fonts
-                       are byte-identical to sme.6.
+  Imported:            2026-12-08
+  Verified:            58052b15 built gives the three files below byte for byte.
+                       The fork's Mocha suite (test/unit.html) in Chromium: 847
+                       passing, 0 failing (typedUnicode.test.js: 12 cases).
+                       mathquill.css and the fonts are byte-identical to sme.6.
   License:             MPL-2.0
 
   SHA-256 of the imported runtime files:
-    mathquill.js      5f8091d989b2efcc75d75e4544c801d93b39747fc4725d8910aef8386297d542
-    mathquill.min.js  00760f5cb12afc993503c1c2a8ff036ec3f7842a0ed8c1996b42a1930406cdc2
+    mathquill.js      b3c4465d8f2392648297f51e9f3f583d86bc18be563fe084332fc1f336da6b17
+    mathquill.min.js  ea51ae46324784442efb45f86bb8f4270fccca68b5cc4d0021bf980ab9a75f39
     mathquill.css     25af0d2b872ae38cb2024599787d4617dbecfb3a0228301a8b296ed60c59cb78
 
   Reproduce with:
     git clone https://github.com/ralferlebach/mathquill
     cd mathquill
-    git fetch <path>/mathquill-sme7.bundle sme-7-unicode   # until pushed to the fork
-    git checkout 0df67d6a906bd1858d12d3084caa746e837638c3
+    git fetch <path>/mathquill-sme8.bundle sme-8-typed-times   # until pushed to the fork
+    git checkout 58052b15751f2a65d99523e46c267380cc563612
     npm ci
     make
 
   Not with "git checkout feature/matrix-environments": a branch name is not a
   release pin, and a later build of it can produce different artefacts.
 
-  The library URLs carry the build as cache key (?v=0.10.1-sme.7, constant
+  The library URLs carry the build as cache key (?v=0.10.1-sme.8, constant
   editor_injector::MATHQUILL_VERSION), so a browser does not keep the previous
   build when only the library changes. Raise it together with the version
   here and in thirdpartylibs.xml.

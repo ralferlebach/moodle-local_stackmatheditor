@@ -47,7 +47,7 @@ self_test() {
 
     # The status check depends on the functional jobs directly, and on nothing formal.
     needs="$(awk '/^  ci-complete:/{f=1} f && /needs:/{print; exit}' "$workflow")"
-    for job in test jest release-artefact coverage stale-files upgrade concurrency; do
+    for job in test jest release-artefact coverage stale-files upgrade concurrency sast semgrep workflow-security; do
         [[ "$needs" == *"$job"* ]] || { echo "FAIL: ci-complete does not need '$job'"; fail=1; }
     done
     if grep -qiE 'maturity-gate|check-signoff|release-guard|RELEASE-SIGNOFF' "$workflow"; then

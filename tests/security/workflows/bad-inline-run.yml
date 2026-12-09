@@ -1,0 +1,10 @@
+name: bad
+on: push
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: inline
+        run: echo "${{ inputs.ref }}"

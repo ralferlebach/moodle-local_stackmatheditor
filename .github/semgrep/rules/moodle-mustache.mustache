@@ -1,0 +1,29 @@
+{{!
+    Semgrep rule tests for moodle-mustache.yaml (#122 D01). Test data only.
+}}
+<div class="sme-test">
+    <!-- ruleid: sme-mustache-raw-html -->
+    <p>{{{usertext}}}</p>
+    <!-- ruleid: sme-mustache-raw-html -->
+    <p>{{& usertext}}</p>
+    <!-- ruleid: sme-mustache-raw-html -->
+    <p>{{{ question.name }}}</p>
+    <!-- ruleid: sme-mustache-raw-html -->
+    <p>{{& config.labels.first }}</p>
+    {{! sme-raw-html previewhtml: question_engine render() output, already format_text()ed }}
+    <!-- ruleid: sme-mustache-raw-html -->
+    <div>{{{otherhtml}}}</div>
+    {{! sme-raw-html shorthtml: ok }}
+    <!-- ruleid: sme-mustache-raw-html -->
+    <div>{{{shorthtml}}}</div>
+    <!-- ok: sme-mustache-raw-html -->
+    <p>{{usertext}}</p>
+    <!-- ok: sme-mustache-raw-html -->
+    <p>{{#str}} configure, local_stackmatheditor {{/str}}</p>
+    {{! sme-raw-html previewhtml: question_engine render() output, already format_text()ed }}
+    <!-- ok: sme-mustache-raw-html -->
+    <div>{{{previewhtml}}}</div>
+    {{! sme-raw-html content.html: core\output\renderer::render() of a core template }}
+    <!-- ok: sme-mustache-raw-html -->
+    <div>{{& content.html }}</div>
+</div>
