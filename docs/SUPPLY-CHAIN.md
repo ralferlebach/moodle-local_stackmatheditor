@@ -36,12 +36,27 @@ upstream checksum (the checksum file was not available), an unverified external 
 executed, and the API checks would need a GitHub token, which is not used here. No score is
 claimed for 2026120802.
 
-**From build 2026121000 on** the development CI runs Scorecard on every candidate commit
-(`moodle-plugin-ci-dev.yml`, job `scorecard-candidate`): the same SHA-pinned
-`ossf/scorecard-action` as the published workflow, with `publish_results: false` - no OIDC token,
-no code-scanning upload, no badge - and a read-only `GITHUB_TOKEN`. The job checks that the
-report names the commit it ran on and keeps the raw JSON report as an artefact for triage. No
-score is claimed here before that job has run on the candidate.
+**Scorecard on the candidate (CI-01).** The development CI runs Scorecard on every candidate
+commit (`moodle-plugin-ci-dev.yml`, job `scorecard-candidate`, `.github/tools/scorecard-candidate.sh`).
+The `scorecard-action` cannot do that: it refuses every branch but the default one, also with
+`publish_results: false` (run 48554819504). The job uses the official CLI instead:
+
+- Scorecard 5.7.0, release archive `scorecard_5.7.0_linux_amd64.tar.gz`, SHA-256
+  `3b08ec0a8681806c3e744ec9210742a502c7d66f06f25523b70f7128738235d3` - the value of the release's
+  `scorecard_checksums.txt` and of its SLSA provenance (`multiple.intoto.jsonl`, builder
+  `slsa-github-generator` v2.1.0, source `ossf/scorecard@refs/tags/v5.7.0`, d7552fb3). The job
+  refuses any other archive. The provenance's signature itself is not verified in the job.
+- Two scans, kept apart: **candidate code** (`--local=.`, the files of the checked-out commit) and
+  **repository at the commit** (`--repo`, `--commit`, through the API). Checks about the
+  repository or its default branch (branch protection, code review, maintenance, ...) are
+  labelled so; they do not describe the candidate's files.
+- Permissions `contents: read` only; the API token is the job's `GITHUB_TOKEN`. No OIDC token, no
+  SARIF upload, no badge, no publication. The public `scorecard.yml` (main) is unchanged.
+- The raw reports, the tool version and the commit and tree are kept as the artefact
+  `scorecard-candidate`. A failed scan, a missing report or a report of another commit fails the
+  job (`tests/security/scorecard_candidate_test.sh`); a score does not - there is no threshold.
+
+No score and no triage are claimed here before that job has run on the candidate.
 
 The CLI's local mode runs the checks that need no GitHub API. Before (development
 192f827) and after the work of build 2026120800:
@@ -79,7 +94,9 @@ archive):
   version comment.
 * Python tools are installed with `pip install --require-hashes` from compiled requirement files
   (`.github/tools/requirements-workflow-security.txt`, `.github/semgrep/requirements.txt`), PHP
-  tools from `.github/sast/composer.lock`, downloaded binaries (actionlint) against a sha256.
+  tools from `.github/sast/composer.lock`, downloaded binaries against a pinned sha256: actionlint,
+  the Scorecard CLI 5.7.0 (`scorecard-candidate`) and cloudflared 2026.10.7 for the NVDA tunnel
+  (`a11y-nvda.yml`; until 10 December 2026 that job took whatever "latest" was, unchecked).
 * Updates: Dependabot (`.github/dependabot.yml`) proposes Actions, npm, Composer and pip updates
   as pull requests to development, where every workflow check runs on them.
 

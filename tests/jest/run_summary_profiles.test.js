@@ -57,7 +57,7 @@ function report(keys, status) {
         });
         const s = status ? status(key) : {status: 'expected', annotations: []};
         suite.specs.push({title: parts[parts.length - 1], file, tests: [{
-            status: s.status, annotations: s.annotations || [], results: [{status: 'passed', annotations: []}]}]});
+            status: s.status, annotations: s.annotations || [], results: s.results || [{status: 'passed', annotations: []}]}]});
     });
     return {suites: Array.from(files.values()), stats: {expected: keys.length}};
 }
@@ -69,7 +69,7 @@ function report(keys, status) {
  * @returns {string[]} Keys.
  */
 function keysOf(name) {
-    return profiles.specs(name).reduce((all, file) => all.concat(manifest[file] || []), []);
+    return profiles.specs(name).reduce((all, file) => all.concat((manifest[name] || {})[file] || []), []);
 }
 
 /**
@@ -82,6 +82,18 @@ function keysOf(name) {
  */
 function problems(name, rep, extra) {
     return summarise({report: rep, env: Object.assign({SME_PROFILE: name}, STRICT, extra || {}), manifest}).problems;
+}
+
+/**
+ * Both verdicts of a report for a profile.
+ *
+ * @param {string} name Profile.
+ * @param {Object|null} rep Report.
+ * @param {Object} extra Extra options for summarise.
+ * @returns {Object} {problems, failures, out}.
+ */
+function verdicts(name, rep, extra) {
+    return summarise(Object.assign({report: rep, env: {SME_PROFILE: name}, manifest}, extra || {}));
 }
 
 describe('profiles', () => {
@@ -119,10 +131,39 @@ describe('profiles', () => {
         expect(profiles.current({SME_XKB_DISPLAY: ':97'})).toBe('xkb');
     });
 
-    test('the manifest lists every spec of every profile', () => {
+    test('the manifest lists every spec of every profile, per profile', () => {
+        expect(Object.keys(manifest).sort()).toEqual(profiles.NAMES.slice().sort());
         profiles.NAMES.forEach((name) => profiles.specs(name).forEach((file) => {
-            expect(manifest[file] && manifest[file].length).toBeGreaterThan(0);
+            expect([name, file, ((manifest[name] || {})[file] || []).length > 0]).toEqual([name, file, true]);
         }));
+    });
+
+    test('collection runs in the profile\'s own environment, not the job\'s (CI-04)', () => {
+        const job = {PATH: '/bin', SME_BROWSER: 'firefox', SME_PROFILE: 'firefox', SME_PLUGINS: '1', SME_ADAPTIVE_CMID: ''};
+        const env = profiles.collectionEnv('default', job);
+        expect(env).toMatchObject({PATH: '/bin', SME_PROFILE: 'default', SME_BROWSER: 'chromium', SME_ADAPTIVE_CMID: '1'});
+        expect(env.SME_PLUGINS).toBeUndefined();
+        expect(profiles.collectionEnv('firefox', {}).SME_BROWSER).toBe('firefox');
+        expect(profiles.collectionEnv('xkb', {}).SME_XKB_DISPLAY).toBe(':0');
+    });
+
+    test('the Chromium-only cases are in default and not in firefox', () => {
+        const ime = (name) => Object.values(manifest[name]).reduce((a, b) => a.concat(b), [])
+            .filter((k) => k.includes('right before an IME composition'));
+        expect(ime('default').length).toBe(1);
+        expect(ime('firefox').length).toBe(0);
+    });
+
+    test('a manifest difference names each test, profile and direction', () => {
+        const have = JSON.parse(JSON.stringify(manifest));
+        const dropped = have.firefox['unicode.spec.js'].pop();
+        have.firefox['unicode.spec.js'].push('unicode.spec.js :: invented');
+        delete have.xkb;
+        const lines = profiles.difference(manifest, have);
+        expect(lines).toContain(`firefox: not in manifest.json: ${dropped}`);
+        expect(lines).toContain('firefox: in manifest.json, not collected: unicode.spec.js :: invented');
+        expect(lines).toContain('xkb: spec not in manifest.json: keyboard-xkb.spec.js');
+        expect(profiles.difference(manifest, manifest)).toEqual([]);
     });
 });
 
@@ -139,7 +180,7 @@ describe('run-summary gate', () => {
         const p = problems('xkb', {suites: [], stats: {}});
         expect(p).toContain('no test was collected');
         expect(p).toContain('keyboard-xkb.spec.js collected no test');
-        expect(p.filter((x) => x.startsWith('missing test:')).length).toBe(manifest['keyboard-xkb.spec.js'].length);
+        expect(p.filter((x) => x.startsWith('missing test:')).length).toBe(manifest.xkb['keyboard-xkb.spec.js'].length);
     });
 
     test('one test dropped inside a spec fails, even though the spec collected others', () => {
@@ -155,12 +196,66 @@ describe('run-summary gate', () => {
     });
 
     test('a test of another profile in the report fails', () => {
-        const keys = keysOf('firefox').concat(manifest['configure-links.spec.js'].slice(0, 1));
+        const keys = keysOf('firefox').concat(manifest.default['configure-links.spec.js'].slice(0, 1));
         expect(problems('firefox', report(keys))[0]).toMatch(/^test outside profile firefox: configure-links\.spec\.js/);
     });
 
     test('a missing report fails', () => {
-        expect(problems('default', null)).toEqual(['no result file']);
+        expect(problems('default', null)).toEqual(['no result file - no test ran']);
+    });
+
+    test('a stale or unreadable result file is not this run\'s', () => {
+        const v = verdicts('default', report(keysOf('default')), {stale: 'written before this run'});
+        expect(v.problems).toEqual(['stale result file (written before this run)']);
+        expect(v.out.join('\n')).toMatch(/Verdict: none/);
+        const fs = require('fs');
+        const os = require('os');
+        const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sme-rs-')), 'r.json');
+        fs.writeFileSync(file, '{}');
+        const {staleness} = require(path.join(__dirname, '..', 'playwright', 'run-summary.js'));
+        expect(staleness(file, {SME_RUN_STARTED: String(Math.floor(Date.now() / 1000) + 60)})).toMatch(/before this run/);
+        expect(staleness(file, {SME_RUN_STARTED: String(Math.floor(Date.now() / 1000) - 60)})).toBeNull();
+    });
+
+    test('a complete run with a failed test is complete and failed, never passed (CI-05)', () => {
+        const keys = keysOf('default');
+        const bad = keys[3];
+        const v = verdicts('default', report(keys, (k) => (k === bad
+            ? {status: 'unexpected', results: [{status: 'failed', error: {message: 'boom'}}]} : {status: 'expected'})));
+        expect(v.problems).toEqual([]);
+        expect(v.failures).toEqual([expect.stringMatching(/^unexpected: .* \(failed\)$/)]);
+        expect(v.out.join('\n')).toMatch(/Verdict: failed/);
+    });
+
+    test('a flaky test (passed on a retry) is a failure', () => {
+        const keys = keysOf('legacy');
+        const v = verdicts('legacy', report(keys, (k) => (k === keys[0]
+            ? {status: 'flaky', results: [{status: 'failed'}, {status: 'passed'}]} : {status: 'expected'})));
+        expect(v.failures).toEqual([expect.stringMatching(/^flaky: .*\(failed, passed\)$/)]);
+    });
+
+    test('a timed-out or interrupted test and an error outside a test are failures', () => {
+        const keys = keysOf('xkb');
+        const rep = report(keys, (k) => (k === keys[0]
+            ? {status: 'unexpected', results: [{status: 'timedOut'}]} : (k === keys[1]
+                ? {status: 'unexpected', results: [{status: 'interrupted'}]} : {status: 'expected'})));
+        rep.errors = [{message: 'globalSetup failed'}];
+        const v = verdicts('xkb', rep);
+        expect(v.failures).toHaveLength(3);
+        expect(v.failures.join()).toMatch(/timedOut/);
+        expect(v.failures.join()).toMatch(/interrupted/);
+        expect(v.failures.join()).toMatch(/error outside a test: globalSetup failed/);
+    });
+
+    test('a profile missing from the manifest is not complete', () => {
+        const v = summarise({report: report(keysOf('xkb')), env: {SME_PROFILE: 'xkb'}, manifest: {default: manifest.default}});
+        expect(v.problems).toContain('manifest.json has no profile xkb');
+    });
+
+    test('only a complete run without failures passes', () => {
+        const v = verdicts('plugins', report(keysOf('plugins')));
+        expect([v.problems, v.failures]).toEqual([[], []]);
+        expect(v.out.join('\n')).toMatch(/Verdict: passed/);
     });
 
     test('fixme and unexpected skips fail, an optional skip passes only where allowed', () => {

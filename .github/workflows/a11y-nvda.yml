@@ -44,11 +44,14 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd="pg_isready" --health-interval=10s
+          --health-cmd="pg_isready -U moodle -d moodle" --health-interval=10s
           --health-timeout=5s --health-retries=5
 
     env:
       MOODLE_BRANCH: MOODLE_405_STABLE
+      # The tunnel client: a fixed release and the SHA-256 of its notes (CI-07).
+      CLOUDFLARED_VERSION: '2026.10.7'
+      CLOUDFLARED_SHA256: 1f99fb518b83dec2ba8d870a7cc991d82a77e6196295a3d2754ba17ab9f91872
       MOODLE_WWWROOT: http://127.0.0.1:8000
       MOODLE_ADMIN_PASS: 'Admin!23'
 
@@ -74,17 +77,25 @@ jobs:
       - name: Build and install the test site (same script as playwright.yml)
         run: bash plugin/.github/build-test-site.sh
 
+      # CI-03: the seed hands over through its JSON file and seed-env.php (validated keys and
+      # values, the fixtures the NVDA run needs); its stdout and stderr are diagnosis only.
       - name: Seed course, users and quizzes (same seed as playwright.yml)
         run: |
           web=moodle; [ -d moodle/public ] && web=moodle/public
-          php "$web/local/stackmatheditor/tests/playwright/seed.php" --all-groups > /tmp/sme-seed.env \
-            || { echo "Seed failed. Its output:"; cat /tmp/sme-seed.env; exit 1; }
-          cat /tmp/sme-seed.env
+          pw="$web/local/stackmatheditor/tests/playwright"
+          php "$pw/seed.php" --all-groups --strict --json=/tmp/sme-seed.json > /tmp/sme-seed.log 2>&1 \
+            || { echo "Seed failed. Its output:"; cat /tmp/sme-seed.log; exit 1; }
+          sed 's/PASS=.*/PASS=***/' /tmp/sme-seed.log
+          php "$pw/seed-env.php" /tmp/sme-seed.json \
+            --require=SME_BASE_URL,SME_COURSE_ID,SME_USER_PASS,SME_SETTINGS_CMID > /tmp/sme-seed.env
 
       - name: Open a tunnel and point Moodle at it
         run: |
+          # A fixed release, checked against the SHA-256 Cloudflare publishes in its release notes
+          # (2026.10.7: cloudflared-linux-amd64) - not whatever "latest" is today, unchecked.
           curl -sSL -o /tmp/cloudflared \
-            https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+            "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-amd64"
+          echo "${CLOUDFLARED_SHA256}  /tmp/cloudflared" | sha256sum -c -
           chmod +x /tmp/cloudflared
 
           # The server and the tunnel have to outlive this step - the site stays up while the
@@ -103,21 +114,34 @@ jobs:
           done
           echo "Local server: HTTP $code"
 
-          setsid nohup /tmp/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8000 \
-            > /tmp/cloudflared.log 2>&1 < /dev/null &
-
+          # The quick tunnel is an external, account-less service. Run 48559123651 got
+          # "quick tunnel provisioning failed with status 429" from trycloudflare.com: a refused
+          # provisioning request, before any test. It is asked again up to three more times, with
+          # a growing pause, and only for that answer (CI-07); every other failure ends the step
+          # at once. Nothing of the tests is repeated.
           url=''
-          for _ in $(seq 1 60); do
-            # `|| true`: while the tunnel is still starting, grep finds nothing and exits 1, and
-            # with bash -e and pipefail that ended the whole step on the first try.
-            url=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/cloudflared.log \
-              2>/dev/null | head -1 || true)
+          for attempt in 1 2 3 4; do
+            setsid nohup /tmp/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8000 \
+              > /tmp/cloudflared.log 2>&1 < /dev/null &
+            echo $! > /tmp/cloudflared.pid
+            for _ in $(seq 1 60); do
+              # `|| true`: while the tunnel is still starting, grep finds nothing and exits 1, and
+              # with bash -e and pipefail that ended the whole step on the first try.
+              url=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/cloudflared.log \
+                2>/dev/null | head -1 || true)
+              [ -n "$url" ] && break
+              grep -q 'status 429' /tmp/cloudflared.log && break
+              sleep 2
+            done
             [ -n "$url" ] && break
-            sleep 2
+            cat /tmp/cloudflared.log >> /tmp/cloudflared-attempts.log
+            if ! grep -q 'status 429' /tmp/cloudflared.log || [ "$attempt" = 4 ]; then
+              echo "The tunnel did not come up (attempt $attempt):"; tail -40 /tmp/cloudflared.log; exit 1
+            fi
+            kill "$(cat /tmp/cloudflared.pid)" 2>/dev/null || true
+            echo "::warning::trycloudflare.com answered 429 (attempt $attempt); asking again in $((attempt * 60)) s"
+            sleep $((attempt * 60))
           done
-          if [ -z "$url" ]; then
-            echo "The tunnel did not come up:"; tail -40 /tmp/cloudflared.log; exit 1
-          fi
           echo "Tunnel: $url"
 
           # Moodle redirects every request to wwwroot, so it has to be the address the Windows
@@ -142,8 +166,7 @@ jobs:
           # browser to its own localhost. The seed's line is dropped; the tunnel is the only one.
           mkdir -p handoff
           {
-            sed -n "s/^export \([A-Z_][A-Z0-9_]*\)='\(.*\)'$/\1=\2/p" /tmp/sme-seed.env \
-              | grep -v '^SME_BASE_URL='
+            grep -v '^SME_BASE_URL=' /tmp/sme-seed.env
             echo "SME_BASE_URL=$url"
           } > handoff/site.env
           [ "$(grep -c '^SME_BASE_URL=' handoff/site.env)" = "1" ] \
@@ -252,6 +275,14 @@ jobs:
               cat handoff/site.env >> "$GITHUB_ENV"
               sed 's/PASS=.*/PASS=***/' handoff/site.env
               exit 0
+            fi
+            # The site job ended without handing over (its setup or the tunnel failed): the
+            # primary cause is there, so stop now instead of waiting out the half hour (CI-07).
+            site=$(gh api "repos/${GH_REPOSITORY}/actions/runs/${GH_RUN_ID}/jobs" \
+              --jq '.jobs[] | select(.name=="Test site behind a tunnel") | .conclusion' 2>/dev/null || true)
+            if [ -n "$site" ] && [ "$site" != "success" ]; then
+              echo "::error::the job 'Test site behind a tunnel' ended with '$site' - no site, no NVDA run (see that job)"
+              exit 1
             fi
             sleep 15
           done

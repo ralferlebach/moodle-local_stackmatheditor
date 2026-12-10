@@ -22,9 +22,13 @@ static moodle-plugin-ci pipeline and have their own workflow (`.github/workflows
 
 `seed.php` (idempotent, disposable test sites only) creates course `SMETEST`, a teacher, 20
 students and the test quizzes (settings, load, JSXGraph, units, equivalence reasoning) from the
-Moodle XML fixtures in `tests/fixtures`, and prints the
-`SME_*` variables; `php seed.php --reset` removes the quiz/question configuration of the settings
-quiz (used between the matrix tests).
+Moodle XML fixtures in `tests/fixtures`, and hands the `SME_*` variables over in a JSON file
+(`--json=FILE`; `--strict` fails when a quiz this STACK can offer could not be built, a quiz that
+needs an input type this STACK lacks is reported in `SME_SEED_NA_TYPES` instead).
+`seed-env.php FILE [--require=KEY,...]` validates that file - keys `SME_*`, values without shell
+or line-break characters, the required fixtures present - and prints `KEY=value` lines; nothing of
+a seed's output is sourced or evaluated (CI-03). `php seed.php --reset` removes the quiz/question
+configuration of the settings quiz (used between the matrix tests).
 
 ## Run locally
 
@@ -33,7 +37,8 @@ make playwright SME_ADMIN_PASS='<admin password>'   # from the plugin root; inst
 # or manually:
 cd tests/playwright
 npm ci && npx playwright install --with-deps chromium
-eval "$(php seed.php)"                             # exports SME_BASE_URL
+php seed.php --strict --json=/tmp/sme-seed.json > /tmp/sme-seed.log 2>&1
+while IFS= read -r line; do export "$line"; done < <(php seed-env.php /tmp/sme-seed.json --require=SME_BASE_URL)
 SME_ADMIN_PASS='<admin password>' npm test
 ```
 

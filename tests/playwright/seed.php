@@ -37,6 +37,26 @@ require_once($CFG->libdir . '/testing/generator/lib.php');
 require_once($CFG->dirroot . '/mod/quiz/locallib.php');
 require_once($CFG->dirroot . '/question/format/xml/format.php');
 require_once($CFG->libdir . '/questionlib.php');
+require_once($CFG->dirroot . '/question/type/stack/stack/input/factory.class.php');
+
+// The hand-over (CI-03): --json=FILE writes what the tests need as one JSON object to FILE, apart
+// from every diagnosis on stdout and stderr (STACK and Moodle print there while questions are
+// imported). tests/playwright/seed-env.php validates it; nothing of this script's output is
+// sourced. --strict ends the seed with exit 1 when a quiz that this STACK can offer could not be
+// built - a quiz needing an input type this STACK does not have is not applicable instead (the
+// legacy STACK 4.12 has no free-text input), named in SME_SEED_NA_TYPES, and its id stays 0.
+$seedjson = null;
+$seedstrict = false;
+foreach (array_slice($argv ?? [], 1) as $seedarg) {
+    if (strpos($seedarg, '--json=') === 0) {
+        $seedjson = substr($seedarg, strlen('--json='));
+    } else if ($seedarg === '--strict') {
+        $seedstrict = true;
+    }
+}
+$seedavailabletypes = array_keys(stack_input_factory::get_available_types());
+$seedna = [];
+$seedfailed = [];
 
 $pluginmanager = core_plugin_manager::instance();
 foreach (['local_stackmatheditor', 'qtype_stack'] as $component) {
@@ -127,9 +147,25 @@ function local_stackmatheditor_seed_optional_quiz(
     string $name,
     array $fixtures
 ): int {
+    global $seedavailabletypes, $seedna, $seedfailed;
+    // A fixture with an input type this STACK does not offer: not applicable here, not a failure.
+    $missing = [];
+    foreach ($fixtures as $fixture) {
+        $xml = (string) file_get_contents(__DIR__ . '/../fixtures/' . $fixture);
+        preg_match_all('~<input>.*?<type>\s*([a-z]+)\s*</type>~s', $xml, $types);
+        $missing = array_merge($missing, array_diff($types[1], $seedavailabletypes));
+    }
+    if ($missing) {
+        $missing = array_values(array_unique($missing));
+        $seedna = array_values(array_unique(array_merge($seedna, $missing)));
+        fwrite(STDERR, "N/A: '{$name}' needs the input type(s) " . implode(', ', $missing)
+            . " that this STACK does not offer.\n");
+        return 0;
+    }
     try {
         return local_stackmatheditor_seed_quiz($gen, $course, $category, $name, $fixtures);
     } catch (Throwable $e) {
+        $seedfailed[] = $name;
         fwrite(STDERR, "WARNING: could not seed '{$name}' from " . implode(', ', $fixtures)
             . ': ' . $e->getMessage() . "\n");
         return 0;
@@ -541,6 +577,16 @@ $exports = [
     'SME_USER_PASS' => $password,
     'SME_STUDENTS' => $students,
 ];
+$exports['SME_SEED_NA_TYPES'] = implode(',', $seedna);
 foreach ($exports as $key => $value) {
     echo "export {$key}='{$value}'\n";
+}
+if ($seedjson !== null) {
+    // Written last and whole: a seed that ended early leaves no hand-over for the next step.
+    file_put_contents($seedjson . '.tmp', json_encode($exports, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+    rename($seedjson . '.tmp', $seedjson);
+}
+if ($seedstrict && $seedfailed) {
+    fwrite(STDERR, 'Seed failed (--strict): ' . implode('; ', $seedfailed) . "\n");
+    exit(1);
 }

@@ -22,10 +22,20 @@ if [ -d "$stack/stack/input/freetext" ]; then
 fi
 echo "legacy: STACK $(grep -oP "release\s*=\s*'\K[^']+" "$stack/version.php")"
 here="$(cd "$(dirname "$0")/../../playwright" && pwd)"
-env_file="$(mktemp)"
-trap 'rm -f "$env_file"' EXIT
-(cd "$web" && php local/stackmatheditor/tests/playwright/seed.php) > "$env_file" || exit 2
-set -a; . <(sed -n 's/^export //p' "$env_file"); set +a
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+# CI-03: the seed hands over through its JSON file and seed-env.php; its output is diagnosis only
+# and is never sourced. On this STACK the free-text quizzes are not applicable (no such input).
+(cd "$web" && php local/stackmatheditor/tests/playwright/seed.php --strict --json="$work/seed.json") \
+    > "$work/seed.log" 2>&1 || { cat "$work/seed.log" >&2; exit 2; }
+php "$here/seed-env.php" "$work/seed.json" \
+    --require=SME_BASE_URL,SME_COURSE_ID,SME_USER_PASS,SME_SETTINGS_CMID,SME_VISIBLE_CMID,SME_EQUIV_CMID \
+    > "$work/seed.env" || exit 2
+grep -q '^SME_SEED_NA_TYPES=.*freetext' "$work/seed.env" \
+    || { echo "legacy: the seed did not report the free-text input as not applicable" >&2; exit 2; }
+while IFS= read -r line; do
+    export "${line?}"
+done < "$work/seed.env"
 export SME_BASE_URL="$base" SME_STRICT_FIXTURES=1
 cd "$here" || exit 2
 # The specs are the profile "legacy" of profiles.js; run-summary.js checks the same profile.

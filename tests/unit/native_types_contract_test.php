@@ -24,6 +24,7 @@ require_once($CFG->dirroot . '/question/type/stack/tests/fixtures/test_base.php'
 require_once($CFG->dirroot . '/question/type/stack/tests/helper.php');
 require_once($CFG->dirroot . '/question/type/stack/stack/input/factory.class.php');
 require_once($CFG->dirroot . '/question/type/stack/tests/fixtures/test_maxima_configuration.php');
+require_once($CFG->dirroot . '/question/type/stack/stack/cas/connectorhelper.class.php');
 
 /**
  * The native STACK input types keep their server-side contract with the editor on (#104 AK13, E14).
@@ -124,6 +125,40 @@ final class native_types_contract_test extends \qtype_stack_walkthrough_test_bas
         $this->resetAfterTest();
         \stack_utils::clear_config_cache();
         \qtype_stack_test_config::setup_test_maxima_connection();
+        // STACK's own CAS result cache, in the test database (reset after the test). The runs with
+        // the editor on and off send the same Maxima commands, so the second one is answered from
+        // the cache; a command that differs - which is what the comparison looks for - is sent to
+        // Maxima. Without it every response cost a new Maxima process per call, and the test
+        // took longer than the PHPUnit job's time limit (run 48554819504: four cells cancelled
+        // after 20 minutes, CI-07).
+        set_config('casresultscache', 'db', 'qtype_stack');
+        \stack_utils::clear_config_cache();
+        // STACK's connection helper keeps its own copy of the settings for the whole PHP process,
+        // loaded at the first CAS call. In the full suite an earlier test has loaded it with the
+        // cache off, so the setting above alone changed nothing there (1068 s in the suite, 170 s
+        // alone). Drop that copy now, and again after the test, so that the next test loads the
+        // settings it set up itself.
+        self::reset_stack_connection_settings();
+    }
+
+    /**
+     * Drop the configured STACK CAS settings, and the cache choice with them.
+     *
+     * @return void
+     */
+    protected function tearDown(): void {
+        self::reset_stack_connection_settings();
+        parent::tearDown();
+    }
+
+    /**
+     * Forget the copy of the STACK settings that stack_connection_helper keeps per process.
+     *
+     * @return void
+     */
+    private static function reset_stack_connection_settings(): void {
+        $settings = new \ReflectionProperty('stack_connection_helper', 'config');
+        $settings->setValue(null, null);
     }
 
     /**

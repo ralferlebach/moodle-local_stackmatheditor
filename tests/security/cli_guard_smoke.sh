@@ -58,6 +58,7 @@ OWN_GUARD=(
     .github/setup-stack-cas.php
     .github/stack-behat-init.php
     .github/sast/psalm-loaders.php
+    tests/playwright/seed-env.php
 )
 # Scripts with a fixed require of Moodle's config.php: Moodle refuses them before the plugin's
 # code runs (lib/setup.php, "Command line scripts can not be executed from the web interface").

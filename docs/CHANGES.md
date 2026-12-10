@@ -26,6 +26,34 @@ again and hardens the free-text editors (re-audit "one plugin" of 8 December 202
 (17 open issues, five Playwright findings, the SAST diagnostic step). No database change since
 2026100801.
 
+### CI stabilisation (10 December 2026, same build 2026121000)
+
+No version change: the plugin's code is unchanged, the CI and its test harnesses are repaired.
+
+- Scorecard on the candidate (CI-01): the scorecard-action refuses non-default branches; the dev
+  CI runs the official Scorecard 5.7.0 CLI instead, checked against its published SHA-256, on the
+  checked-out files and through the API at the commit, read-only, nothing published.
+- 5.3 / PHP 8.4 / MariaDB 11.4 cell (CI-02): the image's database collation
+  utf8mb4_uca1400_ai_ci fails Moodle's unicode check ("!! unicode !!"); the site build creates
+  the database in utf8mb4_unicode_ci and prints its defaults. Each job starts only its database;
+  the PostgreSQL health checks ask as the site's role.
+- Seed hand-over (CI-03): the seeds write JSON (`--json`), `seed-env.php` validates keys, values
+  and the required fixtures; nothing of a seed's output is sourced. A quiz needing an input type
+  the STACK lacks (free text on 4.12) is not applicable, any other failure fails the seed.
+- Manifest (CI-04): one manifest per profile, collected in the profile's own environment; a
+  mismatch names each test.
+- Run summary (CI-05): completeness and verdict apart; failed, flaky, timed-out and interrupted
+  tests, errors outside tests, missing or stale reports fail the summary; XKB runs only on a
+  site that was built and seeded.
+- NVDA (CI-07): cloudflared pinned (2026.10.7, published SHA-256); a 429 of the quick-tunnel
+  service is asked again three times with a pause; the Windows job stops when the site job failed.
+- PHPUnit (CI-07): `native_types_contract_test.php` uses STACK's CAS result cache and drops the
+  copy of the STACK settings that STACK's connection helper keeps per process (before and after
+  the test), so the cache is used in the full suite, too; the four cancelled cells had hit the
+  20-minute limit. Full suite locally: about 4 minutes instead of 19.
+- visible-value (CI-06): the keyboard Check waits for STACK's own validation to finish (STACK
+  disables Check while it validates).
+
 ### Changed (build 2026121000)
 
 - Free text (#108, #107, contract 4.3): an edit the answer cannot hold no longer lets the second

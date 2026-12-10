@@ -22,6 +22,7 @@ These scripts start with `if (PHP_SAPI !== 'cli') { http_response_code(403); exi
 | `.github/setup-stack-cas.php` | config.php from the working directory | no |
 | `.github/stack-behat-init.php` | config.php from the working directory | no |
 | `.github/sast/psalm-loaders.php` | includes psalm-bootstrap.php, which loads Moodle's libraries from `MOODLE_DIR` of the environment (#121 diagnostics) | no |
+| `tests/playwright/seed-env.php` | reads the seed's JSON hand-over file from argv; loads no Moodle code (CI-03) | no |
 
 ## Moodle's guard - fixed `require` of the site's config.php
 

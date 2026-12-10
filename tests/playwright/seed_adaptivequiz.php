@@ -21,7 +21,9 @@
  * course with one STACK question tagged for mod_adaptivequiz's starting level, and an adaptive
  * quiz "SME AdaptiveQuiz" that draws from that category. Prints SME_ADAPTIVE_CMID as a shell
  * "export" line; prints nothing and exits 0 where mod_adaptivequiz is not installed, so the spec
- * skips with that reason there.
+ * skips with that reason there. --json=FILE also writes {"SME_ADAPTIVE_CMID": id} to FILE (CI-03,
+ * validated by seed-env.php; nothing of the output is sourced); without the module the file is
+ * written as {}. The course comes from SME_COURSE_ID or --course=ID.
  *
  * @package    local_stackmatheditor
  * @copyright  2026 Ralf Erlebach
@@ -35,9 +37,37 @@ require_once($CFG->libdir . '/testing/generator/lib.php');
 require_once($CFG->dirroot . '/question/format/xml/format.php');
 require_once($CFG->libdir . '/questionlib.php');
 
+$seedjson = null;
+$seedcourse = 0;
+foreach (array_slice($argv ?? [], 1) as $seedarg) {
+    if (strpos($seedarg, '--json=') === 0) {
+        $seedjson = substr($seedarg, strlen('--json='));
+    } else if (strpos($seedarg, '--course=') === 0) {
+        $seedcourse = (int) substr($seedarg, strlen('--course='));
+    }
+}
+
+/**
+ * Hand over the adaptive quiz to the tests and stop: an export line for a shell, and the JSON file.
+ *
+ * @param array $exports Key => value.
+ * @param string|null $file The --json file.
+ * @return void
+ */
+function local_stackmatheditor_seed_adaptive_done(array $exports, ?string $file): void {
+    foreach ($exports as $key => $value) {
+        echo "export {$key}='{$value}'\n";
+    }
+    if ($file !== null) {
+        file_put_contents($file . '.tmp', json_encode((object) $exports) . "\n");
+        rename($file . '.tmp', $file);
+    }
+    exit(0);
+}
+
 if (core_plugin_manager::instance()->get_plugin_info('mod_adaptivequiz') === null) {
     fwrite(STDERR, "mod_adaptivequiz is not installed on this site - no AdaptiveQuiz case.\n");
-    exit(0);
+    local_stackmatheditor_seed_adaptive_done([], $seedjson);
 }
 require_once($CFG->dirroot . '/mod/adaptivequiz/locallib.php');
 
@@ -77,7 +107,7 @@ function local_stackmatheditor_seed_adaptive_import(string $file, stdClass $cate
 }
 
 $CFG->noemailever = true;
-$courseid = (int) getenv('SME_COURSE_ID');
+$courseid = $seedcourse ?: (int) getenv('SME_COURSE_ID');
 $course = $DB->get_record('course', ['id' => $courseid], '*', MUST_EXIST);
 $context = context_course::instance($course->id);
 $gen = new testing_data_generator();
@@ -95,8 +125,7 @@ $name = 'SME AdaptiveQuiz';
 $existing = $DB->get_record('adaptivequiz', ['course' => $course->id, 'name' => $name]);
 if ($existing) {
     $cm = get_coursemodule_from_instance('adaptivequiz', $existing->id, $course->id, false, MUST_EXIST);
-    echo "export SME_ADAPTIVE_CMID='{$cm->id}'\n";
-    exit(0);
+    local_stackmatheditor_seed_adaptive_done(['SME_ADAPTIVE_CMID' => (int) $cm->id], $seedjson);
 }
 
 // The question: one STACK question in a category of its own, tagged for the starting level.
@@ -146,4 +175,4 @@ if ($itembank) {
         'qbankcontextid' => $category->contextid,
     ]);
 }
-echo "export SME_ADAPTIVE_CMID='{$adaptive->cmid}'\n";
+local_stackmatheditor_seed_adaptive_done(['SME_ADAPTIVE_CMID' => (int) $adaptive->cmid], $seedjson);

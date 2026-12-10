@@ -892,6 +892,12 @@ jobs:
           python3 -I .github/tools/check_workflows.py --inventory > ci-logs/workflow-inventory.tsv
           bash tests/security/workflow_checks_test.sh | tee ci-logs/workflow-checks-test.log
           test "${PIPESTATUS[0]}" -eq 0
+          # CI-03: the seed hand-over refuses diagnosis, bad keys and values and missing fixtures.
+          bash tests/security/seed_env_test.sh | tee ci-logs/seed-env-test.log
+          test "${PIPESTATUS[0]}" -eq 0
+          # CI-01: the Scorecard wrapper fails on a failed scan or a report of another commit.
+          bash tests/security/scorecard_candidate_test.sh | tee ci-logs/scorecard-candidate-test.log
+          test "${PIPESTATUS[0]}" -eq 0
       # #123/#125: the coverage gate's own tests, the binary inventory (OSPS-QA-05.02) and the
       # cryptography inventory of the shipped code (OpenSSF crypto_*).
       - name: Repository inventories and gate tests

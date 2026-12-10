@@ -74,13 +74,22 @@ cheaper layer can prove.
 
 `tests/playwright/profiles.js` names the profiles - `default` (every spec but the ones that need
 their own runner), `firefox`, `legacy`, `xkb`, `nvda`, `plugins` - and which specs each runs; the
-config takes the specs of the profile in `SME_PROFILE`. `tests/playwright/manifest.json` lists
-every test of every profile by file, describe and title (`node profiles.js --write-manifest`,
-checked in CI with `--check-manifest`). `run-summary.js` fails a run when a spec of its profile
-collected no test, a test of the manifest is missing, a test is not in the manifest or not in
-the profile, or a test was skipped or marked fixme without being an allowed optional case.
-`tests/jest/run_summary_profiles.test.js` covers these rules. A profile that collects nothing - an
-XKB run without a display, say - is therefore red, never empty and green.
+config takes the specs of the profile in `SME_PROFILE`. `tests/playwright/manifest.json` lists,
+per profile, every test by file, describe and title (`node profiles.js --write-manifest`, checked
+in CI with `--check-manifest`). Each profile is collected in an environment of its own
+(`collectionEnv`: its browser, its X display, the CI site contract), never in the calling job's:
+the Firefox job's `SME_BROWSER` once made the default profile lose its Chromium-only cases
+(CI-04). A mismatch prints each test with its profile and direction.
+
+`run-summary.js` gives two verdicts and fails on either (CI-05). **Completeness:** a report of this
+run (not missing, unreadable or older than `SME_RUN_STARTED`), every spec of the profile with
+tests, every test of the profile's manifest present, no unknown test, no test of another profile,
+no unaccepted skip, no fixme. **Verdict:** no failed, timed-out or interrupted test, no flaky test
+(passed only on a retry) and no error outside a test. When the setup ended a job, the summary says
+that no test ran - never that tests passed. `tests/jest/run_summary_profiles.test.js` has a
+negative case for each rule. A profile that collects nothing - an XKB run without a display, say -
+is therefore red, never empty and green; the XKB run starts only on a site that was built and
+seeded.
 
 ## Coverage (#123)
 

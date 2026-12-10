@@ -219,11 +219,22 @@ async function check(page, slot, how, editors = true) {
         {timeout: 60000});
     const navigated = page.waitForNavigation({waitUntil: 'domcontentloaded', timeout: 90000});
     if (how === 'keyboard') {
-        // STACK's instant validation of the field the student just left can take the focus back
-        // while it renders; press Enter only once the Check button has it.
+        // STACK validates the answer the student just changed and keeps this question's Check
+        // button disabled until that is done (qtype_stack input.js: showWaiting sets
+        // checkButton.disabled, validationsInProgress); an Enter on it then does nothing - natively,
+        // with or without the editor. The 5.3 run of 10 December 2026 pressed Enter in that window
+        // (trace: Enter at 10.8 s, the validation of the typed chain arrived at 10.8 s, no request).
+        // So, as a student who presses Enter on an active button: wait until no validation of this
+        // question is waiting or loading and Check is enabled, focus it, and check both again
+        // right before the key.
+        const validating = page.locator(`${que(slot)} .waiting, ${que(slot)} .loading`);
         await expect(async() => {
+            await expect(validating).toHaveCount(0, {timeout: 1000});
+            await expect(button).toBeEnabled({timeout: 1000});
             await button.focus();
             await expect(button).toBeFocused({timeout: 500});
+            await expect(validating).toHaveCount(0, {timeout: 100});
+            await expect(button).toBeEnabled({timeout: 100});
         }).toPass({timeout: 15000});
         await page.keyboard.press('Enter');
     } else if (how === 'tap') {

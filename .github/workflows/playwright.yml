@@ -92,26 +92,31 @@ jobs:
     # leaves room for that; Playwright's own globalTimeout (55 minutes, playwright.config.js) ends
     # a run that is still too slow early enough to write its report.
     timeout-minutes: 70
+    # Each job starts only the database its cell uses (an empty image starts no service): an
+    # unused server is load, and its health check only adds noise to the log (CI-02).
     services:
       postgres:
         # 17: Moodle 5.3 requires it (the moodle_branch input can name 5.3), 4.5 accepts it.
-        image: postgres:17
+        image: ${{ matrix.db == 'pgsql' && 'postgres:17' || '' }}
         env:
           POSTGRES_USER: moodle
           POSTGRES_PASSWORD: moodle
           POSTGRES_DB: moodle
         ports:
           - 5432:5432
+        # pg_isready as the role and database the site uses; without -U it asks as "root",
+        # which does not exist ("role root does not exist" in every health check).
         options: >-
-          --health-cmd="pg_isready" --health-interval=10s
+          --health-cmd="pg_isready -U moodle -d moodle" --health-interval=10s
           --health-timeout=5s --health-retries=5
       mariadb:
-        # 11.4: the 5.3 boundary cell (E4). Started in every job; only DB_TYPE=mariadb uses it.
-        image: mariadb:11.4
+        # 11.4: the 5.3 boundary cell (E4). No MARIADB_DATABASE: a database the image creates
+        # gets the server default latin1, which Moodle refuses ("!! unicode !!"). The site build
+        # creates it in utf8mb4 (build-test-site.sh, DB_ROOT_PASS) and prints its defaults.
+        image: ${{ matrix.db == 'mariadb' && 'mariadb:11.4' || '' }}
         env:
           MARIADB_USER: moodle
           MARIADB_PASSWORD: moodle
-          MARIADB_DATABASE: moodle
           MARIADB_ROOT_PASSWORD: moodle
         ports:
           - 3306:3306
@@ -153,19 +158,35 @@ jobs:
           bash plugin/.github/install-maxima.sh
       - name: Build and install the test site (Moodle + STACK + plugin)
         run: bash plugin/.github/build-test-site.sh
+      # CI-03: the seeds write what the tests need as JSON to files of their own; their stdout
+      # and stderr are diagnosis only (STACK and Moodle print there while questions are
+      # imported - run 48556955187 sourced such a line). seed-env.php validates every key and
+      # value and the fixtures this profile requires; only its KEY=value lines reach GITHUB_ENV.
+      # The legacy STACK 4.12 offers no free-text input: its free-text quizzes are not
+      # applicable there (SME_SEED_NA_TYPES), every other quiz is required.
       - name: Preflight and seed - plugin installed, course, users, quizzes
+        id: seed
+        env:
+          SEED_REQUIRED: >-
+            SME_BASE_URL,SME_COURSE_ID,SME_USER_PASS,SME_SETTINGS_CMID,SME_SETTINGS_QBE1,SME_SETTINGS_QBE2,SME_LOAD_CMID,SME_VISIBLE_CMID,SME_EQUIV_CMID${{ matrix.variant == 'legacy' && ' ' || ',SME_JSXGRAPH_CMID,SME_UNITS_CMID,SME_DIMENSION_CMID,SME_FREETEXT_CMID,SME_FREETEXT_TINY_CMID,SME_FREETEXT_MULTI_CMID,SME_TINY_ENABLED,SME_INTEROP_TYPES_CMID,SME_INTEROP_JSX_CMID,SME_INTEROP_GGB_CMID,SME_INTEROP_GGB_ANGLE_CMID,SME_INTEROP_JSX_LIST_CMID,SME_INTEROP_GOODIES_CMID' }}
+          SEED_REQUIRE_ADAPTIVE: ${{ (matrix.branch == 'MOODLE_405_STABLE' || matrix.branch == 'MOODLE_503_STABLE') && 'SME_ADAPTIVE_CMID' || '' }}
         run: |
           web=moodle; [ -d moodle/public ] && web=moodle/public
-          php "$web/local/stackmatheditor/tests/playwright/seed.php" > /tmp/sme-seed.env \
-            || { echo "Seed failed. Its output:"; cat /tmp/sme-seed.env; exit 1; }
-          sed -n "s/^export \([A-Z_][A-Z0-9_]*\)='\(.*\)'$/\1=\2/p" /tmp/sme-seed.env >> "$GITHUB_ENV"
-          cat /tmp/sme-seed.env
-          # #111: the adaptive quiz case (prints nothing where mod_adaptivequiz is absent).
-          set -a; . /tmp/sme-seed.env; set +a
-          php "$web/local/stackmatheditor/tests/playwright/seed_adaptivequiz.php" > /tmp/sme-seed-adaptive.env \
-            || { echo "AdaptiveQuiz seed failed. Its output:"; cat /tmp/sme-seed-adaptive.env; exit 1; }
-          sed -n "s/^export \([A-Z_][A-Z0-9_]*\)='\(.*\)'$/\1=\2/p" /tmp/sme-seed-adaptive.env >> "$GITHUB_ENV"
-          cat /tmp/sme-seed-adaptive.env
+          pw="$web/local/stackmatheditor/tests/playwright"
+          php "$pw/seed.php" --strict --json=/tmp/sme-seed.json > /tmp/sme-seed.log 2>&1 \
+            || { echo "Seed failed. Its output:"; cat /tmp/sme-seed.log; exit 1; }
+          sed 's/PASS=.*/PASS=***/' /tmp/sme-seed.log
+          php "$pw/seed-env.php" /tmp/sme-seed.json --require="$SEED_REQUIRED" > /tmp/sme-seed.env
+          course=$(sed -n 's/^SME_COURSE_ID=//p' /tmp/sme-seed.env)
+          # #111: the adaptive quiz case ({} where mod_adaptivequiz is absent).
+          php "$pw/seed_adaptivequiz.php" --course="$course" --json=/tmp/sme-seed-adaptive.json \
+            > /tmp/sme-seed-adaptive.log 2>&1 \
+            || { echo "AdaptiveQuiz seed failed. Its output:"; cat /tmp/sme-seed-adaptive.log; exit 1; }
+          cat /tmp/sme-seed-adaptive.log
+          php "$pw/seed-env.php" /tmp/sme-seed-adaptive.json ${SEED_REQUIRE_ADAPTIVE:+--require=$SEED_REQUIRE_ADAPTIVE} \
+            >> /tmp/sme-seed.env
+          echo "Hand-over:"; sed 's/PASS=.*/PASS=***/' /tmp/sme-seed.env
+          cat /tmp/sme-seed.env >> "$GITHUB_ENV"
       # E16: the starting conditions of this site - versions, commits, user tours, theme.
       - name: Starting conditions of the test site
         run: |
@@ -174,6 +195,7 @@ jobs:
           php "$web/local/stackmatheditor/tests/playwright/env-report.php" "$PWD/site-sources.txt" \
             | tee "$RUNNER_TEMP/playwright-artefacts/env-report.json"
       - name: Install Playwright and the browser
+        id: browser
         run: |
           web=moodle; [ -d moodle/public ] && web=moodle/public
           cd "$web/local/stackmatheditor/tests/playwright"
@@ -201,10 +223,15 @@ jobs:
           . plugin/.github/serve-test-site.sh
           web=moodle; [ -d moodle/public ] && web=moodle/public
           cd "$web/local/stackmatheditor/tests/playwright"
+          # CI-05: no older report can be read as this run's.
+          rm -f "$RUNNER_TEMP/playwright-artefacts/results-$SME_PROFILE.json"
+          echo "SME_RUN_STARTED=$(date +%s)" >> "$GITHUB_ENV"
           SME_RESULTS_FILE="$RUNNER_TEMP/playwright-artefacts/results-$SME_PROFILE.json" npx playwright test
       # The run page shows this without a sign-in: totals, and every test that did not simply
-      # pass, with its first error. It is also the gate that what should have run did run: no
-      # spec without tests, no unexpected skip, no fixme (#89).
+      # pass, with its first error. It is the gate on both verdicts (CI-05): the run is complete
+      # (a report of this run, every spec and listed test, no unexpected skip, no fixme) and
+      # what ran passed (no failed, flaky, timed-out or interrupted test). When the setup ended
+      # the job, it says that no test ran - never that tests passed.
       - name: Summarise and check the run is complete
         if: ${{ always() }}
         env:
@@ -219,8 +246,11 @@ jobs:
             node run-summary.js "Playwright ${MATRIX_BRANCH} / ${MATRIX_BROWSER}" >> "$GITHUB_STEP_SUMMARY"
       # #106: the real German X keyboard layout, typed with xdotool into a visible Chromium on Xvfb
       # (profile xkb). Missing tools, no display or no test is a failure, never a skip.
+      # Only on a site that was built and seeded, with the browser installed (CI-05): after a
+      # setup failure it would only add a second, misleading error. Its summary still runs and
+      # reports the profile as not run.
       - name: Run the XKB keyboard-layout suite (German layout, real key events)
-        if: ${{ always() && matrix.browser == 'chromium' && matrix.variant == 'standard' }}
+        if: ${{ !cancelled() && steps.seed.outcome == 'success' && steps.browser.outcome == 'success' && matrix.browser == 'chromium' && matrix.variant == 'standard' }}
         env:
           SME_ADMIN_USER: admin
           SME_ADMIN_PASS: ${{ env.MOODLE_ADMIN_PASS }}
@@ -229,6 +259,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends xvfb xdotool x11-xkb-utils
           . plugin/.github/serve-test-site.sh
           web=moodle; [ -d moodle/public ] && web=moodle/public
+          rm -f "$RUNNER_TEMP/playwright-artefacts/results-xkb.json"
+          echo "SME_XKB_RUN_STARTED=$(date +%s)" >> "$GITHUB_ENV"
           SME_PROFILE=xkb SME_RESULTS_FILE="$RUNNER_TEMP/playwright-artefacts/results-xkb.json" \
             bash "$web/local/stackmatheditor/tests/release/xkb/run-xkb.sh" :97
       - name: Summarise and check the XKB run is complete
@@ -239,7 +271,8 @@ jobs:
         run: |
           web=moodle; [ -d moodle/public ] && web=moodle/public
           cd "$web/local/stackmatheditor/tests/playwright"
-          SME_PROFILE=xkb SME_RESULTS_FILE="$RUNNER_TEMP/playwright-artefacts/results-xkb.json" \
+          SME_PROFILE=xkb SME_RUN_STARTED="${SME_XKB_RUN_STARTED:-}" \
+            SME_RESULTS_FILE="$RUNNER_TEMP/playwright-artefacts/results-xkb.json" \
             node run-summary.js "Playwright ${MATRIX_BRANCH} / chromium / XKB" >> "$GITHUB_STEP_SUMMARY"
       - name: Collect report, videos and server log
         if: ${{ always() }}

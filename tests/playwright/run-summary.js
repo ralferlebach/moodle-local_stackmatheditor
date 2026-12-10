@@ -20,17 +20,19 @@
  * NVDA run (#69) - every transcript. The run page shows it, so a red run can be read without
  * opening the log or downloading the artefact.
  *
- * With SME_STRICT_FIXTURES=1 (the CI workflows) it is also a gate (#89) and exits with 1 when
- *   - no result file was written or no test was collected,
- *   - a spec file of this run's profile (profiles.js, SME_PROFILE) collected no test,
- *   - a test that manifest.json lists for those specs is missing from the report, or the report
- *     holds a test manifest.json does not know (a test dropped or added inside a spec, PW-5),
+ * It is a gate (#89, CI-05) and exits with 1 when the run is not complete:
+ *   - no result file was written (no test ran), the file is unreadable, or it is older than this
+ *     run (SME_RUN_STARTED, set by the workflow before Playwright starts),
+ *   - no test was collected, or a spec file of this run's profile (profiles.js, SME_PROFILE)
+ *     collected no test,
+ *   - a test that manifest.json lists for this profile is missing from the report, or the report
+ *     holds a test the profile's manifest does not know (a test dropped or added inside a spec),
  *   - a test was skipped without the 'optional-skip' annotation (helpers.optionalSkip), or at
  *     all when SME_NO_OPTIONAL_SKIPS=1 (the run has to execute every test), or
- *   - a test is marked fixme: a known-broken path does not pass as a skip.
- * The process exit code of Playwright says that nothing failed; this says that what should have
- * run did run.
- *
+ *   - a test is marked fixme: a known-broken path does not pass as a skip;
+ * and when what ran did not pass: a failed, timed-out or interrupted test, a flaky test (passed
+ * only on a retry), or an error outside a test. The two verdicts are printed apart.
+
  *   node run-summary.js "Playwright" >> "$GITHUB_STEP_SUMMARY"
  *
  * SME_RESULTS_FILE names the JSON report (default test-results/results.json); each profile of a
@@ -71,22 +73,34 @@ function specs(suite, into) {
 /**
  * The summary and the gate verdict of one run.
  *
- * @param {Object} opts {report: parsed JSON report or null, env, title, transcripts: dir, manifest}
- * @returns {{out: string[], problems: string[]}} Markdown lines and gate problems.
+ * Two verdicts, kept apart (CI-05): `problems` says whether the run is complete - a report, every
+ * spec and every test of the profile's manifest collected, no unknown test, no unaccepted skip,
+ * no fixme; `failures` says whether what ran passed - no failed, flaky, timed-out or interrupted
+ * test and no error outside a test. Either one fails the run; a summary never passes a run that
+ * Playwright failed.
+ *
+ * @param {Object} opts {report: parsed JSON report or null, env, title, transcripts: dir,
+ *     manifest: manifest.json (per profile), stale: reason the report file is not this run's}
+ * @returns {{out: string[], problems: string[], failures: string[]}} Markdown lines and verdicts.
  */
 function summarise(opts) {
     const env = opts.env;
     const out = [];
     const problems = [];
+    const failures = [];
     const profile = profiles.current(env);
     out.push(`## ${opts.title || 'Playwright'} run (profile ${profile})`, '', `Site: \`${env.SME_BASE_URL || 'not set'}\``, '');
 
-    if (opts.report) {
+    if (opts.stale) {
+        out.push(`The result file is not this run's: ${opts.stale}.`, '');
+        problems.push(`stale result file (${opts.stale})`);
+    } else if (opts.report) {
         const report = opts.report;
         const all = (report.suites || []).reduce((list, suite) => specs(suite, list), []);
 
         (report.errors || []).forEach((error) => {
             out.push('**Error outside a test**', '', '```', plain(error.message || error.stack), '```', '');
+            failures.push(`error outside a test: ${plain(error.message || error.stack || '').split('\n')[0]}`);
         });
         if (!all.length) {
             out.push('No test was collected.', '');
@@ -103,14 +117,19 @@ function summarise(opts) {
             }
         });
         const found = profiles.testsOf(report);
-        const listed = opts.manifest || {};
+        // The manifest is per profile: what a profile collects depends on its browser (CDP-only
+        // cases) and its site (CI-04).
+        const listed = (opts.manifest || {})[profile];
+        if (!listed) {
+            problems.push(`manifest.json has no profile ${profile}`);
+        }
         expectedfiles.forEach((file) => {
-            (listed[file] || []).forEach((key) => {
+            ((listed || {})[file] || []).forEach((key) => {
                 if (!found.has(key) || !found.get(key).length) {
                     problems.push(`missing test: ${key}`);
                 }
             });
-            if (!(file in listed)) {
+            if (listed && !(file in listed)) {
                 problems.push(`${file} is not in manifest.json`);
             }
         });
@@ -118,7 +137,7 @@ function summarise(opts) {
             const file = key.split(' :: ')[0];
             if (!expectedfiles.includes(file)) {
                 problems.push(`test outside profile ${profile}: ${key}`);
-            } else if (!(listed[file] || []).includes(key)) {
+            } else if (!((listed || {})[file] || []).includes(key)) {
                 problems.push(`test not in manifest.json: ${key}`);
             }
         });
@@ -133,6 +152,11 @@ function summarise(opts) {
                 // "expected" is a plain pass; everything else is worth a line.
                 if (test.status === 'expected') {
                     return;
+                }
+                if (test.status === 'unexpected' || test.status === 'flaky') {
+                    // A flaky test passed on a retry: it is not a pass (no retry counts as one).
+                    const how = runs.map((run) => run.status).join(', ');
+                    failures.push(`${test.status}: ${spec.file || ''} - ${spec.title} (${how})`);
                 }
                 if (test.status === 'skipped') {
                     const annotations = (test.annotations || [])
@@ -157,17 +181,18 @@ function summarise(opts) {
             });
         });
     } else {
-        out.push('Playwright wrote no result file: the run ended before a test started.', '');
-        problems.push('no result file');
+        out.push('Playwright wrote no result file: no test of this profile ran (the setup ended the job, '
+            + 'or Playwright did not start). No test result is claimed.', '');
+        problems.push('no result file - no test ran');
     }
 
-    if (problems.length) {
-        out.push(env.SME_STRICT_FIXTURES === '1' ? '### Gate: failed' : '### Gate (informational, SME_STRICT_FIXTURES is not set)', '');
-        problems.forEach((problem) => out.push(`* ${problem}`));
-        out.push('');
-    } else {
-        out.push('### Gate: every spec and every listed test ran, no unexpected skip, no fixme', '');
-    }
+    out.push(problems.length ? '### Completeness: not complete' : '### Completeness: every spec and every listed test ran, '
+        + 'no unaccepted skip, no fixme', '');
+    problems.forEach((problem) => out.push(`* ${problem}`));
+    out.push(failures.length ? '### Verdict: failed' : (problems.length ? '### Verdict: none (the run is not complete)'
+        : '### Verdict: passed'), '');
+    failures.forEach((failure) => out.push(`* ${failure}`));
+    out.push('');
 
     if (opts.transcripts && fs.existsSync(opts.transcripts)) {
         fs.readdirSync(opts.transcripts).sort().forEach((file) => {
@@ -177,23 +202,50 @@ function summarise(opts) {
     } else if (profile === 'nvda') {
         out.push('NVDA recorded no transcript.', '');
     }
-    return {out, problems};
+    return {out, problems, failures};
 }
 
-module.exports = {summarise};
+/**
+ * Why a result file is not this run's, or null: written before the run started (SME_RUN_STARTED,
+ * seconds since the epoch, set by the workflow before Playwright starts).
+ *
+ * @param {string} file Result file.
+ * @param {Object} env Environment.
+ * @returns {?string} Reason.
+ */
+function staleness(file, env) {
+    const started = Number(env.SME_RUN_STARTED || 0);
+    if (!started || !fs.existsSync(file)) {
+        return null;
+    }
+    const written = Math.floor(fs.statSync(file).mtimeMs / 1000);
+    return written < started ? `written at ${written}, before this run started at ${started}` : null;
+}
+
+module.exports = {summarise, staleness};
 
 if (require.main === module) {
     const results = process.env.SME_RESULTS_FILE || path.join(__dirname, 'test-results', 'results.json');
+    let report = null;
+    let broken = null;
+    if (fs.existsSync(results)) {
+        try {
+            report = JSON.parse(fs.readFileSync(results, 'utf8'));
+        } catch (e) {
+            broken = `unreadable result file: ${e.message}`;
+        }
+    }
     const result = summarise({
-        report: fs.existsSync(results) ? JSON.parse(fs.readFileSync(results, 'utf8')) : null,
+        report,
+        stale: broken || staleness(results, process.env),
         env: process.env,
         title: process.argv[2],
         transcripts: path.join(__dirname, 'transcripts'),
         manifest: profiles.manifest(),
     });
     process.stdout.write(result.out.join('\n') + '\n');
-    if (process.env.SME_STRICT_FIXTURES === '1' && result.problems.length) {
-        process.stderr.write(`Run summary gate failed: ${result.problems.join('; ')}\n`);
+    if (result.problems.length || result.failures.length) {
+        process.stderr.write(`Run summary: ${result.problems.concat(result.failures).join('; ')}\n`);
         process.exitCode = 1;
     }
 }

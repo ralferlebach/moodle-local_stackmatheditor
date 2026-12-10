@@ -26,9 +26,14 @@
  *   nvda     a11y-nvda.spec.js with NVDA on Windows (a11y-nvda.yml)
  *   plugins  plugins/*.spec.js on a site with the optional plugins (plugins/seed-plugins.php)
  *
- * manifest.json lists the title of every test of every spec. run-summary.js fails a run when a
- * test of its profile's specs is missing from the report or the report holds a test the manifest
- * does not know, so a test dropped inside a spec is as visible as a spec that collected nothing.
+ * manifest.json lists, per profile, the title of every test of every spec of that profile. What a
+ * profile collects depends on its browser (CDP-only cases are Chromium's) and on the CI site
+ * contract (mod_adaptivequiz installed), so each profile is listed in an environment of its own,
+ * set explicitly (COLLECTION_ENV) and not inherited from the job (CI-04: the Firefox job's
+ * SME_BROWSER once made the default profile lose its Chromium-only cases). run-summary.js fails a
+ * run when a test of its profile is missing from the report or the report holds a test the
+ * profile's manifest does not know, so a test dropped inside a spec is as visible as a spec that
+ * collected nothing.
  *
  *   node profiles.js --write-manifest   rewrite manifest.json from `playwright test --list`
  *   node profiles.js --check-manifest   exit 1 when manifest.json and the specs disagree
@@ -54,6 +59,30 @@ const LEGACY = ['smoke.spec.js', 'editor-rendering.spec.js', 'capture-flush.spec
     'equiv.spec.js', 'unicode.spec.js', 'readonly-review.spec.js'];
 
 const NAMES = ['default', 'firefox', 'legacy', 'xkb', 'nvda', 'plugins'];
+
+/** The browser each profile runs in (the Firefox job, R6; everything else Chromium). */
+const BROWSER = {default: 'chromium', firefox: 'firefox', legacy: 'chromium', xkb: 'chromium', nvda: 'chromium',
+    plugins: 'chromium'};
+
+/**
+ * The environment a profile's tests are collected in: the profile, its browser, the X display of
+ * the XKB run, and the CI site contract (#111: mod_adaptivequiz is installed, so adaptivequiz.spec.js
+ * declares its with-module cases). Every other SME_ variable of the calling process is dropped.
+ *
+ * @param {string} name Profile name.
+ * @param {Object} env The calling environment.
+ * @returns {Object} Environment for `playwright test --list`.
+ */
+function collectionEnv(name, env) {
+    const clean = {};
+    Object.keys(env).forEach((key) => {
+        if (!key.startsWith('SME_')) {
+            clean[key] = env[key];
+        }
+    });
+    return Object.assign(clean, {SME_PROFILE: name, SME_BROWSER: BROWSER[name], SME_XKB_DISPLAY: name === 'xkb' ? ':0' : '',
+        SME_ADAPTIVE_CMID: '1', SME_REQUIRE_ADAPTIVEQUIZ: '1'});
+}
 
 /**
  * The spec files of this directory (not of plugins/).
@@ -146,48 +175,87 @@ function manifest() {
 }
 
 /**
- * List every test of every profile with Playwright, without running anything.
+ * Sorted copy of a spec -> keys map.
  *
- * @returns {Object} Spec path to sorted test keys.
+ * @param {Object} map Spec path to keys.
+ * @returns {Object} Sorted.
  */
-function listAll() {
-    const {execFileSync} = require('child_process');
-    const all = {};
-    // The NVDA suite loads its screen reader at import: only Windows can list it. Elsewhere its
-    // manifest entries are kept as they are (a11y-nvda.yml checks them on Windows).
-    const listable = NAMES.filter((name) => name !== 'nvda' || process.platform === 'win32');
-    if (!listable.includes('nvda')) {
-        const kept = manifest();
-        specs('nvda').forEach((spec) => {
-            all[spec] = (kept[spec] || []).slice();
-        });
-    }
-    listable.forEach((name) => {
-        const raw = execFileSync('npx', ['playwright', 'test', '--list', '--reporter=json'], {
-            cwd: __dirname,
-            // The CI contract: mod_adaptivequiz is installed (SME_REQUIRE_ADAPTIVEQUIZ, #111), so
-            // adaptivequiz.spec.js declares its with-module cases.
-            env: Object.assign({}, process.env, {SME_PROFILE: name, SME_XKB_DISPLAY: name === 'xkb' ? ':0' : '',
-                SME_ADAPTIVE_CMID: process.env.SME_ADAPTIVE_CMID || '1'}),
-            maxBuffer: 64 * 1024 * 1024,
-        }).toString();
-        testsOf(JSON.parse(raw)).forEach((tests, key) => {
-            const spec = key.split(' :: ')[0];
-            all[spec] = all[spec] || [];
-            if (!all[spec].includes(key)) {
-                all[spec].push(key);
-            }
-        });
-    });
-    Object.keys(all).forEach((spec) => all[spec].sort());
+function sortedMap(map) {
     const sorted = {};
-    Object.keys(all).sort().forEach((spec) => {
-        sorted[spec] = all[spec];
+    Object.keys(map).sort().forEach((spec) => {
+        sorted[spec] = map[spec].slice().sort();
     });
     return sorted;
 }
 
-module.exports = {NAMES, OWN_RUN, specs, current, testsOf, manifest};
+/**
+ * List the tests of one profile with Playwright, without running anything.
+ *
+ * @param {string} name Profile name.
+ * @returns {Object} Spec path to sorted test keys.
+ */
+function listProfile(name) {
+    const {execFileSync} = require('child_process');
+    const raw = execFileSync('npx', ['playwright', 'test', '--list', '--reporter=json'], {
+        cwd: __dirname,
+        env: collectionEnv(name, process.env),
+        maxBuffer: 64 * 1024 * 1024,
+    }).toString();
+    const map = {};
+    testsOf(JSON.parse(raw)).forEach((tests, key) => {
+        const spec = key.split(' :: ')[0];
+        map[spec] = map[spec] || [];
+        if (!map[spec].includes(key)) {
+            map[spec].push(key);
+        }
+    });
+    return sortedMap(map);
+}
+
+/**
+ * List every test of every profile, profile by profile.
+ *
+ * @returns {Object} Profile to (spec path to sorted test keys).
+ */
+function listAll() {
+    const all = {};
+    NAMES.forEach((name) => {
+        // The NVDA suite loads its screen reader at import: only Windows can list it. Elsewhere its
+        // entries are kept as they are (a11y-nvda.yml checks them on Windows).
+        if (name === 'nvda' && process.platform !== 'win32') {
+            all.nvda = sortedMap((manifest().nvda) || {});
+            return;
+        }
+        all[name] = listProfile(name);
+    });
+    return all;
+}
+
+/**
+ * The differences between two manifests, one line per test.
+ *
+ * @param {Object} want The specs' manifest.
+ * @param {Object} have manifest.json.
+ * @returns {string[]} "profile: missing|extra: key" lines.
+ */
+function difference(want, have) {
+    const lines = [];
+    NAMES.forEach((name) => {
+        const keys = (m) => Object.values((m || {})[name] || {}).reduce((a, b) => a.concat(b), []);
+        const w = keys(want);
+        const h = keys(have);
+        w.filter((key) => !h.includes(key)).forEach((key) => lines.push(`${name}: not in manifest.json: ${key}`));
+        h.filter((key) => !w.includes(key)).forEach((key) => lines.push(`${name}: in manifest.json, not collected: ${key}`));
+        const ws = Object.keys((want || {})[name] || {});
+        const hs = Object.keys((have || {})[name] || {});
+        ws.filter((spec) => !hs.includes(spec)).forEach((spec) => lines.push(`${name}: spec not in manifest.json: ${spec}`));
+        hs.filter((spec) => !ws.includes(spec)).forEach((spec) => lines.push(`${name}: spec in manifest.json, not collected: ${spec}`));
+    });
+    Object.keys(have || {}).filter((name) => !NAMES.includes(name)).forEach((name) => lines.push(`unknown profile: ${name}`));
+    return lines;
+}
+
+module.exports = {NAMES, OWN_RUN, BROWSER, specs, current, testsOf, manifest, collectionEnv, difference};
 
 if (require.main === module) {
     const arg = process.argv[2];
@@ -195,10 +263,10 @@ if (require.main === module) {
         fs.writeFileSync(path.join(__dirname, 'manifest.json'), JSON.stringify(listAll(), null, 1) + '\n');
         process.stdout.write('manifest.json written\n');
     } else if (arg === '--check-manifest') {
-        const want = JSON.stringify(listAll());
-        const have = JSON.stringify(manifest());
-        if (want !== have) {
-            process.stderr.write('manifest.json does not match the specs: run node profiles.js --write-manifest\n');
+        const lines = difference(listAll(), manifest());
+        if (lines.length) {
+            process.stderr.write(lines.join('\n') + '\nmanifest.json does not match the specs: check the '
+                + 'differences above, then node profiles.js --write-manifest\n');
             process.exitCode = 1;
         } else {
             process.stdout.write('manifest.json matches the specs\n');
