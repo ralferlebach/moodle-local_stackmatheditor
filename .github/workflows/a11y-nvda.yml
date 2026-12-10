@@ -176,7 +176,9 @@ jobs:
       - name: Hand the site to the Windows job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: nvda-site
+          # Per attempt: a re-run must never pick up the site of an earlier attempt, which
+          # is gone with its job (run 48604756141, attempt 2: HTTP 530 through the old tunnel).
+          name: nvda-site-${{ github.run_attempt }}
           path: handoff/site.env
           retention-days: 1
 
@@ -186,13 +188,14 @@ jobs:
           GH_REPOSITORY: ${{ github.repository }}
           GH_RUN_ID: ${{ github.run_id }}
         run: |
-          # The Windows job uploads "nvda-done" when it has finished, whatever the outcome.
+          # The Windows job of this attempt uploads "nvda-done-<attempt>" when it has finished,
+          # whatever the outcome.
           for _ in $(seq 1 240); do
             curl -s -o /dev/null --max-time 10 http://127.0.0.1:8000/login/index.php \
               || echo "::warning::the local server stopped answering"
             done=$(gh api "repos/${GH_REPOSITORY}/actions/runs/${GH_RUN_ID}/artifacts" \
-              --jq '.artifacts[] | select(.name=="nvda-done") | .name' 2>/dev/null || true)
-            if [ "$done" = "nvda-done" ]; then
+              --jq ".artifacts[] | select(.name==\"nvda-done-${GITHUB_RUN_ATTEMPT}\") | .name" 2>/dev/null || true)
+            if [ "$done" = "nvda-done-${GITHUB_RUN_ATTEMPT}" ]; then
               echo "NVDA finished; closing the site."
               exit 0
             fi
@@ -267,21 +270,38 @@ jobs:
           GH_RUN_ID: ${{ github.run_id }}
         run: |
           for _ in $(seq 1 120); do
+            # Only the site of this attempt: the one of an earlier attempt has closed its tunnel.
             id=$(gh api "repos/${GH_REPOSITORY}/actions/runs/${GH_RUN_ID}/artifacts" \
-              --jq '.artifacts[] | select(.name=="nvda-site") | .id' 2>/dev/null || true)
+              --jq ".artifacts[] | select(.name==\"nvda-site-${GITHUB_RUN_ATTEMPT}\") | .id" 2>/dev/null || true)
             if [ -n "$id" ]; then
               gh api "repos/${GH_REPOSITORY}/actions/artifacts/$id/zip" > site.zip
               unzip -o -q site.zip -d handoff
+              # The test password is not a secret of the repository, so GitHub does not mask it:
+              # mask it before it becomes part of the job environment that every step prints.
+              sed -n 's/^SME_[A-Z_]*PASS=//p' handoff/site.env | while IFS= read -r value; do
+                if [ -n "$value" ]; then echo "::add-mask::$value"; fi
+              done
               cat handoff/site.env >> "$GITHUB_ENV"
               sed 's/PASS=.*/PASS=***/' handoff/site.env
               exit 0
             fi
-            # The site job ended without handing over (its setup or the tunnel failed): the
-            # primary cause is there, so stop now instead of waiting out the half hour (CI-07).
-            site=$(gh api "repos/${GH_REPOSITORY}/actions/runs/${GH_RUN_ID}/jobs" \
-              --jq '.jobs[] | select(.name=="Test site behind a tunnel") | .conclusion' 2>/dev/null || true)
-            if [ -n "$site" ] && [ "$site" != "success" ]; then
-              echo "::error::the job 'Test site behind a tunnel' ended with '$site' - no site, no NVDA run (see that job)"
+            # The site job ended without handing over a site for this attempt: its setup or its
+            # tunnel failed, or only this job was re-run ("Re-run failed jobs" keeps the earlier,
+            # finished site job). Either way no site will come, so stop now with the reason
+            # instead of waiting out the half hour (CI-07).
+            # A reused job is listed in this attempt as completed and successful (the API shows
+            # it with this attempt's number), so "successful but no site for this attempt" is the
+            # sign of a partial re-run.
+            site=$(gh api "repos/${GH_REPOSITORY}/actions/runs/${GH_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}/jobs" \
+              --jq '.jobs[] | select(.name=="Test site behind a tunnel") | "\(.status) \(.conclusion)"' \
+              2>/dev/null || true)
+            read -r status conclusion <<< "${site:-unknown none}"
+            if [ "$status" = "completed" ]; then
+              if [ "$conclusion" = "success" ]; then
+                echo "::error::no site for attempt ${GITHUB_RUN_ATTEMPT}: the job 'Test site behind a tunnel' finished without handing one over - after 'Re-run failed jobs' it is the earlier attempt's job, whose site is closed; use 'Re-run all jobs'"
+              else
+                echo "::error::the job 'Test site behind a tunnel' ended with '$conclusion' - no site, no NVDA run (see that job)"
+              fi
               exit 1
             fi
             sleep 15
@@ -345,7 +365,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: nvda-done
+          name: nvda-done-${{ github.run_attempt }}
           path: done/done.txt
           retention-days: 1
 

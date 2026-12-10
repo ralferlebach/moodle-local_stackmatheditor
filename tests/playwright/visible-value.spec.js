@@ -218,24 +218,32 @@ async function check(page, slot, how, editors = true) {
     const requested = page.waitForRequest((r) => r.method() === 'POST' && /\/mod\/quiz\//.test(r.url()),
         {timeout: 60000});
     const navigated = page.waitForNavigation({waitUntil: 'domcontentloaded', timeout: 90000});
-    if (how === 'keyboard') {
-        // STACK validates the answer the student just changed and keeps this question's Check
-        // button disabled until that is done (qtype_stack input.js: showWaiting sets
-        // checkButton.disabled, validationsInProgress); an Enter on it then does nothing - natively,
-        // with or without the editor. The 5.3 run of 10 December 2026 pressed Enter in that window
-        // (trace: Enter at 10.8 s, the validation of the typed chain arrived at 10.8 s, no request).
-        // So, as a student who presses Enter on an active button: wait until no validation of this
-        // question is waiting or loading and Check is enabled, focus it, and check both again
-        // right before the key.
-        const validating = page.locator(`${que(slot)} .waiting, ${que(slot)} .loading`);
-        await expect(async() => {
-            await expect(validating).toHaveCount(0, {timeout: 1000});
-            await expect(button).toBeEnabled({timeout: 1000});
+    // STACK validates the answer the student just changed and keeps this question's Check button
+    // disabled while it waits (qtype_stack input.js: showWaiting sets checkButton.disabled,
+    // validationsInProgress); while the request runs ("loading") the button is enabled again, and
+    // the answer that arrives then is inserted above the button and moves it.
+    // - Keyboard: an Enter on the disabled button does nothing, natively, with or without the
+    //   editor. The 5.3 run of 10 December 2026 pressed Enter in that window (trace: Enter at
+    //   10.8 s, the validation of the typed chain arrived at 10.8 s, no request).
+    // - Mouse: the 4.5 Firefox run 48604713801 clicked at the moment the button became enabled
+    //   ("loading"); 9 ms later STACK's answer was inserted above the button, the click landed
+    //   where the button had been, and no request was sent (trace: click at 1524173, validation
+    //   answered at 1524182, screencast: button moved down).
+    // So, as a student who presses a button that is there and active: wait until no validation of
+    // this question is waiting or loading and Check is enabled, and check both again right before
+    // the key or the click.
+    const validating = page.locator(`${que(slot)} .waiting, ${que(slot)} .loading`);
+    await expect(async() => {
+        await expect(validating).toHaveCount(0, {timeout: 1000});
+        await expect(button).toBeEnabled({timeout: 1000});
+        if (how === 'keyboard') {
             await button.focus();
             await expect(button).toBeFocused({timeout: 500});
-            await expect(validating).toHaveCount(0, {timeout: 100});
-            await expect(button).toBeEnabled({timeout: 100});
-        }).toPass({timeout: 15000});
+        }
+        await expect(validating).toHaveCount(0, {timeout: 100});
+        await expect(button).toBeEnabled({timeout: 100});
+    }).toPass({timeout: 15000});
+    if (how === 'keyboard') {
         await page.keyboard.press('Enter');
     } else if (how === 'tap') {
         await button.tap();

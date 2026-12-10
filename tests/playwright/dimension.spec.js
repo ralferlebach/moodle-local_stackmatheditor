@@ -275,12 +275,43 @@ test.describe('#113: matrices and vectors up to 20', () => {
         await expect(page.locator('.sme-matrix-grid-cell')).toHaveCount(225);
 
         const grid = page.locator('.sme-matrix-grid');
-        await page.locator('.sme-matrix-grid-cell[data-row="1"][data-column="1"]').focus();
-        for (let i = 0; i < 20; i++) {
-            await grid.press('ArrowDown');
+        const label = page.locator('.sme-structured-popup-label');
+        // The 5.3 CI run 48604713801 once showed "15 x 1" after the ArrowRight (the retry passed;
+        // its trace was lost to the XKB run, and 18 local repetitions, also under CPU load, did
+        // not repeat it). Record what reaches the grid, so that a repetition names its cause.
+        await page.evaluate(() => {
+            const start = performance.now();
+            const where = (el) => (el && el.dataset && el.dataset.row ? `r${el.dataset.row}c${el.dataset.column}`
+                : (el ? (el.tagName + '.' + String(el.className).split(' ')[0]) : 'none'));
+            const log = window.smeGridLog = [];
+            const add = (what, extra) => log.push(Object.assign({t: Math.round(performance.now() - start), what}, extra));
+            document.addEventListener('keydown', (e) => add('keydown', {key: e.key, target: where(e.target)}), true);
+            document.addEventListener('focusin', (e) => add('focusin', {target: where(e.target)}), true);
+            document.addEventListener('focusout', (e) => add('focusout', {target: where(e.target),
+                to: where(e.relatedTarget)}), true);
+            document.addEventListener('mouseover', (e) => {
+                if (e.target.closest && e.target.closest('.sme-matrix-grid')) {
+                    add('mouseover', {target: where(e.target), x: e.clientX, y: e.clientY});
+                }
+            }, true);
+            window.addEventListener('scroll', () => add('scroll', {y: Math.round(window.scrollY)}), true);
+            const labelEl = document.querySelector('.sme-structured-popup-label');
+            new MutationObserver(() => add('label', {text: labelEl.textContent})).observe(labelEl,
+                {childList: true, characterData: true, subtree: true});
+        });
+        try {
+            await page.locator('.sme-matrix-grid-cell[data-row="1"][data-column="1"]').focus();
+            for (let i = 0; i < 20; i++) {
+                await grid.press('ArrowDown');
+            }
+            await expect(label).toHaveText(/15 .* 1/);
+            await grid.press('ArrowRight');
+            await expect(label).toHaveText(/15 .* 2/);
+        } catch (e) {
+            await test.info().attach('grid-events.json', {contentType: 'application/json',
+                body: JSON.stringify(await page.evaluate(() => window.smeGridLog), null, 1)});
+            throw e;
         }
-        await grid.press('ArrowRight');
-        await expect(page.locator('.sme-structured-popup-label')).toHaveText(/15 .* 2/);
         await grid.press('Enter');
 
         // Fill the first column so that STACK gets a complete matrix: 15 rows of [k, 0].

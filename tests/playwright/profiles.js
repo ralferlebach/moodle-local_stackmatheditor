@@ -255,7 +255,26 @@ function difference(want, have) {
     return lines;
 }
 
-module.exports = {NAMES, OWN_RUN, BROWSER, specs, current, testsOf, manifest, collectionEnv, difference};
+/**
+ * Playwright's testMatch for a profile: one regular expression per spec, matched against the
+ * absolute path of a file with either separator.
+ *
+ * Absolute paths as glob strings do not match on Windows: there the backslashes of the path are
+ * read as glob escapes, and the NVDA job (the only Windows job) found no test at all - "Error: No
+ * tests found" (a11y-nvda.yml, run 48604756141, attempt 1).
+ *
+ * @param {string} name Profile name.
+ * @param {string} [dir] Directory of the specs (this directory).
+ * @returns {RegExp[]} One expression per spec.
+ */
+function testMatch(name, dir = __dirname) {
+    const quote = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const root = dir.split(/[\\/]+/).filter((part) => part !== '').map(quote).join('[\\\\/]+');
+    return specs(name).map((file) => new RegExp('(^|[\\\\/])' + root + '[\\\\/]+'
+        + file.split('/').map(quote).join('[\\\\/]+') + '$'));
+}
+
+module.exports = {NAMES, OWN_RUN, BROWSER, specs, current, testsOf, manifest, collectionEnv, difference, testMatch};
 
 if (require.main === module) {
     const arg = process.argv[2];

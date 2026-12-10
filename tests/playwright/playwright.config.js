@@ -20,7 +20,6 @@
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-const path = require('path');
 const {defineConfig} = require('@playwright/test');
 const profiles = require('./profiles');
 
@@ -34,7 +33,7 @@ const profiles = require('./profiles');
 // - keyboard-xkb.spec.js types with a real X keyboard layout (#106): profile xkb, started by
 //   tests/release/xkb/run-xkb.sh on an X display with that layout; without the display it fails.
 const profile = profiles.current(process.env);
-const files = profiles.specs(profile).map((file) => path.join(__dirname, file));
+const files = profiles.testMatch(profile);
 
 module.exports = defineConfig({
     testDir: '.',

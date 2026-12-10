@@ -91,6 +91,12 @@ async function loginAs(page, username, password) {
     await page.waitForLoadState('domcontentloaded');
     // Still on the login page means the credentials were rejected - say so instead of timing out later.
     await expect(page, 'Login failed - check SME_ADMIN_USER / SME_ADMIN_PASS').not.toHaveURL(/login\/index\.php/);
+    // The page the login lands on (the dashboard) is left by the next step at once. Leaving it
+    // while RequireJS still loads its modules makes Firefox abort those requests
+    // (NS_BINDING_ABORTED) and report 'Script error for "core/first"' as a page error; Chromium
+    // reports nothing. That was PW-3 (Firefox CI run 48604713801, editor off and on, on /my/,
+    // before any quiz page): wait for Moodle's page JavaScript, as Behat does.
+    await moodleJsReady(page);
 }
 
 /**

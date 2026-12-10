@@ -26,6 +26,29 @@ again and hardens the free-text editors (re-audit "one plugin" of 8 December 202
 (17 open issues, five Playwright findings, the SAST diagnostic step). No database change since
 2026100801.
 
+### CI stabilisation, second pass (10 December 2026, same build 2026121000)
+
+No version change; plugin code unchanged. From the runs on ef4d79c (Dev-CI green; Playwright and
+NVDA red):
+
+- NVDA: Playwright found no test on Windows - absolute spec paths used as glob patterns, whose
+  backslashes are glob escapes there. `profiles.testMatch()` gives one regular expression per
+  spec for either separator (Jest cases with Windows and Linux paths).
+- NVDA: the site hand-over is per run attempt (`nvda-site-<attempt>`, `nvda-done-<attempt>`).
+  "Re-run failed jobs" re-ran only the Windows job, which took the closed tunnel of attempt 1
+  (HTTP 530); it now stops at once and says to re-run all jobs. The test password is masked
+  before it enters the Windows job's environment.
+- Firefox, "Script error for core/first" (PW-3): the login landed on the dashboard and the next
+  step left it while RequireJS was still loading; Firefox reports the aborted module requests as
+  page errors, Chromium does not (reproduced with a delayed `core/first.js`). `loginAs()` waits
+  for Moodle's page JavaScript (`M.util.pending_js`), as Behat does.
+- visible-value: a mouse Check is pressed, like the keyboard one, only when no validation of
+  the question is waiting or loading; the Firefox click had landed where the button had been
+  before STACK inserted its validation above it.
+- XKB: own report and output directories, so the main run's traces and report survive.
+- dimension (15 grid): each keyboard step is checked, and a failure attaches the events that
+  reached the grid (a one-off "15 x 1" on 5.3 is not explained yet).
+
 ### CI stabilisation (10 December 2026, same build 2026121000)
 
 No version change: the plugin's code is unchanged, the CI and its test harnesses are repaired.

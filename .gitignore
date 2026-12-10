@@ -72,6 +72,8 @@ node_modules/
 # Test harness artefacts (the harnesses themselves are versioned)
 tests/playwright/playwright-report/
 tests/playwright/test-results/
+tests/playwright/playwright-report-xkb/
+tests/playwright/test-results-xkb/
 tests/playwright/blob-report/
 tests/load/apache-jmeter-*/
 tests/load/jmeter-report/

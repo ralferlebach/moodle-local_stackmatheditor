@@ -280,3 +280,28 @@ describe('run-summary gate', () => {
         expect(problems('legacy', report(keys, status), {SME_NO_OPTIONAL_SKIPS: '1'}).length).toBe(3);
     });
 });
+
+describe('testMatch', () => {
+    // The NVDA job runs on Windows: absolute paths as glob strings matched nothing there
+    // ("No tests found", a11y-nvda.yml run 48604756141).
+    test('a Windows path and a Linux path of the same spec match, a neighbour does not', () => {
+        const win = profiles.testMatch('nvda', 'D:\\a\\repo\\tests\\playwright');
+        expect(win).toHaveLength(1);
+        expect(win[0].test('D:\\a\\repo\\tests\\playwright\\a11y-nvda.spec.js')).toBe(true);
+        expect(win[0].test('D:\\a\\repo\\tests\\playwright\\old-a11y-nvda.spec.js')).toBe(false);
+        expect(win[0].test('D:\\a\\repo\\tests\\playwright\\a11y-nvda.spec.jsx')).toBe(false);
+        const lin = profiles.testMatch('nvda', '/home/runner/repo/tests/playwright');
+        expect(lin[0].test('/home/runner/repo/tests/playwright/a11y-nvda.spec.js')).toBe(true);
+    });
+
+    test('every profile: one expression per spec, specs in subdirectories with either separator', () => {
+        profiles.NAMES.forEach((name) => {
+            expect(profiles.testMatch(name)).toHaveLength(profiles.specs(name).length);
+        });
+        const plugins = profiles.testMatch('plugins', 'C:\\r\\tests\\playwright');
+        const spec = profiles.specs('plugins')[0];
+        expect(plugins[0].test('C:\\r\\tests\\playwright\\' + spec.replace(/\//g, '\\'))).toBe(true);
+        expect(plugins[0].test('C:/r/tests/playwright/' + spec)).toBe(true);
+        expect(plugins[0].test('C:\\r\\tests\\playwright\\other\\' + spec.replace(/\//g, '\\'))).toBe(false);
+    });
+});

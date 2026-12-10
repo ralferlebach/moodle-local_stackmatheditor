@@ -261,8 +261,12 @@ jobs:
           web=moodle; [ -d moodle/public ] && web=moodle/public
           rm -f "$RUNNER_TEMP/playwright-artefacts/results-xkb.json"
           echo "SME_XKB_RUN_STARTED=$(date +%s)" >> "$GITHUB_ENV"
+          # Own report and result directories: Playwright empties its output directory at the
+          # start of a run, and the XKB run had replaced the main run's traces and report with
+          # its own (run 48604713801: the trace of the failed 5.3 test was gone).
           SME_PROFILE=xkb SME_RESULTS_FILE="$RUNNER_TEMP/playwright-artefacts/results-xkb.json" \
-            bash "$web/local/stackmatheditor/tests/release/xkb/run-xkb.sh" :97
+            PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report-xkb \
+            bash "$web/local/stackmatheditor/tests/release/xkb/run-xkb.sh" :97 --output=test-results-xkb
       - name: Summarise and check the XKB run is complete
         if: ${{ always() && matrix.browser == 'chromium' && matrix.variant == 'standard' }}
         env:
@@ -283,6 +287,8 @@ jobs:
           mkdir -p "$dest"
           [ -d "$src/playwright-report" ] && cp -a "$src/playwright-report" "$dest/"
           [ -d "$src/test-results" ] && cp -a "$src/test-results" "$dest/"
+          [ -d "$src/playwright-report-xkb" ] && cp -a "$src/playwright-report-xkb" "$dest/"
+          [ -d "$src/test-results-xkb" ] && cp -a "$src/test-results-xkb" "$dest/"
           if [ -s /tmp/moodle-server.log ]; then
             gzip -c /tmp/moodle-server.log > "$dest/moodle-server.log.gz"
           fi
