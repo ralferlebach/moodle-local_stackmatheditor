@@ -21,6 +21,7 @@ These scripts start with `if (PHP_SAPI !== 'cli') { http_response_code(403); exi
 | `tests/upgrade/verify_after.php` | config.php path from argv | no |
 | `.github/setup-stack-cas.php` | config.php from the working directory | no |
 | `.github/stack-behat-init.php` | config.php from the working directory | no |
+| `.github/sast/psalm-loaders.php` | includes psalm-bootstrap.php, which loads Moodle's libraries from `MOODLE_DIR` of the environment (#121 diagnostics) | no |
 
 ## Moodle's guard - fixed `require` of the site's config.php
 
@@ -34,6 +35,8 @@ smoke test proves the refusal against a development site and that the database i
 | `cli/diagnose_legacy_config.php` | yes |
 | `cli/repair_config.php` | yes |
 | `tests/playwright/seed.php` | no |
+| `tests/playwright/seed_adaptivequiz.php` | no |
+| `tests/playwright/env-report.php` | no |
 | `tests/playwright/attempt-state.php` | no |
 | `tests/playwright/editor-switch.php` | no |
 | `tests/playwright/plugins/seed-plugins.php` | no |

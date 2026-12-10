@@ -25,7 +25,7 @@
  *    saved answer. A writable editor never holds anything.
  *  - Started again on the same answer (reload, Check pressed anyway), the edit comes back; on an
  *    answer that changed since, it is shown for copying.
- *  - Switching to plain text is held once; the second press switches and shows the edit.
+ *  - Switching to plain text asks the same way; only "switch anyway" switches and shows the edit.
  *  - A lock, a removal or a disposed editor show it next to the answer instead of dropping it.
  *
  * @copyright  2026 Ralf Erlebach
@@ -38,7 +38,9 @@ const $ = require('jquery');
 const {loadAmd} = require('./amd_loader');
 
 const OPTIONS = {plugins: {'local_stackmatheditor/tiny_plugin': {config: {freetext: true}}}};
-const KEY = 'local_stackmatheditor/freetext-unwritten/';
+// The kept copy belongs to this site and this login (contract 4.3, V5).
+window.M = {cfg: {wwwroot: 'http://sme.test', sesskey: 'sess1'}};
+const KEY = 'local_stackmatheditor/freetext-unwritten/http://sme.test|sess1|';
 
 /**
  * A stand-in for editor_tiny/editor (the API surface freetext_tiny uses).
@@ -173,7 +175,7 @@ describe('freetext_tiny: an edit that cannot be written', () => {
         expect(fe.commit()).toBe('toolong');
         expect(ta.value).toBe('ab');
         expect(tiny.editors[0].getBody().textContent).toBe('abcdefgh');
-        expect(fe.unwritten).toEqual({md: 'abcdefgh', reason: 'toolong'});
+        expect(fe.unwritten).toEqual({md: 'abcdefgh', text: '', reason: 'toolong', kept: true});
         expect(JSON.parse(window.sessionStorage.getItem(KEY + 'q7:1_ans1'))).toMatchObject(
             {base: 'ab', md: 'abcdefgh', reason: 'toolong'});
         expect(hooks.notices).toEqual(['freetext_toolong']);
@@ -185,7 +187,32 @@ describe('freetext_tiny: an edit that cannot be written', () => {
         expect(hooks.notices).toEqual(['freetext_toolong', '']);
     });
 
-    test('Check is held once; the same press again goes on with the last saved answer', async() => {
+    /**
+     * A decider that records each question and answers with the next of the given choices.
+     *
+     * @param {boolean[]} choices true = continue, false = back.
+     * @returns {Object} {asked: [results arrays]}.
+     */
+    function decide(...choices) {
+        const rec = {asked: []};
+        Bridge.setDecider((results, resume, back) => {
+            rec.asked.push(results);
+            if (choices.shift()) {
+                resume();
+            } else {
+                back();
+            }
+        });
+        return rec;
+    }
+
+    afterEach(() => {
+        Bridge.setDecider(null);
+    });
+
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    test('Check is held; pressing it again is no decision, it is held again', async() => {
         const [ta] = answers('ab');
         ta.maxLength = 5;
         const tiny = fakeTiny();
@@ -198,30 +225,111 @@ describe('freetext_tiny: an edit that cannot be written', () => {
         expect(tiny.editors[0].focused).toBe(1);
         expect(hooks.notices.slice(-1)).toEqual(['freetext_held_toolong']);
         check.press();
-        expect(check.sent).toEqual([['ab']]);
-        // The edit is still kept for this tab: the next page load puts it back.
+        check.press();
+        expect(check.sent).toEqual([]);
         expect(window.sessionStorage.getItem(KEY + 'q7:1_ans1')).not.toBeNull();
     });
 
-    test('another edit that still cannot be written holds again; a writable one never holds', async() => {
+    test('the dialog: back keeps holding; continue sends the last saved answer exactly once', async() => {
+        const [ta] = answers('ab');
+        ta.maxLength = 5;
+        const tiny = fakeTiny();
+        const hooks = {};
+        await open(ta, tiny, hooks);
+        const check = control('q7:1_-submit');
+        type(tiny.editors[0], '<p>abcdefgh</p>');
+        const dialog = decide(false, true, false);
+        check.press();
+        await tick();
+        expect(check.sent).toEqual([]);
+        expect(dialog.asked.length).toBe(1);
+        const d = dialog.asked[0][0].describe();
+        expect(d.ta).toBe(ta);
+        expect([d.reason, d.saved, d.kept]).toEqual(['toolong', 'ab', true]);
+        check.press();
+        await tick();
+        expect(check.sent).toEqual([['ab']]);
+        expect(hooks.notices.slice(-1)).toEqual(['freetext_proceeded_toolong']);
+        // The edit stays in the editor and in the copy; the next press asks again.
+        expect(tiny.editors[0].getBody().textContent).toBe('abcdefgh');
+        expect(window.sessionStorage.getItem(KEY + 'q7:1_ans1')).not.toBeNull();
+        check.press();
+        await tick();
+        expect(dialog.asked.length).toBe(3);
+        expect(check.sent).toEqual([['ab']]);
+    });
+
+    test('a continue is for that action only: another control or another edit asks again', async() => {
         const [ta] = answers('ab');
         ta.maxLength = 5;
         const tiny = fakeTiny();
         await open(ta, tiny);
         const next = control('next');
+        const check = control('q7:1_-submit');
         type(tiny.editors[0], '<p>abcdefgh</p>');
+        const dialog = decide(true, false, false);
         next.press();
-        next.press();
+        await tick();
         expect(next.sent).toEqual([['ab']]);
+        check.press();
+        await tick();
+        expect(check.sent).toEqual([]);
         type(tiny.editors[0], '<p>abcdefghij</p>');
         next.press();
+        await tick();
         expect(next.sent).toEqual([['ab']]);
+        expect(dialog.asked.length).toBe(3);
         type(tiny.editors[0], '<p>abc</p>');
         next.press();
+        await tick();
         expect(next.sent).toEqual([['ab'], ['abc']]);
+        expect(dialog.asked.length).toBe(3);
     });
 
-    test('a submit event without a control is held once, too', async() => {
+    test('what cannot be cancelled is not asked about: it goes on with the last saved answer', async() => {
+        const [ta] = answers('ab');
+        ta.maxLength = 5;
+        const tiny = fakeTiny();
+        await open(ta, tiny);
+        type(tiny.editors[0], '<p>abcdefgh</p>');
+        const dialog = decide(true);
+        const form = document.querySelector('form');
+        const seen = [];
+        form.addEventListener('submit', (e) => {
+            seen.push([ta.value, e.defaultPrevented]);
+        });
+        form.dispatchEvent(new Event('submit', {bubbles: true, cancelable: false}));
+        await tick();
+        expect(dialog.asked.length).toBe(0);
+        expect(seen).toEqual([['ab', false]]);
+        expect(tiny.editors[0].getBody().textContent).toBe('abcdefgh');
+    });
+
+    test('a lock while the dialog is open is not held up; a late continue sends what is there', async() => {
+        const [ta] = answers('ab');
+        ta.maxLength = 5;
+        const tiny = fakeTiny();
+        const stops = [];
+        await open(ta, tiny, {onStop: (r, info) => stops.push([r, info])});
+        const check = control('q7:1_-submit');
+        type(tiny.editors[0], '<p>abcdefgh</p>');
+        let later = null;
+        Bridge.setDecider((results, resume) => {
+            later = resume;
+        });
+        check.press();
+        await tick();
+        expect(check.sent).toEqual([]);
+        // The quiz locks the answer while the student still decides: the lock is not blocked.
+        ta.readOnly = true;
+        type(tiny.editors[0], '<p>abcdefghi</p>');
+        expect(stops).toEqual([['locked', {unsaved: 'abcdefgh'}]]);
+        later();
+        await tick();
+        expect(check.sent).toEqual([['ab']]);
+    });
+
+    test('a submit event without a control is held; continue submits it once, natively', async() => {
         const [ta] = answers('a');
         const tiny = fakeTiny();
         await open(ta, tiny);
@@ -233,26 +341,74 @@ describe('freetext_tiny: an edit that cannot be written', () => {
             e.preventDefault();
         });
         form.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
-        expect(seen).toEqual([]);
         form.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+        expect(seen).toEqual([]);
+        decide(true);
+        form.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+        await tick();
         expect(seen).toEqual(['a']);
     });
 
-    test('two answers: only the one with the unwritten edit holds; the other is written', async() => {
-        const [a, b] = answers('A', 'B');
+    test('two held answers are asked about in one dialog; a writable one is written', async() => {
+        const [a, b, c] = answers('A', 'B', 'C');
         a.maxLength = 3;
+        c.maxLength = 3;
         const tiny = fakeTiny();
         await open(a, tiny);
         await open(b, tiny);
+        await open(c, tiny);
         const check = control('q7:1_-submit');
+        const dialog = decide(true);
         type(tiny.editors[0], '<p>AAAA</p>');
         tiny.editors[1].getBody().innerHTML = '<p>B1</p>';
         tiny.editors[1].dirty = true;
+        type(tiny.editors[2], '<p>CCCC</p>');
         check.press();
+        await tick();
         expect(b.value).toBe('B1');
-        expect(check.sent).toEqual([]);
-        check.press();
-        expect(check.sent).toEqual([['A', 'B1']]);
+        expect(dialog.asked.length).toBe(1);
+        expect(dialog.asked[0].map((r) => r.describe().ta)).toEqual([a, c]);
+        expect(check.sent).toEqual([['A', 'B1', 'C']]);
+    });
+
+    test('this browser keeps no copy: the student is told, and the dialog says so', async() => {
+        const [ta] = answers('ab');
+        ta.maxLength = 5;
+        const tiny = fakeTiny();
+        const hooks = {};
+        const fe = await open(ta, tiny, hooks);
+        const spy = jest.spyOn(Object.getPrototypeOf(window.sessionStorage), 'setItem').mockImplementation(() => {
+            throw new Error('QuotaExceededError');
+        });
+        try {
+            type(tiny.editors[0], '<p>abcdefgh</p>');
+        } finally {
+            spy.mockRestore();
+        }
+        expect(hooks.notices.slice(-1)).toEqual(['freetext_toolong_nocopy']);
+        expect(fe.hold().describe().kept).toBe(false);
+        expect(ta.value).toBe('ab');
+    });
+
+    test('kept copies of another login or site in this tab are dropped when the page starts', async() => {
+        window.sessionStorage.setItem('local_stackmatheditor/freetext-unwritten/http://sme.test|old|q7:1_ans1',
+            JSON.stringify({base: 'ab', md: 'secret', reason: 'toolong'}));
+        window.sessionStorage.setItem('local_stackmatheditor/freetext-unwritten/http://other|sess1|q7:1_ans1',
+            JSON.stringify({base: 'ab', md: 'other', reason: 'toolong'}));
+        window.sessionStorage.setItem(KEY + 'q7:9_ans1', JSON.stringify({base: '', md: 'mine', reason: 'toolong'}));
+        loadAmd('freetext_tiny', {'jquery': $, 'local_stackmatheditor/stack_bridge': Bridge});
+        expect(window.sessionStorage.length).toBe(1);
+        expect(window.sessionStorage.getItem(KEY + 'q7:9_ans1')).not.toBeNull();
+    });
+
+    test('another attempt (another usage in the answer\'s name) never gets the copy', async() => {
+        const [ta] = answers('ab');
+        ta.maxLength = 5;
+        window.sessionStorage.setItem(KEY + 'q6:1_ans1', JSON.stringify({base: 'ab', md: 'abcdefgh', reason: 'toolong'}));
+        const tiny = fakeTiny();
+        const fe = await open(ta, tiny);
+        expect(fe.unwritten).toBeNull();
+        expect(tiny.editors[0].getBody().textContent).toBe('ab');
     });
 
     test('started again on the same answer, the edit comes back and says why', async() => {
@@ -267,9 +423,40 @@ describe('freetext_tiny: an edit that cannot be written', () => {
         const hooks = {};
         fe = await open(ta, tiny, hooks);
         expect(tiny.editors[0].getBody().textContent).toBe('abcdefgh');
-        expect(fe.unwritten).toEqual({md: 'abcdefgh', reason: 'toolong'});
+        expect(fe.unwritten).toEqual({md: 'abcdefgh', text: '', reason: 'toolong', kept: true});
         expect(ta.value).toBe('ab');
         expect(hooks.notices.slice(-1)).toEqual(['freetext_restored_toolong']);
+    });
+
+    test('restored only through the codec: kept HTML is never put back', async() => {
+        const [ta] = answers('ab');
+        ta.maxLength = 5;
+        window.sessionStorage.setItem(KEY + 'q7:1_ans1', JSON.stringify(
+            {base: 'ab', md: 'abcdefgh', html: '<img src=x onerror="window.__pwned=1">', reason: 'toolong'}));
+        const tiny = fakeTiny();
+        await open(ta, tiny);
+        expect(tiny.editors[0].getBody().querySelector('img')).toBeNull();
+        expect(tiny.editors[0].getBody().textContent).toBe('abcdefgh');
+        expect(window.__pwned).toBeUndefined();
+    });
+
+    test('content Markdown cannot hold comes back as inert text to copy, not as a lossy projection', async() => {
+        const [ta] = answers('a');
+        let tiny = fakeTiny();
+        let fe = await open(ta, tiny);
+        type(tiny.editors[0], '<ul><li>a<ul><li>nested</li></ul></li></ul>');
+        expect(fe.unwritten.reason).toBe('notstorable');
+        expect(fe.unwritten.text).toContain('nested');
+        fe.dispose();
+        tiny = fakeTiny();
+        const shown = [];
+        const hooks = {onUnsaved: (t) => shown.push(t)};
+        fe = await open(ta, tiny, hooks);
+        expect(shown.length).toBe(1);
+        expect(shown[0]).toContain('nested');
+        expect(tiny.editors[0].getBody().textContent).toBe('a');
+        expect(ta.value).toBe('a');
+        expect(hooks.notices.slice(-1)).toEqual(['freetext_restored_aid']);
     });
 
     test('put back and writable now (the question allows more): written, and said so', async() => {
@@ -311,7 +498,7 @@ describe('freetext_tiny: an edit that cannot be written', () => {
         const tiny = fakeTiny();
         const fe = await open(ta, tiny);
         type(tiny.editors[0], '<p>abcdefgh</p>');
-        expect(fe.release()).toEqual({held: {md: 'abcdefgh', reason: 'toolong'}});
+        expect(fe.release()).toEqual({held: {md: 'abcdefgh', text: '', reason: 'toolong', kept: true}});
         expect(fe.state).toBe('ready');
         expect(fe.release(true)).toEqual({unsaved: 'abcdefgh'});
         expect(fe.state).toBe('stopped');
@@ -342,6 +529,8 @@ describe('freetext_fields: the switch to plain text with an edit that cannot be 
     let FT;
     let MQ;
     let tiny;
+    let asked = [];
+    let answersToGive = [];
 
     beforeAll(() => {
         window.jQuery = $;
@@ -358,7 +547,11 @@ describe('freetext_fields: the switch to plain text with an edit that cannot be 
             },
             'local_stackmatheditor/a11y': {useStrings: () => undefined, label: () => undefined, labelEditor: () => undefined},
             'core/modal_save_cancel': {},
-            'core/modal_events': {}
+            'core/modal_events': {},
+            'local_stackmatheditor/hold_dialog': {decide: (items, texts) => {
+                asked.push({items, texts});
+                return Promise.resolve(answersToGive.shift() === true);
+            }}
         });
     });
 
@@ -366,6 +559,8 @@ describe('freetext_fields: the switch to plain text with an edit that cannot be 
         window.sessionStorage.clear();
         tiny = fakeTiny();
         global.require = (ids, ok) => ok(tiny);
+        asked = [];
+        answersToGive = [];
     });
 
     afterEach(() => {
@@ -404,20 +599,39 @@ describe('freetext_fields: the switch to plain text with an edit that cannot be 
         await flush();
     }
 
-    test('the first press keeps the editor and says why; the second switches and shows the edit', async() => {
+    test('the switch asks; back keeps the editor, pressing again is no decision, only "switch anyway" switches', async() => {
         await page('ab');
         type(tiny.editors[0], '<p>abcdefgh</p>');
+        answersToGive = [false];
         fbar().querySelector('.sme-ft-mode').click();
+        await flush();
+        expect(asked.length).toBe(1);
+        expect(asked[0].texts.continue).toBe('hold_dialog_switch');
+        expect(asked[0].items[0]).toMatchObject({reason: 'freetext_reason_toolong', saved: 'ab', kept: true});
         expect(tiny.editors[0].removed).toBe(false);
-        expect(fbar().hidden).toBe(false);
         expect(fbar().querySelector('.sme-ft-status').textContent).toBe('freetext_switch_held_toolong');
         expect(document.querySelector('.sme-ft-unsaved')).toBeNull();
 
+        answersToGive = [true];
         fbar().querySelector('.sme-ft-mode').click();
+        await flush();
+        expect(asked.length).toBe(2);
         expect(tiny.editors[0].removed).toBe(true);
         expect(ta().hidden).toBe(false);
         expect(ta().value).toBe('ab');
         expect(document.querySelector('.sme-ft-unsaved-text').value).toBe('abcdefgh');
+    });
+
+    test('a review (read-only answer) drops a kept edit and shows none', async() => {
+        window.sessionStorage.setItem(KEY + 'q7:1_ans1', JSON.stringify({base: 'ab', md: 'abcdefgh', reason: 'toolong'}));
+        document.body.innerHTML = '<form><div class="que stack"><textarea name="q7:1_ans1" readonly '
+            + 'data-stack-input-type="freetext">ab</textarea></div></form>';
+        FT.attach({MQ: MQ, defs: {strings: {}}, slotConfigs: {}, instanceDefaults: {}, slotEnabled: {'1': true},
+            defaultEnabled: true, slotFreetextEditor: {'1': 'formatted'}, freetextEditor: 'formatted',
+            freetextTiny: OPTIONS, extractSlot: () => '1'});
+        await flush();
+        expect(window.sessionStorage.getItem(KEY + 'q7:1_ans1')).toBeNull();
+        expect(document.querySelector('.sme-ft-unsaved')).toBeNull();
     });
 
     test('a lock while the edit is unwritten: the editor goes, the edit stays visible', async() => {

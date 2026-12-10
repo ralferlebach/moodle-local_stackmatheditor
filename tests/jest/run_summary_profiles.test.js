@@ -1,0 +1,187 @@
+// This file is part of Moodle - https://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+/**
+ * The Playwright profile contract and the run-summary gate (PW-5, CI run 48400280150).
+ *
+ * A default run collected no test of keyboard-xkb.spec.js and the gate expected it: the config and
+ * the gate disagreed. Both now read tests/playwright/profiles.js; these tests feed the gate
+ * synthetic reports built from manifest.json.
+ *
+ * @copyright  2026 Ralf Erlebach
+ * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+
+const path = require('path');
+const profiles = require(path.join(__dirname, '..', 'playwright', 'profiles.js'));
+const {summarise} = require(path.join(__dirname, '..', 'playwright', 'run-summary.js'));
+
+const manifest = profiles.manifest();
+const STRICT = {SME_STRICT_FIXTURES: '1'};
+
+/**
+ * A Playwright JSON report in which the given test keys ran with the given status.
+ *
+ * @param {string[]} keys "spec :: describe > title" keys.
+ * @param {Function} status (key) => {status, annotations} of the test; default a pass.
+ * @returns {Object} Report.
+ */
+function report(keys, status) {
+    const files = new Map();
+    keys.forEach((key) => {
+        const [file, titles] = key.split(' :: ');
+        const parts = titles.split(' > ');
+        if (!files.has(file)) {
+            files.set(file, {title: file, file, specs: [], suites: []});
+        }
+        let suite = files.get(file);
+        parts.slice(0, -1).forEach((title) => {
+            let child = suite.suites.find((s) => s.title === title);
+            if (!child) {
+                child = {title, file, specs: [], suites: []};
+                suite.suites.push(child);
+            }
+            suite = child;
+        });
+        const s = status ? status(key) : {status: 'expected', annotations: []};
+        suite.specs.push({title: parts[parts.length - 1], file, tests: [{
+            status: s.status, annotations: s.annotations || [], results: [{status: 'passed', annotations: []}]}]});
+    });
+    return {suites: Array.from(files.values()), stats: {expected: keys.length}};
+}
+
+/**
+ * Every manifest key of a profile.
+ *
+ * @param {string} name Profile.
+ * @returns {string[]} Keys.
+ */
+function keysOf(name) {
+    return profiles.specs(name).reduce((all, file) => all.concat(manifest[file] || []), []);
+}
+
+/**
+ * Gate problems of a report for a profile.
+ *
+ * @param {string} name Profile.
+ * @param {Object|null} rep Report.
+ * @param {Object} extra Extra environment.
+ * @returns {string[]} Problems.
+ */
+function problems(name, rep, extra) {
+    return summarise({report: rep, env: Object.assign({SME_PROFILE: name}, STRICT, extra || {}), manifest}).problems;
+}
+
+describe('profiles', () => {
+    test('every spec of the directory belongs to exactly one profile of its own or to default', () => {
+        const fs = require('fs');
+        const dir = path.join(__dirname, '..', 'playwright');
+        const all = fs.readdirSync(dir).filter((f) => f.endsWith('.spec.js'));
+        all.forEach((file) => {
+            const inDefault = profiles.specs('default').includes(file);
+            const own = Object.keys(profiles.OWN_RUN).includes(file);
+            expect(inDefault !== own).toBe(true);
+        });
+    });
+
+    test('xkb, nvda and plugins are never part of the default run', () => {
+        const def = profiles.specs('default');
+        expect(def).not.toContain('keyboard-xkb.spec.js');
+        expect(def).not.toContain('a11y-nvda.spec.js');
+        expect(def.some((f) => f.startsWith('plugins/'))).toBe(false);
+    });
+
+    test('the firefox and legacy subsets name existing specs', () => {
+        const def = profiles.specs('default');
+        profiles.specs('firefox').concat(profiles.specs('legacy')).forEach((file) => expect(def).toContain(file));
+    });
+
+    test('an unknown profile is an error, not a silent default', () => {
+        expect(() => profiles.current({SME_PROFILE: 'chromium'})).toThrow(/Unknown Playwright profile/);
+    });
+
+    test('the older switches still select their profile', () => {
+        expect(profiles.current({})).toBe('default');
+        expect(profiles.current({SME_PLUGINS: '1'})).toBe('plugins');
+        expect(profiles.current({SME_NVDA: '1'})).toBe('nvda');
+        expect(profiles.current({SME_XKB_DISPLAY: ':97'})).toBe('xkb');
+    });
+
+    test('the manifest lists every spec of every profile', () => {
+        profiles.NAMES.forEach((name) => profiles.specs(name).forEach((file) => {
+            expect(manifest[file] && manifest[file].length).toBeGreaterThan(0);
+        }));
+    });
+});
+
+describe('run-summary gate', () => {
+    test.each(profiles.NAMES)('a complete %s run passes', (name) => {
+        expect(problems(name, report(keysOf(name)))).toEqual([]);
+    });
+
+    test('the default run no longer expects keyboard-xkb.spec.js (the CI failure)', () => {
+        expect(problems('default', report(keysOf('default'))).join()).not.toMatch(/keyboard-xkb/);
+    });
+
+    test('an xkb run without tests fails: an empty or missing xkb suite is never green', () => {
+        const p = problems('xkb', {suites: [], stats: {}});
+        expect(p).toContain('no test was collected');
+        expect(p).toContain('keyboard-xkb.spec.js collected no test');
+        expect(p.filter((x) => x.startsWith('missing test:')).length).toBe(manifest['keyboard-xkb.spec.js'].length);
+    });
+
+    test('one test dropped inside a spec fails, even though the spec collected others', () => {
+        const keys = keysOf('default');
+        const dropped = keys.find((k) => k.startsWith('interop.spec.js'));
+        const p = problems('default', report(keys.filter((k) => k !== dropped)));
+        expect(p).toEqual([`missing test: ${dropped}`]);
+    });
+
+    test('a test the manifest does not know fails', () => {
+        const keys = keysOf('default').concat(['smoke.spec.js :: a test nobody listed']);
+        expect(problems('default', report(keys))).toEqual(['test not in manifest.json: smoke.spec.js :: a test nobody listed']);
+    });
+
+    test('a test of another profile in the report fails', () => {
+        const keys = keysOf('firefox').concat(manifest['configure-links.spec.js'].slice(0, 1));
+        expect(problems('firefox', report(keys))[0]).toMatch(/^test outside profile firefox: configure-links\.spec\.js/);
+    });
+
+    test('a missing report fails', () => {
+        expect(problems('default', null)).toEqual(['no result file']);
+    });
+
+    test('fixme and unexpected skips fail, an optional skip passes only where allowed', () => {
+        const keys = keysOf('legacy');
+        const [a, b, c] = keys;
+        const status = (key) => {
+            if (key === a) {
+                return {status: 'skipped', annotations: [{type: 'fixme'}]};
+            }
+            if (key === b) {
+                return {status: 'skipped', annotations: [{type: 'skip', description: 'no fixture'}]};
+            }
+            if (key === c) {
+                return {status: 'skipped', annotations: [{type: 'optional-skip'}]};
+            }
+            return {status: 'expected'};
+        };
+        const p = problems('legacy', report(keys, status));
+        expect(p.some((x) => x.startsWith('fixme:'))).toBe(true);
+        expect(p.some((x) => x.startsWith('unexpected skip:') && x.includes('no fixture'))).toBe(true);
+        expect(p.length).toBe(2);
+        expect(problems('legacy', report(keys, status), {SME_NO_OPTIONAL_SKIPS: '1'}).length).toBe(3);
+    });
+});

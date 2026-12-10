@@ -36,6 +36,13 @@ upstream checksum (the checksum file was not available), an unverified external 
 executed, and the API checks would need a GitHub token, which is not used here. No score is
 claimed for 2026120802.
 
+**From build 2026121000 on** the development CI runs Scorecard on every candidate commit
+(`moodle-plugin-ci-dev.yml`, job `scorecard-candidate`): the same SHA-pinned
+`ossf/scorecard-action` as the published workflow, with `publish_results: false` - no OIDC token,
+no code-scanning upload, no badge - and a read-only `GITHUB_TOKEN`. The job checks that the
+report names the commit it ran on and keeps the raw JSON report as an artefact for triage. No
+score is claimed here before that job has run on the candidate.
+
 The CLI's local mode runs the checks that need no GitHub API. Before (development
 192f827) and after the work of build 2026120800:
 
@@ -87,8 +94,24 @@ archive):
 | release-artefact | push (tags), workflow_dispatch | contents/checks/actions: read | job `publish`: contents/actions write (creating the release) |
 | scorecard | push main, schedule, branch_protection_rule | read-all | job `analysis`: security-events, id-token |
 
+The write column is enforced: rule R6 of `.github/tools/check_workflows.py` refuses any job-level
+`write` that its allowlist does not name (exactly the two rows above), and
+`tests/security/workflow_checks_test.sh` proves the refusal with a fixture.
 `actions/checkout` runs with `persist-credentials: false` everywhere (rule R4); no workflow uses
-`pull_request_target` or `workflow_run` with untrusted code (R5). The Coveralls publication jobs
+`pull_request_target` or `workflow_run` with untrusted code (R5).
+
+### Trust boundaries, path by path (#124 AK02/AK06, build 2026121000)
+
+| Path | Who controls the input | What it can reach | Evidence |
+|---|---|---|---|
+| Triggers | `push`/`pull_request` on development and main, tags, `workflow_dispatch`, schedule | a fork's pull request runs with a read-only token and no secrets (GitHub's `pull_request` rules) | R5: no `pull_request_target`, no `workflow_run` |
+| Checkout ref | the event (branch, PR merge ref, tag); a dispatched release ref | the checked-out tree only; `valid-ref.sh` refuses options, revision syntax and shell metacharacters before a ref reaches git | `workflow_checks_test.sh`: 5 valid, 18 invalid refs |
+| Expressions | PR titles, branch names, inputs | data: they reach scripts through `env:`, never inside `run:` | R2 and `--inventory` (no expression in `run`) |
+| Token | `GITHUB_TOKEN` per job, read-only except the two allowlisted jobs | no persisted credentials in the work tree (R4) | R3, R4, R6 |
+| Secrets | none but `GITHUB_TOKEN` | - | the table above |
+| Caches | `actions/setup-*` and Composer/npm caches keyed by lock files | GitHub scopes caches to the branch; a PR reads the base branch's caches and cannot write them | GitHub cache isolation; keys from lock files only |
+| Artefacts | jobs of the same run | coverage reports, the NVDA site hand-over, the release archive; every `download-artifact` takes artefacts of the same run (no `run-id`, no other repository), so what is installed or tested was built from the checked-out commit in that run | the five `download-artifact` steps (dev, main, release-artefact) |
+| Publishing | the tag and release jobs | `publish` (release) and `analysis` (Scorecard, main) only | R6 allowlist | The Coveralls publication jobs
 have `contents: read` and only the run's `GITHUB_TOKEN`; no repository secret is used anywhere
 except that token.
 

@@ -38,10 +38,19 @@ php-parser 4 (4.19.5 in the lock file). So Psalm got Moodle's parser classes and
 (`Emulative::__construct(): Argument #1 ($phpVersion) must be of type ?PhpParser\PhpVersion,
 array given`, file `moodle/vendor/nikic/php-parser/...`). Since build 2026120802 the bootstrap
 puts the tools' loader back in front once Moodle is loaded; Moodle's own classes are not in the
-tools' vendor and still come from Moodle. The CI step "SAST tool versions and class loaders" logs
-`composer show` for the tools and `psalm-loaders.php`: every composer loader in order, its
-php-parser version, and the file the parser class is really loaded from (exit 1 if it is not the
-tools' own).
+tools' vendor and still come from Moodle. The CI step "SAST tool versions and class loaders" runs
+`.github/sast/tool-versions.sh`: one `composer show` per package (vimeo/psalm, nikic/php-parser,
+phpstan/phpstan, micaherne/phpstan-moodle), each with its whole output and `## exit N` in
+`sast-tool-versions.log` - in 2026120802 one call with several package names failed, because
+`composer show` takes one package - and then, independently, `psalm-loaders.php`: every composer
+loader in order, its php-parser version, and the file the parser class is really loaded from
+(exit 1 if it is not the tools' own). The step's exit code is the highest of all calls.
+
+Findings are reported where they are counted: `psalm-filter.py` writes the plugin's findings as
+`::error` annotations with file and line, and the findings in included Moodle code (not counted)
+as one `::notice` with their number per file, so the run page no longer shows red annotations for
+code that is not the plugin's. The harness (`tests/security/sast_checks_test.sh`) reports the
+Composer-only cases as BLOCKED (exit 3), not as passed, when the toolchain is the PHAR one.
 
 **Local runs are not the CI's composer setup.** In the development container `composer install`
 cannot download the dists (`codeload.github.com` is refused by its network proxy), so the tools

@@ -43,7 +43,7 @@ class editor_injector {
      * the library URLs: the plugin version stays the same when only the library is rebuilt, and a
      * browser must not keep running the previous build.
      */
-    public const MATHQUILL_VERSION = '0.10.1-sme.8';
+    public const MATHQUILL_VERSION = '0.10.1-sme.9';
 
     /**
      * Inject MathQuill CSS, init call, and runtime JSON.

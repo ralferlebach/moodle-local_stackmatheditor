@@ -26,7 +26,7 @@ Which STACK version:
 * `version.php` declares STACK build 2024010400 as the minimum for installation; that number has
   not been raised.
 * Tested: STACK 4.15.0 on Moodle 4.5 and 5.3 (every suite), and STACK 4.12.0 on Moodle 4.5 for
-  the editor on the classic inputs (`tests/release/legacy`, build 2026120802). Older STACK
+  the editor on the classic inputs (`tests/release/legacy`, the `legacy` cell of the browser CI). Older STACK
   versions are not tested.
 * Formulas in free-text answers (#107, #108) need STACK 4.13.0 or later: STACK's `freetext`
   input exists from 4.13.0 on. On an older STACK there is no such input and the rest of the
@@ -443,7 +443,7 @@ duplicate configuration of one quiz or question to the one in use.
 Third-party libraries
 ---------------------
 
-MathQuill 0.10.1-sme.8 (https://mathquill.com), Mozilla Public License 2.0 – see
+MathQuill 0.10.1-sme.9 (https://mathquill.com), Mozilla Public License 2.0 – see
 `thirdpartylibs.xml`. This is a build of the fork
 https://github.com/ralferlebach/mathquill, which adds editable matrix and vector
 environments and keeps soft-keyboard input on Android; `thirdparty/readme_moodle.txt` records the

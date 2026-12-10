@@ -324,66 +324,133 @@ define(['jquery'], function($) {
     }
 
     /**
+     * Whether an anchor is the question bank's edit link of exactly this question (PW-1).
+     *
+     * The link's URL is parsed: its path is question/bank/editquestion/question.php and its "id"
+     * parameter is the question id. A substring test ("id=2") also matched "cmid=2" and "id=12"
+     * and put the link of one question into another question's row (CI run 48400280150). The
+     * question bank entry id is a different number and is never compared with this parameter.
+     *
+     * @param {Element} a Anchor.
+     * @param {number} qid Question id.
+     * @returns {boolean} True for the edit link of this question.
+     */
+    function isEditLinkOf(a, qid) {
+        var url;
+        try {
+            url = new URL(a.getAttribute('href') || '', window.location.href);
+        } catch (e) {
+            return false;
+        }
+        return /\/question\/bank\/editquestion\/question\.php$/.test(url.pathname)
+            && url.searchParams.get('id') === String(qid);
+    }
+
+    /**
+     * The quiz edit page's row of a slot: li#slot-<slot> in Moodle 4.5 to 5.3.
+     *
+     * @param {number} slot Slot number.
+     * @returns {jQuery} The row, or nothing.
+     */
+    function slotRow(slot) {
+        slot = intId(slot);
+        var row = slot ? document.getElementById('slot-' + slot) : null;
+        // A DOM element found by its id, not a selector string (#122).
+        // nosemgrep: jquery-insecure-selector
+        return row ? $(row) : $();
+    }
+
+    /**
+     * Put the icon link into a question row: its actions, else after its edit link.
+     *
+     * @param {jQuery} $row The row.
+     * @param {jQuery} $icon Icon link.
+     * @param {number} qid Question id.
+     * @returns {boolean} True when placed.
+     */
+    function placeInRow($row, $icon, qid) {
+        var $actions = $row.find('.activity-actions, .actions').first();
+        if ($actions.length) {
+            $actions.prepend($icon.clone(true));
+            return true;
+        }
+        var $edit = $row.find('a').filter(function() {
+            return qid && isEditLinkOf(this, qid);
+        });
+        if ($edit.length) {
+            $edit.first().after($icon.clone(true));
+            return true;
+        }
+        return false;
+    }
+
+    /**
      * Executes the question edit configurator links.
+     *
+     * The link goes into the row of its own question only (PW-1). The row is the slot's row; when
+     * the page has no slot row, it is the row of the one edit link of exactly this question id;
+     * the last resort is the one link with exactly this question's name, used only when no other
+     * question of the quiz has that name. Anything ambiguous gets no link rather than a link in
+     * the wrong place.
      *
      * @param {Object} data Configuration data from the server.
      * @param {Object} q Question data from the server.
      * @returns {bool}
      */
     function doEditQuestion(data, q) {
-        /**
-         * The question bank's edit links of one id: compared, not built into a selector (#122).
-         *
-         * @param {number} id Question or entry id.
-         * @returns {jQuery} Matching anchors.
-         */
-        function editLinks(id) {
-            var needle = 'id=' + id;
-            return $('a[href*="editquestion"]').filter(function() {
-                return (this.getAttribute('href') || '').indexOf(needle) !== -1;
-            });
-        }
-
         var url = buildUrl(data.configureUrl, data.cmid,
             q.qbeid, q.questionid, data.returnUrl);
         var $icon = createIconLink(url, data.linkText);
-
         var qid = intId(q.questionid);
-        var qbeid = intId(q.qbeid);
-        var $edit = qid ? editLinks(qid) : $();
-        if (!$edit.length && qbeid) {
-            $edit = editLinks(qbeid);
+
+        // 1. The slot's row.
+        var $row = slotRow(q.slot);
+        if ($row.length && placeInRow($row, $icon, qid)) {
+            return true;
         }
 
-        if ($edit.length) {
-            var $row = $edit.first().closest(
-                '.activity-wrapper, .activity, .slot, li, [data-for="cmitem"]');
-            if ($row.length) {
-                var $actions = $row.find('.activity-actions, .actions, .ml-auto');
-                if ($actions.length) {
-                    $actions.first().prepend($icon.clone(true));
-                    return true;
+        // 2. The edit link of exactly this question, when it belongs to one row only.
+        if (qid) {
+            var $edit = $('a').filter(function() {
+                return isEditLinkOf(this, qid);
+            });
+            var rows = [];
+            $edit.each(function() {
+                var r = $(this).closest('li.activity, li.slot, .activity-wrapper, [data-for="cmitem"]').get(0);
+                if (r && rows.indexOf(r) === -1) {
+                    rows.push(r);
                 }
+            });
+            if (rows.length === 1 && placeInRow($(rows[0]), $icon, qid)) {
+                return true;
             }
-            $edit.first().after($icon.clone(true));
-            return true;
+            if ($edit.length === 1 && rows.length === 0) {
+                $edit.first().after($icon.clone(true));
+                return true;
+            }
+            if (rows.length > 1) {
+                dbg('edit q=' + qid + ': edit links in ' + rows.length + ' rows, no link');
+                return false;
+            }
         }
 
-        // Fallback: match by question name text - compared as text, never parsed.
+        // 3. Fallback: exactly one link with exactly this name - compared as text, never parsed -
+        // and no other question of this quiz with the same name.
         var name = String(q.name || '');
-        if (name === '') {
-            dbg('edit q=' + q.questionid + ': DOM element not found');
-            return false;
-        }
-        var $nameLink = $('a').filter(function() {
-            return $(this).text().trim() === name;
-        });
-        if ($nameLink.length) {
-            $nameLink.first().after($icon.clone(true));
-            return true;
+        var sameName = (data.questions || []).filter(function(other) {
+            return String(other.name || '') === name;
+        }).length;
+        if (name !== '' && sameName === 1) {
+            var $nameLink = $('a').filter(function() {
+                return $(this).text().trim() === name;
+            });
+            if ($nameLink.length === 1) {
+                $nameLink.after($icon.clone(true));
+                return true;
+            }
         }
 
-        dbg('edit q=' + q.questionid + ': DOM element not found');
+        dbg('edit q=' + q.questionid + ': no unambiguous place, no link');
         return false;
     }
 

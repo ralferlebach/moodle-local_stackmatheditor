@@ -264,5 +264,18 @@ test.describe('#106: typed mathematical characters reach STACK as their keys do'
             expect(await latexOf(page, 2)).toBe('3+y');
             expect(compact(await page.locator(field(2)).inputValue())).toBe('3+y');
         });
+
+        test('text typed right before an IME composition: every committed character once (sme.9)', async() => {
+            // A character arrives as text input (soft keyboard, character viewer), then an IME
+            // composes. The text input left MathQuill's typedText registered; before sme.9 the
+            // composition's first event ran it and it took the provisional "３": x33+y.
+            await commit(page, ['x']);
+            const cdp = await page.context().newCDPSession(page);
+            await cdp.send('Input.imeSetComposition', {text: '３', selectionStart: 1, selectionEnd: 1});
+            await cdp.send('Input.imeSetComposition', {text: '３＋', selectionStart: 2, selectionEnd: 2});
+            await cdp.send('Input.insertText', {text: '３＋ｙ'});
+            await expect.poll(() => latexOf(page, 2)).toBe('x3+y');
+            await expect.poll(async() => compact(await page.locator(field(2)).inputValue())).toBe('x3+y');
+        });
     }
 });

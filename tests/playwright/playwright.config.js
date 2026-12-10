@@ -20,37 +20,36 @@
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+const path = require('path');
 const {defineConfig} = require('@playwright/test');
+const profiles = require('./profiles');
+
+// Which specs this run executes is the profile's (profiles.js: default, firefox, legacy, xkb,
+// nvda, plugins; SME_PROFILE, or the older SME_PLUGINS / SME_NVDA / SME_XKB_DISPLAY switches).
+// run-summary.js checks the run against the same profile, so the two cannot disagree (PW-5).
+// - The screen reader suite (#69) needs NVDA on Windows, a visible browser and a worker of its
+//   own: a11y-nvda.yml, profile nvda.
+// - plugins/ needs the optional plugins on the site (mod_geogebra, R5): profile plugins, after
+//   plugins/seed-plugins.php.
+// - keyboard-xkb.spec.js types with a real X keyboard layout (#106): profile xkb, started by
+//   tests/release/xkb/run-xkb.sh on an X display with that layout; without the display it fails.
+const profile = profiles.current(process.env);
+const files = profiles.specs(profile).map((file) => path.join(__dirname, file));
 
 module.exports = defineConfig({
     testDir: '.',
-    // The screen reader suite is in this directory too, and uses the same helpers, the same
-    // seeded accounts and the same base URL (#69). It is not in the default run because NVDA
-    // exists only on Windows and reads the foreground window, so it needs a visible browser and
-    // a worker of its own: `npx playwright test --project=nvda`.
-    // plugins/ holds the runs that need other plugins on the site (mod_geogebra, R5): they run
-    // with SME_PLUGINS=1 only, on a site where those plugins are installed and seeded
-    // (plugins/seed-plugins.php).
-    // keyboard-xkb.spec.js types with a real X keyboard layout (#106): it needs an X display with
-    // that layout and xdotool, so it runs only with SME_XKB_DISPLAY set
-    // (tests/release/xkb/run-xkb.sh), in a visible browser on that display.
-    testMatch: process.env.SME_PLUGINS ? 'plugins/**/*.spec.js' : '**/*.spec.js',
-    testIgnore: process.env.SME_PLUGINS ? []
-        : (process.env.SME_NVDA ? ['**/plugins/**', '**/keyboard-xkb.spec.js']
-            : (process.env.SME_XKB_DISPLAY ? ['**/plugins/**', '**/a11y-nvda.spec.js']
-                : ['**/a11y-nvda.spec.js', '**/plugins/**', '**/keyboard-xkb.spec.js'])),
-    projects: process.env.SME_NVDA ? [
+    testMatch: files,
+    projects: profile === 'nvda' ? [
         {
             name: 'nvda',
-            testMatch: '**/a11y-nvda.spec.js',
             use: {headless: false},
             timeout: 300000,
         },
-    ] : (process.env.SME_XKB_DISPLAY ? [
+    ] : (profile === 'xkb' ? [
         {
             name: 'xkb',
-            testMatch: '**/keyboard-xkb.spec.js',
-            use: {headless: false, launchOptions: {env: Object.assign({}, process.env, {DISPLAY: process.env.SME_XKB_DISPLAY})}},
+            use: {headless: false, launchOptions: {env: Object.assign({}, process.env,
+                {DISPLAY: process.env.SME_XKB_DISPLAY || ''})}},
             timeout: 300000,
         },
     ] : undefined),
@@ -79,6 +78,6 @@ module.exports = defineConfig({
     // file feeds the NVDA job summary - a red run can be read without opening a log.
     reporter: process.env.GITHUB_ACTIONS
         ? [['list'], ['html', {open: 'never'}], ['github'],
-            ['json', {outputFile: 'test-results/results.json'}]]
+            ['json', {outputFile: process.env.SME_RESULTS_FILE || 'test-results/results.json'}]]
         : [['list'], ['html', {open: 'never'}]],
 });

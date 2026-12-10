@@ -28,10 +28,10 @@ trap 'rm -f "$env_file"' EXIT
 set -a; . <(sed -n 's/^export //p' "$env_file"); set +a
 export SME_BASE_URL="$base" SME_STRICT_FIXTURES=1
 cd "$here" || exit 2
-args=(smoke.spec.js editor-rendering.spec.js capture-flush.spec.js visible-value.spec.js equiv.spec.js
-      unicode.spec.js readonly-review.spec.js)
+# The specs are the profile "legacy" of profiles.js; run-summary.js checks the same profile.
+export SME_PROFILE=legacy
 if [ -n "$report" ]; then
-    PLAYWRIGHT_JSON_OUTPUT_NAME="$report" npx playwright test "${args[@]}" --reporter=list,json
+    PLAYWRIGHT_JSON_OUTPUT_NAME="$report" npx playwright test --reporter=list,json
 else
-    npx playwright test "${args[@]}"
+    npx playwright test
 fi

@@ -15,6 +15,7 @@
 #   behat         Moodle 4.5 with a working STACK CAS (Maxima); needs
 #                 lint-php and javascript
 #   stale-files   db/removed_files.txt must not be present any more
+#   scorecard-candidate  OpenSSF Scorecard of this commit, not published (#124)
 #   ci-complete   single status check for branch protection
 #
 # The full sequential matrix runs on main via moodle-plugin-ci-main.yml.
@@ -808,14 +809,12 @@ jobs:
           vendor/bin/phpstan analyse -c phpstan.neon --no-progress --memory-limit=2G --error-format=json > "$GITHUB_WORKSPACE/ci-logs/phpstan.json" || true
           exit "$rc"
       # #121: which class loader serves the tools, with the php-parser file Psalm gets - Moodle's
-      # vendor holds another php-parser than Psalm (run 48266155421 crashed on it).
+      # vendor holds another php-parser than Psalm (run 48266155421 crashed on it). One
+      # `composer show` per package, full output and exit codes kept (run 48373280422 passed
+      # three packages to one call); the loader check runs whatever those calls did.
       - name: SAST tool versions and class loaders
         if: ${{ always() }}
-        run: |
-          set -o pipefail
-          composer show -d plugin/.github/sast vimeo/psalm nikic/php-parser phpstan/phpstan 2>&1 \
-            | grep -E '^(name|versions)' | tee ci-logs/sast-tool-versions.log
-          php plugin/.github/sast/psalm-loaders.php 2>&1 | tee ci-logs/psalm-loaders.log
+        run: bash plugin/.github/sast/tool-versions.sh ci-logs
       - name: Psalm type analysis (errorLevel 2)
         if: ${{ always() }}
         run: bash plugin/.github/sast/run-psalm.sh types ci-logs 2>&1 | tee ci-logs/psalm-types.log; test "${PIPESTATUS[0]}" -eq 0
@@ -947,6 +946,58 @@ jobs:
           path: ci-logs
           retention-days: 14
           if-no-files-found: warn
+
+  scorecard-candidate:
+    # #124 D01 / E2: OpenSSF Scorecard on this candidate commit, before anything is published.
+    # The same SHA-pinned scorecard-action as scorecard.yml (main), here with publish_results:
+    # false: no OIDC token, no SARIF upload to code scanning, no badge - only the raw JSON report
+    # of this commit as an artefact, for triage. The token is the job's GITHUB_TOKEN with read
+    # rights only. Not part of "CI complete": a finding of the supply-chain score is triaged in
+    # docs/SUPPLY-CHAIN.md, not a test failure; the job's own failure (no report) stays red here.
+    name: Scorecard (candidate, not published)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Run the analysis (not published)
+        uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: scorecard-candidate.json
+          results_format: json
+          publish_results: false
+
+      - name: Name the commit in the report
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          test -s scorecard-candidate.json
+          python3 - "$SHA" <<'PY'
+          import json, sys
+          report = json.load(open('scorecard-candidate.json'))
+          commit = (report.get('repo') or {}).get('commit')
+          print('scorecard report for commit', commit, '- candidate', sys.argv[1])
+          print('aggregate score', report.get('score'))
+          for check in sorted(report.get('checks', []), key=lambda c: c.get('score', -1)):
+              print(f"{check.get('score'):>3}  {check.get('name')}: {check.get('reason')}")
+          if commit != sys.argv[1]:
+              sys.exit('the report is not for this commit')
+          PY
+
+      - name: Keep the report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scorecard-candidate
+          path: scorecard-candidate.json
+          if-no-files-found: error
+          retention-days: 30
 
   ci-complete:
     name: CI complete

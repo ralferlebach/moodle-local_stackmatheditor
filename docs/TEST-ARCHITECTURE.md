@@ -61,10 +61,26 @@ cheaper layer can prove.
 
 - `tests/release/legacy/legacy_smoke.sh` (#107, #71): a Moodle 4.5 site with STACK 4.12.0, which has
   no free-text input. The seed imports what that STACK can read; the classic-input suites run
-  strictly. Build 2026120802: 52 of 53; the one difference is STACK 4.12's format of the PRT
-  summary (`(EMPTYCHAR,...)` without the test name `ATEquivFirst:`), the values are the same.
+  strictly. It is the profile `legacy` of `tests/playwright/profiles.js` and a cell of
+  `playwright.yml` (Moodle 4.5, Chromium, STACK v4.12.0). Expectations that depend on STACK's
+  own output come from STACK itself: the equivalence case runs the same chain with the editor off
+  for the site first and requires the same PRT summary and grade with the editor (build
+  2026121000; 4.12 names no answer test in the summary, 4.13 and later write `ATEquivFirst:`).
 - `tests/release/xkb/run-xkb.sh` with `keyboard-xkb.spec.js` (#106): the German layout under X11,
-  keys sent through the X server; runs only with `SME_XKB_DISPLAY`.
+  keys sent through the X server; the profile `xkb`, run in the Chromium cells of
+  `playwright.yml` (Xvfb, `setxkbmap de`, xdotool) with its own report and summary.
+
+## Profiles and the test manifest (PW-5, build 2026121000)
+
+`tests/playwright/profiles.js` names the profiles - `default` (every spec but the ones that need
+their own runner), `firefox`, `legacy`, `xkb`, `nvda`, `plugins` - and which specs each runs; the
+config takes the specs of the profile in `SME_PROFILE`. `tests/playwright/manifest.json` lists
+every test of every profile by file, describe and title (`node profiles.js --write-manifest`,
+checked in CI with `--check-manifest`). `run-summary.js` fails a run when a spec of its profile
+collected no test, a test of the manifest is missing, a test is not in the manifest or not in
+the profile, or a test was skipped or marked fixme without being an allowed optional case.
+`tests/jest/run_summary_profiles.test.js` covers these rules. A profile that collects nothing - an
+XKB run without a display, say - is therefore red, never empty and green.
 
 ## Coverage (#123)
 

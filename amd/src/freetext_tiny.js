@@ -94,45 +94,114 @@ define([
     }
 
     /**
-     * Keep (or forget) an edit of an answer that could not be written.
+     * The session a kept edit belongs to: this site and this login (contract 4.3, V5).
      *
-     * @param {HTMLTextAreaElement} ta The answer.
-     * @param {?Object} entry {base, md, html, reason}, or null to forget.
+     * The answer's name (q<usage id>:<slot>_<input>) already names the attempt; the site's root
+     * and the session key add the site and the login, so another user in the same tab, a new
+     * login or another site never sees an edit of this one.
+     *
+     * @returns {string} Prefix, '' when there is no session (then nothing is kept).
      */
-    function keepUnwritten(ta, entry) {
+    function sessionPrefix() {
+        var cfg = window.M && window.M.cfg ? window.M.cfg : {};
+        if (!cfg.sesskey || !cfg.wwwroot) {
+            return '';
+        }
+        return KEEP + cfg.wwwroot + '|' + cfg.sesskey + '|';
+    }
+
+    /**
+     * Drop the kept edits of other sessions or sites in this tab (logout, another user).
+     */
+    function purgeForeign() {
         var store = sessionStore();
-        if (!store || !ta.name) {
+        var mine = sessionPrefix();
+        if (!store) {
             return;
         }
         try {
-            if (entry) {
-                store.setItem(KEEP + ta.name, JSON.stringify(entry));
-            } else {
-                store.removeItem(KEEP + ta.name);
+            for (var i = store.length - 1; i >= 0; i--) {
+                var key = store.key(i);
+                if (key && key.indexOf(KEEP) === 0 && (mine === '' || key.indexOf(mine) !== 0)) {
+                    store.removeItem(key);
+                }
             }
         } catch (e) {
-            // Storage full or refused: the edit is still in the editor.
+            // Storage refused: nothing kept, nothing to drop.
         }
+    }
+
+    /**
+     * Keep (or forget) an edit of an answer that could not be written.
+     *
+     * @param {HTMLTextAreaElement} ta The answer.
+     * @param {?Object} entry {base, md, text, reason}, or null to forget.
+     * @returns {boolean} Whether the copy is kept now (false: storage refused, or forgotten).
+     */
+    function keepUnwritten(ta, entry) {
+        var store = sessionStore();
+        var prefix = sessionPrefix();
+        if (!store || !ta.name || prefix === '') {
+            return false;
+        }
+        try {
+            if (entry) {
+                store.setItem(prefix + ta.name, JSON.stringify(entry));
+                return true;
+            }
+            store.removeItem(prefix + ta.name);
+        } catch (e) {
+            // Storage full or refused: the edit is still in the editor, and the student is told.
+        }
+        return false;
     }
 
     /**
      * The kept edit of an answer, if any.
      *
      * @param {HTMLTextAreaElement} ta The answer.
-     * @returns {?Object} {base, md, html, reason} or null.
+     * @returns {?Object} {base, md, text, reason} or null.
      */
     function keptUnwritten(ta) {
         var store = sessionStore();
-        if (!store || !ta.name) {
+        var prefix = sessionPrefix();
+        if (!store || !ta.name || prefix === '') {
             return null;
         }
         try {
-            var entry = JSON.parse(store.getItem(KEEP + ta.name) || 'null');
+            var entry = JSON.parse(store.getItem(prefix + ta.name) || 'null');
             return entry && typeof entry.md === 'string' && typeof entry.base === 'string' ? entry : null;
         } catch (e) {
             return null;
         }
     }
+
+    /**
+     * Forget the kept edit of an answer that is finished or read-only (review): a copy is never
+     * shown where the native review would not show it.
+     *
+     * @param {HTMLTextAreaElement} ta The answer.
+     */
+    function forgetKept(ta) {
+        keepUnwritten(ta, null);
+    }
+
+    /**
+     * The plain text of the editor's content, for an edit Markdown cannot hold (V6): inert text,
+     * never HTML.
+     *
+     * @param {HTMLElement} body The editor's body.
+     * @returns {string} Text.
+     */
+    function plainText(body) {
+        if (!body) {
+            return '';
+        }
+        var text = typeof body.innerText === 'string' && body.innerText !== '' ? body.innerText : body.textContent;
+        return String(text || '').replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    }
+
+    purgeForeign();
 
     /**
      * Line breaks as a textarea's value has them.
@@ -445,7 +514,7 @@ define([
         if (isLocked(this.ta)) {
             // STACK (or the page) locked the answer: no write, the native field is shown again,
             // with an edit that could not be written below it.
-            this.stop('locked', this.unwritten ? {unsaved: this.unwritten.md} : {});
+            this.stop('locked', this.unwritten ? {unsaved: this.unsavedText()} : {});
             return 'locked';
         }
         var nativeValue = lf(this.ta.value);
@@ -496,11 +565,24 @@ define([
      * @returns {string} 'unstorable' or 'toolong' (commit()'s result).
      */
     FormattedEditor.prototype.unwritable = function(proposed, reason) {
-        this.unwritten = {md: proposed, reason: reason};
-        var html = typeof this.editor.getContent === 'function' ? this.editor.getContent() : '';
-        keepUnwritten(this.ta, {base: this.lastSynced, md: proposed, html: html, reason: reason});
-        this.setNotice('freetext_' + reason);
+        var text = reason === 'notstorable' ? plainText(this.editor.getBody()) : '';
+        var kept = keepUnwritten(this.ta, {base: this.lastSynced, md: proposed, text: text, reason: reason});
+        this.unwritten = {md: proposed, text: text, reason: reason, kept: kept};
+        this.setNotice(kept ? 'freetext_' + reason : 'freetext_' + reason + '_nocopy');
         return reason === 'toolong' ? 'toolong' : 'unstorable';
+    };
+
+    /**
+     * The unwritten edit as text to show for taking over: the plain text where Markdown cannot
+     * hold the content (V6), else the Markdown.
+     *
+     * @returns {string} Text, '' when nothing is unwritten.
+     */
+    FormattedEditor.prototype.unsavedText = function() {
+        if (!this.unwritten) {
+            return '';
+        }
+        return this.unwritten.text || this.unwritten.md;
     };
 
     /**
@@ -525,10 +607,18 @@ define([
             return null;
         }
         return {
-            hold: unwritten.reason + ':' + unwritten.md,
+            // Field, reason, base and edit: a decision is about exactly this (contract 4.3, V2).
+            hold: [this.ta.name, unwritten.reason, this.lastSynced, unwritten.md].join('\u0000'),
             show: function() {
                 self.focus();
                 self.setNotice('freetext_held_' + unwritten.reason);
+            },
+            describe: function() {
+                return {ta: self.ta, reason: unwritten.reason, saved: self.lastSynced, kept: !!unwritten.kept};
+            },
+            proceed: function() {
+                // The student sends the last saved answer: the edit stays here and in the copy.
+                self.setNotice('freetext_proceeded_' + unwritten.reason);
             }
         };
     };
@@ -543,18 +633,29 @@ define([
         if (!entry) {
             return;
         }
+        var aid = typeof entry.text === 'string' && entry.text !== '' ? entry.text : entry.md;
         if (entry.base !== now) {
             // The answer changed since (another tab, plain text, a teacher): it wins, the kept
             // edit is shown for copying and forgotten.
             keepUnwritten(this.ta, null);
             if (typeof this.hooks.onUnsaved === 'function') {
-                this.hooks.onUnsaved(entry.md);
+                this.hooks.onUnsaved(aid);
             }
             return;
         }
+        if (entry.reason !== 'toolong') {
+            // Content Markdown cannot hold (V6): no projection of it would be what the student
+            // saw. It is shown as inert text to take over, the answer stays as saved.
+            if (typeof this.hooks.onUnsaved === 'function') {
+                this.hooks.onUnsaved(aid);
+            }
+            this.setNotice('freetext_restored_aid');
+            return;
+        }
+        // Only through the codec: the projection is built from the Markdown, never from kept HTML.
         this.applying = true;
         try {
-            this.editor.setContent(typeof entry.html === 'string' && entry.html ? entry.html : Markdown.toHtml(entry.md));
+            this.editor.setContent(Markdown.toHtml(entry.md));
         } finally {
             this.applying = false;
         }
@@ -770,7 +871,7 @@ define([
         if (this.unwritten && !force) {
             return {held: this.unwritten};
         }
-        var unsaved = this.unwritten ? this.unwritten.md : '';
+        var unsaved = this.unsavedText();
         if (unsaved) {
             keepUnwritten(this.ta, null);
         }
@@ -791,7 +892,7 @@ define([
         if (this.state === 'stopped') {
             return '';
         }
-        var unsaved = this.unwritten ? this.unwritten.md : '';
+        var unsaved = this.unsavedText();
         this.gen++;
         this.state = 'stopped';
         this.teardown();
@@ -810,6 +911,7 @@ define([
 
     return {
         FormattedEditor: FormattedEditor,
-        SUFFIX: SUFFIX
+        SUFFIX: SUFFIX,
+        forgetKept: forgetKept
     };
 });

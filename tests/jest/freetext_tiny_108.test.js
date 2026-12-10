@@ -40,6 +40,8 @@ const fs = require('fs');
 const path = require('path');
 const $ = require('jquery');
 const {loadAmd} = require('./amd_loader');
+// A Moodle page has a session: the kept copy of an unwritten edit belongs to it (#108, 4.3 V5).
+window.M = {cfg: {wwwroot: 'http://sme.test', sesskey: 'sess1'}};
 
 const Markdown = loadAmd('markdown_codec');
 

@@ -274,3 +274,17 @@ and has no typed meaning of its own - typed, it goes to STACK with `unicode_unsu
   emulator) for the long press and its IME, macOS, and a real East Asian IME. No evidence is
   claimed for them; the CDP composition case stands in for the IME event sequence and is named
   "simulated". They stay on the manual check list in `docs/MANUAL-ACCEPTANCE.md`.
+* **Composition after text input (build 2026121000, MathQuill sme.9):** a character that arrives
+  as text input (soft keyboard, character viewer) left MathQuill's `typedText` registered, and
+  the first event of a following IME composition ran it: it took the one provisional character
+  and the commit inserted it again (`x33+y` for `x` and a composed `３＋ｙ`). Found under load in
+  the legacy run, then reproduced deterministically: `unicode.spec.js` "text typed right before
+  an IME composition" fails on the sme.8 build (`x33+y`) and passes on sme.9 (Moodle 4.5 and 5.3);
+  the fork's Mocha suite has the same case. The fix is in the fork (`thirdparty/readme_moodle.txt`).
+* **Windows DE and Android (#106, E3) - open, not passed.** The work package: a Windows job
+  (`windows-2025`, German layout, AltGr+2/3 and AltGr+Komma as OS key events through `SendInput`
+  scan codes into a visible Chromium) against the test site behind the tunnel that
+  `a11y-nvda.yml` already builds, with request and reload checked; and an Android emulator job
+  (system image with Gboard, long press and IME commit through `adb`, Chrome on the emulator)
+  against the same site. Neither job exists yet; no result is claimed for either, and the
+  completion matrix lists both as open.

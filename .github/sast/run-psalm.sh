@@ -105,10 +105,10 @@ cd "$work"
 count=$(grep -c '<directory\|<file name' "$work/psalm.xml")
 echo "psalm: mode=$mode, config entries=$count, MOODLE_DIR=$MOODLE_DIR"
 if [ "$mode" = types ]; then
-    $psalm --config="$work/psalm.xml" --no-cache --no-progress --monochrome --threads=1 --stats \
+    $psalm --config="$work/psalm.xml" --no-cache --no-progress --monochrome --threads=1 --stats --output-format=console \
         --report="$reports/psalm-types.json" --report="$reports/psalm-types.sarif"
 else
-    $psalm --config="$work/psalm.xml" --no-cache --no-progress --monochrome --threads=1 --taint-analysis \
+    $psalm --config="$work/psalm.xml" --no-cache --no-progress --monochrome --threads=1 --taint-analysis --output-format=console \
         --report="$reports/psalm-$mode.json" --report="$reports/psalm-$mode.sarif"
 fi
 rc=$?

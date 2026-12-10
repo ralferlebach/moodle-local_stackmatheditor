@@ -22,7 +22,7 @@ checker=".github/tools/check_workflows.py"
 fx="tests/security/workflows"
 expect 0 python3 -I "$checker" "$fx/good.yml"
 for rule in run-expression:R2 unpinned:R1 pinned-without-version:R1 top-write:R3 no-permissions:R3 \
-            persisted-credentials:R4 pull-request-target:R5 inline-run:R2; do
+            persisted-credentials:R4 pull-request-target:R5 inline-run:R2 job-write:R6; do
     file="${rule%%:*}"; code="${rule##*:}"
     expect 1 python3 -I "$checker" "$fx/bad-$file.yml"
     if ! grep -q " $code " /tmp/wfcheck.out; then

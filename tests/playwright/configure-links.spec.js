@@ -63,11 +63,34 @@ test.describe('#115: configure links, as a teacher and a student meet them', () 
         await moodleJsReady(page);
 
         const links = page.locator('a.sme-configure-edit-link');
-        await expect(links.first()).toBeVisible({timeout: 30000});
+        await links.first().waitFor({state: 'attached', timeout: 30000});
+        // PW-1 (b): in CI the first link was attached but hidden. On failure the box and the
+        // computed display/visibility/size of the link and its ancestors are attached to the report.
+        try {
+            await expect(links.first()).toBeVisible({timeout: 30000});
+        } catch (e) {
+            const chain = await links.first().evaluate((a) => {
+                const out = [];
+                for (let el = a; el && el !== document.body; el = el.parentElement) {
+                    const cs = getComputedStyle(el);
+                    const r = el.getBoundingClientRect();
+                    out.push({tag: el.tagName, id: el.id, cls: String(el.className), display: cs.display,
+                        visibility: cs.visibility, opacity: cs.opacity, width: r.width, height: r.height,
+                        fontFamily: cs.fontFamily});
+                }
+                return out;
+            });
+            await test.info().attach('pw1-hidden-link-chain.json', {body: JSON.stringify(chain, null, 1),
+                contentType: 'application/json'});
+            throw e;
+        }
         const count = await links.count();
-        expect(count).toBeGreaterThan(0);
+        // One link per STACK question of the quiz, in that question's own row (PW-1: a substring
+        // match put the link of question 2 into the row of question 1 on a site with cmid 2).
+        expect(count).toBe(await page.locator('li.activity.qtype_stack').count());
         for (let i = 0; i < count; i++) {
             const link = links.nth(i);
+            await expect(link).toBeVisible();
             await expect(link).toHaveAttribute('aria-label', LINK_TEXT);
             // Only the hidden icon inside: the name is the attribute, not markup.
             expect(await link.evaluate((a) => Array.from(a.children).map((c) => c.tagName + ':'
@@ -75,16 +98,28 @@ test.describe('#115: configure links, as a teacher and a student meet them', () 
             const p = await params(page, link);
             expect(p.get('cmid')).toBe(String(cmid));
             expect(Number(p.get('qbeid'))).toBeGreaterThan(0);
+            // The row the link is in edits exactly the question the link configures.
+            const rowquestion = await link.evaluate((a) => {
+                const row = a.closest('li.activity');
+                const edit = row && Array.from(row.querySelectorAll('a[href]')).find((e) =>
+                    /\/question\/bank\/editquestion\/question\.php$/.test(new URL(e.href).pathname));
+                return edit ? new URL(edit.href).searchParams.get('id') : null;
+            });
+            expect(rowquestion, `link ${i + 1} sits in the row of its own question`).toBe(p.get('questionid'));
         }
         // Found by its accessible name, as assistive technology finds it.
         await expect(page.getByRole('link', {name: LINK_TEXT, exact: true}).first()).toBeVisible();
 
+        // Operated with the keyboard: focus, Enter, and the configuration of that question opens.
         const first = links.first();
         const target = await params(page, first);
-        await Promise.all([page.waitForURL(/\/local\/stackmatheditor\/configure\.php/), first.click()]);
+        await first.focus();
+        await expect(first).toBeFocused();
+        await Promise.all([page.waitForURL(/\/local\/stackmatheditor\/configure\.php/), page.keyboard.press('Enter')]);
         const here = new URL(page.url()).searchParams;
         expect(here.get('cmid')).toBe(target.get('cmid'));
         expect(here.get('qbeid')).toBe(target.get('qbeid'));
+        expect(here.get('questionid')).toBe(target.get('questionid'));
         await expect(page.locator('#id_sme_maxdimension, form[action*="configure.php"]').first()).toBeVisible();
         await closePage(page);
     });

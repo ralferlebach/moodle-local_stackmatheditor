@@ -260,7 +260,32 @@ async function moodleJsReady(page) {
         && M.util.pending_js.length === 0, null, {timeout: 30000});
 }
 
+/**
+ * End a Moodle user tour the way a user does, if this page shows one (PW-2).
+ *
+ * Moodle's shipped tours are on after a fresh install (CI): the dashboard tour's backdrop covers
+ * the page, and a click on the page underneath never arrives. The tour's own "End tour" button
+ * ends it and Moodle stores that this user has seen it. Call after moodleJsReady(): fetching and
+ * showing a tour is pending JavaScript in Moodle, so by then a tour is either shown or there is
+ * none - nothing is hidden by CSS and no tour is switched off.
+ *
+ * @param {import('@playwright/test').Page} page The page.
+ * @returns {Promise<boolean>} Whether a tour was shown and ended.
+ */
+async function endUserTourIfShown(page) {
+    const step = page.locator('[data-flexitour="container"]');
+    if (!await step.count() || !await step.first().isVisible()) {
+        return false;
+    }
+    await step.first().locator('[data-role="end"]').click();
+    await expect(page.locator('[data-flexitour="backdrop"]')).toHaveCount(0);
+    await expect(step).toHaveCount(0);
+    await moodleJsReady(page);
+    return true;
+}
+
 module.exports = {
+    endUserTourIfShown,
     env, fillStable, loginAs, open, openPage, closePage, closeLeftovers, submitAllAndFinish, moodleJsReady,
     strictFixtures, requireFixture, optionalSkip,
 };

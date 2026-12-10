@@ -68,3 +68,31 @@ test('another quiz\'s question is refused, like one that does not exist', async(
     expect(missingText.trim()).toBe(foreignText.trim());
     expect(foreignText.trim().length).toBeGreaterThan(0);
 });
+
+test('Back returns to the page the configuration was opened from; an outside return URL does not (#96)', async({page}) => {
+    // TEST-MIGRATION rows 71 - 73: the quiz view and edit pages link to the configuration with
+    // themselves as the return URL; "Back" (the form's cancel) goes there. A direct call with an
+    // outside URL falls back to the quiz's view page.
+    const cmid = env('SME_SETTINGS_CMID');
+    await loginAs(page, env('SME_ADMIN_USER', 'admin'), env('SME_ADMIN_PASS'));
+    const pages = [
+        [`/mod/quiz/view.php?id=${cmid}`, new RegExp(`/mod/quiz/view\\.php\\?id=${cmid}$`)],
+        [`/mod/quiz/edit.php?cmid=${cmid}`, new RegExp(`/mod/quiz/edit\\.php\\?cmid=${cmid}`)],
+    ];
+    for (const [from, back] of pages) {
+        await page.goto(from);
+        // The link this page offers (the quiz navigation's, or the configure link on the edit page).
+        const link = page.locator(`a[href*="/local/stackmatheditor/configure.php?cmid=${cmid}"]`
+            + ':not([href*="qbeid"])').first();
+        await expect(link).toBeAttached();
+        const href = await link.getAttribute('href');
+        expect(new URL(href, page.url()).searchParams.get('returnurl')).toMatch(back);
+        await page.goto(href);
+        await expect(page.locator('form[action*="configure.php"]')).toHaveCount(1);
+        await page.getByRole('button', {name: 'Back', exact: true}).click();
+        await expect(page).toHaveURL(back);
+    }
+    await page.goto(`/local/stackmatheditor/configure.php?cmid=${cmid}&returnurl=${encodeURIComponent('https://example.org/')}`);
+    await page.getByRole('button', {name: 'Back', exact: true}).click();
+    await expect(page).toHaveURL(new RegExp(`/mod/quiz/view\\.php\\?id=${cmid}$`));
+});

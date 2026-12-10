@@ -20,15 +20,17 @@
  * pastes more into the formatted editor. That edit cannot be written; it must not be lost, and
  * nothing may pretend it was saved:
  *
- *  1. Check right away: the first press is held (no request), the editor says why and has the
- *     focus; the second press sends the last saved answer - not the long one - and the stored
- *     step is that answer. After the reload the long edit is back in the editor, with the
- *     reason. Shortened, it is written; Check sends and stores it, nothing is held any more.
- *  2. "Finish attempt ..." is held the same way; the second press reaches the summary page with
- *     the last saved answer; back on the attempt the edit is back.
- *  3. The quiz's own autosave sends the last saved answer while the long edit is in the editor
- *     (the notice stays); switching to plain text is held once, then switches and shows the
- *     edit below the answer for copying.
+ *  1. Check right away: held (no request); a dialog (contract 4.3) names the question, the reason
+ *     and the answer that would be sent; "back" is focused. Back: nothing sent, the editor has
+ *     the focus. Pressing Check again is no decision: asked again. "Continue" sends the last
+ *     saved answer - not the long one - once, and the stored step is that answer. After the
+ *     reload the long edit is back in the editor, with the reason. Shortened, it is written;
+ *     Check sends and stores it without a dialog.
+ *  2. "Finish attempt ..." the same way: continue reaches the summary page with the last saved
+ *     answer; back on the attempt the edit is back.
+ *  3. Two answers that cannot be written: one dialog lists both.
+ *  4. The quiz's own autosave sends the last saved answer while the long edit is in the editor
+ *     (the notice stays, nothing claims it saved); switching to plain text asks the same way.
  *
  * Fixture "SME Freetext Multi Quiz" (see freetext_lifecycle.spec.js), student with the formatted
  * editor.
@@ -175,6 +177,21 @@ async function press(page, control) {
     return requested;
 }
 
+/**
+ * The decision dialog (contract 4.3, V2) and its two choices.
+ *
+ * @param {import('@playwright/test').Page} page Page.
+ * @returns {Object} {root, back, go}.
+ */
+function holdDialog(page) {
+    const root = page.locator('.sme-hold-dialog');
+    return {
+        root,
+        back: root.locator('[data-action="cancel"]'),
+        go: root.locator('[data-action="save"]'),
+    };
+}
+
 test.describe('#108: an edit the answer cannot hold is never lost', () => {
     test.beforeAll(() => {
         requireFixture(test, Number(process.env.SME_FREETEXT_MULTI_CMID || 0),
@@ -182,23 +199,36 @@ test.describe('#108: an edit the answer cannot hold is never lost', () => {
         requireFixture(test, Number(process.env.SME_TINY_ENABLED || 0), 'TinyMCE enabled on the site (SME_TINY_ENABLED)');
     });
 
-    test('Check: held once, then the last saved answer; the edit comes back and can be fixed', async({browser}) => {
+    test('Check: held, a dialog decides; pressing again is no decision; continue sends the last saved answer once', async({browser}) => {
         const page = await openPage(browser);
         await loginAs(page, STUDENT, env('SME_USER_PASS'));
         await freshAttempt(page);
         await saveThenOverflow(page);
         const check = page.locator('.que').nth(0).locator('[type="submit"][name$="-submit"]');
+        const dialog = holdDialog(page);
 
+        // Held: no request, the dialog names the question, the reason and what would be sent.
         expect(await press(page, check)).toBeNull();
+        await expect(dialog.root).toBeVisible();
+        await expect(dialog.root).toContainText(/longer than this question allows/);
+        await expect(dialog.root).toContainText('Saved');
+        // The safe choice has the focus; back closes it, nothing is sent, the editor has the focus.
+        await expect(dialog.back).toBeFocused();
+        await dialog.back.click();
+        await expect(dialog.root).toHaveCount(0);
         await expect(status(page)).toContainText(/not saved/);
-        await expect(status(page)).toContainText(/press the button again/);
-        // The editor has the focus, the edit is still there.
         expect(await page.evaluate(() => document.activeElement && document.activeElement.tagName)).toBe('IFRAME');
         await expect(body(page)).toContainText('long long');
 
+        // Pressing Check again is no decision: held, asked again.
+        expect(await press(page, check)).toBeNull();
+        await expect(dialog.root).toBeVisible();
+
+        // Continue: exactly this Check goes on, once, with the last saved answer.
         const navigated = page.waitForNavigation({waitUntil: 'domcontentloaded', timeout: 90000});
-        const request = await press(page, check);
-        expect(request).not.toBeNull();
+        const requested = page.waitForRequest(quizPost, {timeout: 10000});
+        await dialog.go.click();
+        const request = await requested;
         expect(sentValues(request)['1_ans1']).toBe('Saved');
         await navigated;
         await moodleJsReady(page);
@@ -210,7 +240,7 @@ test.describe('#108: an edit the answer cannot hold is never lost', () => {
         await expect(status(page)).toContainText(/was put back into the editor/);
         expect(await answer(page).inputValue()).toBe('Saved');
 
-        // Shortened: written; Check is not held and sends it.
+        // Shortened: written; Check is not held and sends it, without a dialog.
         await focusEditor(page);
         await page.keyboard.press('Control+a');
         await body(page).pressSequentially('Saved and fixed');
@@ -220,6 +250,7 @@ test.describe('#108: an edit the answer cannot hold is never lost', () => {
         const fixed = await press(page, check);
         expect(fixed).not.toBeNull();
         expect(sentValues(fixed)['1_ans1']).toBe('Saved and fixed');
+        await expect(dialog.root).toHaveCount(0);
         await again;
         await moodleJsReady(page);
         expect(storedAnswer()).toBe('Saved and fixed');
@@ -230,20 +261,20 @@ test.describe('#108: an edit the answer cannot hold is never lost', () => {
         await closePage(page);
     });
 
-    test('Finish attempt: held once, then the summary with the last saved answer; back, the edit is there', async({browser}) => {
+    test('Finish attempt: the dialog decides; continue reaches the summary with the last saved answer; back, the edit is there', async({browser}) => {
         const page = await openPage(browser);
         await loginAs(page, STUDENT, env('SME_USER_PASS'));
         await freshAttempt(page);
         await saveThenOverflow(page);
         const finish = page.locator('#mod_quiz-next-nav, input[name="next"], button[name="next"]').first();
+        const dialog = holdDialog(page);
 
         expect(await press(page, finish)).toBeNull();
-        await expect(status(page)).toContainText(/not saved/);
-
+        await expect(dialog.root).toBeVisible();
         const navigated = page.waitForURL(/summary\.php/, {timeout: 90000});
-        const request = await press(page, finish);
-        expect(request).not.toBeNull();
-        expect(sentValues(request)['1_ans1']).toBe('Saved');
+        const requested = page.waitForRequest(quizPost, {timeout: 10000});
+        await dialog.go.click();
+        expect(sentValues(await requested)['1_ans1']).toBe('Saved');
         await navigated;
 
         // Back to the attempt (the summary page's "Return to attempt").
@@ -257,7 +288,25 @@ test.describe('#108: an edit the answer cannot hold is never lost', () => {
         await closePage(page);
     });
 
-    test('autosave sends the last saved answer; plain text is held once, then shows the edit', async({browser}) => {
+    test('two answers that cannot be written: one dialog names both questions', async({browser}) => {
+        const page = await openPage(browser);
+        await loginAs(page, STUDENT, env('SME_USER_PASS'));
+        await freshAttempt(page);
+        await saveThenOverflow(page);
+        // The second answer: also too long.
+        await page.locator('iframe.tox-edit-area__iframe').nth(1).click({position: {x: 30, y: 20}});
+        await page.keyboard.insertText(LONG);
+        await expect(page.locator('.sme-ft-fbar .sme-ft-status').nth(1)).toContainText(/longer than this question allows/);
+        const check = page.locator('.que').nth(0).locator('[type="submit"][name$="-submit"]');
+        const dialog = holdDialog(page);
+        expect(await press(page, check)).toBeNull();
+        await expect(dialog.root.locator('.sme-hold-item')).toHaveCount(2);
+        await dialog.back.click();
+        await expect(dialog.root).toHaveCount(0);
+        await closePage(page);
+    });
+
+    test('autosave sends the last saved answer and claims nothing; the plain-text switch asks, too', async({browser}) => {
         const page = await openPage(browser);
         await loginAs(page, STUDENT, env('SME_USER_PASS'));
         await freshAttempt(page);
@@ -271,10 +320,15 @@ test.describe('#108: an edit the answer cannot hold is never lost', () => {
         await expect(body(page)).toContainText('long long');
 
         const toText = page.locator('.sme-ft-fbar .sme-ft-mode').nth(0);
+        const dialog = holdDialog(page);
         await toText.click();
+        await expect(dialog.root).toBeVisible();
+        await dialog.back.click();
         await expect(page.locator('.tox-tinymce')).toHaveCount(2);
-        await expect(status(page)).toContainText(/press "Edit as plain text" again/);
         await toText.click();
+        await expect(dialog.root).toBeVisible();
+        await expect(dialog.go).toHaveText(/plain text/);
+        await dialog.go.click();
         await expect(page.locator('.tox-tinymce')).toHaveCount(1);
         await expect(answer(page)).toBeVisible();
         expect(await answer(page).inputValue()).toBe('Saved');

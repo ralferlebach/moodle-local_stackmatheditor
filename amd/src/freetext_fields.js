@@ -48,8 +48,10 @@ define([
     'local_stackmatheditor/formula_dialog',
     'local_stackmatheditor/formula_contract',
     'local_stackmatheditor/toolbar',
-    'local_stackmatheditor/a11y'
-], function($, Regions, Tiny, FormulaDialog, Contract, toolbar, A11y) {
+    'local_stackmatheditor/a11y',
+    'local_stackmatheditor/stack_bridge',
+    'local_stackmatheditor/hold_dialog'
+], function($, Regions, Tiny, FormulaDialog, Contract, toolbar, A11y, Bridge, HoldDialog) {
     'use strict';
 
     /** @var {string} Marker of a textarea that has its bar. */
@@ -71,6 +73,69 @@ define([
     function str(key, a) {
         var text = strings[key] || key;
         return typeof a === 'undefined' ? text : text.split('{$a}').join(a);
+    }
+
+    /**
+     * The question an answer belongs to, as the student reads it ("Question 2").
+     *
+     * @param {HTMLElement} ta The answer.
+     * @returns {string} Text.
+     */
+    function questionLabel(ta) {
+        var que = ta.closest ? ta.closest('.que') : null;
+        var qno = que ? que.querySelector('.qno') : null;
+        var number = qno ? String(qno.textContent || '').trim() : '';
+        return number ? str('hold_dialog_question', number) : str('hold_dialog_question_unnamed');
+    }
+
+    /**
+     * The dialog texts of a held action.
+     *
+     * @param {string} continueKey String key of the continue button.
+     * @returns {Object} Texts.
+     */
+    function dialogTexts(continueKey) {
+        return {title: str('hold_dialog_title'), intro: str('hold_dialog_intro'), saved: str('hold_dialog_saved'),
+            nocopy: str('hold_dialog_nocopy'), back: str('hold_dialog_back'), 'continue': str(continueKey)};
+    }
+
+    /**
+     * The held answers as the dialog lists them (text only).
+     *
+     * @param {Object[]} results Hold results of the editors ({describe}).
+     * @returns {Object[]} Items.
+     */
+    function dialogItems(results) {
+        return results.map(function(r) {
+            var d = typeof r.describe === 'function' ? r.describe() : {};
+            return {question: d.ta ? questionLabel(d.ta) : str('hold_dialog_question_unnamed'),
+                reason: str('freetext_reason_' + (d.reason || 'notstorable')),
+                saved: d.saved ? d.saved : str('hold_dialog_empty'), kept: !!d.kept};
+        });
+    }
+
+    /** @var {boolean} Whether the bridge has this page's decider. */
+    var deciderSet = false;
+
+    /**
+     * Give the bridge the decider for held submits (contract 4.3, V2): one dialog for all held
+     * answers; only its "continue" resumes the action.
+     */
+    function setDecider() {
+        if (deciderSet) {
+            return;
+        }
+        deciderSet = true;
+        Bridge.setDecider(function(results, resume, back) {
+            HoldDialog.decide(dialogItems(results), dialogTexts('hold_dialog_continue')).then(function(go) {
+                if (go) {
+                    resume();
+                } else {
+                    back();
+                }
+                return go;
+            }).catch(back);
+        });
     }
 
     /**
@@ -593,7 +658,7 @@ define([
         this.fe = null;
         this.starting = null;
         // Token of the edit that held the last switch to plain text (#108).
-        this.switchHeld = null;
+        this.asking = false;
 
         this.$toFormatted = region.button('freetext_mode_formatted', 'fa-font', function() {
             self.formatted(false);
@@ -666,22 +731,42 @@ define([
      * Back to the plain textarea, on request (pending edits are written first).
      */
     ModeSwitch.prototype.text = function() {
-        if (!this.fe) {
+        if (!this.fe || this.asking) {
             return;
         }
+        var self = this;
         var fe = this.fe;
-        // An edit that cannot be written holds the switch once (#108): the editor and the edit
-        // stay, the student is told; pressed again, the switch happens and the edit is shown
-        // below the answer for copying.
-        var token = fe.unwritten ? fe.unwritten.reason + ':' + fe.unwritten.md : '';
-        var result = fe.release(token !== '' && token === this.switchHeld);
+        var result = fe.release(false);
         if (result.held) {
-            this.switchHeld = result.held.reason + ':' + result.held.md;
+            // An edit that cannot be written (#108, contract 4.3): the student decides, in the
+            // same dialog as for a submit. Back keeps the editor; continue switches, and the edit
+            // is shown below the answer for copying. Pressing the switch again is no decision.
+            var hold = fe.hold();
             this.$fstatus.text(str('freetext_switch_held_' + result.held.reason));
-            fe.focus();
+            this.asking = true;
+            HoldDialog.decide(dialogItems(hold ? [hold] : []), dialogTexts('hold_dialog_switch')).then(function(go) {
+                self.asking = false;
+                if (go && self.fe === fe) {
+                    self.finishText(fe, fe.release(true));
+                } else if (self.fe === fe) {
+                    fe.focus();
+                }
+                return go;
+            }).catch(function() {
+                self.asking = false;
+            });
             return;
         }
-        this.switchHeld = null;
+        this.finishText(fe, result);
+    };
+
+    /**
+     * Back to the plain textarea once the editor handed the answer back.
+     *
+     * @param {Object} fe The formatted editor.
+     * @param {Object} result Its release() result.
+     */
+    ModeSwitch.prototype.finishText = function(fe, result) {
         if (this.fe !== fe) {
             // The commit handed back by itself (locked, removed, conflict): fellBack() did it.
             return;
@@ -786,6 +871,10 @@ define([
         sweep();
         $(selector()).each(function() {
             var ta = this;
+            if (isLocked(ta) && isQuestionInput(ta)) {
+                // Read-only (review, finished attempt): no kept edit is shown there, it is dropped.
+                Tiny.forgetKept(ta);
+            }
             if (editorOf(ta) || isLocked(ta) || !isQuestionInput(ta)) {
                 return;
             }
@@ -846,6 +935,7 @@ define([
             A11y.useStrings(strings);
             // The formula editor as a dialog, for the text editor's formula objects (#108).
             FormulaDialog.register(ctx);
+            setDecider();
             attach(ctx);
             observe(ctx);
         },

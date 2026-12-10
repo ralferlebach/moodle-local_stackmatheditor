@@ -73,3 +73,17 @@ It kept `questionbankentryid` nullable and enforced one row per scope with lock,
 a repair after each write, because a unique index on the nullable column would not have caught
 duplicate quiz defaults. It was accepted as residual risk R5 and replaced on 8 October 2026 at the
 maintainer's request by the enforcement in the database described above.
+
+## Answers in the page: #100, #101 and StackMathGame (#101 DoD 6)
+
+The configuration above is the editor's own data. The student's answer is STACK's: the editor
+writes into STACK's own field and never keeps a second copy that is sent (#100). For the
+equivalence input (#101) `visible-value.spec.js` traces one question from its installed version
+to the stored step - the value STACK serves, the field after the editor started, after switching
+it off and on, in the Check request, in the stored step and after the question fragment was
+replaced - and runs the same steps with the editor off for the site; both must agree
+(`equiv-trace-101.json`, Moodle 4.5 and 5.3, build 2026121000). StackMathGame (local_stackmathgame,
+its issue #15) consumes the same STACK fields: it replaces question fragments and reads the
+answers through the question engine; the editor's part of that contract is the fragment
+replacement and the stored step of the trace above. The joint journey stays StackMathGame's own
+test (`docs/RESIDUAL-RISKS.md`, R7); this repository changes nothing in that plugin.

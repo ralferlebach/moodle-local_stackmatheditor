@@ -25,11 +25,14 @@
  *   original input without raising events. All of them run in a capture-phase listener before
  *   a form is submitted (and already on pointerdown of a submit button), so "Check" and
  *   "Submit" never send a value that a pending debounced sync has not written yet. The native
- *   event path is not touched, with one exception (#108): a flush function may report an edit
- *   it could not write ({hold, show}). Then the click of that submit control - or the submit
- *   event of a form without a control - is cancelled once, and the editor shows why; the same
- *   control pressed again goes through with the last written value. Nothing else is cancelled,
- *   and no editor that writes normally ever holds a control.
+ *   event path is not touched, with one exception (#108, contract 4.3): a flush function may
+ *   report an edit it could not write ({hold, show, describe, proceed}). Then the click of that
+ *   submit control - or the submit event of a form without a control - is cancelled, and the
+ *   decider (hold_dialog via freetext_fields) asks the student once about all such answers.
+ *   Only the explicit "continue" lets exactly this action go on, exactly once, through its
+ *   native path (the same control's click, or requestSubmit); pressing the control again is no
+ *   decision, and a different set of unwritten edits asks again. Without a decider the action
+ *   stays held and the editor shows why. No editor that writes normally ever holds a control.
  * - guardStaleValidation(): STACK shows an "invalid" AJAX response without checking whether
  *   it still belongs to the current value. A slow response for a transient state such as
  *   "(2)/()" can therefore arrive after the final "(1)/(6)" was validated and overwrite it.
@@ -70,6 +73,21 @@ define([], function() {
 
     /** @type {boolean} Whether the document-level listeners are installed. */
     var installed = false;
+
+    /**
+     * Asks the student about held edits: decider(results, resume, back) (contract 4.3, V2).
+     *
+     * @type {?Function}
+     */
+    var decider = null;
+
+    /**
+     * The one approved continuation: {key, control, form}. It matches only the same action
+     * (control and form) with the same set of unwritten edits, and is used once.
+     *
+     * @type {?Object}
+     */
+    var approval = null;
 
     /** @type {WeakMap} Element → {dispatched: timestamp, revalidated: value}. */
     var state = typeof WeakMap === 'function' ? new WeakMap() : null;
@@ -185,7 +203,7 @@ define([], function() {
                 // A broken editor must not block the submission of the others.
                 result = null;
             }
-            if (result && typeof result.hold === 'string' && result.hold !== entry.acked) {
+            if (result && typeof result.hold === 'string') {
                 held.push({entry: entry, result: result});
             }
         });
@@ -193,29 +211,100 @@ define([], function() {
     }
 
     /**
-     * Cancel a submit once when an editor holds an edit it could not write (#108).
+     * The identity of a set of held edits: field, reason, base and edit of each, in order.
      *
-     * The editors' tokens are remembered: the same press again (same unwritten edit) goes on.
+     * @param {Array} held Results of flushAll().
+     * @returns {string} Key.
+     */
+    function heldKey(held) {
+        return held.map(function(h) {
+            return h.result.hold;
+        }).sort().join('\n');
+    }
+
+    /**
+     * Hold a user's submit while an editor holds an edit it could not write (#108, 4.3 V2).
+     *
+     * The event is cancelled and the decider asks. "Continue" approves exactly this action with
+     * exactly these held edits once and starts it again through its native path; the held editors
+     * are told (proceed). Anything else - back, closing the dialog, pressing the control again -
+     * leaves the action cancelled. An approval that no submit used is gone after this turn.
      *
      * @param {Array} held Results of flushAll().
      * @param {Event} e The click or submit event.
+     * @param {?HTMLElement} control The submit control, or null (a submit without one).
      * @returns {boolean} True when the event was cancelled.
      */
-    function holdOnce(held, e) {
-        if (!held.length) {
+    function holdOrContinue(held, e, control) {
+        // Only an action the student can still take back is asked about (V1): what cannot be
+        // cancelled goes on, with the last written answers, and no dialog claims otherwise.
+        if (!held.length || e.cancelable === false) {
             return false;
         }
-        held.forEach(function(h) {
-            h.entry.acked = h.result.hold;
-        });
+        var form = control ? control.form : e.target;
+        var key = heldKey(held);
+        if (approval && approval.key === key && approval.form === form
+                && (approval.control === control || e.type === 'submit')) {
+            if (e.type === 'submit') {
+                approval = null;
+            }
+            held.forEach(function(h) {
+                if (typeof h.result.proceed === 'function') {
+                    try {
+                        h.result.proceed();
+                    } catch (err) {
+                        // Telling an editor is a courtesy; the student decided.
+                    }
+                }
+            });
+            return false;
+        }
+        approval = null;
         e.preventDefault();
         e.stopImmediatePropagation();
-        try {
-            held[0].result.show();
-        } catch (err) {
-            // The notice is a courtesy; the hold itself already happened.
+        var back = function() {
+            try {
+                held[0].result.show();
+            } catch (err) {
+                // The notice is a courtesy; the hold itself already happened.
+            }
+        };
+        var resume = function() {
+            // After the current event: a click started inside the dispatch of the same control's
+            // click would be ignored by the browser.
+            setTimeout(function() {
+                approval = {key: key, control: control, form: form};
+                if (control && control.isConnected !== false) {
+                    control.click();
+                } else if (form && typeof form.requestSubmit === 'function' && form.isConnected !== false) {
+                    form.requestSubmit();
+                }
+                // Used by the submit it started, or by nothing: never kept for a later press.
+                approval = null;
+            }, 0);
+        };
+        if (typeof decider === 'function') {
+            try {
+                decider(held.map(function(h) {
+                    return h.result;
+                }), resume, back);
+                return true;
+            } catch (err) {
+                // A broken dialog must not stop the student: fall back to the notice.
+            }
         }
+        back();
         return true;
+    }
+
+    /**
+     * Set the decider that asks the student about held edits (freetext_fields does).
+     *
+     * @param {?Function} fn decider(results, resume, back): results have describe(); call
+     *     resume() for an explicit continue, back() otherwise.
+     */
+    function setDecider(fn) {
+        decider = typeof fn === 'function' ? fn : null;
     }
 
     /**
@@ -270,7 +359,7 @@ define([], function() {
             if (!control) {
                 return;
             }
-            if (holdOnce(flushAll(), e)) {
+            if (holdOrContinue(flushAll(), e, control)) {
                 return;
             }
             if (isCheckButton(control)) {
@@ -279,7 +368,7 @@ define([], function() {
         }, true);
         // The form data set is built after the submit event, so this is the last safe moment.
         document.addEventListener('submit', function(e) {
-            if (holdOnce(flushAll(), e)) {
+            if (holdOrContinue(flushAll(), e, e.submitter || null)) {
                 return;
             }
             emit(e.target, 'beforesubmit', {
@@ -296,8 +385,8 @@ define([], function() {
      * sees and edits (#100).
      *
      * @param {Function} fn Writes the editor state into the original input without events. It may
-     *     return {hold: string, show: Function} for an edit it could not write: the submit is held
-     *     once per hold token, and show() tells the student (#108).
+     *     return {hold: string, show: Function, describe: Function, proceed: Function} for an edit it
+     *     could not write: the submit is held until the student decides (#108, contract 4.3).
      * @param {HTMLElement} [el] The original input the function writes into. With it, a second
      *     registration for the same input replaces the first, and the entry ends with the input.
      * @returns {Function} Removes this registration.
@@ -368,6 +457,7 @@ define([], function() {
         register: register,
         registeredCount: registeredCount,
         flushAll: flushAll,
+        setDecider: setDecider,
         guardStaleValidation: guardStaleValidation
     };
 });

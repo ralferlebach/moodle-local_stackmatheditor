@@ -64,18 +64,30 @@ def main(argv):
     if not isinstance(issues, list):
         print('psalm-filter: not a Psalm JSON report')
         return 2
-    mine, theirs = [], 0
+    mine, theirs = [], {}
     for i in issues:
         path = os.path.realpath(i.get('file_path', ''))
         if path.startswith(plugin + os.sep) and i.get('severity') == 'error':
             mine.append(i)
         elif i.get('severity') == 'error':
-            theirs += 1
+            theirs[path] = theirs.get(path, 0) + 1
+    github = os.environ.get('GITHUB_ACTIONS') == 'true'
     for i in mine:
         rel = os.path.relpath(os.path.realpath(i['file_path']), plugin)
         print('%s:%s %s %s' % (rel, i.get('line_from'), i.get('type'), i.get('message')))
-    print('psalm-filter: %d finding(s) in %s, %d in included Moodle code (not this plugin, not counted)'
-          % (len(mine), plugin, theirs))
+        if github:
+            # Only the plugin's own findings become annotations on the run page (#121, E7).
+            print('::error file=%s,line=%s,title=Psalm %s::%s' % (
+                i['file_path'], i.get('line_from'), i.get('type'), i.get('message', '').replace('\n', ' ')))
+    # Findings in the Moodle code the plugin includes: not counted, but shown with their origin.
+    for path, n in sorted(theirs.items(), key=lambda kv: (-kv[1], kv[0])):
+        print('psalm-filter: included Moodle code: %s: %d finding(s)' % (path, n))
+    total = sum(theirs.values())
+    print('psalm-filter: %d finding(s) in %s, %d in included Moodle code in %d file(s) (not this plugin, not counted)'
+          % (len(mine), plugin, total, len(theirs)))
+    if github and total:
+        print('::notice title=Psalm: included Moodle code::%d finding(s) in %d Moodle file(s), not counted; '
+              'listed in this log and in the JSON/SARIF report' % (total, len(theirs)))
     return 1 if mine else 0
 
 

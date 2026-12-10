@@ -9,7 +9,16 @@
 # file exists on the repository's DEFAULT branch (main). The branch to test is
 # then chosen in the dialog ("Use workflow from"), e.g. development.
 #
-# Suites: every *.spec.js in tests/playwright except the NVDA one (see its README).
+# Suites: the profiles of tests/playwright/profiles.js (PW-5). Chromium runs "default" (every spec
+# without a run of its own) and then "xkb" (keyboard-xkb.spec.js on an X display with the German
+# layout, #106); Firefox runs "firefox" (the agreed subset); the legacy job runs "legacy" (the
+# classic suites on STACK 4.12.0, #107/E6). Each profile writes its own report and has its own
+# gate (run-summary.js: every spec and every test of manifest.json ran, no unexpected skip, no
+# fixme). The job "Playwright complete" fails when any job failed, was cancelled or skipped.
+#
+# Boundary cells (#103, #104 AK15, #96 H): Moodle 4.5 with PHP 8.2 and PostgreSQL, Moodle 5.3
+# with PHP 8.4 and MariaDB 11.4. env-report.json records versions, the commit of every cloned
+# repository (STACK master included), the user tours and the theme of each site (E16).
 #
 # Support matrix: by default both ends of the supported range run, Moodle 4.5 and Moodle 5.3, as
 # two jobs of one run - the release evidence requires both, by name. 5.3 runs with
@@ -51,7 +60,7 @@ permissions:
 
 jobs:
   playwright:
-    name: "Playwright / ${{ matrix.branch }} / ${{ matrix.browser }}"
+    name: "Playwright / ${{ matrix.branch }} / ${{ matrix.browser }}${{ matrix.variant == 'legacy' && ' / legacy STACK' || '' }}"
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -61,6 +70,22 @@ jobs:
         # isMobile, Android soft-keyboard emulation, NVDA, the axe and zoom measurements that are
         # pinned to Chromium's rendering). Chromium runs everything.
         browser: ${{ fromJSON((inputs.browser == '' || inputs.browser == 'all') && '["chromium","firefox"]' || format('["{0}"]', inputs.browser)) }}
+        variant: [standard]
+        include:
+          # The boundary cells: PHP and database per Moodle branch (E4).
+          - branch: MOODLE_405_STABLE
+            php: '8.2'
+            db: pgsql
+          - branch: MOODLE_503_STABLE
+            php: '8.4'
+            db: mariadb
+          # #107 DoD 3 / E6: the classic suites on STACK 4.12.0 (no free-text input type).
+          - branch: MOODLE_405_STABLE
+            browser: chromium
+            variant: legacy
+            php: '8.2'
+            db: pgsql
+            stack: v4.12.0
     # Measured on 3 November 2026 (run 41585693053): set-up about 6 minutes, the tests 21 minutes on
     # 4.5 and more than 29 minutes on 5.3, where the job hit the former limit of 35 minutes after
     # 93 of 107 tests (#105). A red run also retries every failure with video and trace. The limit
@@ -80,11 +105,26 @@ jobs:
         options: >-
           --health-cmd="pg_isready" --health-interval=10s
           --health-timeout=5s --health-retries=5
+      mariadb:
+        # 11.4: the 5.3 boundary cell (E4). Started in every job; only DB_TYPE=mariadb uses it.
+        image: mariadb:11.4
+        env:
+          MARIADB_USER: moodle
+          MARIADB_PASSWORD: moodle
+          MARIADB_DATABASE: moodle
+          MARIADB_ROOT_PASSWORD: moodle
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=10s
+          --health-timeout=5s --health-retries=10
     env:
       MOODLE_BRANCH: ${{ matrix.branch }}
       SME_BROWSER: ${{ matrix.browser }}
-      # The Firefox suites. The summary gate expects exactly these files in a Firefox run.
-      SME_SPECS: ${{ matrix.browser == 'firefox' && 'smoke.spec.js editor-rendering.spec.js visible-value.spec.js multiline.spec.js equiv.spec.js units-and-systems.spec.js unicode.spec.js dimension.spec.js readonly-review.spec.js mathjax-lifecycle.spec.js jsxgraph.spec.js interop.spec.js toolbar_layout.spec.js conversion-browser.spec.js' || '' }}
+      # The profile of this job (tests/playwright/profiles.js); the gate checks the same one.
+      SME_PROFILE: ${{ matrix.variant == 'legacy' && 'legacy' || (matrix.browser == 'firefox' && 'firefox' || 'default') }}
+      DB_TYPE: ${{ matrix.db }}
+      STACK_BRANCH: ${{ matrix.stack || 'master' }}
       # Where the dark colour mode exists (5.3 and later), its tests have to run.
       SME_NO_OPTIONAL_SKIPS: ${{ matrix.branch == 'MOODLE_503_STABLE' && '1' || '0' }}
       MOODLE_WWWROOT: http://127.0.0.1:8000
@@ -98,8 +138,8 @@ jobs:
       - name: Set up PHP
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
-          php-version: '8.3'
-          extensions: pgsql, gd, intl, zip, soap, mbstring, curl, xml, exif
+          php-version: ${{ matrix.php }}
+          extensions: pgsql, mysqli, gd, intl, zip, soap, mbstring, curl, xml, exif
           ini-values: max_input_vars=5000
           # No xdebug/pcov: they disable the JIT and distort every timing measured here.
           coverage: none
@@ -126,12 +166,26 @@ jobs:
             || { echo "AdaptiveQuiz seed failed. Its output:"; cat /tmp/sme-seed-adaptive.env; exit 1; }
           sed -n "s/^export \([A-Z_][A-Z0-9_]*\)='\(.*\)'$/\1=\2/p" /tmp/sme-seed-adaptive.env >> "$GITHUB_ENV"
           cat /tmp/sme-seed-adaptive.env
+      # E16: the starting conditions of this site - versions, commits, user tours, theme.
+      - name: Starting conditions of the test site
+        run: |
+          web=moodle; [ -d moodle/public ] && web=moodle/public
+          mkdir -p "$RUNNER_TEMP/playwright-artefacts"
+          php "$web/local/stackmatheditor/tests/playwright/env-report.php" "$PWD/site-sources.txt" \
+            | tee "$RUNNER_TEMP/playwright-artefacts/env-report.json"
       - name: Install Playwright and the browser
         run: |
           web=moodle; [ -d moodle/public ] && web=moodle/public
           cd "$web/local/stackmatheditor/tests/playwright"
           npm ci --no-audit --no-fund
           npx playwright install --with-deps "$SME_BROWSER"
+          npx playwright --version | tee -a "$RUNNER_TEMP/playwright-artefacts/env-report.txt"
+      # A test added to or dropped from a spec without manifest.json is a configuration error.
+      - name: The test manifest matches the specs
+        run: |
+          web=moodle; [ -d moodle/public ] && web=moodle/public
+          cd "$web/local/stackmatheditor/tests/playwright"
+          node profiles.js --check-manifest
       - name: Run Playwright tests
         env:
           SME_ADMIN_USER: admin
@@ -147,8 +201,7 @@ jobs:
           . plugin/.github/serve-test-site.sh
           web=moodle; [ -d moodle/public ] && web=moodle/public
           cd "$web/local/stackmatheditor/tests/playwright"
-          # shellcheck disable=SC2086 # SME_SPECS is a list of file names.
-          npx playwright test $SME_SPECS
+          SME_RESULTS_FILE="$RUNNER_TEMP/playwright-artefacts/results-$SME_PROFILE.json" npx playwright test
       # The run page shows this without a sign-in: totals, and every test that did not simply
       # pass, with its first error. It is also the gate that what should have run did run: no
       # spec without tests, no unexpected skip, no fixme (#89).
@@ -162,7 +215,32 @@ jobs:
         run: |
           web=moodle; [ -d moodle/public ] && web=moodle/public
           cd "$web/local/stackmatheditor/tests/playwright"
-          node run-summary.js "Playwright ${MATRIX_BRANCH} / ${MATRIX_BROWSER}" >> "$GITHUB_STEP_SUMMARY"
+          SME_RESULTS_FILE="$RUNNER_TEMP/playwright-artefacts/results-$SME_PROFILE.json" \
+            node run-summary.js "Playwright ${MATRIX_BRANCH} / ${MATRIX_BROWSER}" >> "$GITHUB_STEP_SUMMARY"
+      # #106: the real German X keyboard layout, typed with xdotool into a visible Chromium on Xvfb
+      # (profile xkb). Missing tools, no display or no test is a failure, never a skip.
+      - name: Run the XKB keyboard-layout suite (German layout, real key events)
+        if: ${{ always() && matrix.browser == 'chromium' && matrix.variant == 'standard' }}
+        env:
+          SME_ADMIN_USER: admin
+          SME_ADMIN_PASS: ${{ env.MOODLE_ADMIN_PASS }}
+          SME_STRICT_FIXTURES: '1'
+        run: |
+          sudo apt-get install -y --no-install-recommends xvfb xdotool x11-xkb-utils
+          . plugin/.github/serve-test-site.sh
+          web=moodle; [ -d moodle/public ] && web=moodle/public
+          SME_PROFILE=xkb SME_RESULTS_FILE="$RUNNER_TEMP/playwright-artefacts/results-xkb.json" \
+            bash "$web/local/stackmatheditor/tests/release/xkb/run-xkb.sh" :97
+      - name: Summarise and check the XKB run is complete
+        if: ${{ always() && matrix.browser == 'chromium' && matrix.variant == 'standard' }}
+        env:
+          SME_STRICT_FIXTURES: '1'
+          MATRIX_BRANCH: ${{ matrix.branch }}
+        run: |
+          web=moodle; [ -d moodle/public ] && web=moodle/public
+          cd "$web/local/stackmatheditor/tests/playwright"
+          SME_PROFILE=xkb SME_RESULTS_FILE="$RUNNER_TEMP/playwright-artefacts/results-xkb.json" \
+            node run-summary.js "Playwright ${MATRIX_BRANCH} / chromium / XKB" >> "$GITHUB_STEP_SUMMARY"
       - name: Collect report, videos and server log
         if: ${{ always() }}
         run: |
@@ -188,7 +266,25 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-${{ matrix.branch }}-${{ matrix.browser }}-${{ job.status }}-report-with-videos
+          name: playwright-${{ matrix.branch }}-${{ matrix.browser }}-${{ matrix.variant }}-${{ job.status }}-report-with-videos
           path: ${{ runner.temp }}/playwright-artefacts
           retention-days: 14
           if-no-files-found: warn
+
+  # A job that failed, was cancelled or skipped is not a passed profile (PW-5).
+  playwright-complete:
+    name: Playwright complete
+    if: ${{ always() }}
+    needs: [playwright]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every Playwright job passed
+        env:
+          RESULT: ${{ needs.playwright.result }}
+        run: |
+          echo "Playwright jobs: $RESULT"
+          if [[ "$RESULT" != "success" ]]; then
+            echo "At least one Playwright job failed, was cancelled or skipped."
+            exit 1
+          fi

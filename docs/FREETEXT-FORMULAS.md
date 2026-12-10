@@ -153,31 +153,48 @@ textarea's value and the two events STACK-JS listens to.
     STACK's textarea. The quiz's autosave calls `tinyMCE.triggerSave()` first; that writes into
     the editor's own projection, which has no name and is never sent
     (`freetext_lifecycle.spec.js`, autosave case).
-13. **An edit that cannot be written is never dropped** (re-audit 09.12.2026). Content the format
-    cannot hold, or more than the answer's `maxlength` (STACK: 4096 + 1000 characters), is not
-    written; nothing pretends it was:
-    - `commit()` reports `unstorable` or `toolong`. The edit stays in the editor, the notice says
-      why, and the tab's session storage keeps a copy under the answer's field name
-      (`local_stackmatheditor/freetext-unwritten/<name>`: the answer it was based on, the
-      Markdown, the editor's HTML, the reason). It is forgotten once something is written.
-    - **Submit controls** (Check, Next, "Finish attempt ...", the quiz's navigation buttons) are
-      held **once** through `stack_bridge`: the click - or a submit event without a control - is
-      cancelled, the editor gets the focus and says that the change is not saved and that the
-      same button goes on with the last saved answer. The second press does exactly that. No
-      editor that writes normally ever holds a control, so this is no general submit block.
-    - **Requests that are no control** - the quiz's autosave, a navigation link that submits the
-      form by script - send the last saved answer. The notice stays; the edit stays.
-    - **Coming back.** When the formatted editor starts on an answer that is still the one the kept
-      edit was based on (Check was pressed anyway, the page was reloaded, the student returned
-      from the summary page), the edit is put back into the editor with the reason; when it fits
-      now, it is written and the student is told. On an answer that changed since, the answer
-      wins and the kept edit is shown below it for copying.
-    - **Switching to plain text** is held once in the same way; pressed again, the editor goes,
-      the answer keeps its last saved text and the edit is shown below it for copying (the kept
-      copy is then forgotten: the student chose the switch).
+13. **An edit that cannot be written is never dropped** (re-audit 09.12.2026; decision contract
+    of 10.12.2026, V1 - V7). Content the format cannot hold, or more than the answer's
+    `maxlength` (STACK: 4096 + 1000 characters), is not written; nothing pretends it was:
+    - `commit()` reports `unstorable` or `toolong`. The edit stays in the editor and the notice
+      says why. The tab's session storage keeps a copy (`local_stackmatheditor/freetext-unwritten/`
+      + site + `|` + session key + `|` + the answer's field name, which carries the attempt's
+      usage and the slot): the answer it was based on, the Markdown, the reason, and - only for
+      content Markdown cannot hold - its plain text. It is forgotten once something is written.
+      Copies of another site or login in the tab are dropped when the page starts; another
+      attempt never sees a copy (other field name). When the browser keeps no copy (storage
+      full or blocked) the notice and the dialog say so.
+    - **A decision, not a second press (V1, V2).** A user's cancellable submit - Check, Next,
+      "Finish attempt ...", the quiz's navigation buttons, Enter in the form - is cancelled
+      through `stack_bridge` while an edit is held. A dialog (`hold_dialog`, Moodle's
+      save/cancel modal; `window.confirm` when no modal can be loaded) lists each answer
+      concerned with its question, the reason, the last saved answer that would be sent and
+      whether a copy is kept. "Back to editing" is focused and cancels; so do Escape and closing
+      the dialog; the editor gets the focus. "Continue with the last saved answers" approves
+      exactly this action, these answers and this state of the edits once and starts it again
+      through its native path (`click()` of the same control, or `requestSubmit()`); the
+      approval is gone after that turn. Pressing the control again is no decision: the dialog
+      asks again. Another control, or another edit, asks again. No editor that writes normally
+      ever holds anything, so this is no general submit block.
+    - **What is not asked about (V3, V4).** Events that cannot be cancelled, locks, removal of
+      the field, a replaced question fragment, a timeout: they go on, with the last written
+      answer; a lock or removal shows the edit next to the answer for copying (item 9). The
+      quiz's autosave and a navigation that submits by script send the last saved answer; the
+      notice stays, nothing says the edit was saved.
+    - **Coming back (V5, V6).** When the formatted editor starts on an answer that is still the
+      one the kept edit was based on (Continue was chosen, the page was reloaded, the student
+      returned from the summary page), the edit goes back into the editor only through the
+      Markdown codec, never as kept HTML, with the reason; when it fits now, it is written and
+      the student is told. Content Markdown cannot hold comes back as inert plain text below the
+      answer, for copying, not as a lossy projection. On an answer that changed since, the
+      answer wins and the kept edit is shown below it for copying. Review pages (read-only)
+      drop the copy and show nothing.
+    - **Switching to plain text** asks the same way ("Switch to plain text and show my change for
+      copying"); chosen, the editor goes, the answer keeps its last saved text and the edit is
+      shown below it for copying (the kept copy is then forgotten: the student chose it).
     - **The limit of what the browser can do:** an edit that is in no editor any more and was
-      never written (the tab is closed) is gone with the tab's session storage. Moodle's own
-      session and the attempt are not touched.
+      never written (the tab is closed) is gone with the tab's session storage; there is no
+      promise to restore it. Moodle's own session and the attempt are not touched.
 
 ### Format (`freetext-markdown-1`)
 
@@ -241,8 +258,11 @@ text. An answer that already contains any of these stays in the textarea, untouc
   (lifecycle: one writer, events, lossy and changed answers, external changes with and without an
   event, conflict, locks, removal, overtaken starts, maxlength, two answers in one form, Check
   through stack_bridge, dispose; mode switch; formula dialog), `freetext_unwritten_108.test.js`
-  (item 13: report, keep, hold once, two answers, put back, changed answer, release, lock,
-  dispose, the switch held once), `tiny_commands_108.test.js` (on the
+  (item 13: report, keep, the decision - back, pressing again, continue once and only for that
+  action, a submit without a control, two answers, no copy kept, another login or attempt, not
+  cancellable, a lock while the dialog is open -, put back only through the codec, inert aid,
+  changed answer, release, lock, dispose, the switch, review), `hold_dialog_108.test.js` (the
+  dialog: text only, focus, one at a time, the confirm fallback), `tiny_commands_108.test.js` (on the
   built module: the dialog result only for the same editor, content and object),
   `freetext_regions_107.test.js` (regions, lazy MathQuill, locks and replaced fields, two answers,
   maxlength, the x sign), `freetext_codec_107.test.js` (subset, the x sign).
@@ -260,9 +280,11 @@ text. An answer that already contains any of these stays in the textarea, untouc
   algebraic input on one page in both modes - one bar or editor each, each writes its own, Check
   right after typing, locks, a replaced field, values set without an event, conflict, a formula
   object replaced while its dialog is open. `freetext_unwritten.spec.js` (item 13, with a real
-  overlong answer): Check and "Finish attempt ..." held once, then the last saved answer is sent
-  and stored, the edit comes back after the reload and from the summary page, fixed it is
-  written; autosave sends the last saved answer; plain text held once, then the edit is shown. The
+  overlong answer): Check and "Finish attempt ..." open the dialog, back sends nothing and focuses
+  the editor, pressing again asks again, continue sends and stores the last saved answer once,
+  the edit comes back after the reload and from the summary page, fixed it is written without a
+  dialog; two held answers in one dialog; autosave sends the last saved answer and claims
+  nothing; the plain-text switch asks, then shows the edit for copying. The
   load-failure case records Moodle's pending markers: after the failed import only core's
   `editor_tiny/editor:setupForTarget` is left (core behaviour, see below), nothing of SME, and
   Check still sends the answer. The #107 suite (`freetext.spec.js`) runs on its own quiz set to

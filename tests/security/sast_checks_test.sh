@@ -18,6 +18,7 @@ phpstan="$sast/vendor/bin/phpstan"
 [ -x "$phpstan" ] || phpstan="php $sast/vendor/bin/phpstan.phar"
 fail=0
 pass=0
+blocked=0
 expect() {
     local want="$1" name="$2"; shift 2
     "$@" >"$tmp/out" 2>&1
@@ -115,6 +116,33 @@ expect 0 'psalm types with a relative report dir' bash -c \
 # another php-parser than Psalm needs.
 expect 0 'psalm bootstrap: the tools are loaded from their own vendor' env MOODLE_DIR="$MOODLE_DIR" \
     php "$sast/psalm-loaders.php"
+# The diagnostics step of CI (run 48373280422 passed three packages to one `composer show`, which
+# reads the second as a version constraint, and lost its output in a pipe): one call per
+# package, every output and exit code kept, the loader check run regardless.
+if [ -f "$sast/vendor/composer/installed.json" ]; then
+    mkdir -p "$tmp/rel2"
+    expect 0 'tool versions: one composer show per package, then the loaders' bash -c \
+        "cd '$tmp/rel2' && MOODLE_DIR='$MOODLE_DIR' bash '$sast/tool-versions.sh' ci-logs"
+    log="$tmp/rel2/ci-logs/sast-tool-versions.log"
+    if [ "$(grep -c '^## exit 0$' "$log" 2>/dev/null)" = 4 ] && grep -q '^name *: vimeo/psalm' "$log" \
+        && grep -q '^## exit 0$' "$tmp/rel2/ci-logs/psalm-loaders.log"; then
+        pass=$((pass + 1)); echo 'ok    four packages and the loaders logged with exit codes'
+    else
+        fail=$((fail + 1)); echo 'FAIL  tool versions log incomplete'; cat "$log"
+    fi
+    expect_nonzero 'tool versions: a missing package fails' env SAST_TOOL_PACKAGES='vimeo/psalm does-not/exist' \
+        MOODLE_DIR="$MOODLE_DIR" bash "$sast/tool-versions.sh" "$tmp/tv-missing"
+    if grep -A3 '^## composer show .* does-not/exist' "$tmp/tv-missing/sast-tool-versions.log" | grep -qv '^## ' \
+        && grep -q '^## exit 0$' "$tmp/tv-missing/psalm-loaders.log"; then
+        pass=$((pass + 1)); echo "ok    composer's message kept, the loaders still checked"
+    else
+        fail=$((fail + 1)); echo 'FAIL  missing package: message or loader check lost'
+    fi
+else
+    # PHAR stand-in (no Composer install of .github/sast): `composer show` cannot be tested
+    # here. Counted as blocked, never as passed (local B1, 10.12.2026); CI installs Composer.
+    blocked=$((blocked + 3)); echo 'BLOCKED tool versions (3 cases): no Composer install of .github/sast'
+fi
 
 echo '# Configuration errors fail'
 printf 'includes:\n    - does-not-exist.neon\n' > "$sast/phpstan-broken.neon.tmp"
@@ -141,5 +169,8 @@ expect 2 'psalm: MOODLE_DIR missing' env MOODLE_DIR="$tmp/no-moodle" PLUGIN_DIR=
 mkdir -p "$tmp/no-fixtures"
 expect 2 'psalm-filter: no fixtures' python3 -I "$sast/psalm-filter.py" --fixtures "$tmp/psalm-fixtures/psalm-fixtures.json" "$tmp/no-fixtures"
 
-echo "sast checks: $pass passed, $fail failed"
-[ "$fail" -eq 0 ]
+echo "sast checks: $pass passed, $fail failed, $blocked blocked"
+# A failure is 1, a blocked case 3: neither is a green run.
+[ "$fail" -eq 0 ] || exit 1
+[ "$blocked" -eq 0 ] || exit 3
+exit 0

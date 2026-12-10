@@ -57,6 +57,7 @@ OWN_GUARD=(
     tests/upgrade/verify_after.php
     .github/setup-stack-cas.php
     .github/stack-behat-init.php
+    .github/sast/psalm-loaders.php
 )
 # Scripts with a fixed require of Moodle's config.php: Moodle refuses them before the plugin's
 # code runs (lib/setup.php, "Command line scripts can not be executed from the web interface").
@@ -64,6 +65,8 @@ CORE_GUARD=(
     cli/diagnose_legacy_config.php
     cli/repair_config.php
     tests/playwright/seed.php
+    tests/playwright/seed_adaptivequiz.php
+    tests/playwright/env-report.php
     tests/playwright/attempt-state.php
     tests/playwright/editor-switch.php
     tests/playwright/plugins/seed-plugins.php
@@ -76,6 +79,23 @@ FAILURES=0
 CHECKS=0
 fail() { echo "  FAIL $*"; FAILURES=$((FAILURES + 1)); }
 ok() { echo "  ok   $*"; }
+
+# Part 0: the inventory is complete. Every PHP file that marks itself as started on its own (a
+# CLI_SCRIPT definition or a PHP_SAPI check) is in one of the two lists, and every listed script
+# is in docs/CLI-SCRIPTS.md. A new script that nobody listed fails here (psalm-loaders.php and
+# seed_adaptivequiz.php were missing until 10.12.2026). Unit tests only mention the markers.
+echo "Part 0: inventory"
+listed=" ${OWN_GUARD[*]} ${CORE_GUARD[*]} "
+while IFS= read -r file; do
+    rel="${file#"$PLUGIN"/}"
+    case "$rel" in tests/unit/*|*/vendor/*|*/node_modules/*) continue ;; esac
+    CHECKS=$((CHECKS + 1))
+    if [[ "$listed" == *" $rel "* ]]; then ok "$rel is in the inventory"; else fail "$rel starts on its own but is not in the inventory"; fi
+done < <(grep -rlE "PHP_SAPI !== 'cli'|define\('CLI_SCRIPT'" --include='*.php' "$PLUGIN" | sort)
+for rel in "${OWN_GUARD[@]}" "${CORE_GUARD[@]}"; do
+    CHECKS=$((CHECKS + 1))
+    if grep -qF "\`$rel\`" "$PLUGIN/docs/CLI-SCRIPTS.md"; then ok "$rel is in docs/CLI-SCRIPTS.md"; else fail "$rel is missing from docs/CLI-SCRIPTS.md"; fi
+done
 
 WORK="$(mktemp -d)"
 SERVER_PID=""

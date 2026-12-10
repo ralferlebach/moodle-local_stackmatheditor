@@ -10,7 +10,10 @@ Checks every workflow file given (or .github/workflows/*.yml):
       declared on the job that needs them;
   R4  every actions/checkout step sets `persist-credentials: false`;
   R5  workflows triggered by `pull_request_target` or `workflow_run` are refused outright: they
-      run with the base repository's token on input from outside.
+      run with the base repository's token on input from outside;
+  R6  a job-level `write` permission is only granted where WRITE_ALLOWLIST names it: the release
+      job (publishes the release, removes its internal artefact) and the published Scorecard
+      analysis (code scanning upload, OIDC for the publication). Any other write is refused.
 
 With --inventory it prints every expression of every workflow with file, line, where it is used
 (env, if, with, name, run, ...) and whether its value can come from outside the repository's
@@ -44,6 +47,47 @@ def classify(expr):
     return 'repository'
 
 
+# R6: (workflow file name, job id) -> the write scopes it may hold, with the reason in the docstring.
+WRITE_ALLOWLIST = {
+    ('release-artefact.yml', 'publish'): {'contents', 'actions'},
+    ('scorecard.yml', 'analysis'): {'security-events', 'id-token'},
+}
+
+
+def job_writes(text):
+    """The write scopes per job: {job id: {scope, ...}} from the jobs' permissions blocks."""
+    writes = {}
+    job = None
+    in_jobs = False
+    perm_indent = None
+    for line in text.split('\n'):
+        if re.match(r'^jobs:\s*$', line):
+            in_jobs = True
+            continue
+        if in_jobs and re.match(r'^\S', line):
+            in_jobs = False
+        if not in_jobs:
+            continue
+        m = re.match(r'^  ([A-Za-z0-9_-]+):\s*$', line)
+        if m:
+            job = m.group(1)
+            perm_indent = None
+            continue
+        m = re.match(r'^(\s+)permissions:\s*(\S.*)?$', line)
+        if m and job:
+            if m.group(2) and 'write' in m.group(2):
+                writes.setdefault(job, set()).add(m.group(2).strip())
+            perm_indent = len(m.group(1)) if not m.group(2) else None
+            continue
+        if perm_indent is not None:
+            m = re.match(r'^(\s+)([a-z-]+):\s*write\b', line)
+            if m and len(m.group(1)) > perm_indent:
+                writes.setdefault(job, set()).add(m.group(2))
+            elif line.strip() and len(line) - len(line.lstrip()) <= perm_indent:
+                perm_indent = None
+    return writes
+
+
 def check(path, inventory):
     try:
         text = open(path, encoding='utf-8').read()
@@ -65,6 +109,13 @@ def check(path, inventory):
             errors.append('%s: R3 no top-level permissions' % path)
     elif re.search(r':\s*write\b', top.group(1)):
         errors.append('%s: R3 write permission at the top level' % path)
+
+    # R6
+    name = path.replace('\\', '/').split('/')[-1]
+    for job, scopes in sorted(job_writes(text).items()):
+        extra = scopes - WRITE_ALLOWLIST.get((name, job), set())
+        if extra:
+            errors.append('%s: R6 job %s writes %s, not in the allowlist' % (path, job, ', '.join(sorted(extra))))
 
     run_indent = None
     in_checkout = None

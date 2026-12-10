@@ -2,7 +2,7 @@ This plugin includes the following third-party library:
 
 * MathQuill
   - Location: thirdparty/mathquill
-  - Version: 0.10.1-sme.8
+  - Version: 0.10.1-sme.9
   - License: MPL-2.0
   - Upstream repository: https://github.com/mathquill/mathquill
   - Fork used here:      https://github.com/ralferlebach/mathquill
@@ -15,15 +15,23 @@ MathQuill is included here as a build of a fork, not as an upstream release.
           (the build banner still reads "v0.10.1"; upstream has not tagged a
           release since 2017, so the banner is not a usable version marker.)
   Fork:   ralferlebach/mathquill
-  Fork commit: 58052b15751f2a65d99523e46c267380cc563612
-          (two commits on top of d094d8a4, sme.6: 0df67d6a = sme.7 and
-           58052b15 = sme.8; see "Build provenance" below for how they reach
-           the fork repository)
+  Fork commit: f7a7ddce (sme.9, see "Build provenance" below for the full id)
+          (three commits on top of d094d8a4, sme.6: 0df67d6a = sme.7,
+           58052b15 = sme.8 and f7a7ddce = sme.9; see "Build provenance" below
+           for how they reach the fork repository)
   Change: editable LaTeX matrix environments (matrix, pmatrix, bmatrix,
           Bmatrix, vmatrix, Vmatrix), the public API insertMatrix /
           insertColumnVector / insertRowVector, the configuration option
           autoOperatorNamesOnlyWholeWord, and the browser test automation
           around them.
+
+  sme.9:  takes no text from the textarea while an IME composes (#106,
+          10.12.). The last input event leaves typedText registered and the
+          next event triggers it; inside a composition it inserted the one
+          provisional character and the commit inserted it again (x then a
+          composed "３＋ｙ" gave x33+y). compositionstart now sets a flag that
+          keeps typedText and the textarea reselect out until compositionend
+          commits. New Mocha case in test/unit/androidInput.test.js.
 
   sme.8:  writes the times sign typed as a character (U+00D7) as
           \timessign, shown as ×, and keeps \times for the times/cross key and
@@ -78,45 +86,44 @@ MathQuill is included here as a build of a fork, not as an upstream release.
           (#58, #61). The option defaults to false upstream; this plugin
           switches it on for every editable field.
 
-The version string 0.10.1-sme.8 identifies this build; -sme.N is incremented
+The version string 0.10.1-sme.9 identifies this build; -sme.N is incremented
 whenever a new fork build is imported.
 
-Build provenance of 0.10.1-sme.8
+Build provenance of 0.10.1-sme.9
 --------------------------------
   Upstream repository: https://github.com/mathquill/mathquill
   Upstream base:       bb9974ab
   Fork repository:     https://github.com/ralferlebach/mathquill
-  Fork commit:         58052b15751f2a65d99523e46c267380cc563612
-                       ("Write the typed times sign as \timessign, keep \times
-                       for the key (sme.8)", parent 0df67d6a = sme.7, whose
-                       parent is d094d8a4 = sme.6)
-  Delivered as:        the complete fork tree at this commit
-                       (mathquill-0.10.1-sme.8.zip, next to the release archive),
-                       a git bundle with both commits (mathquill-sme8.bundle) and
-                       the two patches in docs/mathquill/. Fetching the bundle
-                       keeps the commit ids:
-                         git fetch mathquill-sme8.bundle sme-8-typed-times
-                         git push origin FETCH_HEAD:refs/heads/sme-8-typed-times
+  Fork commit:         f7a7ddceb62eaf22ef75b3a8dac054823caf27c4
+                       ("Take no text from the textarea while an IME composes
+                       (sme.9)", parent 58052b15 = sme.8, whose parent is
+                       0df67d6a = sme.7, whose parent is d094d8a4 = sme.6)
+  Delivered as:        a git bundle with the three commits (mathquill-sme9.bundle,
+                       next to the release archive) and the three patches in
+                       docs/mathquill/. Fetching the bundle keeps the commit ids:
+                         git fetch mathquill-sme9.bundle sme-9-composition
+                         git push origin FETCH_HEAD:refs/heads/sme-9-composition
                        (git am of the patches makes new commits with other ids.)
   Built with:          Node 22.23.5, npm 10.9.9
   Build command:       npm ci && make
-  Imported:            2026-12-08
-  Verified:            58052b15 built gives the three files below byte for byte.
-                       The fork's Mocha suite (test/unit.html) in Chromium: 847
-                       passing, 0 failing (typedUnicode.test.js: 12 cases).
+  Imported:            2026-12-10
+  Verified:            f7a7ddce built gives the three files below byte for byte.
+                       The fork's Mocha suite (test/unit.html) in Chromium: 848
+                       passing, 0 failing; on the sources of sme.8 the new case
+                       fails (847 passing, 1 failing).
                        mathquill.css and the fonts are byte-identical to sme.6.
   License:             MPL-2.0
 
   SHA-256 of the imported runtime files:
-    mathquill.js      b3c4465d8f2392648297f51e9f3f583d86bc18be563fe084332fc1f336da6b17
-    mathquill.min.js  ea51ae46324784442efb45f86bb8f4270fccca68b5cc4d0021bf980ab9a75f39
+    mathquill.js      f17375449245ac63e6d369d4c510edc98469095decce1d82af1191a549143e55
+    mathquill.min.js  23a4459015ded837b79493af4a2e3655d39487a1168f4f4bc69f5b701ddd0776
     mathquill.css     25af0d2b872ae38cb2024599787d4617dbecfb3a0228301a8b296ed60c59cb78
 
   Reproduce with:
     git clone https://github.com/ralferlebach/mathquill
     cd mathquill
-    git fetch <path>/mathquill-sme8.bundle sme-8-typed-times   # until pushed to the fork
-    git checkout 58052b15751f2a65d99523e46c267380cc563612
+    git fetch <path>/mathquill-sme9.bundle sme-9-composition   # until pushed to the fork
+    git checkout f7a7ddceb62eaf22ef75b3a8dac054823caf27c4
     npm ci
     make
 

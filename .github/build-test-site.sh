@@ -28,7 +28,8 @@
 #   DB_NAME/DB_USER/DB_PASS (moodle/moodle/moodle),
 #   MOODLE_ADMIN_PASS (Admin!23), STACK_BRANCH (master), ADAPTIVEMULTIPART_BRANCH (master),
 #   DFEXPLICITVAILDATE_BRANCH (master), DFCBMEXPLICITVAILDATE_BRANCH (master),
-#   IMPORTASVERSION_BRANCH (main).
+#   IMPORTASVERSION_BRANCH (main), SITE_SOURCES (./site-sources.txt: repository, ref, commit, path
+#   of every clone).
 #
 # @copyright 2026 Ralf Erlebach
 # @license   https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
@@ -48,6 +49,9 @@ fi
 DB_NAME="${DB_NAME:-moodle}"
 DB_USER="${DB_USER:-moodle}"
 DB_PASS="${DB_PASS:-moodle}"
+# Every cloned repository with its commit, for tests/playwright/env-report.php.
+SITE_SOURCES="${SITE_SOURCES:-$PWD/site-sources.txt}"
+: > "$SITE_SOURCES"
 
 # Clone a repository without its .git directory into a Moodle plugin directory.
 clone_plugin () {
@@ -55,11 +59,14 @@ clone_plugin () {
   echo "  $repo@$ref -> $dest"
   rm -rf "$dest"
   git clone --quiet --depth 1 --branch "$ref" "https://github.com/$repo.git" "$dest"
+  # The commit, before .git goes: a branch such as STACK's master is no fixed version (E16).
+  echo "$repo $ref $(git -C "$dest" rev-parse HEAD) $dest" >> "$SITE_SOURCES"
   rm -rf "$dest/.git"
 }
 
 echo "Moodle $MOODLE_BRANCH"
 git clone --quiet --depth 1 --branch "$MOODLE_BRANCH" https://github.com/moodle/moodle.git moodle
+echo "moodle/moodle $MOODLE_BRANCH $(git -C moodle rev-parse HEAD) moodle" >> "$SITE_SOURCES"
 
 # Moodle 5.1+ keeps the web root (and thus the plugin directories) in public/.
 web=moodle

@@ -388,6 +388,10 @@ async function play(browser, s, mode) {
         const after = s.afterReload ? await s.afterReload(page, mode) : null;
         // The editor raises no script error; errors of a widget deliberately blocked are STACK's.
         const pageErrors = errors.filter((e) => !(s.blockedErrors && s.blockedErrors.test(e)));
+        if (pageErrors.length) {
+            await test.info().attach(`page-errors-${mode}.json`,
+                {body: JSON.stringify(collected.log, null, 1), contentType: 'application/json'});
+        }
         expect(pageErrors, 'no script error on the page: ' + JSON.stringify(pageErrors)).toEqual([]);
         // STACK grades every question: the result is compared between the runs, not only the fields.
         await finishAttempt(page, s.cmid);
@@ -411,17 +415,34 @@ async function play(browser, s, mode) {
  * @returns {Object} {errors: Array<string>, unloading: Array<string>}.
  */
 function collectErrors(page) {
-    const out = {errors: [], unloading: []};
+    const out = {errors: [], unloading: [], log: []};
     let leaving = false;
+    const t0 = Date.now();
+    // What happened when, for the diagnosis of an error (attached when one is counted): page
+    // loads, failed requests with their frame, console errors and the errors themselves.
+    const note = (what, data) => out.log.push(Object.assign({t: Date.now() - t0, what, leaving}, data));
     page.on('request', (r) => {
         if (r.isNavigationRequest() && r.frame() === page.mainFrame()) {
             leaving = true;
+            note('navigation', {url: r.url(), method: r.method()});
         }
     });
     page.on('domcontentloaded', () => {
         leaving = false;
+        note('domcontentloaded', {url: page.url()});
     });
-    page.on('pageerror', (e) => (leaving ? out.unloading : out.errors).push(e.message));
+    page.on('load', () => note('load', {url: page.url()}));
+    page.on('requestfailed', (r) => note('requestfailed', {url: r.url(), type: r.resourceType(),
+        failure: r.failure() ? r.failure().errorText : null, frame: r.frame() ? r.frame().url() : null}));
+    page.on('console', (m) => {
+        if (m.type() === 'error') {
+            note('console', {text: m.text(), location: m.location()});
+        }
+    });
+    page.on('pageerror', (e) => {
+        note('pageerror', {message: e.message, stack: e.stack});
+        (leaving ? out.unloading : out.errors).push(e.message);
+    });
     return out;
 }
 
@@ -475,6 +496,7 @@ async function dragJsx(page, n, pick, dx, dy, pause = 500) {
     // assertions then judge a board that was really dragged. (#103; in the 5.3 matrix of
     // 2026120801 all three fast drags of the custom board missed: its random point 0 lay under the
     // board's navigation bar. Such a board is now dragged at a point clear of the edges.)
+    let moved = false;
     for (let attempt = 1; attempt <= 3; attempt++) {
         const first = await widgetFrame(page, n);
         await first.frame.waitForFunction(() => window.JXG && Object.keys(window.JXG.boards).length > 0, null,
@@ -501,12 +523,17 @@ async function dragJsx(page, n, pick, dx, dy, pause = 500) {
         await page.mouse.up();
         const now = await frame.evaluate(draggable, pick);
         if (now.wx !== at.wx || now.wy !== at.wy) {
+            moved = true;
             break;
         }
         test.info().annotations.push({type: 'jsx-drag-missed',
-            description: `board ${n}, object ${pick}, attempt ${attempt}: the object did not move`});
+            description: `board ${n}, object ${pick}, attempt ${attempt}: the object did not move`
+                + ` (at ${Math.round(at.x)},${Math.round(at.y)} of the board, ${at.count} draggable objects)`});
         await page.waitForTimeout(500);
     }
+    // Three drags the object never followed: no student's drag happened, and the scenario's
+    // assertions would judge an untouched board. That is the failure, named as such (PW-4).
+    expect(moved, `board ${n}, object ${pick}: the drag moved the object`).toBe(true);
     if (pause) {
         await page.waitForTimeout(pause);
     }
@@ -652,8 +679,14 @@ test.describe('STACK widgets next to the editor (#102, #103, #104)', () => {
                 await dragJsx(page, 3, 2, -20, 20);
                 // The same with define_group: moving one corner fills every bound field.
                 await dragJsx(page, 4, 2, -20, 20);
-                // custom_bind with its own serializer, into a string field.
-                await dragJsx(page, 5, 0, 30, 30);
+                // custom_bind with its own serializer, into a string field. Its ten points are
+                // random: a point clear of the board's edges and navigation bar is dragged (PW-4;
+                // point 0 could lie under the navigation bar, as in the fast-drag case). The
+                // binding writes in the board's frame; STACK-JS carries the value to the page's
+                // field by message - that arrival is what is waited for, not a fixed time.
+                await dragJsx(page, 5, 'inner', 30, 30);
+                await expect.poll(() => value('custom'), {message: 'the custom binding wrote its value', timeout: 10000})
+                    .not.toBe('');
                 notes.custom = await value('custom');
                 return notes;
             },

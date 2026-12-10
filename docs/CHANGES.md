@@ -8,7 +8,7 @@ Version numbers follow `version.php`: the release name (`1.4.0`) and the build
 (`YYYYMMDDNN`).
 
 
-1.4.0 (2026120802) - stable
+1.4.0 (2026121000) - stable
 ----------------------------
 
 1.3.0 (build 2026100700) was published on 7 October 2026. 1.4.0 adds the security, privacy,
@@ -22,7 +22,64 @@ work of the re-audit of 30 November 2026 (#106) and of the MDL Shield follow-up 
 including the formula features #107 and #108); build 2026120801 makes the plugin one component
 again and hardens the free-text editors (re-audit "one plugin" of 8 December 2026); build
 2026120802 keeps free-text edits that cannot be written and repairs the quality and SAST jobs
-(re-audit of 9 December 2026). No database change since 2026100801.
+(re-audit of 9 December 2026); build 2026121000 does the consolidated rework of 10 December 2026
+(17 open issues, five Playwright findings, the SAST diagnostic step). No database change since
+2026100801.
+
+### Changed (build 2026121000)
+
+- Free text (#108, #107, contract 4.3): an edit the answer cannot hold no longer lets the second
+  press of the same button through. A user's cancellable submit (Check, Next, "Finish attempt
+  ...", the quiz navigation, Enter) is held and a dialog (`hold_dialog`, Moodle's save/cancel
+  modal) names each answer concerned, the reason and the last saved answer that would be sent.
+  "Back to editing" is focused; "Continue with the last saved answers" approves exactly that
+  action and state once and starts it again natively. Pressing the button again asks again.
+  Events that cannot be cancelled, locks, removal and replaced fragments are not held. The
+  plain-text switch asks the same way. The tab's copy of the edit is bound to site, login,
+  attempt and slot, restored only through the Markdown codec; content Markdown cannot hold
+  comes back as inert text for copying. When the browser keeps no copy, the student is told.
+- Configure links (#115, #96, PW-1): each STACK question of the quiz edit page gets its link in
+  its own slot row, found by the exact edit link of that question (URL and id); an ambiguous
+  match gets no link. The question bank entry id is no longer taken as a question id.
+
+### Fixed (build 2026121000)
+
+- Typed Unicode (#106): MathQuill 0.10.1-sme.9. A character that arrived as text input
+  followed by an IME composition was inserted twice (`x33+y` for `x` and a composed `３＋ｙ`):
+  MathQuill took the composition's provisional text before the commit. Composition text is now
+  taken only on its commit. Fork commit f7a7ddce, checksums in `thirdparty/readme_moodle.txt`.
+
+### Tests, CI and quality (build 2026121000)
+
+- Playwright profiles (PW-5): `profiles.js` and `manifest.json` name every spec and test per
+  profile (default, firefox, legacy, xkb, nvda, plugins); `run-summary.js` fails on a missing,
+  unknown or out-of-profile test and on an empty profile. `playwright.yml` runs the XKB profile
+  in the Chromium cells, the boundary cells 4.5/PHP 8.2/PostgreSQL and 5.3/PHP 8.4/MariaDB 11.4,
+  a legacy cell (STACK v4.12.0), records the site's starting conditions (`env-report.php`,
+  sources of every clone) and has a single completion job.
+- Dark mode (PW-2): a shipped user tour that covered the colour-mode menu is ended as a student
+  would end it; the theme switch itself is unchanged.
+- Interop (PW-3, PW-4): page errors are collected with a timestamped log of navigations, failed
+  requests with their frame, console errors and the errors' stacks, attached when one counts. A
+  JSXGraph drag the object never followed fails as such; the custom-binding board is dragged at
+  a point clear of its edges and the value's arrival through STACK-JS is awaited.
+- New: `native_types_contract_test.php` (#104 AK13: every installed STACK input type through
+  STACK's question engine with the editor on and off - stored data, grade, markup),
+  `configure-access.spec.js` Back test (#96 rows 71 - 73), the equivalence trace (#101 DoD 1,
+  `visible-value.spec.js`; `attempt-state.php` reports the question version), the legacy
+  expectation derived from STACK itself, `test_migration_96.test.js` (the 92 mappings and the 16
+  group contracts exist; every row has its review), `docs_openssf_passing.test.js` (the count
+  line is the table's), `hold_dialog_108.test.js` and the decision cases of
+  `freetext_unwritten_108.test.js`, `configure_links_pw1.test.js`.
+- SAST (#121): `tool-versions.sh` runs `composer show` once per package with its exit code and
+  output, the loader diagnosis separately; Psalm reports plugin findings as `::error`
+  annotations and included Moodle code as one notice; the harness reports a PHAR-only toolchain
+  as BLOCKED, not passed. #110: the CLI inventory is checked for completeness.
+- Workflows (#124): rule R6 allows job-level write permissions only from an allowlist; the
+  dev CI runs Scorecard on the candidate without publishing (`scorecard-candidate`).
+- Docs: `OPENSSF-PASSING.md` rows #42, #60, #61 re-checked against run 48373280422 and the
+  count line computed; `TEST-MIGRATION.md` has the semantic review of every row;
+  `FREETEXT-FORMULAS.md` item 13 is the decision contract.
 
 ### Fixed (build 2026120802)
 

@@ -109,9 +109,10 @@ function posted(request, slot) {
  *
  * @param {import('@playwright/test').Page} page Student page.
  * @param {boolean} fresh Start a new attempt.
+ * @param {boolean} [editors=true] Wait for the editors (false: the editor is off for the site).
  * @returns {Promise<void>}
  */
-async function attempt(page, fresh) {
+async function attempt(page, fresh, editors = true) {
     const cmid = env('SME_VISIBLE_CMID');
     await open(page, `/mod/quiz/view.php?id=${cmid}`);
     const resume = page.getByRole('button', {name: /Continue your attempt|Continue the last attempt/});
@@ -130,7 +131,9 @@ async function attempt(page, fresh) {
         await start.click();
     }
     await page.waitForURL(/attempt\.php/);
-    await ready(page);
+    if (editors) {
+        await ready(page);
+    }
 }
 
 /**
@@ -207,9 +210,10 @@ async function typeEditor(page, slot, text) {
  * @param {import('@playwright/test').Page} page Student page.
  * @param {number} slot Slot.
  * @param {string} how 'click' | 'keyboard' | 'tap'.
+ * @param {boolean} [editors=true] Wait for the editors afterwards (false: off for the site).
  * @returns {Promise<import('@playwright/test').Request>} The POST request.
  */
-async function check(page, slot, how) {
+async function check(page, slot, how, editors = true) {
     const button = page.locator(`${que(slot)} [type="submit"][name$="-submit"]`);
     const requested = page.waitForRequest((r) => r.method() === 'POST' && /\/mod\/quiz\//.test(r.url()),
         {timeout: 60000});
@@ -229,8 +233,37 @@ async function check(page, slot, how) {
     }
     const request = await requested;
     await navigated;
-    await ready(page);
+    if (editors) {
+        await ready(page);
+    }
     return request;
+}
+
+/**
+ * STACK's own answer to a chain typed into slot 3, with the editor switched off for the whole
+ * site (no editor script at all): the reference an answer with the editor must equal (#107 DoD 3,
+ * E6 - on every STACK, the legacy STACK 4.12 included).
+ *
+ * @param {import('@playwright/test').Page} page Student page.
+ * @param {string} chain Lines.
+ * @param {number} checks How often Check is pressed.
+ * @returns {Promise<Object>} {posted, stored, summary, fraction}.
+ */
+async function nativeAnswer(page, chain, checks) {
+    const previous = execFileSync('php', [__dirname + '/editor-switch.php', '0']).toString().trim();
+    try {
+        await attempt(page, true, false);
+        await expect(page.locator('.sme-toggle-input, .sme-equiv-row')).toHaveCount(0);
+        await typeVisible(page, 3, chain);
+        let request = null;
+        for (let i = 0; i < checks; i++) {
+            request = await check(page, 3, 'click', false);
+        }
+        const slot = stored().slots['3'];
+        return {posted: posted(request, 3), stored: lines(slot.vars.ans1), summary: slot.summary, fraction: slot.fraction};
+    } finally {
+        execFileSync('php', [__dirname + '/editor-switch.php', previous]);
+    }
 }
 
 /**
@@ -424,8 +457,12 @@ test.describe('the visible answer is the stored answer (#100, #101)', () => {
 
     test('equiv: a wrong step is sent as typed and STACK answers about the step, not the first line', async() => {
         const page = student;
-        await attempt(page, true);
         const wrong = ['1+2*3^3', '1+2*27', '1+50', '55'].join('\n');
+        // STACK's own answer first: the same chain, the same two Checks, no editor on the site.
+        const native = await nativeAnswer(page, wrong, 2);
+        expect(native.posted).toBe(wrong);
+        expect(native.stored).toBe(wrong);
+        await attempt(page, true);
         await editor(page, 3, false);
         await typeVisible(page, 3, wrong);
         await editor(page, 3, true);
@@ -440,10 +477,100 @@ test.describe('the visible answer is the stored answer (#100, #101)', () => {
         // not the first-line message, and the chain it shows is the one that was typed.
         const text = await page.locator(que(3)).innerText();
         expect(text).not.toContain(FIRSTLINE_MESSAGE);
-        // EquivFirst marks the steps: the first line accepted, the second equivalent, the third -
-        // the wrong one - and everything after it not equivalent.
-        expect(slot.summary).toContain('ATEquivFirst:(EMPTYCHAR,CHECKMARK,QMCHAR,QMCHAR)');
+        // STACK's answer is exactly its own answer without the editor: the same summary, the same
+        // grade - on the legacy STACK 4.12 as well, whose summary has no answer-test prefix.
+        expect(slot.summary).toBe(native.summary);
+        expect(slot.fraction).toBe(native.fraction);
+        // The step marks: the first line accepted, the second equivalent, the third - the wrong
+        // one - and everything after it not equivalent. STACK 4.13 and later name the answer test.
+        expect(slot.summary).toContain('(EMPTYCHAR,CHECKMARK,QMCHAR,QMCHAR)');
+        if (process.env.SME_PROFILE !== 'legacy') {
+            expect(slot.summary).toContain('ATEquivFirst:(EMPTYCHAR,CHECKMARK,QMCHAR,QMCHAR)');
+        }
         await expect(page.locator(`${que(3)} .sme-equiv-row`)).toHaveCount(4);
+    });
+
+    test('equiv: the trace from the installed question to the stored step, with and without the editor (#101)', async() => {
+        // #101 DoD 1: the installed question version, the served value and default, the value
+        // after the editor started, after switching it off and on, in the Check request, in the
+        // stored step and after the question fragment was replaced - and STACK's own run of the
+        // same steps with the editor off for the site. The trace is attached to the test.
+        const page = student;
+        const sel = `${que(3)} ${field(3)}`;
+        const read = () => page.evaluate((s) => {
+            const el = document.querySelector(s);
+            return {value: el.value, defaultValue: el.defaultValue};
+        }, sel);
+        const served = () => page.evaluate(async(s) => {
+            const html = await (await fetch(window.location.href, {credentials: 'same-origin'})).text();
+            const el = new DOMParser().parseFromString(html, 'text/html').querySelector(s);
+            return {value: el.value, defaultValue: el.defaultValue};
+        }, sel);
+        const trace = {native: {}, editor: {}};
+
+        // STACK alone.
+        const previous = execFileSync('php', [__dirname + '/editor-switch.php', '0']).toString().trim();
+        try {
+            await attempt(page, true, false);
+            trace.native.served = await served();
+            trace.native.loaded = await read();
+            const request = await check(page, 3, 'click', false);
+            trace.native.posted = posted(request, 3);
+            const slot = stored().slots['3'];
+            trace.question = slot.question;
+            trace.native.stored = lines(slot.vars.ans1 || '');
+            trace.native.summary = slot.summary;
+        } finally {
+            execFileSync('php', [__dirname + '/editor-switch.php', previous]);
+        }
+
+        // With the editor.
+        await attempt(page, true);
+        trace.editor.served = await served();
+        trace.editor.initialised = await read();
+        await editor(page, 3, false);
+        trace.editor.switchedOff = await read();
+        await editor(page, 3, true);
+        trace.editor.switchedOn = await read();
+        let request = await check(page, 3, 'click');
+        trace.editor.posted = posted(request, 3);
+        let slot = stored().slots['3'];
+        trace.editor.stored = lines(slot.vars.ans1 || '');
+        trace.editor.summary = slot.summary;
+        expect(slot.question).toEqual(trace.question);
+        // The question fragment replaced in the page, as a consumer that swaps fragments does.
+        await page.evaluate(async(q) => {
+            const html = await (await fetch(window.location.href, {credentials: 'same-origin'})).text();
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            document.querySelector(q).replaceWith(document.importNode(doc.querySelector(q), true));
+        }, que(3));
+        await page.locator(`${que(3)} .sme-equiv-row`).first().waitFor({state: 'attached', timeout: 30000});
+        trace.editor.replaced = await read();
+        request = await check(page, 3, 'click');
+        trace.editor.postedAfterReplace = posted(request, 3);
+        slot = stored().slots['3'];
+        trace.editor.storedAfterReplace = lines(slot.vars.ans1 || '');
+        await test.info().attach('equiv-trace-101.json', {body: JSON.stringify(trace, null, 1), contentType: 'application/json'});
+        if (process.env.SME_TRACE_DIR) {
+            // The evidence file of a release run (the attachment exists only in the HTML report).
+            require('fs').writeFileSync(`${process.env.SME_TRACE_DIR}/equiv-trace-101.json`, JSON.stringify(trace, null, 1));
+        }
+
+        // The installed question is the fixture's, the same in both runs.
+        expect(trace.question.version).toBeGreaterThanOrEqual(1);
+        // The editor changes nothing it was not asked to: what STACK served is what the field
+        // holds after the start, after off and on, and what Check sends and stores - as without it.
+        expect(trace.editor.served).toEqual(trace.native.served);
+        expect(trace.editor.initialised).toEqual(trace.editor.served);
+        expect(trace.editor.switchedOff.value).toBe(trace.editor.served.value);
+        expect(trace.editor.switchedOn.value).toBe(trace.editor.served.value);
+        expect(trace.editor.posted).toBe(trace.native.posted);
+        expect(trace.editor.stored).toBe(trace.native.stored);
+        expect(trace.editor.summary).toBe(trace.native.summary);
+        // After the replacement the new fragment holds the stored step, and sends it again.
+        expect(lines(trace.editor.replaced.value)).toBe(trace.editor.stored);
+        expect(trace.editor.postedAfterReplace).toBe(trace.editor.stored);
+        expect(trace.editor.storedAfterReplace).toBe(trace.editor.stored);
     });
 
     test('equiv: an emptied textarea sends nothing and nothing is put back', async() => {

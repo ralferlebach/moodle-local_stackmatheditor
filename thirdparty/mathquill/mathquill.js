@@ -3123,6 +3123,11 @@ var __assign = (this && this.__assign) || function () {
         textarea, controller) {
             var keydown = null;
             var keypress = null;
+            // Between compositionstart and compositionend the textarea holds the IME's provisional text.
+            // A pending typedText (the last input event leaves it registered) or a reselect would insert
+            // that text, or break the composition, before the IME commits it - and the commit would then
+            // insert it a second time. Nothing but onCompositionEnd takes text while this is true.
+            var composing = false;
             // everyTick.listen() is called after key or clipboard events to
             // say "Hey, I think something was just typed" or "pasted" etc,
             // so that at all subsequent opportune times (next event or timeout),
@@ -3133,6 +3138,8 @@ var __assign = (this && this.__assign) || function () {
             // subsequently).
             var everyTick = new EveryTick();
             function guardedTextareaSelect() {
+                if (composing)
+                    return;
                 try {
                     // IE can throw an 'Incorrect Function' error if you
                     // try to select a textarea that is hidden. It seems
@@ -3235,6 +3242,8 @@ var __assign = (this && this.__assign) || function () {
                 }
             }
             function typedText() {
+                if (composing)
+                    return;
                 // If there is a selection, the contents of the textarea couldn't
                 // possibly have just been typed in.
                 // This happens in browsers like Firefox and Opera that fire
@@ -3287,6 +3296,8 @@ var __assign = (this && this.__assign) || function () {
                     maybeReselect(); // re-select if that's why we're here
             }
             function maybeReselect() {
+                if (composing)
+                    return;
                 if (!(textarea instanceof HTMLTextAreaElement))
                     return;
                 if (textarea.value.length > 1) {
@@ -3357,7 +3368,13 @@ var __assign = (this && this.__assign) || function () {
                 }
                 everyTick.listen(typedText);
             }
+            function onCompositionStart(e) {
+                if (e.target !== textarea)
+                    return;
+                composing = true;
+            }
             function onCompositionEnd(e) {
+                composing = false;
                 everyTick.trigger(e);
                 if (e.target !== textarea)
                     return;
@@ -3419,6 +3436,7 @@ var __assign = (this && this.__assign) || function () {
                         e.preventDefault();
                     },
                     input: onInput,
+                    compositionstart: onCompositionStart,
                     compositionend: onCompositionEnd
                 });
             }
@@ -3453,6 +3471,7 @@ var __assign = (this && this.__assign) || function () {
                     },
                     paste: onPaste,
                     input: onInput,
+                    compositionstart: onCompositionStart,
                     compositionend: onCompositionEnd
                 });
             }

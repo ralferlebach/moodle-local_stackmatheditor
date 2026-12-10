@@ -20,7 +20,7 @@
  * a soft keyboard, the character viewer and IME commits put Unicode characters into the editor.
  * Each character of the plugin's mathematical space maps to the LaTeX the corresponding key or
  * toolbar button already writes, so it means exactly what that button means. The bundled
- * MathQuill (0.10.1-sme.8) applies the same table while typing, so the editor shows the structure
+ * MathQuill (0.10.1-sme.9) applies the same table while typing, so the editor shows the structure
  * (an exponent, a fraction, a root) at once; this module is the converter's side and the
  * reference both are tested against (tests/jest/unicode_106.test.js, docs/UNICODE.md).
  *

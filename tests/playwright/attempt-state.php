@@ -19,8 +19,9 @@
  *
  *     php attempt-state.php <username> <cmid>
  *
- * Prints JSON: {attempt, state, slots: {<slot>: {state, fraction, summary, vars: {name: value}}}}
- * with the last submitted value of every answer variable (ans1, ans1_val, ...). Read-only; for
+ * Prints JSON: {attempt, state, slots: {<slot>: {state, fraction, summary, vars: {name: value},
+ * question: {id, version, qbeid}}}} with the last submitted value of every answer variable (ans1,
+ * ans1_val, ...) and the question version the attempt uses (#101 DoD 1). Read-only; for
  * disposable test sites only (#100, #101: the stored step is compared with the visible value
  * and the request).
  *
@@ -53,7 +54,11 @@ foreach ($quba->get_slots() as $slot) {
     foreach ($qa->get_last_qt_data() as $name => $value) {
         $vars[$name] = (string) $value;
     }
+    $questionid = (int) $qa->get_question()->id;
+    $version = $DB->get_record('question_versions', ['questionid' => $questionid], 'version, questionbankentryid');
     $slots[$slot] = [
+        'question' => ['id' => $questionid, 'version' => $version ? (int) $version->version : null,
+            'qbeid' => $version ? (int) $version->questionbankentryid : null],
         'state' => (string) $qa->get_state(),
         'fraction' => $qa->get_fraction(),
         'summary' => $qa->get_response_summary(),

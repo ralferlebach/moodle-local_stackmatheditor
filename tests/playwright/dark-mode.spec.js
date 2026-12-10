@@ -32,7 +32,7 @@
 
 const {test, expect} = require('@playwright/test');
 const AxeBuilder = require('@axe-core/playwright').default;
-const {env, loginAs, open, openPage, closePage, closeLeftovers, optionalSkip, moodleJsReady} = require('./helpers');
+const {env, loginAs, open, openPage, closePage, closeLeftovers, optionalSkip, moodleJsReady, endUserTourIfShown} = require('./helpers');
 
 test.describe.configure({mode: 'serial', timeout: 120000});
 test.afterEach(closeLeftovers);
@@ -54,6 +54,11 @@ async function switchToDark(page) {
     // The menu is a Bootstrap dropdown: a click before Moodle's page JavaScript is ready opens
     // nothing, and the item below is never shown.
     await moodleJsReady(page);
+    // A fresh site shows the dashboard tour; its backdrop takes every click (CI run 48400280150).
+    // The student ends it as anyone would; where no tour is shown nothing happens.
+    if (await endUserTourIfShown(page)) {
+        test.info().annotations.push({type: 'user-tour-ended', description: page.url()});
+    }
     await toggle.click();
     // The choice is stored as a user preference through the routed API; the next page is
     // rendered from it, so the test waits for that request rather than for a fixed time.
