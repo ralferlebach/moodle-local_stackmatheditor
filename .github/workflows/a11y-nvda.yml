@@ -274,8 +274,11 @@ jobs:
             id=$(gh api "repos/${GH_REPOSITORY}/actions/runs/${GH_RUN_ID}/artifacts" \
               --jq ".artifacts[] | select(.name==\"nvda-site-${GITHUB_RUN_ATTEMPT}\") | .id" 2>/dev/null || true)
             if [ -n "$id" ]; then
-              gh api "repos/${GH_REPOSITORY}/actions/artifacts/$id/zip" > site.zip
-              unzip -o -q site.zip -d handoff
+              # gh unpacks the artifact itself: the Windows image of 7 December 2026 has no unzip
+              # in Git Bash any more (run 48673156937: "unzip: command not found", exit 127).
+              gh run download "$GH_RUN_ID" --repo "$GH_REPOSITORY" \
+                --name "nvda-site-${GITHUB_RUN_ATTEMPT}" --dir handoff
+              test -s handoff/site.env
               # The test password is not a secret of the repository, so GitHub does not mask it:
               # mask it before it becomes part of the job environment that every step prints.
               sed -n 's/^SME_[A-Z_]*PASS=//p' handoff/site.env | while IFS= read -r value; do

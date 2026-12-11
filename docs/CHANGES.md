@@ -26,6 +26,15 @@ again and hardens the free-text editors (re-audit "one plugin" of 8 December 202
 (17 open issues, five Playwright findings, the SAST diagnostic step). No database change since
 2026100801.
 
+### CI stabilisation, third pass (11 December 2026, same build 2026121000)
+
+No version change; plugin code unchanged. On 78a3d46 Dev-CI, Playwright (all profiles) and k6
+are green; NVDA stopped before its tests:
+
+- NVDA: the Windows image of 7 December 2026 has no `unzip` in Git Bash ("unzip: command not
+  found", exit 127, run 48673156937). The site hand-over is downloaded and unpacked with
+  `gh run download`. The tunnel, the site check through it and the password mask worked.
+
 ### CI stabilisation, second pass (10 December 2026, same build 2026121000)
 
 No version change; plugin code unchanged. From the runs on ef4d79c (Dev-CI green; Playwright and
