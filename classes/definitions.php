@@ -676,6 +676,7 @@ class definitions {
     public static function get_js_strings(): array {
         $keys = [
             'aria_add_line',
+            'aria_add_line_below',
             'aria_add_row',
             'aria_formula_input',
             'aria_remove_row',
@@ -734,6 +735,9 @@ class definitions {
             'resize_confirm',
             'subscripts_hint',
             'subscripts_hint_singlechar',
+            'subscripts_hint_unknown',
+            'lines_hint_textarea',
+            'lines_hint_equiv',
             'toggle_editor',
             'toggle_editor_off',
             'toggle_editor_on',

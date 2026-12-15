@@ -27,8 +27,9 @@
  */
 define([
     'jquery',
-    'local_stackmatheditor/mathjax_compat'
-], function($, mjCompat) {
+    'local_stackmatheditor/mathjax_compat',
+    'local_stackmatheditor/subscripts'
+], function($, mjCompat, Subscripts) {
     'use strict';
 
     /**
@@ -291,6 +292,8 @@ define([
             freetextTiny: runtime.freetextTiny || null,
             // STACK's consolidatesubscripts per slot and input (#126); missing = off.
             slotSubscripts: runtime.slotSubscripts || {},
+            subscriptsUsage: runtime.subscriptsUsage || null,
+            initialFields: Subscripts.initialFields(document),
             allowStudentToggle: runtime.allowStudentToggle !== false,
             instanceDefaults: instanceDefaults,
             instanceVarMode: instanceVarMode,

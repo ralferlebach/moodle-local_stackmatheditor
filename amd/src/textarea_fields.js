@@ -262,22 +262,41 @@ define([
     /**
      * Split a Maxima expression at the top-level system join (nounand).
      *
+     * Only a join outside every bracket - round, square, curly - and outside a string counts: a
+     * nounand inside a list, a set, a function argument or a quoted string belongs to that part
+     * (#127).
+     *
      * @param {string} expr Source expression.
-     * @returns {string[]} Split top-level parts.
+     * @returns {string[]} Split top-level parts (not trimmed of empty parts).
      */
     function splitTopLevelAnd(expr) {
         var parts = [];
         var depth = 0;
         var start = 0;
+        var inString = false;
         var i;
+        var ch;
         var prev;
         var next;
         var kw = OperatorMap.SYSTEM_JOIN;
 
         for (i = 0; i < expr.length; i++) {
-            if (expr.charAt(i) === '(') {
+            ch = expr.charAt(i);
+            if (inString) {
+                if (ch === '\\') {
+                    i++;
+                } else if (ch === '"') {
+                    inString = false;
+                }
+                continue;
+            }
+            if (ch === '"') {
+                inString = true;
+                continue;
+            }
+            if (ch === '(' || ch === '[' || ch === '{') {
                 depth++;
-            } else if (expr.charAt(i) === ')') {
+            } else if (ch === ')' || ch === ']' || ch === '}') {
                 depth = Math.max(0, depth - 1);
             }
 
@@ -293,9 +312,7 @@ define([
         }
 
         parts.push(expr.substring(start).trim());
-        return parts.filter(function(part) {
-            return !!part;
-        });
+        return parts;
     }
 
     /**
@@ -337,40 +354,12 @@ define([
     }
 
     /**
-     * Check whether an expression contains a top-level relation operator.
+     * Parse a single equivalence-reasoning step into the sub-rows of its equation system.
      *
-     * @param {string} expr Source expression.
-     * @returns {boolean} True when a relation operator exists at top level.
-     */
-    function hasTopLevelRelation(expr) {
-        var depth = 0;
-        var i;
-        var ch;
-        var next;
-
-        for (i = 0; i < expr.length; i++) {
-            ch = expr.charAt(i);
-            next = expr.charAt(i + 1);
-            if (ch === '(') {
-                depth++;
-            } else if (ch === ')') {
-                depth = Math.max(0, depth - 1);
-            }
-            if (depth !== 0) {
-                continue;
-            }
-            if ((ch === '<' || ch === '>' || ch === '~') && next === '=') {
-                return true;
-            }
-            if (ch === '<' || ch === '>' || ch === '=' || ch === '#') {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * Parse a single equivalence-reasoning step into one or more subexpressions.
+     * A top-level nounand in a stored equiv line is the editor's own system join (a student types
+     * "and", which the editor writes as "and"): it is split back into the sub-rows whether the
+     * parts are complete relations or not, so an unfinished system keeps its rows after Check
+     * and Reload (#127 AK03). Empty parts ("()" of older builds) carry nothing and are dropped.
      *
      * @param {string} raw Raw step value.
      * @returns {string[]} Parsed step values.
@@ -381,13 +370,14 @@ define([
         if (!value) {
             return [''];
         }
-        parts = splitTopLevelAnd(value).map(stripOuterParens).filter(function(part) {
+        parts = splitTopLevelAnd(value);
+        if (parts.length < 2) {
+            return [value];
+        }
+        parts = parts.map(stripOuterParens).filter(function(part) {
             return !!part;
         });
-        if (parts.length > 1 && parts.every(hasTopLevelRelation)) {
-            return parts;
-        }
-        return [value];
+        return parts.length ? parts : [''];
     }
 
     /**
@@ -411,8 +401,76 @@ define([
         if (inputType === 'equiv') {
             return lines.map(parseEquivStep);
         }
+        // A textarea answer is STACK's list: every line one entry (textarea.class.php turns each
+        // line into a list element). A line is shown as one row as it stands - a stored
+        // conjunction stays one entry and is not split into rows that would be written back as
+        // separate entries (#127 AK01/AK02).
         return lines.map(function(line) {
             return [line];
+        });
+    }
+
+    /**
+     * The form a stored line is drawn in.
+     *
+     * A textarea line holding a top-level nounand (written by build 2026121400 for a "system"
+     * typed into a textarea) is one entry of STACK's list - one conjunction. MathQuill has no
+     * equation-system structure, so it is drawn as the same conjunction with "and" (STACK reads
+     * "and" as nounand). The stored text itself is not changed: an untouched row writes it back
+     * as it was (#127 AK02).
+     *
+     * @param {string} maximaVal Stored line or sub-row.
+     * @param {string} inputType STACK input type.
+     * @returns {string} Maxima to draw.
+     */
+    function displayForm(maximaVal, inputType) {
+        var parts;
+        if (inputType === 'equiv' || maximaVal.indexOf(OperatorMap.SYSTEM_JOIN) === -1) {
+            return maximaVal;
+        }
+        parts = splitTopLevelAnd(maximaVal);
+        if (parts.length < 2) {
+            return maximaVal;
+        }
+        return parts.map(function(part) {
+            return '(' + stripOuterParens(part) + ')';
+        }).join(' and ');
+    }
+
+    /**
+     * The native lines of an answer from the editor's rows, by input type (#127 AK01).
+     *
+     * - textarea: STACK's list - every row is one line, one list element. A row never joins
+     *   others; a conjunction is what the student wrote inside one row.
+     * - equiv: every row is a step of the reasoning; the sub-rows of an equation system are one
+     *   conjunction "(e1)nounand(e2)", which STACK's equiv input reads as such. The join has no
+     *   spaces: with insertstars 1 (and 0, 2) STACK refuses "(x=1) nounand (2y=3)" with
+     *   "Illegal spaces" as soon as a later part has an implied product, while "(x=1)nounand(2y=3)"
+     *   gives the same CAS expression and the verdict the parts have on their own (#127 AK04,
+     *   Nachweis 127/join_probe_m45.json). Only the editor's own join is written so; a space the
+     *   student typed stays (#64). Empty sub-rows are left out: nothing is invented, and "()"
+     *   would be refused.
+     *
+     * @param {string[][]} steps Maxima of every row's fields.
+     * @param {string} inputType STACK input type.
+     * @returns {string[]} Lines of the textarea.
+     */
+    function serialise(steps, inputType) {
+        if (inputType !== 'equiv') {
+            return steps.reduce(function(lines, parts) {
+                return lines.concat(parts.length ? parts : ['']);
+            }, []);
+        }
+        return steps.map(function(parts) {
+            var filled = parts.filter(function(part) {
+                return !!(part && part.trim());
+            });
+            if (filled.length > 1) {
+                return filled.map(function(part) {
+                    return '(' + part + ')';
+                }).join(OperatorMap.SYSTEM_JOIN);
+            }
+            return filled[0] || '';
         });
     }
 
@@ -488,6 +546,35 @@ define([
         }
     }
 
+    /** Counter for the ids of the line hints. */
+    var lineHints = 0;
+
+    /**
+     * Say what a row is (#127 AK05): in a textarea every row is one entry of STACK's answer list,
+     * and a logical "and" is written inside a row; in an equiv input every row is a step and the
+     * braced sub-rows of a step form one equation system. For screen readers and as a tooltip;
+     * the numbered rows and the brace show it on screen.
+     *
+     * @param {jQuery} $wrap Editor wrapper.
+     * @param {string} inputType STACK input type.
+     * @param {Object} ctx Initialisation context (strings).
+     * @returns {void}
+     */
+    function explainLines($wrap, inputType, ctx) {
+        var strings = (ctx.defs && ctx.defs.strings) || {};
+        var text = strings[inputType === 'equiv' ? 'lines_hint_equiv' : 'lines_hint_textarea'] || '';
+        var id;
+        if (!text) {
+            return;
+        }
+        lineHints += 1;
+        id = 'sme-lines-hint-' + lineHints;
+        $wrap.attr('data-sme-lines', inputType === 'equiv' ? 'steps' : 'list');
+        $wrap.append($('<span>').addClass('sr-only visually-hidden sme-lines-hint').attr('id', id).text(text));
+        $wrap.attr('aria-describedby', (($wrap.attr('aria-describedby') || '') + ' ' + id).trim());
+        $wrap.attr('title', (($wrap.attr('title') ? $wrap.attr('title') + ' ' : '') + text));
+    }
+
     /** Counter for the ids of the index hints. */
     var subscriptHints = 0;
 
@@ -500,16 +587,23 @@ define([
      * @param {Object} ctx Initialisation context (strings).
      */
     function explainSubscripts($wrap, subs, ctx) {
-        if (!subs || !subs.consolidate) {
+        if (!subs || (!subs.consolidate && !subs.unknown)) {
             return;
         }
         var strings = (ctx.defs && ctx.defs.strings) || {};
-        var text = strings[subs.active ? 'subscripts_hint' : 'subscripts_hint_singlechar'] || '';
+        var state = 'line';
+        if (subs.unknown) {
+            state = 'unknown';
+        } else if (subs.active) {
+            state = 'index';
+        }
+        var key = {unknown: 'subscripts_hint_unknown', index: 'subscripts_hint', line: 'subscripts_hint_singlechar'}[state];
+        var text = strings[key] || '';
         if (!text) {
             return;
         }
         var id = 'sme-ta-subscripts-hint-' + (++subscriptHints);
-        $wrap.attr('title', text).attr('data-sme-subscripts', subs.active ? 'index' : 'line');
+        $wrap.attr('title', text).attr('data-sme-subscripts', state);
         $wrap.append($('<span>').addClass('sr-only visually-hidden sme-subscripts-hint').attr('id', id).text(text));
         $wrap.attr('aria-describedby', id);
     }
@@ -553,7 +647,7 @@ define([
             crossProduct: !!(this.config && this.config.vector_products)
         };
         // #126: STACK's consolidatesubscripts of this input.
-        this.subscripts = Subscripts.ruleFor(ctx, this.slot, name);
+        this.subscripts = Subscripts.ruleFor(ctx, this.slot, name, textarea);
         this.subscripts.exclude = Subscripts.exclusions(ctx.defs, false);
 
         this.rows = [];
@@ -660,6 +754,7 @@ define([
 
         this.$wrap = $('<div>').addClass('sme-equiv-wrap');
         explainSubscripts(this.$wrap, this.subscripts, this.ctx);
+        explainLines(this.$wrap, this.inputType, this.ctx);
         this.$tb = toolbar.build(function() {
             return self.activeField();
         }, this.config, this.ctx.defs, this.maxDimension());
@@ -1131,8 +1226,13 @@ define([
         });
 
         if (maximaVal) {
-            mq.latex(latexFromMaxima(maximaVal, self.ctx.defs, self.varMode, self.subscripts));
+            mq.latex(latexFromMaxima(displayForm(maximaVal, self.inputType), self.ctx.defs, self.varMode, self.subscripts));
         }
+        // What the field was built from. A field nobody changed writes exactly this back, so a
+        // sync caused by another row never re-spells a stored line - x1 stays x1, an older
+        // nounand stays nounand, 2*x stays 2*x (#127 AK02/AK03, #126 AK08).
+        fieldData.loadedLatex = mq.latex();
+        fieldData.loadedMaxima = maximaVal || '';
 
         self.updateStepControls(stepData);
         return fieldData;
@@ -1199,7 +1299,8 @@ define([
             .attr('type', 'button')
             .addClass('btn btn-link sme-equiv-subadd')
             .text('+');
-        A11y.label($subadd[0], 'aria_add_row', true);
+        // Equiv: a sub-row of this step's equation system; textarea: a new line below (#127).
+        A11y.label($subadd[0], this.inputType === 'equiv' ? 'aria_add_row' : 'aria_add_line_below', true);
         var $del = $('<button>')
             .attr('type', 'button')
             .addClass('sme-equiv-del')
@@ -1236,7 +1337,18 @@ define([
                 ? self.activeFieldIdx
                 : (stepData.fields.length - 1);
             var templateValue = '';
+            var here;
             e.preventDefault();
+            if (self.inputType !== 'equiv') {
+                // A textarea answer has no equation systems: "+" opens the next line, which is
+                // the next entry of STACK's list - the same as Enter (#127 AK01/AK05).
+                here = self.rows.indexOf(stepData);
+                self.addStep([''], here + 1);
+                self.focusStep(here + 1, 0);
+                self.debouncedSync();
+                Bridge.signalEnter(self.$ta[0], {trigger: 'button', inputType: self.inputType, slot: self.slot});
+                return;
+            }
             if (focusField >= 0 && stepData.fields[focusField]) {
                 templateValue = stepData.fields[focusField].maxima || '';
             }
@@ -1338,18 +1450,17 @@ define([
             return;
         }
         var problems = [];
-        var lines = this.rows.map(function(step) {
-            var parts = step.fields.map(function(fieldData) {
-                fieldData.maxima = maximaFromLatex(fieldData.mq.latex(), self.convOpts, problems);
+        var lines = serialise(this.rows.map(function(step) {
+            return step.fields.map(function(fieldData) {
+                var latex = fieldData.mq.latex();
+                if (latex === fieldData.loadedLatex) {
+                    fieldData.maxima = fieldData.loadedMaxima;
+                } else {
+                    fieldData.maxima = maximaFromLatex(latex, self.convOpts, problems);
+                }
                 return fieldData.maxima;
             });
-            if (parts.length > 1) {
-                return parts.map(function(part) {
-                    return '(' + part + ')';
-                }).join(' ' + OperatorMap.SYSTEM_JOIN + ' ');
-            }
-            return parts[0] || '';
-        });
+        }), this.inputType);
         var value = lines.join('\n');
         var oldVal = this.$ta.val();
         this.dirty = false;

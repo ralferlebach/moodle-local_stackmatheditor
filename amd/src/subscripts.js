@@ -41,7 +41,7 @@
 define([], function() {
 
     /** Values of insertstars under which STACK reads x1 and x_1 alike (stack_inputs::SUBSCRIPT_SAFE_INSERTSTARS). */
-    var SAFE_INSERTSTARS = [0, 1, 3, 4];
+    var SAFE_INSERTSTARS = [0, 1, 3, 4, 6];
 
     /** Keys that only modify the next one. */
     var MODIFIERS = ['Shift', 'Control', 'Alt', 'Meta', 'AltGraph'];
@@ -53,23 +53,55 @@ define([], function() {
     /**
      * STACK's index semantics of one field.
      *
-     * @param {Object} ctx Runtime context with slotSubscripts (slot => input name => {c, s}).
+     * The map belongs to the questions the server saw the page render (#126): the question usage
+     * of the attempt (field names q<usage>:<slot>_<input>) and the fields that were there when the
+     * page was built. A field of another usage, or one a consumer swapped in later, may be another
+     * question or version: its rule is unknown, and it is treated like "off" - typed digits stay
+     * as typed, nothing is drawn other than it is written - and says so (unknown: true).
+     *
+     * @param {Object} ctx Runtime context with slotSubscripts (slot => input name => {c, s}),
+     *     subscriptsUsage and initialFields.
      * @param {number|string} slot Slot of the field.
      * @param {string} name Name attribute of the STACK input, e.g. q12:3_ans1.
-     * @returns {{consolidate: boolean, insertstars: number, active: boolean}} Semantics; active is
-     *     true where a typed digit after a variable becomes an index.
+     * @param {Element} [element] The STACK input itself.
+     * @returns {{consolidate: boolean, insertstars: number, active: boolean, unknown: boolean}}
+     *     Semantics; active is true where a typed digit after a variable becomes an index.
      */
-    function ruleFor(ctx, slot, name) {
+    function ruleFor(ctx, slot, name, element) {
         var bySlot = (ctx && ctx.slotSubscripts && ctx.slotSubscripts[slot]) || {};
         var input = inputName(name);
-        var entry = input && Object.prototype.hasOwnProperty.call(bySlot, input) ? bySlot[input] : null;
+        var usage = (/^q(\d+):/.exec(name || '') || [])[1];
+        var unknown = !!(ctx && ((ctx.subscriptsUsage && usage && String(ctx.subscriptsUsage) !== usage)
+            || (element && ctx.initialFields && !ctx.initialFields.has(element))));
+        var entry = !unknown && input && Object.prototype.hasOwnProperty.call(bySlot, input) ? bySlot[input] : null;
         var consolidate = !!(entry && entry.c);
         var insertstars = entry && typeof entry.s === 'number' ? entry.s : -1;
         return {
             consolidate: consolidate,
             insertstars: insertstars,
-            active: consolidate && SAFE_INSERTSTARS.indexOf(insertstars) >= 0
+            active: consolidate && SAFE_INSERTSTARS.indexOf(insertstars) >= 0,
+            unknown: unknown
         };
+    }
+
+    /**
+     * The STACK inputs on the page when it was built: the fields the server's map describes.
+     *
+     * @param {Document|Element} root Page.
+     * @returns {WeakSet<Element>|null} The fields, or null where WeakSet is missing.
+     */
+    function initialFields(root) {
+        var set;
+        if (typeof WeakSet !== 'function' || !root || !root.querySelectorAll) {
+            return null;
+        }
+        set = new WeakSet();
+        Array.prototype.forEach.call(root.querySelectorAll('input[name], textarea[name]'), function(el) {
+            if (/^q\d+:\d+_/.test(el.getAttribute('name') || '')) {
+                set.add(el);
+            }
+        });
+        return set;
     }
 
     /**
@@ -103,9 +135,13 @@ define([], function() {
         while (i < s.length) {
             var ch = s.charAt(i);
             if (ch === '"') {
-                // A STACK string is text, not maths.
-                var end = s.indexOf('"', i + 1);
-                end = end < 0 ? s.length : end + 1;
+                // A STACK string is text, not maths. Maxima escapes a quote inside it with a
+                // backslash, so the string ends at the first quote that is not escaped.
+                var end = i + 1;
+                while (end < s.length && s.charAt(end) !== '"') {
+                    end += s.charAt(end) === '\\' ? 2 : 1;
+                }
+                end = Math.min(end + 1, s.length);
                 out += s.substring(i, end);
                 i = end;
                 continue;
@@ -354,7 +390,11 @@ define([], function() {
                 opened = null;
                 return;
             }
-            if (key === '(') {
+            // Whatever continues the name or makes the digits part of something else puts them
+            // back on the line: "(" (a function f1(x)), a letter (x1y is x1*y for STACK, which
+            // "x_1 y" or "x_1y" need not be in every variable mode), "_", "\\" (a command), "."
+            // and "'". The answer is then what the student typed, read by STACK's own rules (#126).
+            if (key === '(' || /^[A-Za-z_\\.']$/.test(key)) {
                 revert();
                 return;
             }
@@ -386,13 +426,157 @@ define([], function() {
             undoable = false;
         };
 
+        /**
+         * Is the cursor somewhere inside the given block?
+         *
+         * @param {Object} cursor MathQuill's cursor.
+         * @param {Object} block A MathQuill block.
+         * @returns {boolean} True inside the block or a block nested in it.
+         */
+        function within(cursor, block) {
+            for (var b = cursor.parent; b; b = b.parent && b.parent.parent) {
+                if (b === block) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /**
+         * Committed text that is not a digit landed in the opened index (a bracket puts the cursor
+         * inside its own block): take it out again and continue by the rule for typed characters
+         * (operator after the index; a letter, "(" and the like put the digits back on the line).
+         *
+         * @param {string} data The committed text.
+         */
+        function leaveIndex(data) {
+            var cursor = controller.cursor;
+            var steps = 0;
+            while (steps < 2 * data.length + 2 && !(cursor.parent === opened.sub
+                    && (!cursor[L] || isDigit(cursor[L])))) {
+                field.keystroke('Backspace');
+                cursor = controller.cursor;
+                steps++;
+            }
+            if (cursor.parent !== opened.sub || cursor[R]) {
+                opened = null;
+                undoable = false;
+                return;
+            }
+            onOther(data.charAt(0));
+            field.typedText(data);
+        }
+
+        /**
+         * The digits right left of the cursor (committed text), or '' when there are none.
+         *
+         * @returns {Object} {digits, node}: the digits and the node left of them.
+         */
+        function digitsLeft() {
+            var node = neighbour(controller.cursor, L);
+            var digits = '';
+            while (isDigit(node)) {
+                digits = node.ctrlSeq + digits;
+                node = neighbour(node, L);
+            }
+            return {digits: digits, node: node};
+        }
+
+        /**
+         * Text an input method committed (IME, soft keyboard, "insertText" without a key event):
+         * it reaches MathQuill without a keydown this behaviour could act on. Once MathQuill has
+         * written it, digits right left of the cursor after a variable become its index by the same
+         * rule as typed ones (#126 AK02/AK04) - once, and only for committed text, never for paste.
+         *
+         * @param {string} data The committed text of the input event.
+         */
+        function afterCommit(data) {
+            var cursor = controller.cursor;
+            if (opened && isIndex(opened) && data && !/^[0-9]+$/.test(data) && within(cursor, opened.sub)) {
+                leaveIndex(data);
+                return;
+            }
+            if (!cursor[L] || inOpenedIndex() || isIndex(cursor.parent && cursor.parent.parent)) {
+                return;
+            }
+            var left = digitsLeft();
+            if (!left.digits || cursor[R] && (isLetter(cursor[R]) || isDigit(cursor[R]))) {
+                return;
+            }
+            var at = {};
+            at[L] = left.node;
+            var run = letterRunLeftOf(at);
+            if (!run || !sameAtom(run, left.digits, opts.convert, opts.exclude)) {
+                return;
+            }
+            for (var n = 0; n < left.digits.length; n++) {
+                field.keystroke('Backspace');
+            }
+            field.cmd('_');
+            field.typedText(left.digits);
+            var owner = controller.cursor.parent && controller.cursor.parent.parent;
+            opened = isIndex(owner) ? owner : null;
+            undoable = !!opened;
+        }
+
+        // Set by a keydown that MathQuill's input method path will handle (229 or composing), and
+        // by text that arrives without any keydown; cleared by every other keydown.
+        var committing = false;
+        var onCommitKeydown = function(event) {
+            committing = !!(event.isComposing || event.keyCode === 229);
+        };
+        // The commit being handled: compositionend and the input event of the same commit come
+        // together, and the text is acted on once.
+        var pending = null;
+        var onInput = function(event) {
+            var type = event && event.inputType ? event.inputType : 'insertText';
+            if (event.type === 'input' && event.isComposing) {
+                // Text still being composed is not committed yet; compositionend follows.
+                return;
+            }
+            if (type === 'insertFromPaste' || type === 'insertFromDrop' || (event.type === 'input' && !committing
+                    && type !== 'insertText' && type !== 'insertCompositionText')) {
+                return;
+            }
+            if (event.type === 'input' && !committing && event.isComposing === false && type === 'insertText'
+                    && keyed) {
+                // A key this behaviour already saw: handled in keydown, not again here.
+                keyed = false;
+                return;
+            }
+            committing = false;
+            keyed = false;
+            var data = event && typeof event.data === 'string' ? event.data : '';
+            if (pending) {
+                return;
+            }
+            pending = setTimeout(function() {
+                pending = null;
+                afterCommit(data);
+            }, 0);
+        };
+        // True between a plain keydown and its input event.
+        var keyed = false;
+        var onPlainKeydown = function(event) {
+            keyed = !(event.isComposing || event.keyCode === 229);
+        };
+
         // Capture on the field's root runs before MathQuill's own handlers on its textarea.
+        root.addEventListener('keydown', onCommitKeydown, true);
+        root.addEventListener('keydown', onPlainKeydown, true);
         root.addEventListener('keydown', onKeydown, true);
         root.addEventListener('mousedown', onMousedown, true);
+        root.addEventListener('input', onInput, false);
+        root.addEventListener('compositionend', onInput, false);
         return {
             detach: function() {
+                clearTimeout(pending);
+                root.removeEventListener('keydown', onCommitKeydown, true);
+                root.removeEventListener('keydown', onPlainKeydown, true);
                 root.removeEventListener('keydown', onKeydown, true);
                 root.removeEventListener('mousedown', onMousedown, true);
+                root.removeEventListener('input', onInput, false);
+                root.removeEventListener('compositionend', onInput, false);
             }
         };
     }
@@ -433,6 +617,7 @@ define([], function() {
 
     return {
         SAFE_INSERTSTARS: SAFE_INSERTSTARS,
+        initialFields: initialFields,
         ruleFor: ruleFor,
         inputName: inputName,
         expandAtoms: expandAtoms,

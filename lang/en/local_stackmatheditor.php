@@ -25,6 +25,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $string['aria_add_line'] = 'Add line';
+$string['aria_add_line_below'] = 'Insert a line below';
 $string['aria_add_row'] = 'Add equation row';
 $string['aria_formula_input'] = 'Formula input (visual editor)';
 $string['aria_remove_row'] = 'Remove equation row';
@@ -310,6 +311,8 @@ $string['integral_integrand_missing'] = 'Incomplete integral: the integrand is m
 $string['integral_limit_missing'] = 'Incomplete integral: enter both limits or none.';
 $string['integral_variable_composite'] = 'Integration with respect to a composite quantity (d f(x)) is not supported. Use a single variable such as dx or dt.';
 $string['integral_variable_missing'] = 'Incomplete integral: the integration variable (dx) is missing.';
+$string['lines_hint_equiv'] = 'Each row is one step of the reasoning. Rows joined by a brace form one equation system of that step.';
+$string['lines_hint_textarea'] = 'Each row is one entry of the answer list (one equation per row). A logical "and" goes inside a row.';
 $string['matrix_cell_empty'] = 'Incomplete matrix: every cell needs a value before the answer can be used.';
 $string['nested_structure_unparsed'] = 'This expression is nested too deeply to be converted. Please simplify it.';
 $string['notstackquestion'] = 'This question is not a STACK question.';
@@ -382,6 +385,7 @@ $string['stacksubscripts_on'] = 'Indices: STACK reads x_1 and x1 as the same var
 $string['stacksubscripts_on_singlechar'] = 'Indices: STACK reads x_1 as x1 (consolidatesubscripts), but with single-character variables a typed x1 as x·1. The editor therefore leaves typed numbers on the line.';
 $string['subscripts_hint'] = 'In this answer STACK reads x_1 and x1 as the same variable. A number typed right after a variable becomes its index; Ctrl+Z right after that puts it back on the line.';
 $string['subscripts_hint_singlechar'] = 'In this answer STACK reads x_1 as x1, but a typed x1 as x·1 (single-character variables). Use the index button for an index.';
+$string['subscripts_hint_unknown'] = 'The index rule of this answer is not known on this page (a question loaded later). Digits stay as typed; x1 and x_1 are not changed.';
 $string['tiny_cannotopen'] = 'This formula cannot be opened in the formula editor without changing it ({$a}). It stays as it is.';
 $string['tiny_changed'] = 'The answer changed while the formula editor was open. The formula was not applied.';
 $string['tiny_formula'] = 'Formula';

@@ -20,7 +20,8 @@
  * Run after seed.php, on a site that has mod_geogebra (3.7.6 or later). The activity holds the
  * small GeoGebra file tests/fixtures/geogebra/activity.ggb (a number "grade", nothing else), is
  * graded from that number, and lives in the course of seed.php. Prints export lines like seed.php;
- * prints SME_GGB_ACTIVITY_CMID='0' when mod_geogebra is not installed.
+ * prints SME_GGB_ACTIVITY_CMID='0' when mod_geogebra is not installed. A second activity uses an
+ * external GeoGebra material by its id (SME_GGB_MATERIAL_CMID, #102).
  *
  * Usage: php seed-plugins.php
  *
@@ -44,6 +45,7 @@ $CFG->debugdisplay = 0;
 
 if (!\core_component::get_component_directory('mod_geogebra')) {
     echo "export SME_GGB_ACTIVITY_CMID='0'\n";
+    echo "export SME_GGB_MATERIAL_CMID='0'\n";
     exit(0);
 }
 
@@ -76,3 +78,36 @@ if (!$instance) {
 }
 $cm = get_coursemodule_from_instance('geogebra', $instance->id, $course->id, false, MUST_EXIST);
 echo "export SME_GGB_ACTIVITY_CMID='{$cm->id}'\n";
+
+// Issue #102: the same with an external GeoGebra material (by its material id, loaded from geogebra.org
+// at run time; RHYH3UQ8 is the public example material of GeoGebra's embedding documentation).
+$name = 'SME GeoGebra Material Activity';
+$material = $DB->get_record('geogebra', ['course' => $course->id, 'name' => $name]);
+if (!$material) {
+    $gen = $gen ?? new testing_data_generator();
+    $created = $gen->create_module('geogebra', [
+        'course' => $course->id,
+        'name' => $name,
+        'url' => 'https://www.geogebra.org/material/show/id/RHYH3UQ8',
+        'showsubmit' => 1,
+        'grade' => 100,
+        'autograde' => 1,
+        'maxattempts' => -1,
+        'width' => 600,
+        'height' => 400,
+    ]);
+    $material = $DB->get_record('geogebra', ['id' => $created->id], '*', MUST_EXIST);
+}
+$cm = get_coursemodule_from_instance('geogebra', $material->id, $course->id, false, MUST_EXIST);
+echo "export SME_GGB_MATERIAL_CMID='{$cm->id}'\n";
+
+// Own students for the material runs (editor on, editor off); the password of seed.php.
+foreach (['sme_ggb_material_on', 'sme_ggb_material_off'] as $username) {
+    $user = $DB->get_record('user', ['username' => $username]);
+    if (!$user) {
+        $gen = $gen ?? new testing_data_generator();
+        $user = $gen->create_user(['username' => $username, 'password' => 'Test!2345',
+            'firstname' => $username, 'lastname' => 'SME']);
+    }
+    ($gen ?? new testing_data_generator())->enrol_user($user->id, $course->id, 'student');
+}

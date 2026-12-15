@@ -8,6 +8,76 @@ Version numbers follow `version.php`: the release name (`1.4.0`) and the build
 (`YYYYMMDDNN`).
 
 
+1.4.0 (2026121501) - stable
+----------------------------
+
+Build 2026121501 completes the follow-up of the re-audit of 15 December 2026 against the full
+order; it contains build 2026121500 (below). No database change.
+
+### Tests and evidence (build 2026121501)
+
+* #96: `behat_frozen_96.spec.js` runs the removed Behat scenarios that need a browser from the
+  frozen feature files themselves, step by step with their own values: the 18 browser-only
+  instances of tex2max, editor_rendering and multiline, and all 14 instances of
+  configure_toolbar (teacher, guest, student; `frozen-config.php` for its server-side steps).
+* #107/#108: the extractor suite also checks italics, a line break, a list and characters
+  Markdown would read in the text editor's Markdown; a formula region whose source is HTML with a
+  script marker stays text; and a control with the editor switched off for the site (STACK's
+  own textarea, the same text: the same extraction, request, stored step and grade).
+* #103: the JSXGraph page on a 390 px touch screen - the editors stay inside their place in the
+  question, add no horizontal scrolling, have accessible names, axe (WCAG 2.1 AA) finds nothing.
+* #102: the mod_geogebra runs compare Moodle's gradebook with the stored attempt grade.
+* #106: the device checklist names the raw value sent, STACK's validation and the reloaded
+  state per row.
+
+
+1.4.0 (2026121500) - stable
+----------------------------
+
+Build 2026121500 does the follow-up of the re-audit of 15 December 2026 (#127, #126 and the
+twelve open issues); no database change.
+
+### Fixed (build 2026121500)
+
+* **Lines of a textarea input are a list again (#127).** STACK makes every line of a textarea
+  input one list element; the editor joined rows that it read as a system into one line
+  `(e1) nounand (e2)` - one element, so question code such as `lgs_tomat` said false, and with an
+  implied product in a later part STACK refused the line as "Illegal spaces" (the reported
+  "forbidden spaces"). The editor now writes one line per row and never joins rows in a textarea;
+  two equations are two lines (Enter, or the row's "+", "Add line below"). A line stored as
+  `(e1) nounand (e2)` by an earlier version is drawn as one row `(e1) ∧ (e2)` and, while that row
+  is not edited, saved back exactly as stored. In an equivalence-reasoning input a system in one
+  step is joined without spaces, `(e1)nounand(e2)`, which STACK reads like the typed text. The
+  editor says whether its lines are a list (textarea) or steps (equiv). The patch proposed with
+  the re-audit (parse textarea lines as systems on reload) was not applied: it would have kept
+  the one-element line. Tests: `lgs_textarea_127.test.js` (Jest, real modules and MathQuill),
+  `lgs_textarea_127_cas_test.php` (STACK validation and PRT of a copy of the LGS question, editor
+  on and off, 4.5 and 5.3), `lgs.spec.js` (Playwright), adapted `multiline.spec.js`,
+  `equiv.spec.js`.
+* **#126 follow-up.** Insert-stars mode 6 counts among the modes where `x1` and `x_1` read alike
+  (probed with STACK on all modes); mode 7 is a single-character mode. A letter, `_`, `\`, `.`
+  or `'` right after a fresh index puts its digits back on the line, as `(` did (`x1y`, `a1b2`);
+  text an input method or a soft keyboard commits follows the same rules, once per commit. The
+  rule is bound to the attempt the page was rendered for (quiz and adaptive quiz): an input the
+  page did not render gets no automatic index and the hint "unknown". STACK's escaped strings
+  are skipped when stored answers are drawn. Word lists and units checked against STACK's own
+  validation for the safe modes.
+* **Formula objects in Moodle's text editor (#108).** After a new formula object the caret is
+  behind it (after a display formula in the next paragraph); before, TinyMCE left the object
+  selected, typing was lost and the next formula button edited that object.
+
+### Tests and evidence (build 2026121500)
+
+* `freetext_extractors.spec.js`: STACK's extractors `lastexpr`, `lastregexremainder`,
+  `lastregexmatch`, `laststringremainderwhitespace` on answers written with the bar and with
+  Moodle's text editor; two slots, interactive behaviour with Try again and Redo question, a
+  forced detach, the Markdown round trip, XSS marker; the input-method path as a labelled
+  simulation (#107, #108).
+* `interop.spec.js`: JSXGraph under a CSP that refuses frames, and with the keyboard and by touch
+  (simulation) (#103 AK12, AK13).
+* `subscripts.spec.js`: the input-method path as a labelled simulation (#126).
+
+
 1.4.0 (2026121400) - stable
 ----------------------------
 

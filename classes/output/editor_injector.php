@@ -86,7 +86,8 @@ class editor_injector {
         // And which editor free-text answers get (#108).
         $slotfreetext = self::build_slot_freetext_editor($slotconfigs);
         // STACK's index semantics of every input on the page, read from the shown question versions (#126).
-        $slotsubscripts = self::build_slot_subscripts(self::resolve_slot_questions($cmid));
+        $rendered = self::resolve_rendered_questions($cmid);
+        $slotsubscripts = self::build_slot_subscripts($rendered['slots']);
 
         $instancevarmode = config_manager::get_instance_variable_mode();
 
@@ -126,6 +127,9 @@ class editor_injector {
             // Slot => input name => {c: consolidatesubscripts, s: insertstars} (#126). A field that
             // is not listed (an adaptive quiz, an unknown input) counts as "off".
             'slotSubscripts'   => !empty($slotsubscripts) ? $slotsubscripts : new \stdClass(),
+            // The question usage the map belongs to: a field of another usage (a fragment a
+            // consumer swapped in) has no known index rule there and is treated as "off" (#126).
+            'subscriptsUsage'  => $rendered['usage'],
             'freetextEditor'   => $freetextdefault,
             // Options for the formatted free-text editor, or null where TinyMCE cannot serve it.
             'freetextTiny'     => self::resolve_freetext_tiny($freetextdefault, $slotfreetext),
@@ -351,32 +355,54 @@ class editor_injector {
     }
 
     /**
-     * Slot => question id (the version actually shown) of the page's STACK questions.
+     * The questions the page renders: slot => question id, and the question usage they belong to.
      *
-     * The same sources as the slot configurations: the attempt (cached by quiz_helper) or the
-     * previewed question. An adaptive quiz has no slot map, so nothing is listed there.
+     * Only what the page itself renders counts (#126): the attempt in the URL (quiz attempt and
+     * review, checked against the quiz), the current user's running attempt of an adaptive quiz
+     * (its usage; mod_adaptivequiz shows that attempt's newest slot), or the previewed question.
+     * No id from the client is trusted, and one query reads every slot.
      *
-     * @param int $cmid Course module ID.
-     * @return int[] Slot => question id.
+     * @param int $cmid Course module id.
+     * @return array{usage: ?int, slots: array<int, int>} Usage id (null for a preview) and slots.
      */
-    private static function resolve_slot_questions(int $cmid): array {
-        global $PAGE;
+    private static function resolve_rendered_questions(int $cmid): array {
+        global $PAGE, $DB, $USER;
 
         if (in_array($PAGE->pagetype, ['mod-quiz-attempt', 'mod-quiz-review'])) {
             $attemptid = optional_param('attempt', 0, PARAM_INT);
             if (!$attemptid) {
-                return [];
+                return ['usage' => null, 'slots' => []];
             }
-            return quiz_helper::load_attempt_stack_slots(
-                $attemptid,
-                quiz_helper::get_quiz_instance_id($cmid)
-            )['slotmap'];
+            $loaded = quiz_helper::load_attempt_stack_slots($attemptid, quiz_helper::get_quiz_instance_id($cmid));
+            return ['usage' => $loaded['usage'] ?? null, 'slots' => $loaded['slotmap']];
+        }
+        if ($PAGE->pagetype === 'mod-adaptivequiz-view' && $cmid > 0) {
+            $cm = get_coursemodule_from_id('adaptivequiz', $cmid, 0, false, IGNORE_MISSING);
+            if (!$cm || !$DB->get_manager()->table_exists('adaptivequiz_attempt')) {
+                return ['usage' => null, 'slots' => []];
+            }
+            $attempts = $DB->get_records('adaptivequiz_attempt', [
+                'instance' => $cm->instance,
+                'userid' => $USER->id,
+                'attemptstate' => 'inprogress',
+            ], 'id DESC', 'id, uniqueid', 0, 1);
+            $attempt = reset($attempts);
+            if (!$attempt || empty($attempt->uniqueid)) {
+                return ['usage' => null, 'slots' => []];
+            }
+            $slots = $DB->get_records_menu(
+                'question_attempts',
+                ['questionusageid' => $attempt->uniqueid],
+                'slot ASC',
+                'slot, questionid'
+            );
+            return ['usage' => (int) $attempt->uniqueid, 'slots' => array_map('intval', $slots)];
         }
         if (in_array($PAGE->pagetype, \local_stackmatheditor\context_resolver::PREVIEW_PAGE_TYPES, true)) {
             $questionid = self::preview_question_id();
-            return $questionid ? [1 => $questionid] : [];
+            return ['usage' => null, 'slots' => $questionid ? [1 => $questionid] : []];
         }
-        return [];
+        return ['usage' => null, 'slots' => []];
     }
 
     /**

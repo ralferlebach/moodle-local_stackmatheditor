@@ -111,7 +111,8 @@ final class subscripts_126_cas_test extends \qtype_stack_walkthrough_test_base {
         if ($options !== '') {
             $el->set_parameter('options', $options);
         }
-        $state = $el->validate_student_response(['ans1' => $answer], new \stack_options(), 'x', new \stack_cas_security());
+        $security = new \stack_cas_security($type === 'units');
+        $state = $el->validate_student_response(['ans1' => $answer], new \stack_options(), 'x', $security);
         return [$state->status, (string) $state->contentsmodified];
     }
 
@@ -139,7 +140,7 @@ final class subscripts_126_cas_test extends \qtype_stack_walkthrough_test_base {
                 );
             }
             // The single-character modes are why the editor leaves typed digits alone there.
-            if (in_array($stars, [2, 5], true)) {
+            if (in_array($stars, [2, 5, 7], true)) {
                 $this->assertNotSame(
                     $this->validate('algebraic', 'x1', $stars, 'consolidatesubscripts')[1],
                     $this->validate('algebraic', 'x_1', $stars, 'consolidatesubscripts')[1],
@@ -159,15 +160,35 @@ final class subscripts_126_cas_test extends \qtype_stack_walkthrough_test_base {
     /**
      * D02: forbidden and allowed words are STACK's verdict, for both spellings alike.
      *
+     * Every safe insertstars mode, word lists naming the typed or the indexed spelling, both,
+     * a longer atom, and a word that is part of an atom: the status and the validated expression
+     * of what the student types (x1) and of what the editor sends (x_1) are the same. The editor
+     * neither widens nor narrows the author's lists (no own whitelist, no length rule).
+     *
      * @return void
      */
     public function test_word_lists_stay_stacks(): void {
-        foreach ([0, 1, 3, 4] as $stars) {
-            $forbidden = ['forbidWords' => 'x1'];
-            $typed = $this->validate('algebraic', 'x1+y', $stars, 'consolidatesubscripts', $forbidden);
-            $sent = $this->validate('algebraic', 'x_1+y', $stars, 'consolidatesubscripts', $forbidden);
-            $this->assertSame($typed[0], $sent[0], "insertstars $stars: a forbidden x1 is STACK's verdict for x_1 too");
+        $lists = [
+            [], ['forbidWords' => 'x1'], ['forbidWords' => 'x_1'], ['allowWords' => 'x1'], ['allowWords' => 'x_1'],
+            ['forbidWords' => 'x1, x_1'], ['forbidWords' => 'abc12'], ['allowWords' => 'abc12'], ['forbidWords' => 'x'],
+        ];
+        $pairs = [['x1+y', 'x_1+y'], ['abc12+y', 'abc_12+y'], ['x1*abc12', 'x_1*abc_12']];
+        $verdicts = [];
+        foreach (stack_inputs::SUBSCRIPT_SAFE_INSERTSTARS as $stars) {
+            foreach ($lists as $list) {
+                foreach ($pairs as [$typed, $sent]) {
+                    $t = $this->validate('algebraic', $typed, $stars, 'consolidatesubscripts', $list);
+                    $u = $this->validate('algebraic', $sent, $stars, 'consolidatesubscripts', $list);
+                    $label = "insertstars $stars, " . json_encode($list) . ", $typed / $sent";
+                    $this->assertSame($t, $u, $label);
+                    $verdicts[json_encode($list)][$typed] = $t[0];
+                }
+            }
         }
+        // The lists do work: a forbidden x1 or abc12 is refused in both spellings.
+        $this->assertSame('invalid', $verdicts[json_encode(['forbidWords' => 'x1'])]['x1+y']);
+        $this->assertSame('invalid', $verdicts[json_encode(['forbidWords' => 'abc12'])]['abc12+y']);
+        $this->assertSame('valid', $verdicts[json_encode([])]['x1*abc12']);
     }
 
     /**
@@ -191,6 +212,17 @@ final class subscripts_126_cas_test extends \qtype_stack_walkthrough_test_base {
             $this->validate('units', '3*m', 1, '')[1],
             $this->validate('units', '3*m', 1, 'consolidatesubscripts')[1]
         );
+        // Indexed variables next to units, and a unit name with digits: STACK's verdict is the
+        // same for both spellings (the editor keeps unit names on the line anyway, Jest).
+        foreach ([1, 4] as $stars) {
+            foreach ([['3*x1*m', '3*x_1*m'], ['x1*m/s', 'x_1*m/s'], ['m1', 'm_1']] as [$typed, $sent]) {
+                $this->assertSame(
+                    $this->validate('units', $typed, $stars, 'consolidatesubscripts'),
+                    $this->validate('units', $sent, $stars, 'consolidatesubscripts'),
+                    "units, insertstars $stars: $typed / $sent"
+                );
+            }
+        }
     }
 
     /**

@@ -49,19 +49,36 @@ describe('#126 the rule per field', () => {
     const ctx = {slotSubscripts: {3: {ans1: {c: 1, s: 1}, ans2: {c: 1, s: 2}, ans3: {c: 1, s: 5}, ans4: {c: 1, s: 4}}}};
 
     test('active only where STACK consolidates and reads x1 like x_1', () => {
-        expect(Subscripts.ruleFor(ctx, 3, 'q7:3_ans1')).toEqual({consolidate: true, insertstars: 1, active: true});
+        expect(Subscripts.ruleFor(ctx, 3, 'q7:3_ans1')).toEqual({consolidate: true, insertstars: 1, active: true, unknown: false});
         expect(Subscripts.ruleFor(ctx, 3, 'q7:3_ans4').active).toBe(true);
         // Single-character variables: STACK reads x1 as x*1.
-        expect(Subscripts.ruleFor(ctx, 3, 'q7:3_ans2')).toEqual({consolidate: true, insertstars: 2, active: false});
+        expect(Subscripts.ruleFor(ctx, 3, 'q7:3_ans2')).toEqual({consolidate: true, insertstars: 2, active: false, unknown: false});
         expect(Subscripts.ruleFor(ctx, 3, 'q7:3_ans3').active).toBe(false);
     });
 
     test('missing option, other slot, unknown name, no slot data: off', () => {
-        expect(Subscripts.ruleFor(ctx, 3, 'q7:3_ans9')).toEqual({consolidate: false, insertstars: -1, active: false});
+        expect(Subscripts.ruleFor(ctx, 3, 'q7:3_ans9')).toEqual({consolidate: false, insertstars: -1, active: false, unknown: false});
         expect(Subscripts.ruleFor(ctx, 4, 'q7:4_ans1').active).toBe(false);
         expect(Subscripts.ruleFor(ctx, 3, 'something').active).toBe(false);
         expect(Subscripts.ruleFor({}, 3, 'q7:3_ans1').active).toBe(false);
         expect(Subscripts.ruleFor(undefined, 3, 'q7:3_ans1').active).toBe(false);
+    });
+
+    test('bound to the rendered usage and the fields of the page: anything else is unknown and off', () => {
+        document.body.innerHTML = '<input name="q7:3_ans1"><textarea name="q7:3_ans3"></textarea><input name="other">';
+        const known = document.querySelector('[name="q7:3_ans1"]');
+        const bound = Object.assign({}, ctx, {subscriptsUsage: 7, initialFields: Subscripts.initialFields(document)});
+        expect(Subscripts.ruleFor(bound, 3, 'q7:3_ans1', known)).toEqual({consolidate: true, insertstars: 1, active: true, unknown: false});
+        // Another usage (a fragment of another attempt or preview) is not described by the map.
+        expect(Subscripts.ruleFor(bound, 3, 'q8:3_ans1')).toEqual({consolidate: false, insertstars: -1, active: false, unknown: true});
+        // The same name in a fragment swapped in later: another question could stand there.
+        const swapped = document.createElement('input');
+        swapped.name = 'q7:3_ans1';
+        document.body.appendChild(swapped);
+        expect(Subscripts.ruleFor(bound, 3, 'q7:3_ans1', swapped)).toEqual({consolidate: false, insertstars: -1, active: false, unknown: true});
+        // A page without usage (preview) still guards by element.
+        const preview = Object.assign({}, ctx, {initialFields: Subscripts.initialFields(document)});
+        expect(Subscripts.ruleFor(preview, 3, 'q7:3_ans1', known).active).toBe(true);
     });
 
     test('the safe insertstars values are the server\'s', () => {
@@ -87,6 +104,13 @@ describe('#126 drawing a stored answer (reconstruction)', () => {
     ];
     test.each(table)('%s -> %s', (stored, drawn) => {
         expect(Subscripts.expandAtoms(stored)).toBe(drawn);
+    });
+
+    test('strings stay text, also with escaped quotes; only whole numeric atoms are drawn as indices', () => {
+        expect(Subscripts.expandAtoms('"a\\"x1"+x1')).toBe('"a\\"x1"+x_1');
+        expect(Subscripts.expandAtoms('"x1\\\\"+x1')).toBe('"x1\\\\"+x_1');
+        expect(Subscripts.expandAtoms('"open x1')).toBe('"open x1');
+        expect(Subscripts.expandAtoms('x1y+a1b2+x12+f1(x)+1e3+x1.5')).toBe('x1y+a1b2+x_12+f1(x)+1e3+x1.5');
     });
 
     test('units of a units input never get an index; case matters', () => {
@@ -304,6 +328,38 @@ describe('#126 typing with the real MathQuill', () => {
         expect(f.field.latex()).toBe('a1b2');
     });
 
+    test('typed key by key, a letter after the digits puts them back: x1y and a1b2 are what was typed', () => {
+        // STACK reads x1y as x1*y (insertstars 1, 4, 6), refuses it with 0 and 3; "x_1 y", which
+        // the stack variable mode would send for x_{1}y, is refused with 1 and accepted with 3
+        // (Nachweis 126/seq_probe_m45.json). So the index must not survive the next letter.
+        for (const variableMode of MODES) {
+            for (const [keys, plain] of [['x1y', 'x1y'], ['a1b2', 'a1b2'], ['x12y', 'x12y'], ['x1y2', 'x1y2']]) {
+                const f = makeField(variableMode);
+                type(f, keys);
+                expect([variableMode, keys, f.field.latex()]).toEqual([variableMode, keys, plain]);
+                const sent = tex2max.convert(f.field.latex(), {defs, variableMode});
+                expect([variableMode, keys, sent]).toEqual([variableMode, keys, tex2max.convert(plain, {defs, variableMode})]);
+            }
+        }
+    });
+
+    test('what ends a name keeps the index: operators, space, closing bracket, comma, equals', () => {
+        for (const [keys, latex] of [['x1+y', 'x_{1}+y'], ['x1*y', 'x_{1}\\cdot y'], ['x1=2', 'x_{1}=2'],
+            ['x1,y', 'x_{1},y'], ['x1-2', 'x_{1}-2']]) {
+            const f = makeField();
+            type(f, keys);
+            expect([keys, f.field.latex()]).toEqual([keys, latex]);
+        }
+    });
+
+    test('a command, a decimal point or a prime after the digits puts them back', () => {
+        for (const [keys, latex] of [['x1.5', 'x1.5'], ["x1'", "x1'"], ['x1_2', 'x1_{2}']]) {
+            const f = makeField();
+            type(f, keys);
+            expect([keys, f.field.latex()]).toEqual([keys, latex]);
+        }
+    });
+
     test('a unit of a units input keeps its digits', () => {
         const exclude = Subscripts.exclusions(defs, true);
         const f = makeField('explicit_multi', {units: true, exclude});
@@ -311,16 +367,89 @@ describe('#126 typing with the real MathQuill', () => {
         expect(f.field.latex()).toBe('m2');
     });
 
-    test('IME composition and modified keys are left to MathQuill', () => {
+    /**
+     * Commit text the way an input method does: a keydown MathQuill marks as composing (229),
+     * the text in MathQuill's textarea, then the input event. A simulation of the browser's IME
+     * path - the device acceptance is #106's.
+     *
+     * @param {Object} f Result of makeField().
+     * @param {string} text Committed text.
+     * @param {string} [inputType] InputEvent type.
+     * @returns {Promise<void>}
+     */
+    async function commit(f, text, inputType = 'insertCompositionText') {
+        f.textarea.dispatchEvent(new window.KeyboardEvent('keydown', {key: 'Process', keyCode: 229, bubbles: true, cancelable: true}));
+        f.textarea.value = text;
+        f.textarea.dispatchEvent(new window.InputEvent('input', {inputType, data: text, bubbles: true}));
+        await new Promise((resolve) => setTimeout(resolve, 30));
+    }
+
+    test('IME composition: the keydown is left to MathQuill; the committed digit becomes the index once', async() => {
         const f = makeField();
         type(f, 'x');
-        type(f, '1', {isComposing: true});
-        expect(f.field.latex()).toBe('x1');
+        const event = new window.KeyboardEvent('keydown', {key: '1', keyCode: 229, bubbles: true, cancelable: true});
+        f.textarea.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(false);
+        f.textarea.value = '1';
+        f.textarea.dispatchEvent(new window.InputEvent('input', {inputType: 'insertCompositionText', data: '1', bubbles: true}));
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        expect(f.field.latex()).toBe('x_{1}');
+        // A second committed digit extends the index; Ctrl+Z right after opening puts it back.
+        await commit(f, '2');
+        expect(f.field.latex()).toBe('x_{12}');
         const g = makeField();
         type(g, 'x');
-        const event = new window.KeyboardEvent('keydown', {key: '1', keyCode: 229, bubbles: true, cancelable: true});
-        g.textarea.dispatchEvent(event);
-        expect(event.defaultPrevented).toBe(false);
+        await commit(g, '1');
+        press(g, 'z', {ctrlKey: true});
+        expect(g.field.latex()).toBe('x1');
+    });
+
+    test('IME: a soft keyboard committing key by key (Android: 229 for each), and the same rules', async() => {
+        const f = makeField();
+        await commit(f, 'x', 'insertText');
+        await commit(f, '1', 'insertText');
+        expect(f.field.latex()).toBe('x_{1}');
+        await commit(f, '+', 'insertText');
+        expect(f.field.latex()).toBe('x_{1}+');
+        const r = makeField();
+        await commit(r, 'x');
+        await commit(r, '1');
+        await commit(r, 'y');
+        expect(r.field.latex()).toBe('x1y');
+        const h = makeField();
+        await commit(h, 'f');
+        await commit(h, '1');
+        await commit(h, '(');
+        expect(h.field.latex()).toMatch(/^f1\\left\(/);
+        const g = makeField();
+        g.field.latex('a1b');
+        await commit(g, '2');
+        expect(g.field.latex()).toBe('a1b2');
+        const u = makeField('explicit_multi', {units: true, exclude: Subscripts.exclusions(defs, true)});
+        await commit(u, 'm');
+        await commit(u, '2');
+        expect(u.field.latex()).toBe('m2');
+    });
+
+    test('paste and drop are not touched; a modifier alone or Ctrl+1 changes nothing', async() => {
+        const f = makeField();
+        type(f, 'x');
+        f.textarea.value = '1';
+        f.textarea.dispatchEvent(new window.InputEvent('input', {inputType: 'insertFromPaste', data: '1', bubbles: true}));
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        expect(f.field.latex()).not.toBe('x_{1}');
+        const g = makeField();
+        type(g, 'x');
+        type(g, '1', {isComposing: true});
+        expect(g.field.latex()).toBe('x1');
+    });
+
+    test('a hardware digit is handled once: no second index from its input event', async() => {
+        const f = makeField();
+        type(f, 'x1');
+        f.textarea.dispatchEvent(new window.InputEvent('input', {inputType: 'insertText', data: '1', bubbles: true}));
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        expect(f.field.latex()).toBe('x_{1}');
     });
 
     test('a field without the option is unchanged: x1 stays on the line', () => {

@@ -137,7 +137,8 @@ test.describe('equivalence reasoning input (#23)', () => {
         await page.locator(QUESTION).first().locator('.sme-equiv-row').first().locator('.sme-equiv-subadd').click();
         await page.keyboard.press('Control+a');
         await page.keyboard.type('x-y=1');
-        const system = '(x+y=3) nounand (x-y=1)';
+        // One step, one equation system: the editor's join has no spaces (#127 AK04).
+        const system = '(x+y=3)nounand(x-y=1)';
         await expectState(page, 'system typed', 1, system);
 
         await page.keyboard.press('Enter');

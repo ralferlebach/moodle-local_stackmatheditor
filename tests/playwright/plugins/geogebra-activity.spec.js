@@ -41,11 +41,12 @@ test.describe.configure({mode: 'serial', timeout: 240000});
  * What mod_geogebra stored.
  *
  * @param {string} username User.
+ * @param {string} [cmidKey] Environment key of the activity.
  * @returns {Object} ggb-state.php output.
  */
-function stored(username) {
+function stored(username, cmidKey = 'SME_GGB_ACTIVITY_CMID') {
     return JSON.parse(execFileSync('php', [path.join(__dirname, 'ggb-state.php'), username,
-        env('SME_GGB_ACTIVITY_CMID')]).toString());
+        env(cmidKey)]).toString());
 }
 
 /**
@@ -61,10 +62,11 @@ function editorMode(mode) {
  * Open the activity and wait for the applet.
  *
  * @param {import('@playwright/test').Page} page Page.
+ * @param {string} [cmidKey] Environment key of the activity.
  * @returns {Promise<void>}
  */
-async function openActivity(page) {
-    await open(page, `/mod/geogebra/view.php?id=${env('SME_GGB_ACTIVITY_CMID')}`);
+async function openActivity(page, cmidKey = 'SME_GGB_ACTIVITY_CMID') {
+    await open(page, `/mod/geogebra/view.php?id=${env(cmidKey)}`);
     await page.waitForFunction(() => window.ggbApplet && typeof window.ggbApplet.getValue === 'function'
         && typeof window.ggbApplet.exists === 'function', null, {timeout: 90000});
     // mod_geogebra binds Save and Submit once its own adapter has the applet (init_ggb() retries
@@ -114,22 +116,53 @@ test.beforeAll(() => {
     previousMode = execFileSync('php', [path.join(__dirname, '..', 'editor-switch.php')]).toString().trim();
 });
 
-for (const [label, mode, username] of [['editor on', 1, 'sme_student26'], ['editor off', 0, 'sme_student27']]) {
-    test(`${label}: the activity saves, resumes, submits and grades as without the editor`, async({browser}) => {
+const RUNS = [
+    ['editor on', 1, 'sme_student26', 'SME_GGB_ACTIVITY_CMID', 'its own .ggb file'],
+    ['editor off', 0, 'sme_student27', 'SME_GGB_ACTIVITY_CMID', 'its own .ggb file'],
+    ['editor on', 1, 'sme_ggb_material_on', 'SME_GGB_MATERIAL_CMID', 'an external material id'],
+    ['editor off', 0, 'sme_ggb_material_off', 'SME_GGB_MATERIAL_CMID', 'an external material id'],
+];
+for (const [label, mode, username, cmidKey, source] of RUNS) {
+    test(`${label}, ${source}: the activity saves, resumes, submits and grades as without the editor`, async({browser}) => {
+        requireFixture(test, Number(process.env[cmidKey] || 0), `the mod_geogebra activity (${cmidKey})`);
         editorMode(mode);
         const page = await openPage(browser);
+        // GeoGebra's own runtime comes from geogebra.org: every request there and its status is
+        // recorded with the test (no offline stand-in; a blocked network fails the test, R5).
+        const remote = [];
+        page.on('requestfinished', async(request) => {
+            if (/(^|\.)geogebra\.org$/.test(new URL(request.url()).hostname)) {
+                const response = await request.response().catch(() => null);
+                remote.push({url: request.url().split('?')[0], status: response ? response.status() : null});
+            }
+        });
+        page.on('requestfailed', (request) => {
+            if (/(^|\.)geogebra\.org$/.test(new URL(request.url()).hostname)) {
+                remote.push({url: request.url().split('?')[0], status: 'failed: ' + (request.failure() || {}).errorText});
+            }
+        });
         try {
             await loginAs(page, username, env('SME_USER_PASS'));
-            await openActivity(page);
+            await openActivity(page, cmidKey);
 
             expect(await editorTraces(page)).toEqual({runtime: false, mathquill: 0, modules: [], state: null, fields: 0});
 
+            // The construction is loaded (the file's number "grade", or the material's objects)
+            // before the student works in it.
+            await expect.poll(() => page.evaluate(() => {
+                try {
+                    return window.ggbApplet.getObjectNumber() > 0;
+                } catch (e) {
+                    return false;
+                }
+            }), {timeout: 60000, intervals: [500]}).toBe(true);
             // The student's work: the graded number and a point.
             // GeoGebra loads its scripting commands after the applet object exists: try until
             // the commands take effect.
             await expect.poll(() => page.evaluate(() => {
                 try {
-                    window.ggbApplet.evalCommand('SetValue(grade, 0.75)');
+                    // The material of geogebra.org has no number "grade": it is created.
+                    window.ggbApplet.evalCommand(window.ggbApplet.exists('grade') ? 'SetValue(grade, 0.75)' : 'grade=0.75');
                     window.ggbApplet.evalCommand('A=(1,2)');
                 } catch (e) {
                     return false;
@@ -139,26 +172,38 @@ for (const [label, mode, username] of [['editor on', 1, 'sme_student26'], ['edit
 
             // Save without submitting: one unfinished attempt with the applet's state.
             await store(page, 'geogebra_form_save');
-            let state = stored(username);
+            let state = stored(username, cmidKey);
             const unfinished = state.attempts.filter((a) => a.finished === 0);
             expect(unfinished).toHaveLength(1);
             expect(Number(unfinished[0].grade)).toBeCloseTo(0.75);
             expect(unfinished[0].hasstate).toBe(true);
 
             // Back on the page: the saved construction is there again.
-            await openActivity(page);
+            await openActivity(page, cmidKey);
+            // The saved state is applied after the applet has loaded its construction (the external
+            // material may already hold a point A of its own): wait for the saved number itself.
             await expect.poll(() => page.evaluate(() => window.ggbApplet.exists('A')), {timeout: 30000}).toBe(true);
-            expect(await page.evaluate(() => window.ggbApplet.getValue('grade'))).toBeCloseTo(0.75);
+            await expect.poll(() => page.evaluate(() => window.ggbApplet.getValue('grade')), {timeout: 30000})
+                .toBeCloseTo(0.75);
             expect((await editorTraces(page)).fields).toBe(0);
 
             // Submit and finish: the attempt is finished and graded.
             await store(page, 'geogebra_form_submit');
-            state = stored(username);
+            state = stored(username, cmidKey);
             const finished = state.attempts.filter((a) => a.finished === 1);
             expect(finished.length).toBeGreaterThanOrEqual(1);
             expect(Number(finished[finished.length - 1].grade)).toBeCloseTo(0.75);
             expect(state.attempts.filter((a) => a.finished === 0)).toHaveLength(0);
+            // ... and Moodle's gradebook holds the grade mod_geogebra gave: the attempt's grade as
+            // mod_geogebra stores it (0.75 here, although the grade item's maximum is 100 -
+            // mod_geogebra's scale, editor on and off alike; docs/INTEROP.md).
+            console.log(`GRADEBOOK ${label}, ${source}: ${JSON.stringify(state.gradebook)}`);
+            expect(state.gradebook).not.toBeNull();
+            expect(Number(state.gradebook)).toBeCloseTo(Number(finished[finished.length - 1].grade), 5);
             test.info().annotations.push({type: 'stored', description: JSON.stringify(state)});
+            test.info().annotations.push({type: 'geogebra.org', description: JSON.stringify(remote.slice(0, 20))});
+            console.log(`GEOGEBRA-ORG ${label}, ${source}: ${remote.length} requests, ` + JSON.stringify(remote.slice(0, 8)));
+            expect(remote.some((r) => r.status === 200), 'GeoGebra\'s runtime was loaded from geogebra.org').toBe(true);
         } finally {
             await closePage(page);
         }

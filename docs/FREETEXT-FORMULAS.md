@@ -289,6 +289,42 @@ text. An answer that already contains any of these stays in the textarea, untouc
   `editor_tiny/editor:setupForTarget` is left (core behaviour, see below), nothing of SME, and
   Check still sends the answer. The #107 suite (`freetext.spec.js`) runs on its own quiz set to
   `text`.
+- #107/#108 together with STACK's own extractors (`freetext_extractors.spec.js`, fixture
+  `stack_freetext_extract.xml`, build 2026121500): four extractor types of STACK 4.15 -
+  `lastexpr`, `lastregexremainder`, `lastregexmatch`, `laststringremainderwhitespace` - read
+  answers written with the bar and with Moodle's text editor into four hidden algebraic inputs,
+  four PRTs grade them. Two such questions on one page (slot 2 typed without the editor's buttons:
+  the same extraction, the same grade), interactive behaviour: Check, Try again (the bar once
+  again, an edited formula, one `input` and one `change` event per write, STACK's penalty only on
+  the PRT that was wrong), Redo question (a new question in the same slot: one new bar, an empty
+  answer, nothing of the old question written into it), a forced detach (answer locked while a
+  formula is open: closed without a write; unlocked: one bar again), the Markdown round trip
+  (formatted, plain text, formatted: no byte changed), Check, stored step, reload, review. The
+  formula editor is fed through Chromium's DevTools protocol the way an input method or a soft
+  keyboard commits text (`Input.insertText`, `Input.imeSetComposition`) - a SIMULATION, no real
+  IME or touch keyboard; Firefox types instead. An `<img onerror>` in the prose never runs in
+  Moodle's origin (page, Check, reload, review). Build 2026121501 adds: italics, a line break
+  inside a paragraph, a list and characters Markdown would read (`2\*3`, `a\_b`, `a\\b`) in the
+  text editor's Markdown, checked in the Markdown and in the editor's structure; a formula region
+  whose source is HTML with a script marker becomes a formula object whose source stays text
+  (attribute and content escaped, nothing runs); and a control with the editor off for the site,
+  where the same text in STACK's own textarea gives the same extraction, request, stored step and
+  grade.
+
+Findings of build 2026121500:
+
+- **Caret after a new formula object (fixed).** TinyMCE left an inserted formula object
+  selected: typing went nowhere and the next formula button opened that object instead of a new
+  one (`y=2x+1` and `b=1` became one block `y=2x+1b=1`). The caret now goes right after an inline
+  object, and to the start of the next paragraph after a display formula (an empty one if there is
+  none; an empty paragraph adds nothing to the Markdown). `tiny_commands_108.test.js` and the
+  Playwright suite above.
+- **STACK renders raw HTML of the student's Markdown in its `[[ascii]]` frame** (STACK 4.15, with
+  and without SME: the plain textarea sends `<img ... onerror=...>` as typed and STACK's
+  markdown-it runs it there; the formatted editor escapes it as `\<`). The frame is sandboxed
+  (`allow-scripts allow-downloads`, no `allow-same-origin`, opaque origin): a script there cannot
+  reach the page, its cookies or the answer - the suite asserts that for every frame. SME neither
+  adds nor removes this; it is STACK's to decide (owner decision whether to report it upstream).
 
 ## Roadmap 2.0: an official STACK editor hook
 

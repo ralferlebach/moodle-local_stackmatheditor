@@ -648,10 +648,11 @@ define([
      * @param {number|string} slot Slot.
      * @param {string} name Name attribute of the STACK input.
      * @param {boolean} units True for a STACK units input.
-     * @returns {Object} {consolidate, insertstars, active, exclude}.
+     * @param {Element} [element] The STACK input.
+     * @returns {Object} {consolidate, insertstars, active, unknown, exclude}.
      */
-    function subscriptOptions(ctx, slot, name, units) {
-        var rule = Subscripts.ruleFor(ctx, slot, name);
+    function subscriptOptions(ctx, slot, name, units, element) {
+        var rule = Subscripts.ruleFor(ctx, slot, name, element);
         rule.exclude = Subscripts.exclusions(ctx.defs, units);
         return rule;
     }
@@ -665,16 +666,24 @@ define([
      * @param {Object} ctx Shared context (strings).
      */
     function explainSubscripts($container, subs, ctx) {
-        if (!subs.consolidate) {
+        if (!subs.consolidate && !subs.unknown) {
             return;
         }
         var strings = (ctx.defs && ctx.defs.strings) || {};
-        var text = strings[subs.active ? 'subscripts_hint' : 'subscripts_hint_singlechar'] || '';
+        var state = 'line';
+        if (subs.unknown) {
+            state = 'unknown';
+        } else if (subs.active) {
+            state = 'index';
+        }
+        var key = {unknown: 'subscripts_hint_unknown', index: 'subscripts_hint', line: 'subscripts_hint_singlechar'}[state];
+        var text = strings[key] || '';
         if (!text) {
             return;
         }
         var id = 'sme-subscripts-hint-' + (++subscriptHints);
-        $container.attr('title', text).attr('data-sme-subscripts', subs.active ? 'index' : 'line');
+        $container.attr('title', text)
+            .attr('data-sme-subscripts', state);
         $container.append($('<span>').addClass('sr-only visually-hidden sme-subscripts-hint').attr('id', id).text(text));
         var described = ($container.attr('aria-describedby') || '').trim();
         $container.attr('aria-describedby', (described ? described + ' ' : '') + id);
@@ -844,7 +853,7 @@ define([
             // #106: the micro sign is a unit prefix only in a STACK units input.
             units: inputType === 'units',
             // #126: STACK's consolidatesubscripts of this input.
-            subscripts: subscriptOptions(ctx, slot, name, inputType === 'units')
+            subscripts: subscriptOptions(ctx, slot, name, inputType === 'units', input)
         };
 
         // Build editor wrapper.

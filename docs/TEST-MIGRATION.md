@@ -195,15 +195,26 @@ the commit before their removal in `tests/jest/fixtures/removed_behat_96/`), exp
 Scenario Outline row, and runs each scenario's own steps and literal values against the shipped
 converters, without going through the mapping:
 
-| Feature | Instances | Re-executed with their own assertions | Browser-only (row must name Playwright or the kept Behat) |
+| Feature | Instances | Re-executed with their own assertions | Browser-only (run from the frozen file in `behat_frozen_96.spec.js`) |
 |---|---:|---:|---:|
 | `tex2max_conversion.feature` | 51 | 44 (60 assertions) | 7 (keyboard typing, reload) |
 | `editor_rendering.feature` | 7 | 0 | 7 |
 | `multiline_editor.feature` | 4 | 0 | 4 |
 | `cas_contract.feature` | 16 | 16: the scenario's LaTeX gives the contract's Maxima, which `cas_contract_test.php` sends to STACK and Maxima | - |
 
-`configure_toolbar.feature` (14) is server logic and stays with the PHPUnit methods named in the
-rows. Every instance matches exactly one row of the table (by feature and line; Outline rows by
+Since build 2026121501 the browser-bound instances run as well, from the same frozen files:
+`tests/playwright/behat_frozen_96.spec.js` parses them, expands the outlines, takes exactly the 18
+instances the Jest re-execution cannot run (tex2max 7, editor_rendering 7, multiline 4; the spec
+asserts that split) and executes every step with its own literal values in a real attempt - no
+value is copied into the spec, an unimplemented step fails. `configure_toolbar.feature` (14
+instances) runs there in full too, as teacher, guest and student; its two server-side steps go
+through `tests/playwright/frozen-config.php`, as the Behat steps went through the plugin's API, and
+the PHPUnit methods named in the rows stay. The settings differ from Behat only where Behat built
+its own fixture: the seeded quiz "SME Frozen Behat Quiz" (one algebraic question) stands for "Math
+Quiz", "Test Quiz", "My STACK Q" and "Q1"; the load quiz's textarea question for the multi-line
+feature; with one question on one page, "next question and back" goes to the summary page and back.
+`behat_semantic_96.test.js` additionally checks that every reference of the table exists - each
+PHPUnit file and method, Behat scenario, Playwright file and title, Jest file and contract id. Every instance matches exactly one row of the table (by feature and line; Outline rows by
 the line of their Examples row). One difference was found and is recorded in row 92 (the
 derivative without brackets, refused on purpose). A changed expected value or an unknown step is
 proven to fail the test, so the check is not vacuous. The multi-line Playwright tests check the

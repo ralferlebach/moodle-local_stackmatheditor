@@ -1,0 +1,375 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<quiz>
+  <question type="stack">
+    <name>
+      <text>SME LGS-01 a) equivalent (#127)</text>
+    </name>
+    <questiontext format="html">
+      <text><![CDATA[<p>Gegeben ist das LGS \(Ax=b\) mit \[(A|b)=\left(\begin{array}{rrrr|r}1&amp;2&amp;-1&amp;0&amp;1\\2&amp;5&amp;1&amp;1&amp;4\\-1&amp;1&amp;4&amp;2&amp;2\end{array}\right).\]</p>
+<p><strong>(a) Gauß-Verfahren.</strong> Notieren Sie den Zwischenstand, nachdem Sie mit der ersten Zeile alle weiteren Einträge der ersten Spalte eliminiert haben (pro Zeile eine Gleichung in \(x_1,\dots,x_4\) oder eine Zeile mit der erweiterten Matrix):</p>
+<p>[[input:ans1]] [[validation:ans1]] [[feedback:prt1]]</p>
+<p>Führen Sie das Verfahren zu Ende und geben Sie eine Zeilenstufenform an:</p>
+<p>[[input:ans2]] [[validation:ans2]] [[feedback:prt2]]</p>]]></text>
+    </questiontext>
+    <generalfeedback format="html">
+      <text>#127: the input configuration and the grading functions of LGS-01 a) (Matrizen_Gauss_LGS_Ueben_STACK), the Maxima library LIB_LGS verbatim; three equations in four unknowns. Textarea answers are STACK lists: one equation per line, or one line with the augmented matrix.</text>
+    </generalfeedback>
+    <defaultgrade>1</defaultgrade>
+    <penalty>0.1</penalty>
+    <hidden>0</hidden>
+    <idnumber></idnumber>
+    <stackversion>
+      <text>2024032401</text>
+    </stackversion>
+    <questionvariables>
+      <text><![CDATA[/* --- LGS in Zeilen- oder Matrixnotation -> (erweiterte) Koeffizientenmatrix (LIB_LGS, verbatim) --- */
+xnorm(ex) := subst([x1=x_1, x2=x_2, x3=x_3, x4=x_4, x5=x_5], ex);
+lin_row(p, xv) := block([cs, r], cs: map(lambda([u], coeff(p, u)), xv), r: expand(p - apply("+", cs*xv)), if every(lambda([c], every(lambda([u], freeof(u, c)), xv)), cs) and every(lambda([u], freeof(u, r)), xv) then append(cs, [-r]) else false);
+lgs_tomat(L, xv) := block([L2, rows], L2: xnorm(L), if not(listp(L2)) then return(false), if emptyp(L2) then return(false), if is(length(L2)=1) and matrixp(L2[1]) then return(L2[1]), if some(matrixp, L2) then return(false), if not(every(lambda([e], if atom(e) then false else is(op(e)="=")), L2)) then return(false), rows: map(lambda([e], lin_row(expand(lhs(e)-rhs(e)), xv)), L2), if member(false, rows) then return(false), apply(matrix, rows));
+rs_eq(M1, M2) := block([r1, r2], r1: rank(M1), r2: rank(M2), is(r1=r2) and is(rank(addrow(M1, M2))=r1));
+piv(r) := block([k], k: 0, for j:1 thru length(r) do (if is(k=0) and is(ratsimp(r[j])#0) then k: j), k);
+zsf_p(M) := block([ps, ok, lastp, zr], ps: map(piv, args(M)), ok: true, lastp: 0, zr: false, for p in ps do (if is(p=0) then zr: true else (if zr or is(p<=lastp) then ok: false, lastp: p)), ok);
+bad_rows(M, M0) := block([r0], r0: rank(M0), sublist(makelist(i, i, 1, length(M)), lambda([i], is(rank(addrow(M0, M[i])) > r0))));
+col1_p(M) := block([c, nz], c: makelist(M[i][1], i, 1, length(M)), nz: sublist(makelist(i, i, 1, length(c)), lambda([i], is(ratsimp(c[i])#0))), is(length(nz)<=1));
+A: matrix([1,2,-1,0],[2,5,1,1],[-1,1,4,2]);
+b: matrix([1],[4],[2]);
+m: length(A);
+n: length(A[1]);
+xv: makelist([x_1,x_2,x_3,x_4,x_5][j], j, 1, n);
+M0: addcol(A, b);
+hom: iszero(b);
+Ms1: matrix([1,2,-1,0,1],[0,1,3,1,2],[0,3,3,2,3]);
+Mz: matrix([1,2,-1,0,1],[0,1,3,1,2],[0,0,-6,-1,-3]);
+ta1: [Ms1];
+ta2: [Mz];
+eqs_of(M) := makelist(apply("+", rest(M[i], -1)*xv) = last(M[i]), i, 1, length(M));]]></text>
+    </questionvariables>
+    <specificfeedback format="html">
+      <text></text>
+    </specificfeedback>
+    <questionnote format="html">
+      <text></text>
+    </questionnote>
+    <questiondescription format="html">
+      <text></text>
+    </questiondescription>
+    <questionsimplify>1</questionsimplify>
+    <assumepositive>0</assumepositive>
+    <assumereal>0</assumereal>
+    <prtcorrect format="html">
+      <text><![CDATA[[[commonstring key="symbolicprtcorrectfeedback"/]] [[commonstring key="defaultprtcorrectfeedback"/]]]]></text>
+    </prtcorrect>
+    <prtpartiallycorrect format="html">
+      <text><![CDATA[[[commonstring key="symbolicprtpartiallycorrectfeedback"/]] [[commonstring key="defaultprtpartiallycorrectfeedback"/]]]]></text>
+    </prtpartiallycorrect>
+    <prtincorrect format="html">
+      <text><![CDATA[[[commonstring key="symbolicprtincorrectfeedback"/]] [[commonstring key="defaultprtincorrectfeedback"/]]]]></text>
+    </prtincorrect>
+    <decimals>.</decimals>
+    <scientificnotation>*10</scientificnotation>
+    <multiplicationsign>dot</multiplicationsign>
+    <sqrtsign>1</sqrtsign>
+    <complexno>i</complexno>
+    <inversetrig>cos-1</inversetrig>
+    <logicsymbol>lang</logicsymbol>
+    <matrixparens>[</matrixparens>
+    <isbroken>0</isbroken>
+    <variantsselectionseed></variantsselectionseed>
+    <input>
+      <name>ans1</name>
+      <type>textarea</type>
+      <tans>ta1</tans>
+      <boxsize>45</boxsize>
+      <strictsyntax>1</strictsyntax>
+      <insertstars>1</insertstars>
+      <syntaxhint></syntaxhint>
+      <syntaxattribute>0</syntaxattribute>
+      <forbidwords></forbidwords>
+      <allowwords></allowwords>
+      <forbidfloat>1</forbidfloat>
+      <requirelowestterms>0</requirelowestterms>
+      <checkanswertype>0</checkanswertype>
+      <mustverify>1</mustverify>
+      <showvalidation>1</showvalidation>
+      <options></options>
+    </input>
+    <input>
+      <name>ans2</name>
+      <type>textarea</type>
+      <tans>ta2</tans>
+      <boxsize>45</boxsize>
+      <strictsyntax>1</strictsyntax>
+      <insertstars>1</insertstars>
+      <syntaxhint></syntaxhint>
+      <syntaxattribute>0</syntaxattribute>
+      <forbidwords></forbidwords>
+      <allowwords></allowwords>
+      <forbidfloat>1</forbidfloat>
+      <requirelowestterms>0</requirelowestterms>
+      <checkanswertype>0</checkanswertype>
+      <mustverify>1</mustverify>
+      <showvalidation>1</showvalidation>
+      <options></options>
+    </input>
+    <prt>
+      <name>prt1</name>
+      <value>1.0000000</value>
+      <autosimplify>1</autosimplify>
+      <feedbackstyle>1</feedbackstyle>
+      <feedbackvariables>
+        <text><![CDATA[SM: lgs_tomat(ans1, xv);
+okf: matrixp(SM);
+nc: if okf then length(SM[1]) else 0;
+if okf and is(nc=n) and hom then (SM: addcol(SM, 0*b), nc: n+1);
+okd: okf and is(nc=n+1);
+onlyA: okf and is(nc=n);
+eqv: if okd then rs_eq(SM, M0) else false;
+coefeq: if okd and not(eqv) then rs_eq(submatrix(SM, n+1), A) else false;
+badr: if okd and not(eqv) then bad_rows(SM, M0) else [];
+fin: if okd then col1_p(SM) else false;]]></text>
+      </feedbackvariables>
+      <node>
+        <name>0</name>
+        <description></description>
+        <answertest>AlgEquiv</answertest>
+        <sans>okf</sans>
+        <tans>true</tans>
+        <testoptions></testoptions>
+        <quiet>1</quiet>
+        <truescoremode>=</truescoremode>
+        <truescore>0</truescore>
+        <truepenalty></truepenalty>
+        <truenextnode>1</truenextnode>
+        <trueanswernote>prt1-f1</trueanswernote>
+        <truefeedback format="html">
+          <text></text>
+        </truefeedback>
+        <falsescoremode>=</falsescoremode>
+        <falsescore>0</falsescore>
+        <falsepenalty></falsepenalty>
+        <falsenextnode>-1</falsenextnode>
+        <falseanswernote>prt1-form</falseanswernote>
+        <falsefeedback format="html">
+          <text></text>
+        </falsefeedback>
+      </node>
+      <node>
+        <name>1</name>
+        <description></description>
+        <answertest>AlgEquiv</answertest>
+        <sans>okd</sans>
+        <tans>true</tans>
+        <testoptions></testoptions>
+        <quiet>1</quiet>
+        <truescoremode>=</truescoremode>
+        <truescore>0</truescore>
+        <truepenalty></truepenalty>
+        <truenextnode>2</truenextnode>
+        <trueanswernote>prt1-d1</trueanswernote>
+        <truefeedback format="html">
+          <text></text>
+        </truefeedback>
+        <falsescoremode>=</falsescoremode>
+        <falsescore>0</falsescore>
+        <falsepenalty></falsepenalty>
+        <falsenextnode>-1</falsenextnode>
+        <falseanswernote>prt1-cols</falseanswernote>
+        <falsefeedback format="html">
+          <text></text>
+        </falsefeedback>
+      </node>
+      <node>
+        <name>2</name>
+        <description></description>
+        <answertest>AlgEquiv</answertest>
+        <sans>eqv</sans>
+        <tans>true</tans>
+        <testoptions></testoptions>
+        <quiet>1</quiet>
+        <truescoremode>=</truescoremode>
+        <truescore>0</truescore>
+        <truepenalty></truepenalty>
+        <truenextnode>3</truenextnode>
+        <trueanswernote>prt1-e1</trueanswernote>
+        <truefeedback format="html">
+          <text></text>
+        </truefeedback>
+        <falsescoremode>=</falsescoremode>
+        <falsescore>0</falsescore>
+        <falsepenalty></falsepenalty>
+        <falsenextnode>-1</falsenextnode>
+        <falseanswernote>prt1-rows</falseanswernote>
+        <falsefeedback format="html">
+          <text></text>
+        </falsefeedback>
+      </node>
+      <node>
+        <name>3</name>
+        <description></description>
+        <answertest>AlgEquiv</answertest>
+        <sans>fin</sans>
+        <tans>true</tans>
+        <testoptions></testoptions>
+        <quiet>1</quiet>
+        <truescoremode>=</truescoremode>
+        <truescore>1</truescore>
+        <truepenalty></truepenalty>
+        <truenextnode>-1</truenextnode>
+        <trueanswernote>prt1-ok</trueanswernote>
+        <truefeedback format="html">
+          <text></text>
+        </truefeedback>
+        <falsescoremode>=</falsescoremode>
+        <falsescore>0.5</falsescore>
+        <falsepenalty></falsepenalty>
+        <falsenextnode>-1</falsenextnode>
+        <falseanswernote>prt1-notfinal</falseanswernote>
+        <falsefeedback format="html">
+          <text></text>
+        </falsefeedback>
+      </node>
+    </prt>
+    <prt>
+      <name>prt2</name>
+      <value>1.0000000</value>
+      <autosimplify>1</autosimplify>
+      <feedbackstyle>1</feedbackstyle>
+      <feedbackvariables>
+        <text><![CDATA[SM: lgs_tomat(ans2, xv);
+okf: matrixp(SM);
+nc: if okf then length(SM[1]) else 0;
+if okf and is(nc=n) and hom then (SM: addcol(SM, 0*b), nc: n+1);
+okd: okf and is(nc=n+1);
+onlyA: okf and is(nc=n);
+eqv: if okd then rs_eq(SM, M0) else false;
+coefeq: if okd and not(eqv) then rs_eq(submatrix(SM, n+1), A) else false;
+badr: if okd and not(eqv) then bad_rows(SM, M0) else [];
+fin: if okd then zsf_p(SM) else false;]]></text>
+      </feedbackvariables>
+      <node>
+        <name>0</name>
+        <description></description>
+        <answertest>AlgEquiv</answertest>
+        <sans>okf</sans>
+        <tans>true</tans>
+        <testoptions></testoptions>
+        <quiet>1</quiet>
+        <truescoremode>=</truescoremode>
+        <truescore>0</truescore>
+        <truepenalty></truepenalty>
+        <truenextnode>1</truenextnode>
+        <trueanswernote>prt2-f1</trueanswernote>
+        <truefeedback format="html">
+          <text></text>
+        </truefeedback>
+        <falsescoremode>=</falsescoremode>
+        <falsescore>0</falsescore>
+        <falsepenalty></falsepenalty>
+        <falsenextnode>-1</falsenextnode>
+        <falseanswernote>prt2-form</falseanswernote>
+        <falsefeedback format="html">
+          <text></text>
+        </falsefeedback>
+      </node>
+      <node>
+        <name>1</name>
+        <description></description>
+        <answertest>AlgEquiv</answertest>
+        <sans>okd</sans>
+        <tans>true</tans>
+        <testoptions></testoptions>
+        <quiet>1</quiet>
+        <truescoremode>=</truescoremode>
+        <truescore>0</truescore>
+        <truepenalty></truepenalty>
+        <truenextnode>2</truenextnode>
+        <trueanswernote>prt2-d1</trueanswernote>
+        <truefeedback format="html">
+          <text></text>
+        </truefeedback>
+        <falsescoremode>=</falsescoremode>
+        <falsescore>0</falsescore>
+        <falsepenalty></falsepenalty>
+        <falsenextnode>-1</falsenextnode>
+        <falseanswernote>prt2-cols</falseanswernote>
+        <falsefeedback format="html">
+          <text></text>
+        </falsefeedback>
+      </node>
+      <node>
+        <name>2</name>
+        <description></description>
+        <answertest>AlgEquiv</answertest>
+        <sans>eqv</sans>
+        <tans>true</tans>
+        <testoptions></testoptions>
+        <quiet>1</quiet>
+        <truescoremode>=</truescoremode>
+        <truescore>0</truescore>
+        <truepenalty></truepenalty>
+        <truenextnode>3</truenextnode>
+        <trueanswernote>prt2-e1</trueanswernote>
+        <truefeedback format="html">
+          <text></text>
+        </truefeedback>
+        <falsescoremode>=</falsescoremode>
+        <falsescore>0</falsescore>
+        <falsepenalty></falsepenalty>
+        <falsenextnode>-1</falsenextnode>
+        <falseanswernote>prt2-rows</falseanswernote>
+        <falsefeedback format="html">
+          <text></text>
+        </falsefeedback>
+      </node>
+      <node>
+        <name>3</name>
+        <description></description>
+        <answertest>AlgEquiv</answertest>
+        <sans>fin</sans>
+        <tans>true</tans>
+        <testoptions></testoptions>
+        <quiet>1</quiet>
+        <truescoremode>=</truescoremode>
+        <truescore>1</truescore>
+        <truepenalty></truepenalty>
+        <truenextnode>-1</truenextnode>
+        <trueanswernote>prt2-ok</trueanswernote>
+        <truefeedback format="html">
+          <text></text>
+        </truefeedback>
+        <falsescoremode>=</falsescoremode>
+        <falsescore>0.5</falsescore>
+        <falsepenalty></falsepenalty>
+        <falsenextnode>-1</falsenextnode>
+        <falseanswernote>prt2-notfinal</falseanswernote>
+        <falsefeedback format="html">
+          <text></text>
+        </falsefeedback>
+      </node>
+    </prt>
+    <qtest>
+      <testcase>1</testcase>
+      <description>LGS-01 a): ans1 as equations, ans2 as matrix</description>
+      <testinput>
+        <name>ans1</name>
+        <value>eqs_of(Ms1)</value>
+      </testinput>
+      <testinput>
+        <name>ans2</name>
+        <value>[Mz]</value>
+      </testinput>
+      <expected>
+        <name>prt1</name>
+        <expectedscore>1.0000000</expectedscore>
+        <expectedpenalty>0.0000000</expectedpenalty>
+        <expectedanswernote>prt1-ok</expectedanswernote>
+      </expected>
+      <expected>
+        <name>prt2</name>
+        <expectedscore>1.0000000</expectedscore>
+        <expectedpenalty>0.0000000</expectedpenalty>
+        <expectedanswernote>prt2-ok</expectedanswernote>
+      </expected>
+    </qtest>
+  </question>
+</quiz>

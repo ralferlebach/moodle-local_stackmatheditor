@@ -65,15 +65,22 @@ and Firefox are already ticked in #72; Opera and Firefox Klar are still open the
 (`SME Visible Value Quiz` of the test seed), a student account. The automated browser test types
 characters with `insertText`, which proves the editor's path but not a physical key combination.
 
-| # | Device and keyboard | Keys | Expected in the editor | Expected after Check |
-|---|---|---|---|---|
-| a | Windows, German layout | `x`, AltGr+2; `x`, AltGr+3 | `x²`, `x³` as exponents | valid, `x^2`, `x^3` |
-| b | Linux, German XKB | `1+3`, AltGr+Komma, `x` | `1+3·x` | valid, `1+3*x` |
-| c | Linux, German XKB | `2`, AltGr+Shift+Komma, `3` | `2×3` | valid, `2*3` |
-| d | Android, Gboard or AOSP | long press on `2` for `²`; long press for `½` | exponent; fraction | valid |
-| e | macOS, German layout | Option+P | `π` | valid, `pi` |
-| f | any OS with an East Asian IME | fullwidth `３＋ｘ` | `3+x` | valid |
-| g | any | Backspace after each of the above, then Enter | one character or structure removed; Enter behaves as before | - |
+| # | Device and keyboard | Keys | Expected in the editor | Sent to STACK (raw, the request's `_ans1`) | STACK's validation | After Check and reload |
+|---|---|---|---|---|---|---|
+| a | Windows, German layout | `x`, AltGr+2; `x`, AltGr+3 | `x²`, `x³` as exponents | `x^2`, `x^3` | valid, shows x² / x³ | editor shows x² / x³, field `x^2` / `x^3` |
+| b | Linux, German XKB | `1+3`, AltGr+Komma, `x` | `1+3·x` | `1+3* x` | valid, 1+3·x | unchanged |
+| c | Linux, German XKB | `2`, AltGr+Shift+Komma, `3` | `2×3` | `2*3` | valid, 2·3 | unchanged |
+| d | Android, Gboard or AOSP | `x`, long press on `2` for `²`; long press for `½` | exponent; fraction | `x^2`; `(1)/(2)` | valid | unchanged |
+| e | macOS, German layout | Option+P | `π` | `pi` | valid, π | unchanged |
+| f | any OS with an East Asian IME | fullwidth `３＋ｘ` | `3+x` | `3+x` | valid | unchanged |
+| g | any | Backspace after each of the above, then Enter | one character or structure removed; Enter behaves as before | - | - | - |
+| h | Android, Gboard (word suggestions on) | in `SME Subscripts Quiz`, input with the option on: `x`, `1`, `+`, `y`, `1`, `2` | x₁+y₁₂ (#126) | `x_1+y_12` | valid | editor shows x₁+y₁₂, field `x_1+y_12` |
+| i | any OS with an IME (e.g. Japanese, Pinyin) | the same keys as h through the IME, committing each | x₁+y₁₂, no doubled character | `x_1+y_12` | valid | as h |
+| j | Android, Gboard | in a free-text answer (`SME Freetext Extract Quiz`), "Formula": `y=2x+1`, apply | `` `y=2x+1` `` in the answer | the answer text with `` `y=2x+1` `` | STACK's preview shows the formula; the hidden input of `lastexpr` holds `y=2x+1` | the answer as typed |
+
+The "sent" column is what this build writes for the characters (checked with the built
+`tex2max` on 15.12.2026); a different raw value is a finding, the row's result is then "fail" with
+the value seen in the browser's network tab (the quiz's `processattempt.php` request).
 
 | Row | Device / OS / browser | Result | Date, by |
 |---|---|---|---|
@@ -84,6 +91,9 @@ characters with `insertText`, which proves the editor's path but not a physical 
 | e | | | |
 | f | | | |
 | g | | | |
+| h | | | |
+| i | | | |
+| j | | | |
 
 ## 3. Where the result goes
 

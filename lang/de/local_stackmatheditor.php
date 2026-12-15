@@ -25,6 +25,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $string['aria_add_line'] = 'Zeile hinzufügen';
+$string['aria_add_line_below'] = 'Zeile darunter einfügen';
 $string['aria_add_row'] = 'Gleichungszeile hinzufügen';
 $string['aria_formula_input'] = 'Formeleingabe (visueller Editor)';
 $string['aria_remove_row'] = 'Gleichungszeile entfernen';
@@ -310,6 +311,8 @@ $string['integral_integrand_missing'] = 'Unvollständiges Integral: Der Integran
 $string['integral_limit_missing'] = 'Unvollständiges Integral: Bitte beide Grenzen angeben oder keine.';
 $string['integral_variable_composite'] = 'Integration nach einer zusammengesetzten Größe (d f(x)) wird nicht unterstützt. Bitte eine einzelne Variable wie dx oder dt verwenden.';
 $string['integral_variable_missing'] = 'Unvollständiges Integral: Die Integrationsvariable (dx) fehlt.';
+$string['lines_hint_equiv'] = 'Jede Zeile ist ein Umformungsschritt. Mit einer Klammer verbundene Zeilen bilden ein Gleichungssystem dieses Schritts.';
+$string['lines_hint_textarea'] = 'Jede Zeile ist ein eigener Eintrag der Antwortliste (eine Gleichung pro Zeile). Ein logisches „und“ steht innerhalb einer Zeile.';
 $string['matrix_cell_empty'] = 'Unvollständige Matrix: Jede Zelle braucht einen Wert, bevor die Antwort verwendet werden kann.';
 $string['nested_structure_unparsed'] = 'Dieser Ausdruck ist zu tief verschachtelt, um umgewandelt zu werden. Bitte vereinfachen.';
 $string['notstackquestion'] = 'Diese Frage ist keine STACK-Frage.';
@@ -382,6 +385,7 @@ $string['stacksubscripts_on'] = 'Indizes: STACK liest x_1 und x1 als dieselbe Va
 $string['stacksubscripts_on_singlechar'] = 'Indizes: STACK liest x_1 als x1 (consolidatesubscripts), mit einbuchstabigen Variablen aber ein getipptes x1 als x·1. Der Editor lässt getippte Zahlen deshalb auf der Grundlinie.';
 $string['subscripts_hint'] = 'In dieser Antwort liest STACK x_1 und x1 als dieselbe Variable. Eine direkt nach einer Variablen getippte Zahl wird zu ihrem Index; Strg+Z direkt danach stellt sie zurück auf die Grundlinie.';
 $string['subscripts_hint_singlechar'] = 'In dieser Antwort liest STACK x_1 als x1, ein getipptes x1 aber als x·1 (einbuchstabige Variablen). Für einen Index die Index-Schaltfläche verwenden.';
+$string['subscripts_hint_unknown'] = 'Die Index-Regel dieser Antwort ist auf dieser Seite nicht bekannt (nachträglich geladene Frage). Ziffern bleiben wie getippt; x1 und x_1 werden nicht verändert.';
 $string['tiny_cannotopen'] = 'Diese Formel kann nicht im Formeleditor geöffnet werden, ohne sie zu verändern ({$a}). Sie bleibt, wie sie ist.';
 $string['tiny_changed'] = 'Die Antwort wurde geändert, während der Formeleditor offen war. Die Formel wurde nicht übernommen.';
 $string['tiny_formula'] = 'Formel';

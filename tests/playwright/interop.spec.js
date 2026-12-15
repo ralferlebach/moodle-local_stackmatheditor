@@ -39,7 +39,8 @@
 
 const {test, expect} = require('@playwright/test');
 const {execFileSync} = require('child_process');
-const {env, loginAs, open, openPage, closeLeftovers, requireFixture, submitAllAndFinish} = require('./helpers');
+const AxeBuilder = require('@axe-core/playwright').default;
+const {env, loginAs, open, openPage, closePage, closeLeftovers, requireFixture, submitAllAndFinish} = require('./helpers');
 
 test.describe.configure({mode: 'serial', timeout: 300000});
 
@@ -1094,6 +1095,224 @@ test.describe('STACK widgets next to the editor (#102, #103, #104)', () => {
         });
         expect(runs.on.graded['2'], 'slot 2 graded the same').toEqual(runs.off.graded['2']);
     });
+
+    test('JSXGraph frames that go away after a drag: the editor keeps the value, works and sends (#103 AK12)',
+        async({browser}) => {
+            // The frame lifecycle: STACK's board frames are removed from the page after the student
+            // dragged a point (a script of the author, a policy or an extension that kills frames).
+            // The editor holds no reference into the frames, raises no error, keeps what the board
+            // wrote and goes on working; nothing is invented for the boards that never wrote. The
+            // blocked-library case above is the board that never starts.
+            requireFixture(test, Number(env('SME_INTEROP_JSX_CMID', '0')) > 0, 'SME Interop JSXGraph Quiz');
+            const supported = ['bp', 'bs', 'dp', 'dpr', 'dpd', 'p1', 'p2', 'poly', 'p1b', 'p2b', 'polyb'].map((n) => `1:${n}`);
+            const scenario = {
+                user: 'sme_jsx_csp',
+                cmid: env('SME_INTEROP_JSX_CMID'),
+                frames: 6,
+                slot: 1,
+                immediate: true,
+                // STACK-JS (stackjsvle.js) keeps the removed frames in its table and posts every
+                // later change of a bound input to them: "Cannot read properties of null (reading
+                // 'postMessage')" - with the editor off as well. STACK's error, not the editor's
+                // (finding in the completion matrix); nothing else is accepted.
+                blockedErrors: /^Cannot read properties of null \(reading 'postMessage'\)$/,
+                act: async(page, mode) => {
+                    const value = (n) => page.locator(`[name$=":1_${n}"]`).inputValue();
+                    await dragJsx(page, 0, 0, 40, -30);
+                    const dragged = await value('bp');
+                    expect(dragged).toMatch(/^\[-?[\d.]+,-?[\d.]+\]$/);
+                    await page.locator('#responseform iframe').evaluateAll((frames) => frames.forEach((f) => f.remove()));
+                    await expect(page.locator('#responseform iframe')).toHaveCount(0);
+                    await page.waitForTimeout(500);
+                    expect(await value('bp'), `the dragged value stays (${mode})`).toBe(dragged);
+                    if (mode === 'on') {
+                        expect(await editorLatex(page, '1:bp')).toMatch(/\d/);
+                    }
+                    await typeAlgebraic(page, mode, '1:bs', '-1.35');
+                    await page.waitForTimeout(800);
+                    return {dragged};
+                },
+            };
+            const runs = {off: await play(browser, scenario, 'off'), on: await play(browser, scenario, 'on')};
+            for (const mode of ['off', 'on']) {
+                const r = runs[mode];
+                expectContract(r, mode, supported);
+                expect(r.posted['1:bp'], `what the board wrote is sent (${mode})`).toBe(r.notes.dragged);
+                expect(r.posted['1:bs']).toBe('-1.35');
+                ['dp', 'dpr', 'dpd', 'poly', 'p1b', 'p2b', 'polyb'].forEach((n) => {
+                    expect(r.posted[`1:${n}`] || '', `${n} empty: its board never wrote (${mode})`).toBe('');
+                });
+            }
+            expect(runs.on.graded).toEqual(runs.off.graded);
+        });
+
+    test('JSXGraph with the keyboard and by touch (SIMULATION); the editor never takes the focus (#103 AK13)',
+        async({browser, browserName}) => {
+            // Keyboard: a keyboard user tabs into STACK's board frame to a point (JSXGraph's keyboard
+            // support is on in STACK 4.15; the point is made focusable as its author would) and
+            // moves it with the arrow keys; the bound field and the editor follow, the focus stays
+            // on the board.
+            // Touch: a drag by touch through Chromium's DevTools protocol (Input.dispatchTouchEvent) -
+            // a SIMULATION of a finger, no real touch screen; Firefox skips that step.
+            requireFixture(test, Number(env('SME_INTEROP_JSX_CMID', '0')) > 0, 'SME Interop JSXGraph Quiz');
+            const supported = ['bp', 'bs', 'dp', 'dpr', 'dpd', 'p1', 'p2', 'poly', 'p1b', 'p2b', 'polyb'].map((n) => `1:${n}`);
+            const scenario = {
+                user: 'sme_jsx_keys',
+                cmid: env('SME_INTEROP_JSX_CMID'),
+                frames: 6,
+                slot: 1,
+                act: async(page, mode) => {
+                    const notes = {};
+                    const value = (n) => page.locator(`[name$=":1_${n}"]`).inputValue();
+                    const {frame} = await widgetFrame(page, 0);
+                    await frame.waitForFunction(() => window.JXG && Object.keys(window.JXG.boards).length > 0, null,
+                        {timeout: 30000});
+                    notes.start = (await jsxPoints(page, 0))[0];
+                    const pointFocused = () => frame.evaluate(() => {
+                        const board = Object.values(window.JXG.boards)[0];
+                        const point = board.objectsList.find((o) => o.elType === 'point' && o.isDraggable);
+                        return !!point && document.activeElement === point.rendNode;
+                    });
+                    // JSXGraph (as STACK 4.15 ships it) gives a point tabindex -1: a keyboard user
+                    // reaches it only when the question's author makes it focusable - JSXGraph's
+                    // attribute tabindex: 0, which is what is set here, as the author's board code
+                    // would. (Finding: with STACK's defaults no point is reachable by Tab, with and
+                    // without the editor - STACK's and the author's, not the editor's.)
+                    notes.defaultTabindex = await frame.evaluate(() => {
+                        const board = Object.values(window.JXG.boards)[0];
+                        const point = board.objectsList.find((o) => o.elType === 'point' && o.isDraggable);
+                        const before = point.rendNode.getAttribute('tabindex');
+                        point.setAttribute({tabindex: 0});
+                        return before;
+                    });
+                    // Into the frame from the page, then Tab within the board up to its point.
+                    await page.locator('#responseform iframe').nth(0).focus();
+                    for (let i = 0; i < 20 && !(await pointFocused()); i++) {
+                        await page.keyboard.press('Tab');
+                    }
+                    notes.reached = await pointFocused();
+                    notes.focusInfo = await frame.evaluate(() => {
+                        const board = Object.values(window.JXG.boards)[0];
+                        const point = board.objectsList.find((o) => o.elType === 'point' && o.isDraggable);
+                        const a = document.activeElement;
+                        return {active: a ? a.tagName + '#' + a.id + '.' + a.getAttribute('class') : null,
+                            tabindex: point.rendNode.getAttribute('tabindex'), keyboard: JSON.stringify(board.attr.keyboard),
+                            focusables: document.querySelectorAll('[tabindex]').length};
+                    });
+                    for (const key of ['ArrowRight', 'ArrowRight', 'ArrowUp']) {
+                        await page.keyboard.press(key);
+                        await page.waitForTimeout(150);
+                    }
+                    await page.waitForTimeout(600);
+                    notes.moved = (await jsxPoints(page, 0))[0];
+                    notes.keyed = await value('bp');
+                    notes.keyLatex = mode === 'on' ? await editorLatex(page, '1:bp') : null;
+                    notes.focusOnBoard = await pointFocused();
+                    notes.focusInEditor = await page.evaluate(() => !!(document.activeElement
+                        && document.activeElement.closest('.sme-input-wrap')));
+                    // Touch (Chromium only): drag the slider of board 1 with a finger.
+                    if (browserName === 'chromium') {
+                        const cdp = await page.context().newCDPSession(page);
+                        const {frame: f1, box} = await widgetFrame(page, 1);
+                        await f1.waitForFunction(() => window.JXG && Object.keys(window.JXG.boards).length > 0, null,
+                            {timeout: 30000});
+                        const at = await f1.evaluate(() => {
+                            const board = Object.values(window.JXG.boards)[0];
+                            const o = board.objectsList.find((x) => ['slider', 'glider', 'point'].includes(x.elType) && x.isDraggable
+                                && x.visPropCalc && x.visPropCalc.visible);
+                            const rect = board.containerObj.getBoundingClientRect();
+                            return {x: rect.left + o.coords.scrCoords[1], y: rect.top + o.coords.scrCoords[2]};
+                        });
+                        const before = await jsxSlider(page, 1);
+                        const x = box.x + at.x;
+                        const y = box.y + at.y;
+                        await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x, y}]});
+                        for (let i = 1; i <= 8; i++) {
+                            await cdp.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [{x: x + i * 5, y}]});
+                        }
+                        await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+                        await page.waitForTimeout(800);
+                        notes.touchBefore = before;
+                        notes.touchAfter = await jsxSlider(page, 1);
+                        notes.touched = await value('bs');
+                        notes.touchFocusInEditor = await page.evaluate(() => !!(document.activeElement
+                            && document.activeElement.closest('.sme-input-wrap')));
+                        await cdp.detach();
+                    }
+                    return notes;
+                },
+            };
+            const runs = {off: await play(browser, scenario, 'off'), on: await play(browser, scenario, 'on')};
+            for (const mode of ['off', 'on']) {
+                const n = runs[mode].notes;
+                expectContract(runs[mode], mode, supported, rounded);
+                expect(n.defaultTabindex, `JSXGraph's default for a point (${mode})`).toBe('-1');
+                expect(n.reached, `Tab reaches the board's point (${mode}): ${JSON.stringify(n.focusInfo)}`).toBe(true);
+                expect(n.moved, `the arrow keys move the point (${mode})`).not.toEqual(n.start);
+                expect(n.keyed, `the bound field follows the keys (${mode})`).toMatch(/^\[-?[\d.]+,-?[\d.]+\]$/);
+                expect(n.focusOnBoard, `the focus stays on the board's point (${mode})`).toBe(true);
+                expect(n.focusInEditor, `no editor took the focus (${mode})`).toBe(false);
+                if (mode === 'on') {
+                    expect(n.keyLatex, 'the editor shows what the keys wrote').toMatch(/\d/);
+                }
+                if (browserName === 'chromium') {
+                    expect(n.touchAfter, `a touch drag moves the slider (${mode})`).not.toBe(n.touchBefore);
+                    expect(n.touched, `the slider's field follows the touch drag (${mode})`).not.toBe('');
+                    expect(n.touchFocusInEditor, `no editor took the focus on touch (${mode})`).toBe(false);
+                }
+            }
+            // The arrow keys move by fixed steps: the same point, the same field, on and off.
+            expect(runs.on.notes.keyed).toBe(runs.off.notes.keyed);
+            expect(runs.on.posted['1:bp']).toBe(runs.off.posted['1:bp']);
+        });
+
+    test('JSXGraph on a narrow touch screen: layout and accessibility of the editors next to the boards (#103 AK13)',
+        async({browser}, info) => {
+            // 390 px, touch: the editors next to STACK's boards stay inside their place in the question
+            // and add no horizontal scrolling (compared with the editor off), and axe (WCAG 2.1 AA) finds
+            // nothing on the editors of the bound inputs. The boards themselves are STACK's and
+            // JSXGraph's (F-103-K); the frames are not scanned.
+            requireFixture(test, Number(env('SME_INTEROP_JSX_CMID', '0')) > 0, 'SME Interop JSXGraph Quiz');
+            const widths = {};
+            for (const mode of ['off', 'on']) {
+                const previous = siteMode(MODES[mode]);
+                const page = await openPage(browser, {viewport: {width: 390, height: 844}, hasTouch: true, isMobile: true});
+                try {
+                    await loginAs(page, 'sme_jsx_keys', env('SME_USER_PASS'));
+                    await freshAttempt(page, env('SME_INTEROP_JSX_CMID'));
+                    await settled(page, mode, 6);
+                    widths[mode] = await page.evaluate(() => document.documentElement.scrollWidth);
+                    if (mode === 'on') {
+                        // The question's own layout (a table with 360 px boards) is wider than 390 px
+                        // with the editor off as well; what the editor answers for is its own box:
+                        // it stays inside the cell or block STACK put the input in.
+                        const overflow = await page.locator('.sme-input-wrap').evaluateAll((wraps) => wraps
+                            .filter((w) => {
+                                const box = w.parentElement.closest('td, p, div.formulation, .que .content');
+                                return box && w.getBoundingClientRect().right > box.getBoundingClientRect().right + 1;
+                            })
+                            .map((w) => w.nextElementSibling && w.nextElementSibling.name));
+                        expect(overflow, 'editors wider than their place in the question').toEqual([]);
+                        const scan = await new AxeBuilder({page}).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+                            .include('.sme-input-wrap').analyze();
+                        await info.attach('axe-jsx-editors', {body: JSON.stringify(scan.violations, null, 2),
+                            contentType: 'application/json'});
+                        expect(scan.violations.map((v) => v.id)).toEqual([]);
+                        // Every editor has an accessible name a screen reader announces.
+                        const unnamed = await page.locator('.sme-input-wrap [role="textbox"], .sme-input-wrap textarea')
+                            .evaluateAll((els) => els.filter((e) => !(e.getAttribute('aria-label')
+                                || e.getAttribute('aria-labelledby') || e.closest('[aria-label]'))).length);
+                        expect(unnamed, 'editors without an accessible name').toBe(0);
+                    }
+                } finally {
+                    siteMode(previous);
+                    await closePage(page);
+                }
+            }
+            // The editor adds no horizontal scrolling to the page (the page is as wide as without it).
+            info.annotations.push({type: 'scrollWidth', description: JSON.stringify(widths)});
+            expect(widths.on).toBeLessThanOrEqual(widths.off + 1);
+        });
 
     test('JSXGraph: one input bound to a point, a slider and a point (bind_list_of, mixed)', async({browser}) => {
         // #103 AK05: STACK's own bind_list_of with a mixed, flat list. Real drags of the two points

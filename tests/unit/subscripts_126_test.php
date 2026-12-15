@@ -184,14 +184,14 @@ final class subscripts_126_test extends \advanced_testcase {
     }
 
     /**
-     * Where STACK reads x1 like x_1: option on and insertstars 0, 1, 3 or 4 only.
+     * Where STACK reads x1 like x_1: option on and insertstars 0, 1, 3, 4 or 6 only.
      *
      * @return void
      */
     public function test_equivalent_insertstars_values(): void {
         foreach (range(0, 7) as $stars) {
             $this->assertSame(
-                in_array($stars, [0, 1, 3, 4], true),
+                in_array($stars, [0, 1, 3, 4, 6], true),
                 stack_inputs::subscripts_equivalent(true, $stars),
                 "insertstars $stars"
             );

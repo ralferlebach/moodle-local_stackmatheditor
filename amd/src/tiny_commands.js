@@ -119,6 +119,42 @@ const replaceFormula = (editor, existing, result) => {
     });
 };
 
+/** Counter for the identities of new formula objects. */
+let inserted = 0;
+
+/**
+ * Put the caret right after a new formula object, as after typed text.
+ *
+ * TinyMCE leaves an inserted non-editable object selected; typing would then replace it (or be
+ * lost) and the next formula button would open that object instead of a new one. After a display
+ * formula the caret goes to the start of the next paragraph, an empty one if there is none.
+ *
+ * @param {TinyMCE} editor Editor.
+ * @param {Element|null} node The new object.
+ */
+const caretAfter = (editor, node) => {
+    if (!node || !node.parentNode) {
+        return;
+    }
+    const rng = editor.dom.createRng();
+    if (node.tagName.toLowerCase() === 'div') {
+        let next = node.nextSibling;
+        while (next && next.nodeType === 1 && next.getAttribute('data-mce-bogus')) {
+            next = next.nextSibling;
+        }
+        if (!next || next.nodeType !== 1 || next.tagName.toLowerCase() !== 'p') {
+            const p = editor.dom.create('p', {}, '<br data-mce-bogus="1">');
+            node.parentNode.insertBefore(p, node.nextSibling);
+            next = p;
+        }
+        rng.setStart(next, 0);
+    } else {
+        rng.setStartAfter(node);
+    }
+    rng.collapse(true);
+    editor.selection.setRng(rng);
+};
+
 /**
  * Is the editor still there to receive a result?
  *
@@ -171,8 +207,13 @@ const apply = (editor, opened, result, strings) => {
         if (opened.bookmark) {
             editor.selection.moveToBookmark(opened.bookmark);
         }
+        const id = 'sme-n' + Date.now().toString(36) + '-' + (++inserted);
         editor.undoManager.transact(() => {
-            editor.insertContent(Markdown.formulaHtml(result.kind, result.source));
+            editor.insertContent(Markdown.formulaHtml(result.kind, result.source, id));
+            // Not formulaById(): TinyMCE keeps a copy of a selected object in its off-screen
+            // selection container, with the same identity.
+            caretAfter(editor, Array.prototype.filter.call(editor.getBody().querySelectorAll('.' + formulaClass),
+                (el) => el.getAttribute('data-sme-id') === id && !el.closest('[data-mce-bogus]'))[0] || null);
         });
     }
     editor.nodeChanged();

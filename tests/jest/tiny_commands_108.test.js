@@ -81,11 +81,22 @@ function editor(md) {
                 return null;
             },
             remove: (node) => node.remove(),
+            createRng: () => document.createRange(),
+            create: (tag, attrs, html) => {
+                const el = document.createElement(tag);
+                el.innerHTML = html;
+                return el;
+            },
         },
         selection: {
-            getNode: () => selected || body,
+            getNode: () => selected || (ed.range ? ed.range.startContainer : body),
             select: (node) => {
                 selected = node;
+                ed.range = null;
+            },
+            setRng: (rng) => {
+                selected = null;
+                ed.range = rng;
             },
             collapse: () => undefined,
             getBookmark: () => ({at: 'end'}),
@@ -197,6 +208,36 @@ describe('tiny_commands: a dialog result goes to the document it was opened for'
         d.reject(err);
         await done;
         expect(ed.notices).toEqual([]);
+    });
+
+    test('after a new formula the caret is behind it: typing and the next button make something new', async() => {
+        const ed = editor('a');
+        let done = Commands.openFormula(ed, 'am-block', strings);
+        d.resolve({kind: 'am-block', source: 'y=2x+1'});
+        await done;
+        // A display formula: the caret is at the start of an (empty) paragraph after it.
+        const block = ed.getBody().querySelector('div.sme-formula');
+        expect(ed.range.collapsed).toBe(true);
+        expect(ed.range.startContainer).toBe(block.nextSibling);
+        expect(block.nextSibling.tagName).toBe('P');
+        // The next button opens a new formula, not the one just written.
+        done = Commands.openFormula(ed, 'am-block', strings);
+        expect(d.specs[d.specs.length - 1].source).toBe('');
+        d.resolve(null);
+        await done;
+
+        // An inline formula: the caret right after it, in its paragraph.
+        const ed2 = editor('b');
+        done = Commands.openFormula(ed2, 'am-inline', strings);
+        d.resolve({kind: 'am-inline', source: 'x^2'});
+        await done;
+        const span = ed2.getBody().querySelector('span.sme-formula');
+        expect(ed2.range.startContainer).toBe(span.parentNode);
+        expect(ed2.range.startOffset).toBe(Array.prototype.indexOf.call(span.parentNode.childNodes, span) + 1);
+        done = Commands.openFormula(ed2, 'am-inline', strings);
+        expect(d.specs[d.specs.length - 1].source).toBe('');
+        d.resolve(null);
+        await done;
     });
 
     test('a formula that cannot be opened stays, with the reason', async() => {

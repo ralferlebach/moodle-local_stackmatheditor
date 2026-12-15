@@ -65,7 +65,13 @@ behaviour is not claimed by PHPUnit.
 
 `mod_geogebra` 3.7.6 (#102 AK07): `tests/playwright/plugins/geogebra-activity.spec.js` on a real
 activity, Moodle 4.5 and 5.3, editor on and off - save without submitting, come back, submit,
-stored attempt and grade the same.
+stored attempt and grade the same. Since build 2026121500 twice: an activity with its own `.ggb`
+file and one with an external GeoGebra material by its id (`RHYH3UQ8`, GeoGebra's public example
+material), both with GeoGebra's runtime from geogebra.org; every request to geogebra.org and its
+status is recorded with the test, and the test fails unless the runtime came from there. The
+gradebook holds the grade the attempt stored. Finding (mod_geogebra, editor on and off alike):
+the activity's grade item has the maximum 100, mod_geogebra writes the applet's number as it is
+(0.75 for 75 %) - its own scale, not the editor's.
 
 Write authority (#102 AK05): a field belongs to whoever wrote it last. A widget (GeoGebra `watch`,
 JSXGraph binding, STACK-JS) writes the field and fires its event; the editor adopts that value and
@@ -116,6 +122,20 @@ specification: what the board writes, how it is graded and how it stays accessib
 
 ## Limits
 
+* Textarea inputs (#127): STACK makes every line one list element, and question code such as
+  `lgs_tomat` reads that list. The editor writes one line per row and never joins rows; a line an
+  earlier version stored as `(e1) nounand (e2)` is shown as one row and saved back as stored while
+  it is not edited (one list element, so `lgs_tomat` still says false for it - the stored answer
+  is the student's, the editor does not rewrite it). Tested with a copy of the LGS question
+  (`tests/fixtures/stack_lgs_127.xml`): `lgs_textarea_127_cas_test.php` (STACK validation and PRT
+  with the editor on and off), `lgs.spec.js` (keyboard, legacy line, equivalence steps, review).
+* Systems in a one-line algebraic input are still joined `(e1) nounand (e2)` with spaces (and
+  `nounor` solution sets likewise). In an input with insert stars 0 - 2, STACK refuses such a
+  line as "Illegal spaces" when a later part has an implied product, exactly as it refuses the
+  same text typed without the editor. #127 changed only textarea and equivalence inputs; whether
+  the algebraic join loses its spaces too is an owner decision (finding F-127-A in the
+  completion matrix).
+
 * `bind_list_of` takes a flat list of points and sliders (STACK 4.15,
   `corsscripts/stackjsxgraph.js`: every element that is not a slider is serialised as a point). A
   nested list (`[A, [B, C]]`) is not a STACK binding; an author who needs one writes a
@@ -123,8 +143,24 @@ specification: what the board writes, how it is graded and how it stays accessib
   sent unchanged). This is STACK's boundary, not the editor's (#103 AK05).
 * JSXGraph keyboard and touch (#103 AK13): the boards live in STACK's sandboxed frames, which own
   their keyboard and pointer events; the editor neither listens there nor takes the focus during a
-  drag (tested: "JSXGraph slider and focus"). Keyboard moves of board objects (JSXGraph's
-  `keyboard` board option) and touch drags were not run as browser tests in 1.4.
+  drag (tested: "JSXGraph slider and focus"). Since build 2026121500 `interop.spec.js` runs a
+  keyboard user who tabs into the board and moves a point with the arrow keys, and a touch drag of
+  a slider (Chromium's DevTools protocol, a SIMULATION of a finger), with the editor on and off:
+  the bound field and the editor follow, no editor takes the focus, the stored and graded values
+  are the same. Finding: JSXGraph as STACK 4.15 ships it gives points `tabindex -1`; a keyboard
+  user reaches a point only when the author sets JSXGraph's `tabindex: 0` (the test does that, as
+  an author would). That is STACK's and the author's default, with and without the editor.
+* Narrow touch screens (#103 AK13): on 390 px with touch, the editors next to the boards stay
+  inside their place in the question (the question's own table with 360 px boards is wider than
+  the screen with the editor off as well), add no horizontal scrolling, have accessible names,
+  and axe (WCAG 2.1 AA) finds nothing on them (`interop.spec.js`, build 2026121501).
+* Frame lifecycle (#103 AK12): board frames removed after a drag - the editor keeps what the
+  board wrote, works and sends, on = off. STACK-JS (`stackjsvle.js`) then posts later changes of
+  the bound input to the removed frames and logs "Cannot read properties of null (reading
+  'postMessage')" with the editor off as well - STACK's error. A board whose scripts never load
+  (blocked library) is the other end of the lifecycle. A page Content-Security-Policy with
+  `frame-src 'none'` does not stop STACK's boards: they are `srcdoc` frames, which `frame-src`
+  does not govern (tried in build 2026121500).
 
 * Firefox: the GeoGebra scenarios of `interop.spec.js` and the mod_geogebra activity (`plugins/geogebra-activity.spec.js`) ran locally in Firefox 155 (Playwright's build) on Moodle 4.5 and 5.3 (build 2026120801, `SME_BROWSER=firefox`); CI runs Chromium. Firefox reports a script load aborted by leaving the page as an error of that page; `collectErrors()` keeps those apart.
 * `mod_geogebra` runs locally on both versions (above); it is not part of the CI matrix (an

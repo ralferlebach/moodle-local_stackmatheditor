@@ -89,12 +89,13 @@ class stack_inputs {
      * insertstars values under which STACK reads a typed x1 as the same atom as x_1 (#126).
      *
      * With consolidatesubscripts on, STACK turns x_1 into x1 in every mode. In the modes that
-     * assume single-character variables (2 and 5) it reads a typed x1 as x*1, so drawing it as
+     * assume single-character variables (2, 5 and 7) it reads a typed x1 as x*1, so drawing it as
      * x_1 would change what STACK evaluates; there the editor leaves typed digits alone. Measured
-     * with STACK's own validation on 4.15 and 4.12 (tests/unit/subscripts_126_test.php); 6 and 7
-     * (spaces for functions) were not shown to be equivalent and are left alone as well.
+     * with STACK's own validation on 4.15 (tests/unit/subscripts_126_cas_test.php over 0-7 and
+     * Nachweis 126/seq_probe_m45.json): 0, 1, 3, 4 and 6 read x1, x12, x1y and a1b2 alike in both
+     * spellings.
      */
-    public const SUBSCRIPT_SAFE_INSERTSTARS = [0, 1, 3, 4];
+    public const SUBSCRIPT_SAFE_INSERTSTARS = [0, 1, 3, 4, 6];
 
     /**
      * STACK's consolidatesubscripts option and insertstars value for every input of some questions.

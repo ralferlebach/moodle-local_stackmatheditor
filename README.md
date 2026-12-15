@@ -251,6 +251,16 @@ Function names (sqrt, sin, log, …), constants and Greek letter names are never
   several signs are coupled (exactly two alternatives).
 * **Equation systems** join their rows with `nounand`. STACK assesses each part of a `nounor` /
   `nounand` structure separately.
+* **Lines of a textarea input are a list** (#127). STACK makes every line of a textarea input one
+  element of a list, and a question such as an LGS question reads that list (one equation or one
+  matrix per element). The editor therefore writes one line per row and never joins rows: two
+  equations are two lines, made with Enter or the row "+" ("Add line below"). A line stored as
+  `(e1) nounand (e2)` (written by earlier versions) is shown as one row `(e1) ∧ (e2)` and, while
+  that row is not edited, saved back exactly as stored. In an equivalence-reasoning input a row
+  is one step, and a system in a step is joined without spaces, `(e1)nounand(e2)`: with spaces
+  STACK refuses the step as "Illegal spaces" as soon as a later part has an implied product
+  (`3x_2`), the same verdict it gives to that text typed without the editor. The editor says which
+  of the two rules (list or steps) applies to the input.
 * **Logic buttons** write `and` / `or` / `not` / `implies` – STACK judges the statement as a whole.
   `⇐` becomes a swapped implication, `⇔` the conjunction of both implications.
 * **Set theory** uses STACK's functions: `x ∈ A ∪ B` → `elementp(x,union(A,B))`; ⊆ → `subsetp`,
@@ -293,9 +303,14 @@ Function names (sqrt, sin, log, …), constants and Greek letter names are never
   or missing, `x1` stays on the line and `x_1` is an index, as STACK reads them. The
   configuration page shows the option per input (read-only), and the editor tells screen-reader
   users which rule applies. Where the input also uses single-character variables (insert stars
-  2 or 5), STACK reads a typed `x1` as `x*1`; there the editor leaves typed digits on the line
-  and says so. The optional toolbar group *Variable decorations* (off by default) has an index
-  button xₙ.
+  2, 5 or 7), STACK reads a typed `x1` as `x*1`; there the editor leaves typed digits on the line
+  and says so. A letter, `(`, `_`, `.` or `'` right after a fresh index puts its digits back on the
+  line (`x1y`, `a1b2`, `f1(x)` stay as typed - STACK's own reading); an operator continues after
+  the index. Text an input method or a soft keyboard commits follows the same rules (once per
+  commit; pasted text is left as it is). The rule is bound to the attempt the page was rendered
+  for: an input the page did not render (a question replaced over AJAX, another attempt) gets no
+  automatic index and a hint that the rule is unknown there. The optional toolbar group
+  *Variable decorations* (off by default) has an index button xₙ.
 
 ### Pitfalls
 

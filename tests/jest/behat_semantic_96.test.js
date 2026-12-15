@@ -219,6 +219,32 @@ describe.each(FEATURES)('#96 removed scenarios of %s', (feature) => {
         });
     });
 
+    test('every browser-only instance names Playwright tests that exist, by file and title', () => {
+        const PW = path.join(ROOT, 'tests', 'playwright');
+        results.filter((r) => r.browser !== null).forEach(({inst}) => {
+            const row = rows.find((r) => r.line === inst.line);
+            const refs = [];
+            const re = /Playwright `([^`]+)` ((?:"(?:[^"\\]|\\.)*"(?:, )?)+|\(same title\)|\(each example\))?/g;
+            let m;
+            while ((m = re.exec(row.covered)) !== null) {
+                const file = path.join(PW, m[1]);
+                expect([inst.title, m[1], fs.existsSync(file)]).toEqual([inst.title, m[1], true]);
+                const source = fs.readFileSync(file, 'utf8').replace(/\\(["'])/g, '$1');
+                const titles = m[2] && m[2] !== '(same title)' && m[2] !== '(each example)'
+                    ? m[2].match(/"(?:[^"\\]|\\.)*"/g).map((t) => t.slice(1, -1).replace(/\\"/g, '"'))
+                    : [inst.title];
+                titles.forEach((title) => {
+                    // A title may be shortened with "…" in the table; every piece must be in the spec.
+                    title.split('…').map((piece) => piece.trim()).filter(Boolean).forEach((piece) => {
+                        refs.push(piece);
+                        expect([inst.title, m[1], piece, source.includes(piece)]).toEqual([inst.title, m[1], piece, true]);
+                    });
+                });
+            }
+            expect([inst.title, refs.length > 0]).toEqual([inst.title, true]);
+        });
+    });
+
     test('the split is recorded (re-executed + browser = all)', () => {
         const executed = results.filter((r) => r.browser === null).length;
         const browser = results.length - executed;
@@ -278,5 +304,84 @@ describe('#96 the re-execution is not vacuous', () => {
     test('an unknown step is never treated as passed', () => {
         expect(execute({title: 'probe', example: '', steps: [{keyword: 'When', text: 'I press the keys "x" into the MathQuill field for "ans1"'}]}).browser)
             .toMatch(/press the keys/);
+    });
+});
+
+describe('#96 every reference of the mapping table resolves (all five removed features)', () => {
+    const ALL = ['tex2max_conversion.feature', 'editor_rendering.feature', 'multiline_editor.feature',
+        'configure_toolbar.feature', 'cas_contract.feature'];
+    const read = (file) => fs.readFileSync(file, 'utf8');
+    const find = (dir, name) => {
+        for (const entry of fs.readdirSync(dir, {withFileTypes: true})) {
+            if (entry.name === 'node_modules') {
+                continue;
+            }
+            const full = path.join(dir, entry.name);
+            if (entry.isDirectory()) {
+                const hit = find(full, name);
+                if (hit) {
+                    return hit;
+                }
+            } else if (entry.name === name) {
+                return full;
+            }
+        }
+        return null;
+    };
+
+    test.each(ALL)('%s: PHPUnit tests, Behat scenarios and Playwright files named in the table exist', (feature) => {
+        const rows = mapping(feature);
+        expect(rows.length).toBeGreaterThan(0);
+        let resolved = 0;
+        rows.forEach((row) => {
+            const before = resolved;
+            // PHPUnit `file.php::test_a`, `test_b`: the file and every named test method.
+            const php = /PHPUnit `([a-z0-9_]+\.php)(?:::(test_[a-z0-9_]+))?`((?:, `test_[a-z0-9_]+`)*)/g;
+            let m;
+            while ((m = php.exec(row.covered)) !== null) {
+                const file = find(path.join(ROOT, 'tests'), m[1]);
+                expect([row.n, m[1], !!file]).toEqual([row.n, m[1], true]);
+                const methods = [m[2]].concat((m[3].match(/test_[a-z0-9_]+/g) || [])).filter(Boolean);
+                methods.forEach((method) => {
+                    expect([row.n, m[1], method, new RegExp(`function ${method}\\(`).test(read(file))])
+                        .toEqual([row.n, m[1], method, true]);
+                    resolved++;
+                });
+                resolved++;
+            }
+            // Behat `x.feature` "Scenario title": the kept scenario exists.
+            const behat = /Behat `([a-z0-9_]+\.feature)` "([^"]+)"/g;
+            while ((m = behat.exec(row.covered)) !== null) {
+                const file = path.join(ROOT, 'tests', 'behat', m[1]);
+                expect([row.n, m[1], fs.existsSync(file) && read(file).includes(m[2])]).toEqual([row.n, m[1], true]);
+                resolved++;
+            }
+            // Playwright `x.spec.js`: the file exists (titles: see the browser-only test above).
+            const pw = /Playwright `([^`]+\.spec\.js)`|\(([a-z0-9_-]+\.spec\.js)\)/g;
+            while ((m = pw.exec(row.covered + ' ' + row.review)) !== null) {
+                const name = m[1] || m[2];
+                expect([row.n, name, fs.existsSync(path.join(ROOT, 'tests', 'playwright', name))]).toEqual([row.n, name, true]);
+                resolved++;
+            }
+            // Jest `x.test.js`: the file exists.
+            const jest = /Jest `([a-z0-9_]+\.test\.js)`/g;
+            while ((m = jest.exec(row.covered)) !== null) {
+                expect([row.n, m[1], fs.existsSync(path.join(ROOT, 'tests', 'jest', m[1]))]).toEqual([row.n, m[1], true]);
+                resolved++;
+            }
+            // Contracts of math_contracts.json.
+            const contract = /Contract `([a-z0-9-]+)`/g;
+            const ids = (() => {
+                const c = require('../fixtures/math_contracts.json');
+                return (Array.isArray(c) ? c : c.contracts).map((x) => x.id);
+            })();
+            while ((m = contract.exec(row.covered)) !== null) {
+                expect([row.n, m[1], ids.includes(m[1])]).toEqual([row.n, m[1], true]);
+                resolved++;
+            }
+            // Every row names at least one test that exists.
+            expect([row.n, resolved > before]).toEqual([row.n, true]);
+        });
+        expect(resolved).toBeGreaterThanOrEqual(rows.length);
     });
 });

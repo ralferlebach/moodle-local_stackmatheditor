@@ -302,7 +302,11 @@ test.describe('#126 indices and consolidatesubscripts', () => {
             document.querySelector('.que').replaceWith(document.importNode(doc.querySelector('.que'), true));
         });
         await ready(page);
-        expect(await indices(page, 'ans1')).toBe(2);
+        // A fragment swapped in after the page was built may hold another question: its index
+        // rule is unknown on this page, so the editor treats it as "off" and says so - drawn as
+        // written, the stored text untouched (#126: no rule from an unverified fragment).
+        expect(await indices(page, 'ans1')).toBe(0);
+        await expect(page.locator(editorOf('ans1') + ' .sme-mq-container')).toHaveAttribute('data-sme-subscripts', 'unknown');
         await expect(page.locator(field('ans1'))).toHaveValue('x1+y12');
 
         // Check without a change sends the stored text, not the drawing.
@@ -323,6 +327,49 @@ test.describe('#126 indices and consolidatesubscripts', () => {
         await typeInto(page, 'ans1', 'f1(x)');
         expect(await indices(page, 'ans1')).toBe(0);
         await expect(page.locator(field('ans1'))).not.toHaveValue(/f_1/);
+    });
+
+    // SIMULATION (labelled as such in the evidence): Chromium's DevTools protocol commits text the way
+    // an input method or a soft keyboard does - Input.insertText sends no key event, only the text;
+    // Input.imeSetComposition runs a composition before it. No real IME or touch keyboard is driven.
+    test('SIMULATION input method / soft keyboard: committed digits follow the same rules', async({browserName}) => {
+        test.skip(browserName !== 'chromium', 'the DevTools protocol is Chromium\'s');
+        await freshAttempt(page, 'SME_SUBSCRIPTS_CMID');
+        const cdp = await page.context().newCDPSession(page);
+        const commit = async(text, compose) => {
+            if (compose) {
+                await cdp.send('Input.imeSetComposition', {text, selectionStart: text.length, selectionEnd: text.length});
+            }
+            await cdp.send('Input.insertText', {text});
+            await page.waitForTimeout(150);
+        };
+        await typeInto(page, 'ans1', '');
+        for (const text of ['x', '1', '+', 'y', '1', '2']) {
+            await commit(text, false);
+        }
+        expect(await indices(page, 'ans1')).toBe(2);
+        await expect(page.locator(field('ans1'))).toHaveValue('x_1+y_12');
+
+        // A composition: a letter after the digit puts it back on the line - a1b, as typed with keys.
+        await typeInto(page, 'ans1', '');
+        await commit('a', true);
+        await commit('1', true);
+        await commit('b', true);
+        await expect(page.locator(field('ans1'))).toHaveValue('a1b');
+        expect(await indices(page, 'ans1')).toBe(0);
+
+        // A function name keeps its digits; the input without the option never gets an index.
+        await typeInto(page, 'ans1', '');
+        for (const text of ['f', '1', '(', 'x']) {
+            await commit(text, false);
+        }
+        await expect(page.locator(field('ans1'))).not.toHaveValue(/f_1/);
+        await typeInto(page, 'ans2', '');
+        await commit('x', false);
+        await commit('1', false);
+        expect(await indices(page, 'ans2')).toBe(0);
+        await expect(page.locator(field('ans2'))).toHaveValue('x1');
+        await cdp.detach();
     });
 
     test('read-only review stays STACK\'s own (#112) and changes nothing', async() => {

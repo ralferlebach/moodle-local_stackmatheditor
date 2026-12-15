@@ -236,6 +236,16 @@ $users['sme_tiny_plain'] = 'student';
 // Issue #126: own accounts, so that the index cases start from their own attempts.
 $users['sme_subscripts_student'] = 'student';
 $users['sme_subscripts_toolbar'] = 'student';
+$users['sme_lgs_student'] = 'student';
+// Issues #107/#108: STACK's extractors, Try again, Redo and the input-method simulation.
+$users['sme_extract_text'] = 'student';
+$users['sme_extract_tiny'] = 'student';
+$users['sme_extract_off'] = 'student';
+// Issue #103 AK12/AK13: JSXGraph under a CSP that refuses frames, and with keyboard and touch.
+$users['sme_jsx_csp'] = 'student';
+$users['sme_jsx_keys'] = 'student';
+// Issue #96: the frozen Behat scenarios (their "student1").
+$users['sme_frozen_student'] = 'student';
 foreach ($users as $username => $role) {
     $user = $DB->get_record('user', ['username' => $username]);
     if (!$user) {
@@ -352,6 +362,35 @@ if ($freetextmulticm) {
     $DB->delete_records('local_stackmatheditor', ['cmid' => $freetextmulticm]);
 }
 
+// Issues #107/#108: four of STACK's extractors (lastexpr, lastregexremainder, lastregexmatch,
+// laststringremainderwhitespace) fill hidden algebraic inputs from a Markdown answer with formula
+// regions; four PRTs grade them. Two such questions on one page (several slots), interactive
+// behaviour with three tries (Try again) and "Redo question" (a new question in the same slot).
+// One quiz for each editor mode: plain textarea with the bar, Moodle's text editor.
+foreach (['SME Freetext Extract Quiz' => 'text', 'SME Freetext Extract Tiny Quiz' => null] as $extractname => $mode) {
+    $extractcm = local_stackmatheditor_seed_optional_quiz(
+        $gen,
+        $course,
+        $category,
+        $extractname,
+        ['stack_freetext_extract.xml', 'stack_freetext_extract.xml']
+    );
+    if ($extractcm) {
+        $extractquiz = $DB->get_record('course_modules', ['id' => $extractcm], 'instance', MUST_EXIST)->instance;
+        $DB->update_record('quiz', (object) ['id' => $extractquiz, 'preferredbehaviour' => 'interactive',
+            'canredoquestions' => 1]);
+        $DB->delete_records('local_stackmatheditor', ['cmid' => $extractcm]);
+        if ($mode) {
+            \local_stackmatheditor\config_manager::save_quiz_default($extractcm, ['_freetextEditor' => $mode]);
+        }
+    }
+    if ($mode) {
+        $freetextextractcm = $extractcm;
+    } else {
+        $freetextextracttinycm = $extractcm;
+    }
+}
+
 // Issues #100 / #101: what the student sees is what is submitted. Two algebraic inputs (several
 // inputs stay independent), a STACK equiv input with a prescribed first line (firstline,
 // mustverify) for the four-line chain 1+2*3^3, 1+2*27, 1+54, 55, and a textarea input.
@@ -414,6 +453,15 @@ $subscriptscm = local_stackmatheditor_seed_optional_quiz(
     $category,
     'SME Subscripts Quiz',
     ['stack_subscripts.xml']
+);
+// Issue #127: LGS-01 a) (textarea answers are STACK lists; tests/fixtures/stack_lgs_127.xml) in slot 1, an
+// equation system per step of an equivalence chain in slot 2.
+$lgscm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME LGS Quiz',
+    ['stack_lgs_127.xml', 'stack_equiv_lgs_127.xml']
 );
 $subscriptstoolbarcm = local_stackmatheditor_seed_optional_quiz(
     $gen,
@@ -525,6 +573,26 @@ fwrite(STDERR, sprintf(
     microtime(true) - $started
 ));
 
+// Issue #96: the removed Behat features' own browser scenarios, executed from the frozen feature
+// files (behat_frozen_96.spec.js). Their "Math Quiz" had one algebraic question; so has this one.
+$frozencm = local_stackmatheditor_seed_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Frozen Behat Quiz',
+    ['stack_algebraic.xml']
+);
+$frozenqbe = (int) $DB->get_field_sql(
+    "SELECT qr.questionbankentryid
+       FROM {quiz_slots} qs
+       JOIN {question_references} qr ON qr.itemid = qs.id
+            AND qr.component = 'mod_quiz' AND qr.questionarea = 'slot'
+      WHERE qs.quizid = :quizid AND qs.slot = 1",
+    ['quizid' => get_coursemodule_from_id('quiz', $frozencm, 0, false, MUST_EXIST)->instance]
+);
+// Each run starts from the site setting alone (a question disabled by an earlier run is not).
+$DB->delete_records('local_stackmatheditor', ['cmid' => $frozencm]);
+
 // Question bank entry ids of the settings quiz, in slot order (question-level configuration).
 $qbeids = $DB->get_fieldset_sql(
     "SELECT qr.questionbankentryid
@@ -592,6 +660,8 @@ $exports = [
     'SME_FREETEXT_CMID' => $freetextcm,
     'SME_FREETEXT_TINY_CMID' => $freetexttinycm,
     'SME_FREETEXT_MULTI_CMID' => $freetextmulticm,
+    'SME_FREETEXT_EXTRACT_CMID' => $freetextextractcm,
+    'SME_FREETEXT_EXTRACT_TINY_CMID' => $freetextextracttinycm,
     // Moodle's TinyMCE enabled on the site (#108): the formatted editor needs it, nothing else -
     // the TinyMCE component is part of this plugin.
     'SME_TINY_ENABLED' => array_key_exists('tiny', editors_get_enabled()) ? 1 : 0,
@@ -605,6 +675,9 @@ $exports = [
     'SME_INTEROP_JSX_LIST_CMID' => $interopjsxlistcm,
     'SME_INTEROP_GOODIES_CMID' => $interopgoodiescm,
     'SME_SUBSCRIPTS_CMID' => $subscriptscm,
+    'SME_LGS_CMID' => $lgscm,
+    'SME_FROZEN_CMID' => $frozencm,
+    'SME_FROZEN_QBE' => $frozenqbe,
     'SME_SUBSCRIPTS_TOOLBAR_CMID' => $subscriptstoolbarcm,
     'SME_USER_PASS' => $password,
     'SME_STUDENTS' => $students,

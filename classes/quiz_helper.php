@@ -624,6 +624,8 @@ class quiz_helper {
             return $result;
         }
 
+        // The question usage the page renders: field names carry it (q<usage>:<slot>_<input>).
+        $result['usage'] = (int) $attempt->uniqueid;
         $qas = $DB->get_records(
             'question_attempts',
             ['questionusageid' => $attempt->uniqueid],

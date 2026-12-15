@@ -234,21 +234,21 @@ test.describe('multi-line editor for STACK textarea inputs (#96)', () => {
     });
 
     /**
-     * Turn row 1 into the system x+y=3, x-y=1 with the row's own "+" button.
+     * Two equations with the row's own "+" button: in a textarea it opens the next line, the
+     * next entry of STACK's list - not an equation system in one line (#127).
      *
      * @param {import('@playwright/test').Page} page Student page.
      * @returns {Promise<void>}
      */
-    async function buildSystem(page) {
+    async function twoEquations(page) {
         await focusRow(page, 1);
         await page.keyboard.type('x+y=3');
-        await expectState(page, 'typed the first relation', 1, 'x+y=3');
-        // The row's "+" copies the current relation into a new sub-row and puts the cursor there.
+        await expectState(page, 'typed the first equation', 1, 'x+y=3');
         await page.locator(QUESTION).first().locator('.sme-equiv-row').first().locator('.sme-equiv-subadd').click();
-        await expectState(page, 'sub-row added', 1, '(x+y=3) nounand (x+y=3)');
-        await page.keyboard.press('Control+a');
+        await expectState(page, 'row "+" opened the next line', 2, 'x+y=3|');
+        await expect(page.locator(QUESTION).first().locator('.sme-equiv-system-brace')).toHaveCount(0);
         await page.keyboard.type('x-y=1');
-        await expectState(page, 'second relation typed', 1, '(x+y=3) nounand (x-y=1)');
+        await expectState(page, 'second equation typed in its own line', 2, 'x+y=3|x-y=1');
     }
 
     /**
@@ -273,33 +273,33 @@ test.describe('multi-line editor for STACK textarea inputs (#96)', () => {
         await expectState(page, 'typed "b" into the new line', 2, 'a|b');
     });
 
-    test('a system row is added, edited, and removed when its sub-row is emptied (#41)', async() => {
+    test('the row "+" opens the next line, and an emptied line goes with Backspace (#127, #41)', async() => {
         const page = student;
-        await buildSystem(page);
-        const rows = page.locator(QUESTION).first().locator('.sme-equiv-row').first().locator('.sme-equiv-line');
-        await expect(rows).toHaveCount(2);
+        await twoEquations(page);
+        await expect(page.locator(QUESTION).first().locator('.sme-equiv-row')).toHaveCount(2);
 
-        // Emptying the second sub-row removes it; the system is a single relation again.
+        // Emptying the second line leaves an empty line; Backspace in it removes the line.
         for (let i = 0; i < 'x-y=1'.length; i += 1) {
             await page.keyboard.press('Backspace');
         }
-        await expectState(page, 'second sub-row emptied', 1, 'x+y=3');
-        await expect(rows).toHaveCount(1);
+        await expectState(page, 'second line emptied', 2, 'x+y=3|');
+        await page.keyboard.press('Backspace');
+        await expectState(page, 'empty line removed', 1, 'x+y=3');
     });
 
-    test('empty lines next to a system leave the system as it is (#41)', async() => {
+    test('empty lines next to the equations stay lines of their own (#127, #41)', async() => {
         const page = student;
-        await buildSystem(page);
-        const system = '(x+y=3) nounand (x-y=1)';
+        await twoEquations(page);
+        const lines = 'x+y=3|x-y=1';
 
         await page.keyboard.press('Enter');
-        await expectState(page, 'Enter in the system', 2, `${system}|`);
+        await expectState(page, 'Enter after the second equation', 3, `${lines}|`);
         await page.keyboard.type('z');
-        await expectState(page, 'typed "z"', 2, `${system}|z`);
+        await expectState(page, 'typed "z"', 3, `${lines}|z`);
 
         await focusRow(page, 1);
         await page.keyboard.press('Enter');
-        await expectState(page, 'empty line after the system', 3, `${system}||z`);
+        await expectState(page, 'empty line after the first equation', 4, 'x+y=3||x-y=1|z');
     });
 
     test('the remove buttons work with the mouse, and the numbering follows (#41)', async() => {
@@ -314,10 +314,10 @@ test.describe('multi-line editor for STACK textarea inputs (#96)', () => {
 
         await focusRow(page, 1);
         await page.locator(QUESTION).first().locator('.sme-equiv-row').first().locator('.sme-equiv-subadd').click();
-        await expectState(page, 'sub-row added to row 1', 2, '(a) nounand (a)|c');
-        await page.locator(QUESTION).first().locator('.sme-equiv-row').first()
-            .locator('.sme-equiv-subdel').nth(1).click();
-        await expectState(page, 'sub-row removed with the mouse', 2, 'a|c');
+        await expectState(page, 'row "+" of row 1 opened a line below it (#127)', 3, 'a||c');
+        expect(await numbers(page)).toEqual(['1', '2', '3']);
+        await page.locator(QUESTION).first().locator('.sme-equiv-row').nth(1).locator('.sme-equiv-del').click();
+        await expectState(page, 'the new line removed with the mouse', 2, 'a|c');
     });
 
     // #41 asked for inner empty lines to survive saving and reloading. The editor keeps them and
