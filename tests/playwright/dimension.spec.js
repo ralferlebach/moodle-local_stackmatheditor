@@ -380,9 +380,10 @@ test.describe('#113: matrices and vectors up to 20', () => {
 
         await openChooser(page, 2, 'vector');
         await expect(page.locator('.sme-vector-dimension')).toHaveCount(19);
-        await page.locator('.sme-vector-dimension[data-dimension="20"]').click();
+        // The orientation first (it previews), then the dimension, which confirms (#128).
         await page.locator('.sme-vector-orientation[data-orientation="column"]').click();
-        await page.locator('.sme-vector-popup').press('Enter');
+        await page.locator('.sme-vector-dimension[data-dimension="20"]').click();
+        await expect(page.locator('.sme-vector-popup')).toHaveCount(0);
         await expect.poll(() => editorMatrixSize(page, 2), {timeout: 5000}).toEqual([20, 1]);
         // ... and the 20-dimensional column vector likewise.
         const vector = await fillAndCheck(page, 2, 20, 1);

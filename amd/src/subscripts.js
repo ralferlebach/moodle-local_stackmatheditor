@@ -615,10 +615,71 @@ define([], function() {
         return words;
     }
 
+    /**
+     * Learn the rule of a field the page does not know, from the question usage itself (#126).
+     *
+     * A fragment swapped in after the page was built has no rule here (ruleFor() says unknown).
+     * The usage in its field name and its slot are asked about (ctx.fetchSubscripts, the web
+     * service local_stackmatheditor_get_subscripts: the question the slot holds now, for the
+     * attempt's owner or a reviewer only). Fields of one moment are asked about together, one call
+     * per usage. When the answer names the slot, apply() gets the field's rule; otherwise - no
+     * access, another component, an error - nothing happens and the field stays "off". A field
+     * that was replaced or renamed meanwhile is left alone.
+     *
+     * @param {Object} ctx Runtime context with fetchSubscripts(usage, slots) -> Promise of
+     *     {slot: {input: {c, s}}}.
+     * @param {number|string} slot Slot of the field.
+     * @param {string} name Name attribute of the STACK input.
+     * @param {Element} element The STACK input.
+     * @param {Function} apply Called with {consolidate, insertstars, active, unknown: false}.
+     * @returns {?Promise} The pending answer, or null when there is nothing to ask.
+     */
+    function rebind(ctx, slot, name, element, apply) {
+        var usage = (/^q(\d+):/.exec(name || '') || [])[1];
+        var input = inputName(name);
+        if (!ctx || typeof ctx.fetchSubscripts !== 'function' || !usage || !input || !element) {
+            return null;
+        }
+        var queues = ctx.subscriptsQueue || (ctx.subscriptsQueue = {});
+        var queue = queues[usage];
+        if (!queue) {
+            queue = queues[usage] = {slots: []};
+            queue.promise = new Promise(function(resolve) {
+                setTimeout(function() {
+                    delete queues[usage];
+                    resolve(Promise.resolve(ctx.fetchSubscripts(Number(usage), queue.slots)).catch(function() {
+                        return null;
+                    }));
+                }, 0);
+            });
+        }
+        if (queue.slots.indexOf(Number(slot)) < 0) {
+            queue.slots.push(Number(slot));
+        }
+        return queue.promise.then(function(bySlot) {
+            if (!bySlot || !Object.prototype.hasOwnProperty.call(bySlot, String(slot))
+                    || !element.isConnected || element.getAttribute('name') !== name) {
+                return null;
+            }
+            var entry = bySlot[String(slot)][input] || null;
+            var consolidate = !!(entry && entry.c);
+            var insertstars = entry && typeof entry.s === 'number' ? entry.s : -1;
+            var rule = {
+                consolidate: consolidate,
+                insertstars: insertstars,
+                active: consolidate && SAFE_INSERTSTARS.indexOf(insertstars) >= 0,
+                unknown: false
+            };
+            apply(rule);
+            return rule;
+        });
+    }
+
     return {
         SAFE_INSERTSTARS: SAFE_INSERTSTARS,
         initialFields: initialFields,
         ruleFor: ruleFor,
+        rebind: rebind,
         inputName: inputName,
         expandAtoms: expandAtoms,
         attach: attach,

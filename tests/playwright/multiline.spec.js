@@ -18,7 +18,8 @@
  * feature multiline_editor.feature; the behaviour itself is #41 and #48).
  *
  * Real key presses into MathQuill, no LaTeX injection: MathQuill's own key handling is part of
- * what is tested. After every step that matters, the original STACK textarea - what STACK
+ * what is tested. A new line starts as a copy of the line it comes from (#130, revising #23's
+ * empty textarea line); emptying it (Ctrl+A, Backspace) is the way to an empty line. After every step that matters, the original STACK textarea - what STACK
  * receives - is read line by line; "x=1||x=2" means three lines with an empty second one.
  *
  * @copyright  2026 Ralf Erlebach
@@ -77,8 +78,21 @@ async function expectState(page, step, rows, lines) {
 }
 
 /**
+ * Empty the focused row the way a student does: select all of it, delete it.
+ *
+ * @param {import('@playwright/test').Page} page Student page.
+ * @returns {Promise<void>}
+ */
+async function emptyRow(page) {
+    await page.keyboard.press('Control+a');
+    await page.keyboard.press('Backspace');
+}
+
+/**
  * Type lines one by one (Enter between them) and check the STACK textarea after every line and
  * every Enter (#96 G: the hidden input after each relevant step, not only at the end).
+ *
+ * Enter opens a copy of the line (#130); it is emptied before the next line is typed.
  *
  * @param {import('@playwright/test').Page} page Student page.
  * @param {string[]} lines The lines to type into the focused row and the rows that Enter opens.
@@ -88,7 +102,10 @@ async function typeLines(page, lines) {
     for (let i = 0; i < lines.length; i += 1) {
         if (i > 0) {
             await page.keyboard.press('Enter');
-            await expectState(page, `Enter after line ${i}`, i + 1, [...lines.slice(0, i), ''].join('|'));
+            await expectState(page, `Enter after line ${i}: a copy of it`, i + 1,
+                [...lines.slice(0, i), lines[i - 1]].join('|'));
+            await emptyRow(page);
+            await expectState(page, `copy of line ${i} emptied`, i + 1, [...lines.slice(0, i), ''].join('|'));
         }
         await page.keyboard.type(lines[i]);
         await expectState(page, `typed line ${i + 1} "${lines[i]}"`, i + 1, lines.slice(0, i + 1).join('|'));
@@ -215,7 +232,9 @@ test.describe('multi-line editor for STACK textarea inputs (#96)', () => {
         // Back to the first line: Enter opens a line between the two, and typing goes there.
         await focusRow(page, 1);
         await page.keyboard.press('Enter');
-        await expectState(page, 'Enter at the end of row 1', 3, 'a||c');
+        await expectState(page, 'Enter at the end of row 1: a copy of it below', 3, 'a|a|c');
+        await emptyRow(page);
+        await expectState(page, 'the copy emptied', 3, 'a||c');
         await page.keyboard.type('b');
         await expectState(page, 'typed "b" into the new row', 3, 'a|b|c');
     });
@@ -245,8 +264,10 @@ test.describe('multi-line editor for STACK textarea inputs (#96)', () => {
         await page.keyboard.type('x+y=3');
         await expectState(page, 'typed the first equation', 1, 'x+y=3');
         await page.locator(QUESTION).first().locator('.sme-equiv-row').first().locator('.sme-equiv-subadd').click();
-        await expectState(page, 'row "+" opened the next line', 2, 'x+y=3|');
+        await expectState(page, 'row "+" opened the next line, a copy of the row (#130)', 2, 'x+y=3|x+y=3');
         await expect(page.locator(QUESTION).first().locator('.sme-equiv-system-brace')).toHaveCount(0);
+        await emptyRow(page);
+        await expectState(page, 'the copy emptied', 2, 'x+y=3|');
         await page.keyboard.type('x-y=1');
         await expectState(page, 'second equation typed in its own line', 2, 'x+y=3|x-y=1');
     }
@@ -268,7 +289,9 @@ test.describe('multi-line editor for STACK textarea inputs (#96)', () => {
         await expectState(page, 'typed "a"', 1, 'a');
 
         await page.locator(QUESTION).first().getByRole('button', {name: 'Add line', exact: true}).click();
-        await expectState(page, 'after "Add line"', 2, 'a|');
+        await expectState(page, 'after "Add line": a copy of the active line (#130)', 2, 'a|a');
+        await emptyRow(page);
+        await expectState(page, 'the copy emptied', 2, 'a|');
         await page.keyboard.type('b');
         await expectState(page, 'typed "b" into the new line', 2, 'a|b');
     });
@@ -293,12 +316,16 @@ test.describe('multi-line editor for STACK textarea inputs (#96)', () => {
         const lines = 'x+y=3|x-y=1';
 
         await page.keyboard.press('Enter');
-        await expectState(page, 'Enter after the second equation', 3, `${lines}|`);
+        await expectState(page, 'Enter after the second equation: a copy of it', 3, `${lines}|x-y=1`);
+        await emptyRow(page);
+        await expectState(page, 'the copy emptied', 3, `${lines}|`);
         await page.keyboard.type('z');
         await expectState(page, 'typed "z"', 3, `${lines}|z`);
 
         await focusRow(page, 1);
         await page.keyboard.press('Enter');
+        await expectState(page, 'a copy of the first equation below it', 4, 'x+y=3|x+y=3|x-y=1|z');
+        await emptyRow(page);
         await expectState(page, 'empty line after the first equation', 4, 'x+y=3||x-y=1|z');
     });
 
@@ -314,7 +341,7 @@ test.describe('multi-line editor for STACK textarea inputs (#96)', () => {
 
         await focusRow(page, 1);
         await page.locator(QUESTION).first().locator('.sme-equiv-row').first().locator('.sme-equiv-subadd').click();
-        await expectState(page, 'row "+" of row 1 opened a line below it (#127)', 3, 'a||c');
+        await expectState(page, 'row "+" of row 1 opened a copy below it (#127, #130)', 3, 'a|a|c');
         expect(await numbers(page)).toEqual(['1', '2', '3']);
         await page.locator(QUESTION).first().locator('.sme-equiv-row').nth(1).locator('.sme-equiv-del').click();
         await expectState(page, 'the new line removed with the mouse', 2, 'a|c');
@@ -330,6 +357,8 @@ test.describe('multi-line editor for STACK textarea inputs (#96)', () => {
         await focusRow(page, 1);
         await page.keyboard.type('a');
         await page.keyboard.press('Enter');
+        await emptyRow(page);
+        // Enter in an empty line copies an empty line.
         await page.keyboard.press('Enter');
         await page.keyboard.type('c');
         await expectState(page, 'lines with an empty one between', 3, 'a||c');

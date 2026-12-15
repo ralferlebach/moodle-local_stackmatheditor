@@ -149,16 +149,23 @@ jobs:
           MOODLE_BRANCH: ${{ matrix.moodle }}
       # --- #96: a real CAS for tests/unit/cas_contract_test.php -------------------------------
       # qtype_stack reads these constants in qtype_stack_test_config::setup_test_maxima_connection().
-      # Plain Maxima from install-maxima.sh, no optimised image: the image STACK builds during
-      # the PHPUnit install lives in the PHPUnit dataroot and is not guaranteed to survive its
-      # resets. The test only accepts an explicit configuration; SME_REQUIRE_CAS on the PHPUnit
-      # step below turns a missing one into a failure instead of a skip.
+      # STACK's own optimised setup (linux-optimised, as in maths/moodle-qtype_stack's CI): STACK's
+      # install in the PHPUnit site saves a Maxima image with its libraries loaded (db/install.php,
+      # create_auto_maxima_image()) in the PHPUnit data root. The first reset of that data root
+      # removes it, so it is copied out here, before any test, and has to answer before it is used.
+      # A plain Maxima loads stackmaxima.mac again for each of the ~600 CAS calls of the #126/#127
+      # CAS tests (1.3 - 1.9 s each), which took a 20-minute cell past its limit (dev CI,
+      # 2026-12-15). The test only accepts an explicit configuration; SME_REQUIRE_CAS on the
+      # PHPUnit step below turns a missing one into a failure instead of a skip.
       - name: Configure the STACK CAS for PHPUnit
         run: |
-          moodle-plugin-ci add-config 'define("QTYPE_STACK_TEST_CONFIG_PLATFORM", "linux");'
+          PHPU_DATAROOT=$(php -r 'define("CLI_SCRIPT", true); define("ABORT_AFTER_CONFIG", true); require "moodle/config.php"; echo $CFG->phpunit_dataroot;')
+          cp "$PHPU_DATAROOT/stack/maxima_opt_auto" "$RUNNER_TEMP/maxima_opt_auto"
+          echo 'print(2+3)$ quit();' | timeout 60s "$RUNNER_TEMP/maxima_opt_auto" -eval '(cl-user::run)' | grep -qE '^5 *$'
+          moodle-plugin-ci add-config 'define("QTYPE_STACK_TEST_CONFIG_PLATFORM", "linux-optimised");'
           moodle-plugin-ci add-config 'define("QTYPE_STACK_TEST_CONFIG_MAXIMAVERSION", "default");'
           moodle-plugin-ci add-config 'define("QTYPE_STACK_TEST_CONFIG_MAXIMACOMMAND", "maxima");'
-          moodle-plugin-ci add-config 'define("QTYPE_STACK_TEST_CONFIG_MAXIMACOMMANDOPT", "");'
+          moodle-plugin-ci add-config "define(\"QTYPE_STACK_TEST_CONFIG_MAXIMACOMMANDOPT\", \"$RUNNER_TEMP/maxima_opt_auto -eval '(cl-user::run)'\");"
           moodle-plugin-ci add-config 'define("QTYPE_STACK_TEST_CONFIG_MAXIMACOMMANDSERVER", "");'
           moodle-plugin-ci add-config 'define("QTYPE_STACK_TEST_CONFIG_CASTIMEOUT", "300");'
           moodle-plugin-ci add-config 'define("QTYPE_STACK_TEST_CONFIG_CASRESULTSCACHE", "none");'

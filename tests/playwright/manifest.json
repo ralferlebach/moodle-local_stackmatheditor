@@ -247,6 +247,21 @@
    "smoke.spec.js :: local_stackmatheditor smoke > the login page is reachable",
    "smoke.spec.js :: local_stackmatheditor smoke > the shipped AMD build of tex2max is served"
   ],
+  "structures.spec.js": [
+   "structures.spec.js :: #128/#129/#130: the editor off (mode 0) - STACK grades the same answers alike > typed into STACK's own inputs: the same posts, the same grades",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #128: a 3 x 1 column vector with the mouse, typed by keyboard, checked and graded",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #128: the orientation turns the chooser and inserts nothing; a 1 x 3 row vector",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #128: two vectors of the same size in one expression - each request inserts",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #129 AK06: vectors as lists carry no orientation; checked, graded, reloaded",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #129: a 2 x 3 matrix -> 3 x 4 -> 2 x 2, with the loss asked; checked and graded",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #129: a vector with a negative number, a fraction and an index, selected as a whole",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #129: only the target of two vectors changes",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #129: the column vector of slot 1 is recognised, transposed both ways, grown and shrunk",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #130: a 3 x 3 matrix line, Enter copies it whole; only the copy changes; checked, reloaded",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #130: the row \"+\" copies the row as a new list line; the \"Add line\" button the active row",
+   "structures.spec.js :: #128: touch on a 380 px screen > a tap on the pad chooses the tapped size; a touch drag picks the orientation",
+   "structures.spec.js :: #130: Enter in the textarea of an unfinished matrix > the copy is unfinished as well, nothing is filled in or sent"
+  ],
   "subscripts.spec.js": [
    "subscripts.spec.js :: #126 indices and consolidatesubscripts > Ctrl+Z puts a fresh index back on the line; a function name keeps its digits",
    "subscripts.spec.js :: #126 indices and consolidatesubscripts > SIMULATION input method / soft keyboard: committed digits follow the same rules",
@@ -385,6 +400,21 @@
    "smoke.spec.js :: local_stackmatheditor smoke > an administrator can open the plugin settings page",
    "smoke.spec.js :: local_stackmatheditor smoke > the login page is reachable",
    "smoke.spec.js :: local_stackmatheditor smoke > the shipped AMD build of tex2max is served"
+  ],
+  "structures.spec.js": [
+   "structures.spec.js :: #128/#129/#130: the editor off (mode 0) - STACK grades the same answers alike > typed into STACK's own inputs: the same posts, the same grades",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #128: a 3 x 1 column vector with the mouse, typed by keyboard, checked and graded",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #128: the orientation turns the chooser and inserts nothing; a 1 x 3 row vector",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #128: two vectors of the same size in one expression - each request inserts",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #129 AK06: vectors as lists carry no orientation; checked, graded, reloaded",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #129: a 2 x 3 matrix -> 3 x 4 -> 2 x 2, with the loss asked; checked and graded",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #129: a vector with a negative number, a fraction and an index, selected as a whole",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #129: only the target of two vectors changes",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #129: the column vector of slot 1 is recognised, transposed both ways, grown and shrunk",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #130: a 3 x 3 matrix line, Enter copies it whole; only the copy changes; checked, reloaded",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #130: the row \"+\" copies the row as a new list line; the \"Add line\" button the active row",
+   "structures.spec.js :: #128: touch on a 380 px screen > a tap on the pad chooses the tapped size; a touch drag picks the orientation",
+   "structures.spec.js :: #130: Enter in the textarea of an unfinished matrix > the copy is unfinished as well, nothing is filled in or sent"
   ],
   "toolbar_layout.spec.js": [
    "toolbar_layout.spec.js :: a narrow container wraps the toolbar without a narrow window",

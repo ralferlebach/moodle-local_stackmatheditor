@@ -219,3 +219,28 @@ the line of their Examples row). One difference was found and is recorded in row
 derivative without brackets, refused on purpose). A changed expected value or an unknown step is
 proven to fail the test, so the check is not vacuous. The multi-line Playwright tests check the
 STACK textarea after every typed line, Enter, Backspace, Delete and cursor move (#96 G).
+
+### Owner revisions of frozen contracts (build 2026121502)
+
+Two frozen expectations are not "unchanged and passed"; each is a decision, recorded here and
+checked in both directions:
+
+| Frozen contract | Revision | How it is checked |
+|---|---|---|
+| `multiline_editor.feature` (#23): Enter in a textarea opens an empty line | #130 (owner, 15.12.2026): a new line starts as a copy of the line it comes from, in a textarea as in an equiv input; an empty line is the emptied copy | `behat_frozen_96.spec.js` checks after each frozen "I press the enter key" that the copy stands right below the line (the textarea holds it), then empties it (Ctrl+A, Backspace) and runs the frozen steps on unchanged, with their own empty-line expectations; `multiline.spec.js` and `multiline_copy_130.test.js` assert copy and emptying separately; the two-step delete (#41) stays as frozen |
+| `cas_contract.feature` row 92: `\frac{\mathrm{d}}{\mathrm{d}x}x^{2}` without brackets | the derivative contract (#46) refuses an operand without brackets (`derivative_operand_missing`); proposed by the audit as a changed contract, **owner confirmation pending** | positive: the bracketed form `derivative-d` through STACK and Maxima (PHPUnit `cas_contract_test.php`) and the editor (Jest); negative: the unbracketed frozen form is refused (`behat_semantic_96.test.js`, `derivative.test.js`). It is not counted as an unchanged passed instance |
+
+The frozen multi-line instances run on one question per page (the load quiz's textarea): "next
+question and back" goes to the summary page and back. The navigation between real questions of
+one attempt is covered permanently elsewhere: `editor-rendering.spec.js` ("a stored answer is
+restored after navigating to the next page and back", two pages), `visible-value.spec.js` and
+`structures.spec.js` (six questions on one page, Check per question, reload).
+
+### Counted cases
+
+The default profile lists 242 tests in `tests/playwright/manifest.json` (build 2026121502; 229 in
+2026121501). The 2026121501 delivery reported 227 executed: the local seed had not exported
+`SME_ADAPTIVE_CMID` for that run, so `adaptivequiz.spec.js` declared its one case for a site
+without the module instead of its three cases with it (the manifest lists the CI site, which has
+the module) - two fewer. In CI `seed_adaptivequiz.php` exports it and `SME_REQUIRE_ADAPTIVEQUIZ`
+fails a run without it. From 2026121502 the local runs carry the export and run the three.

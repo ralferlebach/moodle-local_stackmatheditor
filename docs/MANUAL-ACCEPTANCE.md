@@ -77,6 +77,7 @@ characters with `insertText`, which proves the editor's path but not a physical 
 | h | Android, Gboard (word suggestions on) | in `SME Subscripts Quiz`, input with the option on: `x`, `1`, `+`, `y`, `1`, `2` | x₁+y₁₂ (#126) | `x_1+y_12` | valid | editor shows x₁+y₁₂, field `x_1+y_12` |
 | i | any OS with an IME (e.g. Japanese, Pinyin) | the same keys as h through the IME, committing each | x₁+y₁₂, no doubled character | `x_1+y_12` | valid | as h |
 | j | Android, Gboard | in a free-text answer (`SME Freetext Extract Quiz`), "Formula": `y=2x+1`, apply | `` `y=2x+1` `` in the answer | the answer text with `` `y=2x+1` `` | STACK's preview shows the formula; the hidden input of `lastexpr` holds `y=2x+1` | the answer as typed |
+| k | Android, Gboard (word suggestions on) | in an algebraic answer, type `sin` and accept the suggestion (one commit of a whole word), then `(x)`; then "Redo question" or reload and type `x^2` quickly (F-107-Q) | sin(x); x² - no letter missing | `sin(x)`; `x^2` | valid | as typed |
 
 The "sent" column is what this build writes for the characters (checked with the built
 `tex2max` on 15.12.2026); a different raw value is a finding, the row's result is then "fail" with
@@ -94,6 +95,7 @@ the value seen in the browser's network tab (the quiz's `processattempt.php` req
 | h | | | |
 | i | | | |
 | j | | | |
+| k | | | |
 
 ## 3. Where the result goes
 

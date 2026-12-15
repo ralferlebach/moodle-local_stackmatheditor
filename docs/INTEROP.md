@@ -157,7 +157,9 @@ specification: what the board writes, how it is graded and how it stays accessib
 * Frame lifecycle (#103 AK12): board frames removed after a drag - the editor keeps what the
   board wrote, works and sends, on = off. STACK-JS (`stackjsvle.js`) then posts later changes of
   the bound input to the removed frames and logs "Cannot read properties of null (reading
-  'postMessage')" with the editor off as well - STACK's error. A board whose scripts never load
+  'postMessage')" (Firefox: "can't access property "postMessage", IFRAMES[tgt].contentWindow is
+  null") with the editor off as well - STACK's error; the test accepts exactly these two wordings
+  and no other script error. A board whose scripts never load
   (blocked library) is the other end of the lifecycle. A page Content-Security-Policy with
   `frame-src 'none'` does not stop STACK's boards: they are `srcdoc` frames, which `frame-src`
   does not govern (tried in build 2026121500).

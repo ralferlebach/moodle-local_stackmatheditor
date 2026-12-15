@@ -182,6 +182,18 @@ function enter(field) {
     field.typedText('\n');
 }
 
+/**
+ * Empty a field the way a student does: select everything, delete it (Ctrl+A, Backspace).
+ *
+ * @param {Object} field MathQuill field.
+ */
+function clearField(field) {
+    field.focus();
+    field.select();
+    field.keystroke('Backspace');
+    field.el().dispatchEvent(new KeyboardEvent('keyup', {bubbles: true}));
+}
+
 beforeEach(() => {
     loadModules();
 });
@@ -199,6 +211,11 @@ describe('#127 textarea: STACK list, one row per entry', () => {
         ed.fields()[0].keystroke('Right');
         typeInto(ed.fields()[0], '=1');
         enter(ed.fields()[0]);
+        // The new line starts as a copy of the line Enter was pressed in (#130, revising the
+        // empty textarea line of #23); the student empties it and types the next equation.
+        ed.check();
+        expect(ed.ta.value).toBe('x_1+2x_2=1\nx_1+2x_2=1');
+        clearField(ed.fields()[1]);
         typeInto(ed.fields()[1], 'x');
         ed.fields()[1].cmd('_');
         ed.fields()[1].typedText('2');
@@ -217,6 +234,10 @@ describe('#127 textarea: STACK list, one row per entry', () => {
         plus.click();
         expect(ed.rows().length).toBe(2);
         expect(ed.fields(ed.rows()[0]).length).toBe(1);
+        // A copy of the row, as a line of its own (#130 AK03).
+        expect(ed.fields(ed.rows()[1]).length).toBe(1);
+        expect(ed.fields(ed.rows()[1])[0].latex()).toBe(ed.fields(ed.rows()[0])[0].latex());
+        clearField(ed.fields(ed.rows()[1])[0]);
         typeInto(ed.fields(ed.rows()[1])[0], 'x');
         ed.fields(ed.rows()[1])[0].cmd('_');
         ed.fields(ed.rows()[1])[0].typedText('2');
@@ -224,6 +245,7 @@ describe('#127 textarea: STACK list, one row per entry', () => {
         typeInto(ed.fields(ed.rows()[1])[0], '=3');
         // A third line in the middle: inserted after the row whose "+" was pressed.
         ed.rows()[0].querySelector('.sme-equiv-subadd').click();
+        clearField(ed.fields(ed.rows()[1])[0]);
         typeInto(ed.fields(ed.rows()[1])[0], 'x');
         ed.check();
         expect(ed.ta.value).toBe('x_1+x_2=1\nx\nx_2=3');

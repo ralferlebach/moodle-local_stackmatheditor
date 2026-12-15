@@ -259,6 +259,7 @@ describe('#116: loading MathQuill', () => {
     function loadInit() {
         Init = loadAmd('mathquill_init', {
             'jquery': $,
+            'core/ajax': {call: () => [Promise.resolve([])]},
             'local_stackmatheditor/mathjax_compat': {init: () => true},
         });
     }

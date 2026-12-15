@@ -245,7 +245,9 @@ test.describe('#127 LGS in textarea and equiv inputs', () => {
         await focusRow(page, '1:ans1', 0);
         for (let i = 0; i < STEP.length; i += 1) {
             if (i > 0) {
+                // Enter opens a copy of the row (#130); the student types over it.
                 await page.keyboard.press('Enter');
+                await page.keyboard.press('Control+a');
             }
             await typeMath(page, STEP[i]);
         }
@@ -254,6 +256,7 @@ test.describe('#127 LGS in textarea and equiv inputs', () => {
         for (let i = 0; i < ECHELON.length; i += 1) {
             if (i > 0) {
                 await rowsOf(page, '1:ans2').nth(i - 1).locator('.sme-equiv-subadd').click();
+                await page.keyboard.press('Control+a');
             }
             await typeMath(page, ECHELON[i]);
         }
@@ -351,6 +354,7 @@ test.describe('#127 LGS in textarea and equiv inputs', () => {
         await focusRow(page, '1:ans1', 0);
         await typeMath(page, STEP[0]);
         await page.keyboard.press('Enter');
+        await page.keyboard.press('Control+a');
         await typeMath(page, 'x_2+');
         await focusRow(page, '1:ans2', 0);
         // A conjunction typed on purpose: "\land" is MathQuill's command for the and sign.
@@ -439,6 +443,7 @@ test.describe('#127 LGS in textarea and equiv inputs', () => {
         await focusRow(page, '1:ans1', 0);
         await typeMath(page, STEP[0]);
         await page.keyboard.press('Enter');
+        await page.keyboard.press('Control+a');
         await typeMath(page, STEP[1]);
         await page.waitForTimeout(400);
         await check(page, 1, true);

@@ -309,7 +309,14 @@ text. An answer that already contains any of these stays in the textarea, untouc
   whose source is HTML with a script marker becomes a formula object whose source stays text
   (attribute and content escaped, nothing runs); and a control with the editor off for the site,
   where the same text in STACK's own textarea gives the same extraction, request, stored step and
-  grade.
+  grade. Build 2026121502 (F-107-Q): the commits are sent back to back, with no pause between
+  them. Right after "Redo question" they used to overtake MathQuill, which reads its hidden
+  textarea on its next tick and inserts only a single character ("x", "^", "2" became "2");
+  `text_commit.js` now inserts such input character by character in every formula field (also a
+  word a soft keyboard commits at once and characters outside the Basic Multilingual Plane).
+  Readiness is checked before the first commit (the formula editor's MathQuill marks itself
+  focused and holds the focus); `text_commit_107.test.js` shows the loss without the guard and
+  its absence with it.
 
 Findings of build 2026121500:
 

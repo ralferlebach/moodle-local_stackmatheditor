@@ -235,6 +235,11 @@ function optionalSkip(test, condition, reason) {
  * With `cachejs` off the confirmation module loads after the page's load event. A click before it
  * is bound submits the form directly, without a dialog; both paths end on the review page.
  *
+ * The dialog's button is visible while Moodle is still showing the modal ("core/modal:show",
+ * "core/notification:confirm" pending). A click in that window was lost once in the run of
+ * 15.12.2026 (the dialog stayed open, no request). As Behat does, the confirmation waits until
+ * Moodle's pending JavaScript is empty.
+ *
  * @param {import('@playwright/test').Page} page The summary page.
  * @returns {Promise<void>}
  */
@@ -247,6 +252,7 @@ async function submitAllAndFinish(page) {
         review.then(() => false),
     ]);
     if (dialog) {
+        await moodleJsReady(page);
         await confirm.click();
     }
     await review;

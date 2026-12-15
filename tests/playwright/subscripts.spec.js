@@ -236,7 +236,9 @@ test.describe('#126 indices and consolidatesubscripts', () => {
 
         await page.locator(`${editorOf('ans3')} .sme-equiv-row .mq-editable-field`).first().click();
         await page.keyboard.type('x1=1');
+        // Enter opens a copy of the line (#130); the second line is typed over it.
         await page.keyboard.press('Enter');
+        await page.keyboard.press('Control+a');
         await page.keyboard.type('x12=2');
         await page.waitForTimeout(800);
         expect(await indices(page, 'ans3')).toBe(2);
@@ -302,17 +304,33 @@ test.describe('#126 indices and consolidatesubscripts', () => {
             document.querySelector('.que').replaceWith(document.importNode(doc.querySelector('.que'), true));
         });
         await ready(page);
-        // A fragment swapped in after the page was built may hold another question: its index
-        // rule is unknown on this page, so the editor treats it as "off" and says so - drawn as
-        // written, the stored text untouched (#126: no rule from an unverified fragment).
-        expect(await indices(page, 'ans1')).toBe(0);
-        await expect(page.locator(editorOf('ans1') + ' .sme-mq-container')).toHaveAttribute('data-sme-subscripts', 'unknown');
+        // A fragment swapped in after the page was built may hold another question. The editor
+        // asks the attempt's usage what its slot holds now (#126 AK10, the web service
+        // local_stackmatheditor_get_subscripts) and takes that rule - the same question here, so
+        // "index" again; the stored text is untouched (no initial write).
+        await expect(page.locator(editorOf('ans1') + ' .sme-mq-container')).toHaveAttribute('data-sme-subscripts', 'index');
         await expect(page.locator(field('ans1'))).toHaveValue('x1+y12');
 
         // Check without a change sends the stored text, not the drawing.
         request = await check(page);
         expect(posted(request, 'ans1')).toBe('x1+y12');
         expect(stored(STUDENT, 'SME_SUBSCRIPTS_CMID').vars.ans1).toBe('x1+y12');
+
+        // A fragment of a usage this student may not see (another attempt's field names): the
+        // usage does not answer, the rule stays unknown and "off", and the editor says so.
+        await page.evaluate(async() => {
+            const html = await (await fetch(window.location.href, {credentials: 'same-origin'})).text();
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            const que = doc.querySelector('.que');
+            que.querySelectorAll('[name]').forEach((el) => el.setAttribute('name', el.getAttribute('name').replace(/^q\d+:/, 'q999999:')));
+            document.querySelector('.que').replaceWith(document.importNode(que, true));
+        });
+        await ready(page);
+        await expect(page.locator(editorOf('ans1') + ' .sme-mq-container')).toHaveAttribute('data-sme-subscripts', 'unknown');
+        await page.locator(editorOf('ans1') + ' .sme-mq-container').click();
+        await page.keyboard.press('End');
+        await page.keyboard.type('+z3');
+        expect(await indices(page, 'ans1')).toBe(0);
     });
 
     test('Ctrl+Z puts a fresh index back on the line; a function name keeps its digits', async() => {

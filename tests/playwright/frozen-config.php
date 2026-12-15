@@ -32,7 +32,7 @@
 
 define('CLI_SCRIPT', true);
 
-require(getenv('SME_MOODLE_CONFIG') ?: __DIR__ . '/../../../../config.php');
+require(__DIR__ . '/../../../../config.php');
 
 [$command, $arg1, $arg2] = [$argv[1] ?? '', $argv[2] ?? '', $argv[3] ?? ''];
 switch ($command) {

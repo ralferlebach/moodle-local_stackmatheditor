@@ -248,12 +248,10 @@ async function imeCommit(cdp, text, compose) {
         if (compose) {
             await cdp.send('Input.imeSetComposition', {text: ch, selectionStart: 1, selectionEnd: 1});
         }
+        // Back to back, no pause: MathQuill reads its textarea on its next tick, and a commit
+        // that comes before it used to be lost with the previous one (F-107-Q: right after Redo,
+        // "x", "^", "2" gave "2"). text_commit.js inserts such input character by character.
         await cdp.send('Input.insertText', {text: ch});
-        // A person's commits come tens of milliseconds apart; MathQuill reads its textarea
-        // asynchronously, and commits sent back to back within a millisecond can overtake it
-        // (seen after Redo: "x", "^", "2" gave "2"). Not the editor's code path, so the
-        // simulation keeps a person's pace.
-        await new Promise((resolve) => setTimeout(resolve, 40));
     }
 }
 

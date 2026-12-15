@@ -40,6 +40,7 @@ smoke test proves the refusal against a development site and that the database i
 | `tests/playwright/env-report.php` | no |
 | `tests/playwright/attempt-state.php` | no |
 | `tests/playwright/editor-switch.php` | no |
+| `tests/playwright/frozen-config.php` | no |
 | `tests/playwright/plugins/seed-plugins.php` | no |
 | `tests/playwright/plugins/ggb-state.php` | no |
 | `tests/jest/export_buttons.php` | no |

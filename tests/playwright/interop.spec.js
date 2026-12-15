@@ -1113,9 +1113,12 @@ test.describe('STACK widgets next to the editor (#102, #103, #104)', () => {
                 immediate: true,
                 // STACK-JS (stackjsvle.js) keeps the removed frames in its table and posts every
                 // later change of a bound input to them: "Cannot read properties of null (reading
-                // 'postMessage')" - with the editor off as well. STACK's error, not the editor's
-                // (finding in the completion matrix); nothing else is accepted.
-                blockedErrors: /^Cannot read properties of null \(reading 'postMessage'\)$/,
+                // 'postMessage')" in Chromium, "can't access property "postMessage",
+                // IFRAMES[tgt].contentWindow is null" in Firefox - with the editor off as well.
+                // STACK's error, not the editor's (finding in the completion matrix); these two
+                // wordings of that one error and nothing else are accepted.
+                blockedErrors: new RegExp('^(?:Cannot read properties of null \\(reading \'postMessage\'\\)'
+                    + '|can\'t access property "postMessage", IFRAMES\\[tgt\\]\\.contentWindow is null)$'),
                 act: async(page, mode) => {
                     const value = (n) => page.locator(`[name$=":1_${n}"]`).inputValue();
                     await dragJsx(page, 0, 0, 40, -30);

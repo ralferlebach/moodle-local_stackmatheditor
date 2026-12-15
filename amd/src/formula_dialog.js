@@ -38,8 +38,9 @@ define([
     'core/modal_events',
     'local_stackmatheditor/formula_contract',
     'local_stackmatheditor/toolbar',
-    'local_stackmatheditor/a11y'
-], function($, ModalSaveCancel, ModalEvents, Contract, toolbar, A11y) {
+    'local_stackmatheditor/a11y',
+    'local_stackmatheditor/text_commit'
+], function($, ModalSaveCancel, ModalEvents, Contract, toolbar, A11y, TextCommit) {
     'use strict';
 
     /** @var {Object|null} The SME runtime context of this page. */
@@ -178,6 +179,7 @@ define([
                         }
                     }));
                     A11y.labelEditor(mq);
+                    TextCommit.attach(mq);
                     var $tb = toolbar.build(function() {
                         return mq;
                     }, Contract.slotConfig(runtime, slot), runtime.defs, Contract.maxDimension(runtime, slot));

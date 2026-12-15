@@ -52,7 +52,7 @@ const OWN_RUN = {'a11y-nvda.spec.js': 'nvda', 'keyboard-xkb.spec.js': 'xkb'};
 const FIREFOX = ['smoke.spec.js', 'editor-rendering.spec.js', 'visible-value.spec.js', 'multiline.spec.js',
     'equiv.spec.js', 'units-and-systems.spec.js', 'unicode.spec.js', 'dimension.spec.js', 'readonly-review.spec.js',
     'mathjax-lifecycle.spec.js', 'jsxgraph.spec.js', 'interop.spec.js', 'toolbar_layout.spec.js',
-    'conversion-browser.spec.js'];
+    'conversion-browser.spec.js', 'structures.spec.js'];
 
 /** The classic suites that run on STACK without the freetext input (#107, E6). */
 const LEGACY = ['smoke.spec.js', 'editor-rendering.spec.js', 'capture-flush.spec.js', 'visible-value.spec.js',

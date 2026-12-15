@@ -34,7 +34,8 @@ define([
     'local_stackmatheditor/local_validation',
     'local_stackmatheditor/a11y',
     'local_stackmatheditor/editor_toggle',
-    'local_stackmatheditor/subscripts'
+    'local_stackmatheditor/subscripts',
+    'local_stackmatheditor/text_commit'
 ], function(
     $,
     tex2max,
@@ -45,7 +46,8 @@ define([
     LocalValidation,
     A11y,
     Toggle,
-    Subscripts
+    Subscripts,
+    TextCommit
 ) {
     'use strict';
 
@@ -525,6 +527,7 @@ define([
             }
         });
         A11y.labelEditor(row.mqField);
+        TextCommit.attach(row.mqField);
         watchSubscripts(row.mqField, convOpts);
 
         /**
@@ -631,14 +634,96 @@ define([
     function watchSubscripts(field, convOpts) {
         var subs = convOpts.subscripts || {active: false};
         field.smeSubscripts = subs;
-        if (subs.active) {
-            Subscripts.attach(field, {
-                exclude: subs.exclude,
-                convert: function(latex) {
-                    return tex2max.convert(latex, convOpts);
-                }
-            });
+        // The fields of the editor, for a rule learnt later (rebindSubscripts()).
+        if (convOpts.subscripts) {
+            subscriptFields(subs).push(field);
         }
+        attachIndices(field, convOpts);
+    }
+
+    /**
+     * The fields that share one rule object.
+     *
+     * @param {Object} subs Rule object of an editor.
+     * @returns {Object[]} Its MathQuill fields (not enumerable, not seen by the converter).
+     */
+    function subscriptFields(subs) {
+        if (!subs.smeFields) {
+            Object.defineProperty(subs, 'smeFields', {value: [], enumerable: false});
+        }
+        return subs.smeFields;
+    }
+
+    /**
+     * Where the rule is active, a digit typed after a variable becomes its index - once per field.
+     *
+     * @param {Object} field MathQuill field.
+     * @param {Object} convOpts Conversion options of the field.
+     */
+    function attachIndices(field, convOpts) {
+        var subs = convOpts.subscripts || {active: false};
+        if (!subs.active || field.smeIndicesAttached) {
+            return;
+        }
+        field.smeIndicesAttached = true;
+        Subscripts.attach(field, {
+            exclude: subs.exclude,
+            convert: function(latex) {
+                return tex2max.convert(latex, convOpts);
+            }
+        });
+    }
+
+    /**
+     * A field the page did not know when it was built (a fragment swapped in later): learn its
+     * rule from the question usage, then explain and apply it (#126). What is already in the field
+     * is not redrawn or written; the rule applies to what is typed from then on.
+     *
+     * @param {Object} ctx Shared context.
+     * @param {number|string} slot Slot.
+     * @param {string} name Name attribute of the STACK input.
+     * @param {Element} element The STACK input.
+     * @param {Object} convOpts Conversion options of the editor.
+     * @param {jQuery} $container Element that carries the hint.
+     */
+    function rebindSubscripts(ctx, slot, name, element, convOpts, $container) {
+        var subs = convOpts.subscripts;
+        if (!subs || !subs.unknown) {
+            return;
+        }
+        Subscripts.rebind(ctx, slot, name, element, function(rule) {
+            subs.consolidate = rule.consolidate;
+            subs.insertstars = rule.insertstars;
+            subs.active = rule.active;
+            subs.unknown = false;
+            clearSubscriptsHint($container);
+            explainSubscripts($container, subs, ctx);
+            subscriptFields(subs).forEach(function(field) {
+                attachIndices(field, convOpts);
+            });
+        });
+    }
+
+    /**
+     * Remove the index hint of an editor (before a new one is explained).
+     *
+     * @param {jQuery} $container Element that carries the hint.
+     */
+    function clearSubscriptsHint($container) {
+        var $hints = $container.children('.sme-subscripts-hint');
+        var ids = $hints.map(function() {
+            return this.id;
+        }).get();
+        $hints.remove();
+        var described = ($container.attr('aria-describedby') || '').split(/\s+/).filter(function(id) {
+            return id && ids.indexOf(id) < 0;
+        });
+        if (described.length) {
+            $container.attr('aria-describedby', described.join(' '));
+        } else {
+            $container.removeAttr('aria-describedby');
+        }
+        $container.removeAttr('title').removeAttr('data-sme-subscripts');
     }
 
     /**
@@ -876,6 +961,7 @@ define([
         $container.append($mqSpan);
         $wrap.append($container);
         explainSubscripts($container, convOpts.subscripts, ctx);
+        rebindSubscripts(ctx, slot, name, input, convOpts, $container);
 
         $container.on('click', function() {
             if (mqField) {
@@ -1086,6 +1172,7 @@ define([
             }
         });
         A11y.labelEditor(mqField);
+        TextCommit.attach(mqField);
         watchSubscripts(mqField, convOpts);
 
         // What the editor showed when it last took its content from the input. Until the

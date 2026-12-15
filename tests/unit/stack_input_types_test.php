@@ -84,6 +84,10 @@ final class stack_input_types_test extends \advanced_testcase {
      */
     public function test_every_stack_type_is_marked_and_only_the_editor_types_are_taken(): void {
         global $CFG;
+        // Rendering a type that needs the CAS may write STACK's result cache, where an earlier
+        // CAS test of the run left STACK's connection configured (its settings are kept per
+        // process); that cache is STACK's, not something this test checks.
+        $this->resetAfterTest();
         // A dependency of this plugin (version.php): missing STACK is a broken site, not a skip.
         $stackdir = \core_component::get_component_directory('qtype_stack');
         $this->assertNotEmpty($stackdir, 'qtype_stack is installed');
@@ -124,11 +128,13 @@ final class stack_input_types_test extends \advanced_testcase {
                     $this->assertNotContains($m[1], $editortypes, "'{$type}' is not marked as an editor type");
                 }
             }
-            // What the question engine stores for the input: its own name (and STACK's validation
-            // companion), nothing of the editor.
+            // What the question engine stores for the input: its own name (STACK's validation
+            // companion, the numbered choices of a checkbox input: ans1_1, ans1_2, ...), nothing of
+            // the editor. A checkbox input is only built where a CAS connection is configured in
+            // the process (an earlier CAS test of the same run): then its choices are listed.
             $expected = array_keys($input->get_expected_data());
             foreach ($expected as $name) {
-                $this->assertMatchesRegularExpression('/^ans1(_[a-z]+)?$/', $name, "'{$type}' persists '{$name}'");
+                $this->assertMatchesRegularExpression('/^ans1(_[a-z]+|_[0-9]+)?$/', $name, "'{$type}' persists '{$name}'");
             }
         }
 

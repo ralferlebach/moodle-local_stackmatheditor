@@ -374,8 +374,24 @@ async function run(browser, inst) {
                 await page.keyboard.type(m[1]);
                 await page.waitForTimeout(200);
             } else if ((m = step.match(/^I press the (enter|backspace|delete|up) key$/))) {
+                const copied = ctx.multiline && m[1] === 'enter' ? (await lines()).split('|') : null;
                 await page.keyboard.press({enter: 'Enter', backspace: 'Backspace', delete: 'Delete', up: 'ArrowUp'}[m[1]]);
                 await page.waitForTimeout(250);
+                if (copied) {
+                    // #130 revises the frozen contract of #23 for the textarea: Enter opens a copy
+                    // of the line it was pressed in, right below it. Checked here; then the copy
+                    // is emptied (Ctrl+A, Backspace - the documented way to an empty line), which
+                    // is the empty new line the frozen scenario goes on from.
+                    const at = await rows().evaluateAll((all) => all.findIndex((r) => r.classList.contains('sme-equiv-row-active')));
+                    const expected = [...copied.slice(0, at), copied[at - 1], ...copied.slice(at)].join('|');
+                    await expect.poll(lines, {message: `${step} (#130: a copy of row ${at})`, timeout: 5000}).toBe(expected);
+                    await page.keyboard.press('Control+a');
+                    await page.keyboard.press('Backspace');
+                    await expect.poll(lines, {message: `${step} (#130: the copy emptied)`, timeout: 5000})
+                        .toBe([...copied.slice(0, at), '', ...copied.slice(at)].join('|'));
+                    ctx.revised = (ctx.revised || 0) + 1;
+                    ctx.checks++;
+                }
             } else if ((m = step.match(/^the multiline MathQuill editor for "ans1" should have (\d+) rows$/))) {
                 await expect(rows(), step).toHaveCount(Number(m[1]), {timeout: 5000});
                 ctx.checks++;

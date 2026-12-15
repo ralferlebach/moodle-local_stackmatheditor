@@ -256,7 +256,12 @@ Function names (sqrt, sin, log, …), constants and Greek letter names are never
   matrix per element). The editor therefore writes one line per row and never joins rows: two
   equations are two lines, made with Enter or the row "+" ("Add line below"). A line stored as
   `(e1) nounand (e2)` (written by earlier versions) is shown as one row `(e1) ∧ (e2)` and, while
-  that row is not edited, saved back exactly as stored. In an equivalence-reasoning input a row
+  that row is not edited, saved back exactly as stored. A new line starts as a copy of the line
+  it comes from (#130): Enter copies the line it was pressed in (right below it), the row "+" of a
+  textarea copies its row as the next line, the "Add line" button at the bottom copies the active
+  line to the end. Matrices and vectors are copied with every cell, also empty ones; an
+  unfinished copy stays unfinished. For an empty line, empty the copy (Ctrl+A, Backspace); a
+  further Backspace in an empty line removes it. In an equivalence-reasoning input a row
   is one step, and a system in a step is joined without spaces, `(e1)nounand(e2)`: with spaces
   STACK refuses the step as "Illegal spaces" as soon as a later part has an implied product
   (`3x_2`), the same verdict it gives to that text typed without the editor. The editor says which
@@ -294,6 +299,22 @@ Function names (sqrt, sin, log, …), constants and Greek letter names are never
   [docs/UNICODE.md](docs/UNICODE.md).
 * **Matrices and vectors** can be chosen up to 20 × 20 (site, quiz and question setting, default
   5); a structure larger than the setting allows is not cut down by the chooser.
+* **The vector chooser** (#128): choose the orientation first (column or row; the pad and the
+  label turn at once, nothing is inserted yet), then the dimension - one click or tap on a
+  dimension inserts the vector, also on the dimension that is already highlighted, so the same
+  vector can be inserted several times in one expression. Enter on a dimension does the same, a
+  tap on the pad takes the tapped cell, a drag on the pad chooses orientation and length at once.
+  A vector has at least two components.
+* **Insert or change** (#129): with the cursor in a cell of a matrix or vector - or the whole
+  structure selected (Shift+arrow) - its chooser opens on its size and orientation and changes
+  that structure: confirming the same size changes nothing, growing adds empty cells at the end,
+  shrinking removes only what no longer fits (after asking when filled cells would go), and
+  switching a vector between row and column turns it with all its components. Outside a
+  structure, or with a selection of several things, the chooser inserts a new structure (after a
+  selection, not over it). A structure larger than the chooser offers gets a new one to its
+  right, with a note. With the vector format "lists" a row and a column vector are the same list
+  `[a,b,c]`: STACK receives no orientation, and a stored list is shown in the editor's way of
+  showing lists.
 * **Indices follow STACK's `consolidatesubscripts`** (#126). STACK decides per input whether
   `x1` and `x_1` are the same variable (input option `consolidatesubscripts`); the editor reads
   that option from the question version on the page and never sets it. With the option on, a
@@ -308,8 +329,12 @@ Function names (sqrt, sin, log, …), constants and Greek letter names are never
   line (`x1y`, `a1b2`, `f1(x)` stay as typed - STACK's own reading); an operator continues after
   the index. Text an input method or a soft keyboard commits follows the same rules (once per
   commit; pasted text is left as it is). The rule is bound to the attempt the page was rendered
-  for: an input the page did not render (a question replaced over AJAX, another attempt) gets no
-  automatic index and a hint that the rule is unknown there. The optional toolbar group
+  for. An input the page did not render (a question fragment replaced later) first has no
+  automatic index; the editor then asks the attempt's question usage what that slot holds now
+  (web service `local_stackmatheditor_get_subscripts`, for the attempt's owner or a reviewer) and
+  applies that rule. Where it gets no answer (another user's attempt, a page without a quiz
+  attempt) the input stays without automatic index, with a hint that the rule is unknown there.
+  The optional toolbar group
   *Variable decorations* (off by default) has an index button xₙ.
 
 ### Pitfalls
@@ -317,8 +342,8 @@ Function names (sqrt, sin, log, …), constants and Greek letter names are never
 * **A button that is not there** is usually a group that is switched off, a Maxima function that
   has not been named in the settings, or a package the question does not load. The configuration
   page says which of the three it is.
-* **Empty lines** can be edited in the multi-line editor, but STACK itself drops them when an
-  answer is saved; after a reload they are gone.
+* **Empty lines** can be edited in the multi-line editor (empty a copied line to get one), but
+  STACK itself drops them when an answer is saved; after a reload they are gone.
 * A plain logical `or` is never turned back into `±` – only STACK's `nounor` is.
 * Answers saved by versions before 1.2 with `and` between system rows or `or` between ±
   alternatives are displayed as logical `∧` / `∨` and keep that meaning when edited.

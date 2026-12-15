@@ -50,8 +50,9 @@ define([
     'local_stackmatheditor/toolbar',
     'local_stackmatheditor/a11y',
     'local_stackmatheditor/stack_bridge',
-    'local_stackmatheditor/hold_dialog'
-], function($, Regions, Tiny, FormulaDialog, Contract, toolbar, A11y, Bridge, HoldDialog) {
+    'local_stackmatheditor/hold_dialog',
+    'local_stackmatheditor/text_commit'
+], function($, Regions, Tiny, FormulaDialog, Contract, toolbar, A11y, Bridge, HoldDialog, TextCommit) {
     'use strict';
 
     /** @var {string} Marker of a textarea that has its bar. */
@@ -290,6 +291,7 @@ define([
                 self.commit(false);
             }));
             A11y.labelEditor(this.mq);
+            TextCommit.attach(this.mq);
             toolbar.bindTypedStructures(this.mq, this.$tb);
         }
         return this.mq;

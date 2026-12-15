@@ -27,9 +27,10 @@
  */
 define([
     'jquery',
+    'core/ajax',
     'local_stackmatheditor/mathjax_compat',
     'local_stackmatheditor/subscripts'
-], function($, mjCompat, Subscripts) {
+], function($, Ajax, mjCompat, Subscripts) {
     'use strict';
 
     /**
@@ -41,6 +42,33 @@ define([
         if (document.body) {
             document.body.setAttribute('data-sme-init', state);
         }
+    }
+
+    /**
+     * STACK's index semantics of some slots of a question usage, as the server reads them now
+     * (#126; Subscripts.rebind()).
+     *
+     * @param {number} usage Question usage id.
+     * @param {number[]} slots Slots.
+     * @returns {Promise<Object>} Slot => input name => {c, s}; only the slots the usage has.
+     */
+    function fetchSubscripts(usage, slots) {
+        return Ajax.call([{
+            methodname: 'local_stackmatheditor_get_subscripts',
+            args: {usageid: usage, slots: slots}
+        }])[0].then(function(answer) {
+            var bySlot = {};
+            (answer || []).forEach(function(entry) {
+                var inputs = {};
+                (entry.inputs || []).forEach(function(input) {
+                    if (input.consolidate) {
+                        inputs[input.name] = {c: 1, s: input.insertstars};
+                    }
+                });
+                bySlot[String(entry.slot)] = inputs;
+            });
+            return bySlot;
+        });
     }
 
     /**
@@ -294,6 +322,8 @@ define([
             slotSubscripts: runtime.slotSubscripts || {},
             subscriptsUsage: runtime.subscriptsUsage || null,
             initialFields: Subscripts.initialFields(document),
+            // For a field swapped in later: the rule of the question its slot holds now (#126).
+            fetchSubscripts: fetchSubscripts,
             allowStudentToggle: runtime.allowStudentToggle !== false,
             instanceDefaults: instanceDefaults,
             instanceVarMode: instanceVarMode,

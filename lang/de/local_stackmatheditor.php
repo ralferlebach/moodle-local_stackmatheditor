@@ -383,6 +383,7 @@ $string['stacksemantics_missingwords'] = 'Die Werkzeugleiste bietet Schaltfläch
 $string['stacksubscripts_off'] = 'Indizes: x_1 und x1 sind verschiedene Variablen (STACK-Option consolidatesubscripts ist aus).';
 $string['stacksubscripts_on'] = 'Indizes: STACK liest x_1 und x1 als dieselbe Variable (consolidatesubscripts). Im Editor wird eine direkt nach einer Variablen getippte Zahl zu ihrem Index.';
 $string['stacksubscripts_on_singlechar'] = 'Indizes: STACK liest x_1 als x1 (consolidatesubscripts), mit einbuchstabigen Variablen aber ein getipptes x1 als x·1. Der Editor lässt getippte Zahlen deshalb auf der Grundlinie.';
+$string['structure_too_large'] = 'Diese Struktur ist größer, als die Auswahl hier anbietet. Ihre Wahl fügt rechts daneben eine neue Struktur ein; die vorhandene bleibt unverändert.';
 $string['subscripts_hint'] = 'In dieser Antwort liest STACK x_1 und x1 als dieselbe Variable. Eine direkt nach einer Variablen getippte Zahl wird zu ihrem Index; Strg+Z direkt danach stellt sie zurück auf die Grundlinie.';
 $string['subscripts_hint_singlechar'] = 'In dieser Antwort liest STACK x_1 als x1, ein getipptes x1 aber als x·1 (einbuchstabige Variablen). Für einen Index die Index-Schaltfläche verwenden.';
 $string['subscripts_hint_unknown'] = 'Die Index-Regel dieser Antwort ist auf dieser Seite nicht bekannt (nachträglich geladene Frage). Ziffern bleiben wie getippt; x1 und x_1 werden nicht verändert.';

@@ -232,33 +232,167 @@ define([
         field.focus();
     }
 
+    /** MathQuill's direction constants (its L and R). */
+    var L = -1;
+    var R = 1;
+
     /**
-     * Describe the structure the cursor is in, in the terms the choosers use.
+     * Is this MathQuill node a matrix (the fork's Matrix: a grid of cells)?
      *
-     * A 1 x n or n x 1 matrix is a vector to this editor, which is how it was inserted, so the
-     * vector chooser recognises it as one and the matrix chooser as a matrix.
+     * @param {*} node MathQuill node.
+     * @returns {boolean}
+     */
+    function isMatrixNode(node) {
+        return !!(node && Array.isArray(node.cells) && typeof node.rowCount === 'number'
+            && typeof node.columnCount === 'number');
+    }
+
+    /**
+     * The structure a chooser would change: the matrix or vector selected as a whole object, or
+     * the innermost one whose cell holds the cursor (#129 AK01). A selection of anything else -
+     * several objects, a structure with other terms - is no target: the chooser then inserts,
+     * it does not guess.
      *
      * @param {Object} field MathQuill field.
-     * @returns {?Object} {rows, columns, dimension, orientation, isVector} or null.
+     * @returns {?Object} The MathQuill matrix node, or null.
      */
-    function structureAtCursor(field) {
-        var described = typeof field.matrixAtCursor === 'function'
-            ? field.matrixAtCursor()
-            : null;
-
-        if (!described) {
+    function structureNode(field) {
+        var controller = field && field.__controller;
+        var cursor = controller && controller.cursor;
+        if (!cursor) {
             return null;
         }
+        var selection = cursor.selection;
+        if (selection && selection.ends) {
+            var first = selection.ends[L];
+            return first && first === selection.ends[R] && isMatrixNode(first) ? first : null;
+        }
+        for (var block = cursor.parent; block; block = block.parent ? block.parent.parent : null) {
+            if (isMatrixNode(block.parent)) {
+                return block.parent;
+            }
+        }
+        return null;
+    }
 
-        var isvector = described.rows === 1 || described.columns === 1;
+    /**
+     * The last node of a selection that holds a structure without being exactly one.
+     *
+     * @param {Object} field MathQuill field.
+     * @returns {?Object} MathQuill node to insert after, or null.
+     */
+    function ambiguousSelectionEnd(field) {
+        var cursor = field.__controller && field.__controller.cursor;
+        var selection = cursor && cursor.selection;
+        if (!selection || !selection.ends || !selection.ends[L]) {
+            return null;
+        }
+        var found = false;
+        for (var n = selection.ends[L]; n; n = n === selection.ends[R] ? null : n[R]) {
+            found = found || containsStructure(n);
+        }
+        return found ? selection.ends[R] : null;
+    }
 
+    /**
+     * Is this node a structure, or is there one inside it?
+     *
+     * @param {Object} node MathQuill node.
+     * @returns {boolean}
+     */
+    function containsStructure(node) {
+        if (isMatrixNode(node)) {
+            return true;
+        }
+        var children = [];
+        for (var c = node && node.ends ? node.ends[L] : null; c; c = c[R]) {
+            children.push(c);
+        }
+        return children.some(containsStructure);
+    }
+
+    /**
+     * Describe a structure in the terms the choosers use.
+     *
+     * A 1 x n or n x 1 matrix is a vector to this editor, which is how it was inserted, so the
+     * vector chooser recognises it as one and the matrix chooser as a matrix. A 1 x 1 matrix is a
+     * matrix: one component is no vector (the choosers start vectors at 2, #128 AK04).
+     *
+     * @param {Object} node MathQuill matrix node.
+     * @returns {Object} {rows, columns, dimension, orientation, isVector, cells}.
+     */
+    function describeNode(node) {
+        var rows = node.rowCount;
+        var columns = node.columnCount;
+        var cells = [];
+        for (var r = 0; r < rows; r++) {
+            for (var c = 0; c < columns; c++) {
+                cells.push(node.cells[r][c].latex());
+            }
+        }
         return {
-            rows: described.rows,
-            columns: described.columns,
-            isVector: isvector,
-            orientation: described.rows === 1 ? 'row' : 'column',
-            dimension: described.rows === 1 ? described.columns : described.rows
+            rows: rows,
+            columns: columns,
+            isVector: (rows === 1 || columns === 1) && rows * columns > 1,
+            orientation: rows === 1 ? 'row' : 'column',
+            dimension: rows === 1 ? columns : rows,
+            cells: cells
         };
+    }
+
+    /**
+     * Describe the structure the cursor is in or that is selected, in the terms the choosers use.
+     *
+     * @param {Object} field MathQuill field.
+     * @returns {?Object} {rows, columns, dimension, orientation, isVector, cells} or null.
+     */
+    function structureAtCursor(field) {
+        var node = structureNode(field);
+        return node ? describeNode(node) : null;
+    }
+
+    /**
+     * Is the node still part of this field (not removed, the field not replaced)?
+     *
+     * @param {Object} field MathQuill field.
+     * @param {Object} node MathQuill node.
+     * @returns {boolean}
+     */
+    function stillInField(field, node) {
+        var root = field && field.__controller && field.__controller.root;
+        for (var n = node; n; n = n.parent) {
+            if (n === root) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Put the cursor into the first cell of a structure (no selection), so that the fork's
+     * structure API acts on it.
+     *
+     * @param {Object} field MathQuill field.
+     * @param {Object} node MathQuill matrix node.
+     */
+    function enterStructure(field, node) {
+        var cursor = field.__controller.cursor;
+        if (cursor.selection && typeof cursor.clearSelection === 'function') {
+            cursor.clearSelection();
+        }
+        cursor.insAtRightEnd(node.cells[0][0]);
+    }
+
+    /**
+     * Tell the editor's own handler that the field changed (it syncs the STACK input once).
+     *
+     * @param {Object} field MathQuill field.
+     */
+    function edited(field) {
+        var controller = field.__controller;
+        if (controller && typeof controller.handle === 'function') {
+            controller.handle('edit');
+        }
     }
 
     /**
@@ -284,13 +418,8 @@ define([
             return false;
         }
 
-        if (preview.cellsLost > 0) {
-            // No English fallback: a missing string shows as Moodle's "[[key]]" marker.
-            var question = (strings.resize_confirm || '[[resize_confirm]]').replace('{a}', preview.cellsLost);
-            // eslint-disable-next-line no-alert
-            if (!window.confirm(question)) {
-                return true;
-            }
+        if (preview.cellsLost > 0 && !confirmLoss(preview.cellsLost, strings)) {
+            return true;
         }
 
         field.resizeMatrix({rows: size.rows, columns: size.columns});
@@ -300,7 +429,112 @@ define([
     }
 
     /**
-     * Open the chooser for a structure, then resize what is there or insert something new.
+     * Ask before filled cells are discarded.
+     *
+     * @param {number} count Filled cells that would go.
+     * @param {Object} strings Language strings.
+     * @returns {boolean} True to go on.
+     */
+    function confirmLoss(count, strings) {
+        // No English fallback: a missing string shows as Moodle's "[[key]]" marker.
+        var question = (strings.resize_confirm || '[[resize_confirm]]').replace('{a}', count);
+        // eslint-disable-next-line no-alert
+        return window.confirm(question);
+    }
+
+    /**
+     * Turn a column vector into a row vector or back, keeping every component (#129 AK03, AK04).
+     *
+     * The components are read from the cells, a vector of the new shape takes the old one's
+     * place, and each component is written into its new cell - in order, empty ones stay empty.
+     * A dimension chosen at the same time applies after the transposition: growing adds empty
+     * components at the end, shrinking asks first when filled components would go.
+     *
+     * @param {Object} field MathQuill field.
+     * @param {Object} node MathQuill matrix node of the vector.
+     * @param {Object} model The vector model chosen (new dimension and orientation).
+     * @param {Object} strings Language strings.
+     * @returns {boolean} True when the vector was changed or the change was declined.
+     */
+    function transposeVector(field, node, model, strings) {
+        var values = describeNode(node).cells;
+        var dimension = model.elements.length;
+        var lost = values.slice(dimension).filter(function(v) {
+            return v.trim() !== '';
+        }).length;
+        if (lost > 0 && !confirmLoss(lost, strings)) {
+            return true;
+        }
+        var kept = values.slice(0, dimension);
+        while (kept.length < dimension) {
+            kept.push('');
+        }
+        var cursor = field.__controller.cursor;
+        if (cursor.selection && typeof cursor.clearSelection === 'function') {
+            cursor.clearSelection();
+        }
+        cursor.insRightOf(node);
+        if (model.orientation === 'row') {
+            field.insertRowVector(dimension, node.environment || Model.ENVIRONMENTS.vector);
+        } else {
+            field.insertColumnVector(dimension, node.environment || Model.ENVIRONMENTS.vector);
+        }
+        var made = structureNode(field);
+        node.remove();
+        kept.forEach(function(value, index) {
+            if (value === '') {
+                return;
+            }
+            cursor.insAtRightEnd(model.orientation === 'row' ? made.cells[0][index] : made.cells[index][0]);
+            field.write(value);
+        });
+        cursor.insAtRightEnd(made.cells[0][0]);
+        made.bubble(function(n) {
+            if (typeof n.reflow === 'function') {
+                n.reflow();
+            }
+            return undefined;
+        });
+        edited(field);
+        field.focus();
+        return true;
+    }
+
+    /**
+     * Apply a chooser's result to the structure it was opened on (#129).
+     *
+     * The same size and orientation change nothing - no write, no second vector. A vector whose
+     * orientation changes is transposed; any other change of size is a resize that keeps the top
+     * left part. A structure that is gone, or a field that was replaced meanwhile, is left alone:
+     * nothing is inserted in its place.
+     *
+     * @param {Object} field MathQuill field at confirmation.
+     * @param {Object} target {field, node, described} captured when the chooser opened.
+     * @param {Object} model Chosen model.
+     * @param {Object} strings Language strings.
+     */
+    function editStructure(field, target, model, strings) {
+        if (field !== target.field || !stillInField(field, target.node)) {
+            dbg('the structure the chooser was opened on is gone: nothing changed');
+            return;
+        }
+        var size = Model.dimensions(model);
+        var was = target.described;
+        if (model.type === 'vector' && was.isVector && model.orientation !== was.orientation) {
+            transposeVector(field, target.node, model, strings);
+            return;
+        }
+        if (size.rows === was.rows && size.columns === was.columns) {
+            enterStructure(field, target.node);
+            field.focus();
+            return;
+        }
+        enterStructure(field, target.node);
+        resizeStructure(field, model, strings);
+    }
+
+    /**
+     * Open the chooser for a structure, then change what is there or insert something new.
      *
      * @param {string} kind Either "matrix" or "vector".
      * @param {HTMLElement} button Button that was activated.
@@ -310,40 +544,67 @@ define([
     function insertFromPopup(kind, button, target, defs) {
         var open = kind === 'vector' ? Popup.openVectorChooser : Popup.openMatrixGrid;
         var field = resolve(target);
-        var current = field ? structureAtCursor(field) : null;
+        var node = field ? structureNode(field) : null;
+        var current = node ? describeNode(node) : null;
         var strings = (defs && defs.strings) || {};
 
         // The chooser only offers to change what it could have made: the vector chooser for a
         // single row or column, the matrix chooser for everything else.
         if (current && current.isVector !== (kind === 'vector')) {
             current = null;
+            node = null;
         }
 
         var max = maxDimensionFor(defs);
 
         // A structure larger than the chooser offers here (an older answer, a pasted one, a
-        // lower limit since) is not resized by it: confirming the grid would cut it down to the
-        // limit. The chooser then inserts a new structure and leaves the existing one alone
-        // (#113).
+        // lower limit since) is not resized by it: confirming would cut it down to the limit.
+        // The chooser then makes a new structure, right of the large one and not inside it, and
+        // says so (#113, #129 AK02).
         var limit = Model.clampDimension(max);
+        var tooLarge = null;
         if (current && Math.max(current.rows || 0, current.columns || 0, current.dimension || 0) > limit) {
+            tooLarge = node;
             current = null;
+            node = null;
         }
+        var edit = node ? {field: field, node: node, described: current} : null;
+        // A selection that holds structures but is not one of them is ambiguous: the chooser
+        // neither guesses a target nor replaces the selection, it inserts after it (#129 AK01).
+        var after = !edit && !tooLarge && field ? ambiguousSelectionEnd(field) : null;
 
-        open(button, function(model) {
+        var element = open(button, function(model) {
             var f = resolve(target);
             if (!f) {
                 return;
             }
             try {
-                if (current && resizeStructure(f, model, strings)) {
+                if (edit) {
+                    editStructure(f, edit, model, strings);
                     return;
+                }
+                var anchor = tooLarge || after;
+                if (anchor && f === field && stillInField(f, anchor)) {
+                    var cursor = f.__controller.cursor;
+                    if (cursor.selection && typeof cursor.clearSelection === 'function') {
+                        cursor.clearSelection();
+                    }
+                    cursor.insRightOf(anchor);
                 }
                 insertModel(f, model);
             } catch (ex) {
                 dbg('Error: ' + ex.message);
             }
         }, current, max);
+        if (tooLarge && element && strings.structure_too_large) {
+            var note = document.createElement('div');
+            note.className = 'sme-structured-popup-note';
+            note.setAttribute('role', 'note');
+            note.id = 'sme-structured-popup-note-' + Date.now();
+            note.textContent = strings.structure_too_large;
+            element.insertBefore(note, element.firstChild);
+            element.setAttribute('aria-describedby', note.id);
+        }
     }
 
     /**
@@ -549,6 +810,7 @@ define([
     return /** @alias module:local_stackmatheditor/toolbar */ {
 
         bindTypedStructures: bindTypedStructures,
+        structureAtCursor: structureAtCursor,
 
         /**
          * Build a toolbar from config and definitions.

@@ -163,9 +163,11 @@ describe('#113: the vector chooser', () => {
             expect(pad.querySelectorAll('.sme-vector-pad-cell')).toHaveLength(Math.min(max, 20));
             expect(pad.style.getPropertyValue('--sme-grid-size')).toBe(String(Math.min(max, 20)));
             const last = dims[dims.length - 1];
+            // A dimension confirms itself (#128 AK02): one click, one vector, the popup closed.
             last.click();
-            key(document.querySelector('.sme-vector-popup'), 'Enter');
+            expect(chosen).toHaveLength(1);
             expect(chosen[0].elements).toHaveLength(buttons + 1);
+            expect(Popup.isOpen()).toBe(false);
             expect(Model.dimensionFromDistance(99999, 20, max)).toBe(Math.min(max, 20));
         });
 });

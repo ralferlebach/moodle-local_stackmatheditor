@@ -33,7 +33,8 @@ define([
     'local_stackmatheditor/local_validation',
     'local_stackmatheditor/a11y',
     'local_stackmatheditor/editor_toggle',
-    'local_stackmatheditor/subscripts'
+    'local_stackmatheditor/subscripts',
+    'local_stackmatheditor/text_commit'
 ], function(
     $,
     tex2max,
@@ -44,7 +45,8 @@ define([
     LocalValidation,
     A11y,
     Toggle,
-    Subscripts
+    Subscripts,
+    TextCommit
 ) {
     'use strict';
 
@@ -475,15 +477,34 @@ define([
     }
 
     /**
-     * Clone all maxima values from one editor step.
+     * Copy one row as the student sees it (#130 AK02).
+     *
+     * The live MathQuill content, not the last converted Maxima value: an unfinished matrix, an
+     * empty cell or a half-typed fraction is copied as it stands and stays unfinished in the copy
+     * (local validation reports it there too; nothing is filled in). A row nobody changed since
+     * it was loaded keeps its stored spelling in the copy as well (x1 stays x1, #126/#127).
+     *
+     * @param {Object} fieldData Field data object.
+     * @returns {{latex: string, loadedLatex: ?string, loadedMaxima: string}} The copy.
+     */
+    function copyOfField(fieldData) {
+        var latex = fieldData.mq.latex();
+        var unchanged = latex === fieldData.loadedLatex;
+        return {
+            latex: latex,
+            loadedLatex: unchanged ? fieldData.loadedLatex : null,
+            loadedMaxima: unchanged ? fieldData.loadedMaxima : ''
+        };
+    }
+
+    /**
+     * Copy every row of a step (an equation system keeps all its rows).
      *
      * @param {Object} step Step data object.
-     * @returns {string[]} Cloned maxima values.
+     * @returns {Object[]} One copy per row, see copyOfField().
      */
-    function cloneStepValues(step) {
-        return step.fields.map(function(fieldData) {
-            return fieldData.maxima || '';
-        });
+    function copyOfStep(step) {
+        return step.fields.map(copyOfField);
     }
 
     /**
@@ -603,9 +624,27 @@ define([
             return;
         }
         var id = 'sme-ta-subscripts-hint-' + (++subscriptHints);
-        $wrap.attr('title', text).attr('data-sme-subscripts', state);
+        $wrap.attr('title', (text + ' ' + ($wrap.attr('title') || '')).trim()).attr('data-sme-subscripts', state);
         $wrap.append($('<span>').addClass('sr-only visually-hidden sme-subscripts-hint').attr('id', id).text(text));
-        $wrap.attr('aria-describedby', id);
+        $wrap.attr('aria-describedby', (id + ' ' + ($wrap.attr('aria-describedby') || '')).trim());
+    }
+
+    /**
+     * Remove the index hint of an editor (before a rule learnt later is explained, #126).
+     *
+     * @param {jQuery} $wrap Editor wrapper.
+     */
+    function clearSubscriptsHint($wrap) {
+        $wrap.children('.sme-subscripts-hint').each(function() {
+            var id = this.id;
+            var text = this.textContent;
+            $wrap.attr('aria-describedby', ($wrap.attr('aria-describedby') || '').split(/\s+/).filter(function(other) {
+                return other && other !== id;
+            }).join(' '));
+            $wrap.attr('title', ($wrap.attr('title') || '').replace(text, '').trim());
+        });
+        $wrap.children('.sme-subscripts-hint').remove();
+        $wrap.removeAttr('data-sme-subscripts');
     }
 
     /**
@@ -755,6 +794,7 @@ define([
         this.$wrap = $('<div>').addClass('sme-equiv-wrap');
         explainSubscripts(this.$wrap, this.subscripts, this.ctx);
         explainLines(this.$wrap, this.inputType, this.ctx);
+        this.rebindSubscripts();
         this.$tb = toolbar.build(function() {
             return self.activeField();
         }, this.config, this.ctx.defs, this.maxDimension());
@@ -768,17 +808,18 @@ define([
             .addClass('btn btn-sm btn-outline-secondary mt-1')
             .html('<i class="fa fa-plus" aria-hidden="true"></i>')
             .on('click', function(e) {
-                var template;
+                var template = [''];
                 e.preventDefault();
-                if (self.inputType === 'equiv' && self.rows.length) {
-                    template = cloneStepValues(self.rows[self.activeStepIdx] || self.rows[self.rows.length - 1]);
-                } else {
-                    template = [''];
+                // The new line starts as a copy of the active step - or of the last one - in a
+                // textarea as in an equiv input (#130 AK01, revising #23's empty textarea line).
+                // It goes to the end, where this button is.
+                if (self.rows.length) {
+                    template = copyOfStep(self.rows[self.activeStepIdx] || self.rows[self.rows.length - 1]);
                 }
                 self.addStep(template);
                 self.focusStep(self.rows.length - 1, 0);
-                // A new line changes the answer (an empty line, or a copied step): it reaches
-                // STACK like typing does, not only when the attempt is submitted (#23).
+                // A new line changes the answer (a copied step, or an empty one copied from an
+                // empty line): it reaches STACK like typing does, not only on submit (#23).
                 self.debouncedSync();
                 // The "+" (Add line) button adds a line like Enter does, and says so.
                 Bridge.signalEnter(self.$ta[0], {trigger: 'button', inputType: self.inputType, slot: self.slot});
@@ -1075,14 +1116,58 @@ define([
     };
 
     /**
+     * Where the rule is active, a digit typed after a variable becomes its index - once per field.
+     *
+     * @param {Object} mq MathQuill field.
+     */
+    EquivEditor.prototype.attachIndices = function(mq) {
+        var self = this;
+        if (!this.subscripts.active || mq.smeIndicesAttached) {
+            return;
+        }
+        mq.smeIndicesAttached = true;
+        Subscripts.attach(mq, {
+            exclude: this.subscripts.exclude,
+            convert: function(latex) {
+                return tex2max.convert(latex, self.convOpts);
+            }
+        });
+    };
+
+    /**
+     * A textarea the page did not know when it was built (a fragment swapped in later): learn its
+     * rule from the question usage, then explain and apply it to every row (#126). Rows already
+     * there are not redrawn or written.
+     */
+    EquivEditor.prototype.rebindSubscripts = function() {
+        var self = this;
+        if (!this.subscripts.unknown) {
+            return;
+        }
+        Subscripts.rebind(this.ctx, this.slot, this.$ta.attr('name'), this.$ta[0], function(rule) {
+            self.subscripts.consolidate = rule.consolidate;
+            self.subscripts.insertstars = rule.insertstars;
+            self.subscripts.active = rule.active;
+            self.subscripts.unknown = false;
+            clearSubscriptsHint(self.$wrap);
+            explainSubscripts(self.$wrap, self.subscripts, self.ctx);
+            self.rows.forEach(function(step) {
+                step.fields.forEach(function(fieldData) {
+                    self.attachIndices(fieldData.mq);
+                });
+            });
+        });
+    };
+
+    /**
      * Create one MathQuill subrow inside a step.
      *
      * @param {Object} stepData Step data object.
-     * @param {string} maximaVal Initial maxima value.
+     * @param {string|Object} value Initial Maxima value, or a copy of a row (copyOfField()).
      * @param {number=} fieldIdx Optional insertion index.
      * @returns {Object} Created field data object.
      */
-    EquivEditor.prototype.createStepField = function(stepData, maximaVal, fieldIdx) {
+    EquivEditor.prototype.createStepField = function(stepData, value, fieldIdx) {
         var self = this;
         var $line = $('<div>').addClass('sme-equiv-line');
         var $mqWrap = $('<div>').addClass('sme-equiv-mqwrap');
@@ -1126,11 +1211,9 @@ define([
                     if (!pos) {
                         return;
                     }
-                    if (self.inputType === 'equiv') {
-                        template = cloneStepValues(self.rows[pos.stepIdx]);
-                    } else {
-                        template = [''];
-                    }
+                    // Enter copies the step it was pressed in, right below it - textarea and
+                    // equiv alike (#130 AK01).
+                    template = copyOfStep(self.rows[pos.stepIdx]);
                     self.addStep(template, pos.stepIdx + 1);
                     self.focusStep(pos.stepIdx + 1, pos.fieldIdx < template.length ? pos.fieldIdx : 0);
                     self.debouncedSync();
@@ -1140,21 +1223,15 @@ define([
             }
         });
         A11y.labelEditor(mq);
-        if (self.subscripts.active) {
-            Subscripts.attach(mq, {
-                exclude: self.subscripts.exclude,
-                convert: function(latex) {
-                    return tex2max.convert(latex, self.convOpts);
-                }
-            });
-        }
+        TextCommit.attach(mq);
+        self.attachIndices(mq);
 
         fieldData = {
             $line: $line,
             $mqWrap: $mqWrap,
             $subdel: $subdel,
             mq: mq,
-            maxima: maximaVal || ''
+            maxima: (value && typeof value === 'object' ? value.loadedMaxima : value) || ''
         };
 
         if (typeof fieldIdx === 'number' && fieldIdx < stepData.fields.length) {
@@ -1225,14 +1302,25 @@ define([
             self.removeField(pos.stepIdx, pos.fieldIdx);
         });
 
-        if (maximaVal) {
-            mq.latex(latexFromMaxima(displayForm(maximaVal, self.inputType), self.ctx.defs, self.varMode, self.subscripts));
+        if (value && typeof value === 'object') {
+            // A copy of a row (#130): its LaTeX as it was on screen. It is converted when the
+            // answer is written, like a typed row - unless the source was the unchanged stored
+            // line, whose spelling the copy keeps.
+            if (value.latex) {
+                mq.latex(value.latex);
+            }
+            fieldData.loadedLatex = value.loadedLatex === null ? null : mq.latex();
+            fieldData.loadedMaxima = value.loadedLatex === null ? '' : value.loadedMaxima || '';
+        } else {
+            if (value) {
+                mq.latex(latexFromMaxima(displayForm(value, self.inputType), self.ctx.defs, self.varMode, self.subscripts));
+            }
+            // What the field was built from. A field nobody changed writes exactly this back, so
+            // a sync caused by another row never re-spells a stored line - x1 stays x1, an older
+            // nounand stays nounand, 2*x stays 2*x (#127 AK02/AK03, #126 AK08).
+            fieldData.loadedLatex = mq.latex();
+            fieldData.loadedMaxima = value || '';
         }
-        // What the field was built from. A field nobody changed writes exactly this back, so a
-        // sync caused by another row never re-spells a stored line - x1 stays x1, an older
-        // nounand stays nounand, 2*x stays 2*x (#127 AK02/AK03, #126 AK08).
-        fieldData.loadedLatex = mq.latex();
-        fieldData.loadedMaxima = maximaVal || '';
 
         self.updateStepControls(stepData);
         return fieldData;
@@ -1242,17 +1330,17 @@ define([
      * Add a new field to an existing step.
      *
      * @param {number} stepIdx Step index.
-     * @param {string} maximaVal Initial maxima value.
+     * @param {string|Object} value Initial Maxima value, or a copy of a row (copyOfField()).
      * @param {number=} atFieldIdx Optional insertion index.
      * @returns {?Object} Created field data object.
      */
-    EquivEditor.prototype.addField = function(stepIdx, maximaVal, atFieldIdx) {
+    EquivEditor.prototype.addField = function(stepIdx, value, atFieldIdx) {
         var stepData = this.rows[stepIdx];
         var fieldData;
         if (!stepData) {
             return null;
         }
-        fieldData = this.createStepField(stepData, maximaVal || '', atFieldIdx);
+        fieldData = this.createStepField(stepData, value || '', atFieldIdx);
         this.syncNow();
         return fieldData;
     };
@@ -1280,7 +1368,7 @@ define([
     /**
      * Add a new editor step.
      *
-     * @param {string[]} stepVals Step values.
+     * @param {Array<string|Object>} stepVals Step values: Maxima strings, or copies of rows.
      * @param {number=} atIdx Optional insertion index.
      */
     EquivEditor.prototype.addStep = function(stepVals, atIdx) {
@@ -1328,8 +1416,8 @@ define([
             this.$rows.append($row);
         }
 
-        values.forEach(function(maximaVal, fieldIdx) {
-            self.createStepField(stepData, maximaVal, fieldIdx);
+        values.forEach(function(value, fieldIdx) {
+            self.createStepField(stepData, value, fieldIdx);
         });
 
         $subadd.on('click', function(e) {
@@ -1341,16 +1429,19 @@ define([
             e.preventDefault();
             if (self.inputType !== 'equiv') {
                 // A textarea answer has no equation systems: "+" opens the next line, which is
-                // the next entry of STACK's list - the same as Enter (#127 AK01/AK05).
+                // the next entry of STACK's list - the same as Enter (#127 AK01/AK05) - as a copy
+                // of the line it belongs to (#130 AK03).
                 here = self.rows.indexOf(stepData);
-                self.addStep([''], here + 1);
+                self.addStep(copyOfStep(stepData), here + 1);
                 self.focusStep(here + 1, 0);
                 self.debouncedSync();
                 Bridge.signalEnter(self.$ta[0], {trigger: 'button', inputType: self.inputType, slot: self.slot});
                 return;
             }
+            // Equiv: a new row of this step's equation system, a copy of the row it follows
+            // (#130 AK03).
             if (focusField >= 0 && stepData.fields[focusField]) {
-                templateValue = stepData.fields[focusField].maxima || '';
+                templateValue = copyOfField(stepData.fields[focusField]);
             }
             self.addField(self.rows.indexOf(stepData), templateValue, focusField + 1);
             self.focusStep(self.rows.indexOf(stepData), focusField + 1);

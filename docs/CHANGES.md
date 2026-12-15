@@ -8,6 +8,77 @@ Version numbers follow `version.php`: the release name (`1.4.0`) and the build
 (`YYYYMMDDNN`).
 
 
+1.4.0 (2026121502) - stable
+----------------------------
+
+Build 2026121502 completes the closing order of 15 December 2026 (#128, #129, #130, #126 AK10,
+F-107-Q, the two CI failures); it contains build 2026121501 (below). The web service
+`local_stackmatheditor_get_subscripts` is new; no database change.
+
+### Fixed (build 2026121502)
+
+* #128: the vector chooser. One click or tap on a dimension inserts the vector - also on the
+  dimension already highlighted, so two vectors of the same size can follow each other in one
+  expression; the orientation changes the preview (pad, highlight, label, `aria-pressed`) and
+  inserts nothing. Enter on a button is a click on it. A tap on the pad takes the tapped cell
+  (not "one cell" for a gesture without distance); a drag measures the pad's real cell step and
+  continues from the cell it started on; a cancelled gesture restores the previous choice; a
+  vector has at least two components. The click that follows a tap or a drag no longer reaches
+  what lies under the closing chooser (it typed a toolbar symbol on touch screens). The matrix
+  grid keeps its starting size until the pointer really moves.
+* #129: an existing matrix or vector is recognised with the cursor in any cell or selected as a
+  whole, and its chooser changes it: the same size changes nothing, growing adds empty cells at
+  the end, shrinking asks before filled cells go, a vector switched between row and column is
+  turned with every component (empty ones, fractions, indices) - no truncation. A combined change
+  turns first, then resizes. A structure that is gone or a field replaced while the chooser was
+  open is left alone; a selection of several things gets a new structure after it, not over it;
+  a structure larger than the chooser offers gets a new one to its right, with a note
+  (`structure_too_large`).
+* #130: a new line of a multi-line input starts as a copy of the line it comes from, in a
+  textarea as in an equivalence input (revising #23's empty textarea line): Enter and the "Add
+  line" button copy the active step, the row "+" copies its row (textarea: the next list line;
+  equiv: a row of the same system). The copy is taken from the editor as shown - every cell,
+  empty ones included - and is independent of its source; emptying a copy is the way to an empty
+  line.
+* #126 AK10: a question fragment swapped into the page later asks its attempt's question usage
+  for its index rule (`local_stackmatheditor_get_subscripts`: owner or reviewer only, input names
+  and STACK's two options, one query for the slots) and takes it; without an answer it stays
+  "off" with the hint.
+* F-107-Q (#107, #106): text that reaches a formula field faster than MathQuill reads it - commits
+  back to back on a busy page, as right after "Redo question", or a word a soft keyboard commits
+  at once, or a character outside the Basic Multilingual Plane - is inserted character by
+  character (`text_commit.js`). MathQuill inserted only single characters and selected anything
+  longer, so the next character replaced it ("x", "^", "2" became "2"). The browser test commits
+  back to back again, without the 40 ms pause.
+
+### CI (build 2026121502)
+
+* `tests/playwright/frozen-config.php` is in the CLI inventory (docs/CLI-SCRIPTS.md,
+  `cli_guard_smoke.sh`); the local gate runs the smoke test as step `cli-guard`.
+* The JSXGraph frame-removal case accepts Firefox's wording of STACK-JS's postMessage error.
+* PHPUnit uses STACK's own optimised Maxima image (linux-optimised, saved by STACK's install in
+  the PHPUnit data root): the 5.0/MariaDB cell had run past its 20 minutes.
+* `submitAllAndFinish()` (Playwright helper) confirms Moodle's "Submit all and finish" dialog
+  only once Moodle's pending JavaScript is empty, as Behat does: a click while the modal was still
+  being shown was lost once (GeoGebra case of `interop.spec.js`, 4.5).
+* `get_subscripts`: the module of an attempt is read by its instance, the context checked as a
+  context (phpstan level 8 and psalm types of the SAST job).
+
+### Tests (build 2026121502)
+
+* `structures.spec.js` (4.5/5.3, Chromium and Firefox profile): the six-question structures quiz
+  (`tests/fixtures/structures_128_130/`), every case through the toolbar, the choosers and the
+  keyboard, with request, stored step, grade, reload and an editor-off control.
+* Jest: `vector_structures_128_129`, `multiline_copy_130`, `text_commit_107`,
+  `subscripts_rebind_126`; PHPUnit `get_subscripts_126_test`.
+* `stack_input_types_test.php` accepts the numbered choices a checkbox input persists
+  (`ans1_1`, ...) and resets the database after itself: with the faster CAS, a type that needs
+  the CAS renders there and may write STACK's result cache.
+* The multi-line tests and the frozen multiline scenarios (#96) follow the copy contract: each
+  Enter is checked for its copy, then the copy is emptied - the frozen expectations of an empty
+  new line stay as they were.
+
+
 1.4.0 (2026121501) - stable
 ----------------------------
 

@@ -33,4 +33,13 @@ $functions = [
         'ajax'          => true,
         'loginrequired' => true,
     ],
+    'local_stackmatheditor_get_subscripts' => [
+        'classname'     => 'local_stackmatheditor\\external\\get_subscripts',
+        'methodname'    => 'execute',
+        'description'   => 'STACK index semantics (consolidatesubscripts, insertstars) of the questions a quiz '
+            . 'or adaptive quiz attempt shows now, for fields swapped into the page later (#126).',
+        'type'          => 'read',
+        'ajax'          => true,
+        'loginrequired' => true,
+    ],
 ];

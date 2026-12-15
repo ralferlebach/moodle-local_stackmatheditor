@@ -37,7 +37,7 @@ update to the current release.
 | Version | Status | Supported |
 |---|---|---|
 | 1.3.x (1.3.0, build 2026100700) | current published release | yes |
-| 1.4.0 (builds 2026100801 - 2026121501) | in development on `development`, not published | yes, as the development branch |
+| 1.4.0 (builds 2026100801 - 2026121502) | in development on `development`, not published | yes, as the development branch |
 | 1.2.x and older | earlier releases | no |
 
 When 1.4.0 is published, 1.4.x becomes the supported line and 1.3.x is no longer supported.
@@ -55,7 +55,8 @@ yourself.
 ## Scope
 
 In scope: the code of this plugin (PHP, AMD modules, templates, the configuration page, the web
-service `local_stackmatheditor_get_config`, CLI scripts) and the bundled MathQuill build.
+services `local_stackmatheditor_get_config` and `local_stackmatheditor_get_subscripts`, CLI
+scripts) and the bundled MathQuill build.
 
 Out of scope, please report to the respective project: Moodle core
 (https://moodle.org/security), STACK (`maths/moodle-qtype_stack`), Maxima, and other plugins such

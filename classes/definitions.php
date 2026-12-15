@@ -733,6 +733,7 @@ class definitions {
             'hold_dialog_switch',
             'hold_dialog_title',
             'resize_confirm',
+            'structure_too_large',
             'subscripts_hint',
             'subscripts_hint_singlechar',
             'subscripts_hint_unknown',

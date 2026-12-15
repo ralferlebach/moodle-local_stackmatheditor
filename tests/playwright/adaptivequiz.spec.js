@@ -160,6 +160,31 @@ if (!CMID) {
             expect(Object.keys(runtime.slotConfigs || {})).toEqual([]);
             // And a student's attempt shows no configure link.
             await expect(page.locator('a.sme-configure-link, a.sme-configure-edit-link')).toHaveCount(0);
+
+            // #126: the index rules belong to this attempt's question usage - the usage in the
+            // field names. Its question has no consolidatesubscripts: known and "off", no hint.
+            const fieldName = await question.locator('input[name*=":"][name$="_ans1"]').first().getAttribute('name');
+            expect(String(runtime.subscriptsUsage)).toBe(/^q(\d+):/.exec(fieldName)[1]);
+            const container = question.locator('.sme-mq-container').first();
+            await expect(container).not.toHaveAttribute('data-sme-subscripts', /./);
+            // The question fragment swapped in again: the editor asks the adaptive attempt's
+            // usage (#126 AK10, its owner may) and learns "off" - not "unknown".
+            const asked = page.waitForRequest((r) => /local_stackmatheditor_get_subscripts/.test(r.url() + (r.postData() || '')),
+                {timeout: 30000});
+            await page.evaluate(async() => {
+                const html = await (await fetch(window.location.href, {credentials: 'same-origin'})).text();
+                const doc = new DOMParser().parseFromString(html, 'text/html');
+                document.querySelector('.que.stack').replaceWith(document.importNode(doc.querySelector('.que.stack'), true));
+            });
+            const request = await asked;
+            const response = await request.response();
+            expect(response.status()).toBe(200);
+            const body = await response.json();
+            expect(body[0].error).toBe(false);
+            expect(body[0].data).toEqual([{slot: expect.any(Number), inputs: [{name: 'ans1', consolidate: false, insertstars: 2}]}]);
+            await expect(page.locator('.que.stack .mq-editable-field').first()).toBeVisible({timeout: 30000});
+            await page.waitForTimeout(500);
+            await expect(page.locator('.que.stack .sme-mq-container').first()).not.toHaveAttribute('data-sme-subscripts', /./);
             await closePage(page);
         });
     });

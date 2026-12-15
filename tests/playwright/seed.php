@@ -237,6 +237,11 @@ $users['sme_tiny_plain'] = 'student';
 $users['sme_subscripts_student'] = 'student';
 $users['sme_subscripts_toolbar'] = 'student';
 $users['sme_lgs_student'] = 'student';
+// Issues #128/#129/#130: vectors and matrices built and changed with the toolbar, copied lines.
+$users['sme_struct_student'] = 'student';
+$users['sme_struct_touch'] = 'student';
+$users['sme_struct_off'] = 'student';
+$users['sme_copy_student'] = 'student';
 // Issues #107/#108: STACK's extractors, Try again, Redo and the input-method simulation.
 $users['sme_extract_text'] = 'student';
 $users['sme_extract_tiny'] = 'student';
@@ -463,6 +468,25 @@ $lgscm = local_stackmatheditor_seed_optional_quiz(
     'SME LGS Quiz',
     ['stack_lgs_127.xml', 'stack_equiv_lgs_127.xml']
 );
+// Issues #128/#129/#130: a column vector, a row vector, a sum of two vectors, a matrix, a vector as a
+// list and two matrices in a textarea (tests/fixtures/structures_128_130/), each graded
+// against its teacher answer. The matrix group is on for the quiz.
+$structurescm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Structures Quiz',
+    array_map(
+        fn($n) => 'structures_128_130/' . $n . '.xml',
+        ['1_column_vector', '2_row_vector', '3_two_vectors', '4_matrix_resize', '5_vector_list', '6_matrix_lines']
+    )
+);
+if ($structurescm) {
+    \local_stackmatheditor\config_manager::save_quiz_default($structurescm, [
+        'matrix_operators' => 1,
+        '_maxStructuredDimension' => 6,
+    ]);
+}
 $subscriptstoolbarcm = local_stackmatheditor_seed_optional_quiz(
     $gen,
     $course,
@@ -676,6 +700,7 @@ $exports = [
     'SME_INTEROP_GOODIES_CMID' => $interopgoodiescm,
     'SME_SUBSCRIPTS_CMID' => $subscriptscm,
     'SME_LGS_CMID' => $lgscm,
+    'SME_STRUCT_CMID' => $structurescm,
     'SME_FROZEN_CMID' => $frozencm,
     'SME_FROZEN_QBE' => $frozenqbe,
     'SME_SUBSCRIPTS_TOOLBAR_CMID' => $subscriptstoolbarcm,
