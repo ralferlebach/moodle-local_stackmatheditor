@@ -24,11 +24,21 @@ namespace local_stackmatheditor;
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class quiz_helper {
-    /** @var array<mixed> Per-request cache for attempt slot data. */
-    private static array $attemptcache = [];
-
-    /** @var array<mixed> Per-request cache for quiz question data. */
-    private static array $quizcache = [];
+    /**
+     * Per-request cache (attempt slot data, quiz question data).
+     *
+     * A Moodle request cache, not a static array: it is emptied with every other cache, so a
+     * PHPUnit test never sees the data of an earlier test's attempt or quiz that had the same id.
+     *
+     * @param string $area 'attempts' or 'quizzes'.
+     * @return \core_cache\loader_interface
+     */
+    private static function request_cache(string $area): \core_cache\loader_interface {
+        return \cache::make_from_params(\cache_store::MODE_REQUEST, 'local_stackmatheditor', $area, [], [
+            'simplekeys' => true,
+            'simpledata' => false,
+        ]);
+    }
 
     /**
      * Write a developer trace message to the PHP error log.
@@ -160,9 +170,10 @@ class quiz_helper {
      * @return array<mixed> List of STACK question data.
      */
     public static function load_quiz_stack_questions(int $quizinstanceid): array {
-        if (isset(self::$quizcache[$quizinstanceid])) {
+        $cached = self::request_cache('quizzes')->get($quizinstanceid);
+        if (is_array($cached)) {
             self::dbg('load_quiz_stack_questions: cache hit quiz=' . $quizinstanceid);
-            return self::$quizcache[$quizinstanceid];
+            return $cached;
         }
 
         $data = [];
@@ -176,7 +187,7 @@ class quiz_helper {
         }
 
         self::dbg('load_quiz_stack_questions: ' . count($data) . ' STACK questions');
-        self::$quizcache[$quizinstanceid] = $data;
+        self::request_cache('quizzes')->set($quizinstanceid, $data);
         return $data;
     }
 
@@ -578,9 +589,10 @@ class quiz_helper {
      * @return array<mixed> Slot mapping data.
      */
     public static function load_attempt_stack_slots(int $attemptid, int $quizinstanceid = 0): array {
-        $key = $attemptid . ':' . $quizinstanceid;
-        if (isset(self::$attemptcache[$key])) {
-            return self::$attemptcache[$key];
+        $key = $attemptid . '_' . $quizinstanceid;
+        $cached = self::request_cache('attempts')->get($key);
+        if (is_array($cached)) {
+            return $cached;
         }
         $result = ['slotmap' => [], 'qbeids' => [], 'qbeidmap' => []];
         try {
@@ -589,7 +601,7 @@ class quiz_helper {
             // An attempt that cannot be loaded (deleted, another user's): no slot mapping.
             self::caught($e, 'load_attempt_stack_slots');
         }
-        self::$attemptcache[$key] = $result;
+        self::request_cache('attempts')->set($key, $result);
         return $result;
     }
 
@@ -635,12 +647,22 @@ class quiz_helper {
         [$insql, $params] = $DB->get_in_or_equal($questionids, SQL_PARAMS_NAMED, 'qid');
         $questions = $DB->get_records_select('question', "id {$insql}", $params, '', 'id, qtype');
 
+        $stackids = [];
+        foreach ($questions as $question) {
+            if ($question->qtype === 'stack') {
+                $stackids[] = (int) $question->id;
+            }
+        }
+        // One query for the entries of all STACK questions of the attempt (#102 AK10).
+        $qbeids = config_manager::resolve_qbeids($stackids);
+        dependency_resolver::prefetch_question_variables($stackids);
+
         foreach ($rawslotmap as $slot => $qid) {
             if (!isset($questions[$qid]) || $questions[$qid]->qtype !== 'stack') {
                 continue;
             }
             $result['slotmap'][$slot] = $qid;
-            $qbeid = config_manager::resolve_qbeid($qid);
+            $qbeid = $qbeids[$qid] ?? null;
             if ($qbeid) {
                 $result['qbeids'][$slot] = $qbeid;
                 if (!isset($result['qbeidmap'][$qbeid])) {

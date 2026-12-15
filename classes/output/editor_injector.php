@@ -20,6 +20,7 @@ use local_stackmatheditor\config_manager;
 use local_stackmatheditor\dependency_resolver;
 use local_stackmatheditor\definitions;
 use local_stackmatheditor\quiz_helper;
+use local_stackmatheditor\stack_inputs;
 use local_stackmatheditor\output\page_helper;
 
 /**
@@ -84,6 +85,8 @@ class editor_injector {
         $slotmax = self::build_slot_max_dimension($slotconfigs);
         // And which editor free-text answers get (#108).
         $slotfreetext = self::build_slot_freetext_editor($slotconfigs);
+        // STACK's index semantics of every input on the page, read from the shown question versions (#126).
+        $slotsubscripts = self::build_slot_subscripts(self::resolve_slot_questions($cmid));
 
         $instancevarmode = config_manager::get_instance_variable_mode();
 
@@ -120,6 +123,9 @@ class editor_injector {
             'maxDimension'     => definitions::get_instance_max_dimension(),
             'instanceDefaults' => $instancedefaults,
             'slotFreetextEditor' => !empty($slotfreetext) ? $slotfreetext : new \stdClass(),
+            // Slot => input name => {c: consolidatesubscripts, s: insertstars} (#126). A field that
+            // is not listed (an adaptive quiz, an unknown input) counts as "off".
+            'slotSubscripts'   => !empty($slotsubscripts) ? $slotsubscripts : new \stdClass(),
             'freetextEditor'   => $freetextdefault,
             // Options for the formatted free-text editor, or null where TinyMCE cannot serve it.
             'freetextTiny'     => self::resolve_freetext_tiny($freetextdefault, $slotfreetext),
@@ -301,22 +307,8 @@ class editor_injector {
      * @return array<mixed> Slot => config.
      */
     private static function resolve_preview_configs(int $cmid): array {
-        global $CFG, $DB;
-
-        $questionid = optional_param('id', 0, PARAM_INT);
-        if (!$questionid || !$DB->record_exists('question', ['id' => $questionid])) {
-            return [];
-        }
-        // The preview page has checked this already; the injector does not rely on it, because it
-        // takes the question id from the request on its own.
-        require_once($CFG->libdir . '/questionlib.php');
-        try {
-            if (!question_has_capability_on($questionid, 'use')) {
-                return [];
-            }
-        } catch (\moodle_exception $e) {
-            // A question without category or context: no configuration for the preview.
-            quiz_helper::caught($e, 'resolve_preview_configs');
+        $questionid = self::preview_question_id();
+        if (!$questionid) {
             return [];
         }
         $qbeid = config_manager::resolve_qbeid($questionid);
@@ -329,6 +321,87 @@ class editor_injector {
                 $questionid
             ),
         ];
+    }
+
+    /**
+     * The question a preview page shows, if the user may use it; 0 otherwise.
+     *
+     * @return int Question id or 0.
+     */
+    private static function preview_question_id(): int {
+        global $CFG, $DB;
+
+        $questionid = optional_param('id', 0, PARAM_INT);
+        if (!$questionid || !$DB->record_exists('question', ['id' => $questionid])) {
+            return 0;
+        }
+        // The preview page has checked this already; the injector does not rely on it, because it
+        // takes the question id from the request on its own.
+        require_once($CFG->libdir . '/questionlib.php');
+        try {
+            if (!question_has_capability_on($questionid, 'use')) {
+                return 0;
+            }
+        } catch (\moodle_exception $e) {
+            // A question without category or context: no configuration for the preview.
+            quiz_helper::caught($e, 'resolve_preview_configs');
+            return 0;
+        }
+        return $questionid;
+    }
+
+    /**
+     * Slot => question id (the version actually shown) of the page's STACK questions.
+     *
+     * The same sources as the slot configurations: the attempt (cached by quiz_helper) or the
+     * previewed question. An adaptive quiz has no slot map, so nothing is listed there.
+     *
+     * @param int $cmid Course module ID.
+     * @return int[] Slot => question id.
+     */
+    private static function resolve_slot_questions(int $cmid): array {
+        global $PAGE;
+
+        if (in_array($PAGE->pagetype, ['mod-quiz-attempt', 'mod-quiz-review'])) {
+            $attemptid = optional_param('attempt', 0, PARAM_INT);
+            if (!$attemptid) {
+                return [];
+            }
+            return quiz_helper::load_attempt_stack_slots(
+                $attemptid,
+                quiz_helper::get_quiz_instance_id($cmid)
+            )['slotmap'];
+        }
+        if (in_array($PAGE->pagetype, \local_stackmatheditor\context_resolver::PREVIEW_PAGE_TYPES, true)) {
+            $questionid = self::preview_question_id();
+            return $questionid ? [1 => $questionid] : [];
+        }
+        return [];
+    }
+
+    /**
+     * STACK's index semantics per slot and input (#126).
+     *
+     * One query for all questions of the page. Only inputs whose consolidatesubscripts option is
+     * on are listed; everything else is "off" in the runtime.
+     *
+     * @param int[] $slotquestions Slot => question id.
+     * @return array<int, array<string, array{c: int, s: int}>> Slot => input name => semantics.
+     */
+    public static function build_slot_subscripts(array $slotquestions): array {
+        if (!$slotquestions) {
+            return [];
+        }
+        $semantics = stack_inputs::get_subscript_semantics(array_values($slotquestions));
+        $result = [];
+        foreach ($slotquestions as $slot => $questionid) {
+            foreach ($semantics[$questionid] ?? [] as $name => $input) {
+                if ($input['consolidate']) {
+                    $result[(int) $slot][$name] = ['c' => 1, 's' => $input['insertstars']];
+                }
+            }
+        }
+        return $result;
     }
 
     /**

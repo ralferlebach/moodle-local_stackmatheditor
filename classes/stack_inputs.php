@@ -80,6 +80,102 @@ class stack_inputs {
     }
 
     /**
+     * Input types whose answers the editor converts and whose consolidatesubscripts option it
+     * honours (#126). Other types keep their own syntax contract.
+     */
+    public const SUBSCRIPT_TYPES = ['algebraic', 'units', 'textarea', 'equiv'];
+
+    /**
+     * insertstars values under which STACK reads a typed x1 as the same atom as x_1 (#126).
+     *
+     * With consolidatesubscripts on, STACK turns x_1 into x1 in every mode. In the modes that
+     * assume single-character variables (2 and 5) it reads a typed x1 as x*1, so drawing it as
+     * x_1 would change what STACK evaluates; there the editor leaves typed digits alone. Measured
+     * with STACK's own validation on 4.15 and 4.12 (tests/unit/subscripts_126_test.php); 6 and 7
+     * (spaces for functions) were not shown to be equivalent and are left alone as well.
+     */
+    public const SUBSCRIPT_SAFE_INSERTSTARS = [0, 1, 3, 4];
+
+    /**
+     * STACK's consolidatesubscripts option and insertstars value for every input of some questions.
+     *
+     * One query for all questions of a page (#126 AK09). The option is read through STACK's own
+     * input classes from the row of the very question version that is shown, so the parser and its
+     * defaults are STACK's; an input type the editor does not convert, an unknown type or an
+     * unreadable row counts as "off", which is the conservative reading.
+     *
+     * @param int[] $questionids Question ids (versions), any order, duplicates allowed.
+     * @return array<int, array<string, array{consolidate: bool, insertstars: int}>> Question id =>
+     *     input name => semantics; inputs of other types are left out.
+     */
+    public static function get_subscript_semantics(array $questionids): array {
+        global $CFG, $DB;
+
+        $questionids = array_values(array_unique(array_filter(array_map('intval', $questionids))));
+        if (!$questionids || !$DB->get_manager()->table_exists('qtype_stack_inputs')) {
+            return [];
+        }
+        require_once($CFG->dirroot . '/question/type/stack/stack/input/factory.class.php');
+
+        [$insql, $params] = $DB->get_in_or_equal($questionids, SQL_PARAMS_NAMED, 'sqid');
+        $records = $DB->get_records_select(
+            'qtype_stack_inputs',
+            "questionid {$insql}",
+            $params,
+            'questionid ASC, name ASC',
+            'id, questionid, name, type, insertstars, options'
+        );
+
+        $semantics = [];
+        foreach ($records as $record) {
+            if (!in_array($record->type, self::SUBSCRIPT_TYPES, true)) {
+                continue;
+            }
+            $semantics[(int) $record->questionid][$record->name] = [
+                'consolidate' => self::consolidates_subscripts($record->type, $record->name, (string) $record->options),
+                'insertstars' => (int) $record->insertstars,
+            ];
+        }
+        return $semantics;
+    }
+
+    /**
+     * Does STACK consolidate subscripts in this input? Read with STACK's own option parser.
+     *
+     * @param string $type STACK input type.
+     * @param string $name Input name.
+     * @param string $options The input's "extra options" as stored by STACK.
+     * @return bool True only when STACK reports the option as set.
+     */
+    public static function consolidates_subscripts(string $type, string $name, string $options): bool {
+        if (trim($options) === '') {
+            return false;
+        }
+        try {
+            // As STACK's own form validation does: no teacher answer, no question options, not at runtime.
+            $input = \stack_input_factory::make($type, $name, '', null, ['options' => $options], false);
+            return $input->get_extra_option('consolidatesubscripts', false) === true;
+        } catch (\Exception $e) {
+            // An input STACK itself cannot build (stack_exception for an unknown type or option):
+            // no claim about its semantics. Anything else is a defect and reaches the page's
+            // boundary (hook_callbacks).
+            quiz_helper::caught($e, 'consolidates_subscripts');
+            return false;
+        }
+    }
+
+    /**
+     * Does the editor draw a typed numeric index as a subscript in this input (#126)?
+     *
+     * @param bool $consolidate STACK's consolidatesubscripts option of the input.
+     * @param int $insertstars STACK's insertstars value of the input.
+     * @return bool True where STACK evaluates x1 and x_1 alike.
+     */
+    public static function subscripts_equivalent(bool $consolidate, int $insertstars): bool {
+        return $consolidate && in_array($insertstars, self::SUBSCRIPT_SAFE_INSERTSTARS, true);
+    }
+
+    /**
      * Return the allowed words of every input of a STACK question.
      *
      * @param int $questionid Question id.
@@ -109,6 +205,22 @@ class stack_inputs {
         }
 
         return $values;
+    }
+
+    /**
+     * What STACK does with x1 and x_1 in an input, in words for the configuration page (#126 AK03).
+     *
+     * @param mixed[] $semantics From get_subscript_semantics(): 'consolidate' (bool), 'insertstars' (int).
+     * @return string Explanation of the active semantics.
+     */
+    public static function get_subscripts_label(array $semantics): string {
+        if (!$semantics['consolidate']) {
+            return get_string('stacksubscripts_off', 'local_stackmatheditor');
+        }
+        if (!self::subscripts_equivalent(true, $semantics['insertstars'])) {
+            return get_string('stacksubscripts_on_singlechar', 'local_stackmatheditor');
+        }
+        return get_string('stacksubscripts_on', 'local_stackmatheditor');
     }
 
     /**
@@ -201,6 +313,7 @@ class stack_inputs {
         array $requiredwords = []
     ): array {
         $allowed = $requiredwords ? self::get_allowwords($questionid) : [];
+        $subscripts = self::get_subscript_semantics([$questionid])[$questionid] ?? [];
         $inputs = [];
         foreach (self::get_insertstars($questionid) as $name => $value) {
             $inputs[] = [
@@ -208,6 +321,8 @@ class stack_inputs {
                 'value' => $value,
                 'label' => self::get_insertstars_label($value),
                 'missingwords' => array_values(array_diff($requiredwords, $allowed[$name] ?? [])),
+                // STACK's consolidatesubscripts, read-only (#126 AK03); null for types it does not apply to.
+                'subscripts' => isset($subscripts[$name]) ? self::get_subscripts_label($subscripts[$name]) : null,
             ];
         }
 

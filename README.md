@@ -284,6 +284,18 @@ Function names (sqrt, sin, log, …), constants and Greek letter names are never
   [docs/UNICODE.md](docs/UNICODE.md).
 * **Matrices and vectors** can be chosen up to 20 × 20 (site, quiz and question setting, default
   5); a structure larger than the setting allows is not cut down by the chooser.
+* **Indices follow STACK's `consolidatesubscripts`** (#126). STACK decides per input whether
+  `x1` and `x_1` are the same variable (input option `consolidatesubscripts`); the editor reads
+  that option from the question version on the page and never sets it. With the option on, a
+  digit typed right after a variable becomes its index (`x` `1` → x₁, sent as `x_1`), and a
+  stored `x1` is drawn as x₁ without being rewritten; Ctrl+Z puts the digit back on the line,
+  and function names (`f1(x)`), units and known words keep their digits. With the option off
+  or missing, `x1` stays on the line and `x_1` is an index, as STACK reads them. The
+  configuration page shows the option per input (read-only), and the editor tells screen-reader
+  users which rule applies. Where the input also uses single-character variables (insert stars
+  2 or 5), STACK reads a typed `x1` as `x*1`; there the editor leaves typed digits on the line
+  and says so. The optional toolbar group *Variable decorations* (off by default) has an index
+  button xₙ.
 
 ### Pitfalls
 

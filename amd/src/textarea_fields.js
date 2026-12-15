@@ -32,7 +32,8 @@ define([
     'local_stackmatheditor/stack_bridge',
     'local_stackmatheditor/local_validation',
     'local_stackmatheditor/a11y',
-    'local_stackmatheditor/editor_toggle'
+    'local_stackmatheditor/editor_toggle',
+    'local_stackmatheditor/subscripts'
 ], function(
     $,
     tex2max,
@@ -42,7 +43,8 @@ define([
     Bridge,
     LocalValidation,
     A11y,
-    Toggle
+    Toggle,
+    Subscripts
 ) {
     'use strict';
 
@@ -466,21 +468,50 @@ define([
      * @param {string} maximaVal Maxima input.
      * @param {Object} defs Function definitions.
      * @param {string} varMode Variable handling mode.
+     * @param {Object} [subs] Index semantics of the input (#126), from Subscripts.ruleFor().
      * @returns {string} Converted LaTeX expression.
      */
-    function latexFromMaxima(maximaVal, defs, varMode) {
+    function latexFromMaxima(maximaVal, defs, varMode, subs) {
         if (!maximaVal) {
             return '';
         }
         try {
             return max2tex.convert(maximaVal, {
                 defs: defs,
-                variableMode: varMode
+                variableMode: varMode,
+                consolidateSubscripts: !!(subs && subs.active),
+                subscriptExclude: subs && subs.exclude
             });
         } catch (e) {
             dbg('pre-fill error: ' + e.message);
             return maximaVal;
         }
+    }
+
+    /** Counter for the ids of the index hints. */
+    var subscriptHints = 0;
+
+    /**
+     * Explain the active index semantics next to the editor (#126 AK03), for screen readers and
+     * as a tooltip. Nothing is added where STACK keeps x_1 and x1 apart.
+     *
+     * @param {jQuery} $wrap Editor wrapper.
+     * @param {Object} subs Index semantics (Subscripts.ruleFor()).
+     * @param {Object} ctx Initialisation context (strings).
+     */
+    function explainSubscripts($wrap, subs, ctx) {
+        if (!subs || !subs.consolidate) {
+            return;
+        }
+        var strings = (ctx.defs && ctx.defs.strings) || {};
+        var text = strings[subs.active ? 'subscripts_hint' : 'subscripts_hint_singlechar'] || '';
+        if (!text) {
+            return;
+        }
+        var id = 'sme-ta-subscripts-hint-' + (++subscriptHints);
+        $wrap.attr('title', text).attr('data-sme-subscripts', subs.active ? 'index' : 'line');
+        $wrap.append($('<span>').addClass('sr-only visually-hidden sme-subscripts-hint').attr('id', id).text(text));
+        $wrap.attr('aria-describedby', id);
     }
 
     /**
@@ -521,6 +552,9 @@ define([
             // #106: a typed "×" is the cross product only where the question offers it.
             crossProduct: !!(this.config && this.config.vector_products)
         };
+        // #126: STACK's consolidatesubscripts of this input.
+        this.subscripts = Subscripts.ruleFor(ctx, this.slot, name);
+        this.subscripts.exclude = Subscripts.exclusions(ctx.defs, false);
 
         this.rows = [];
         this.activeStepIdx = 0;
@@ -625,6 +659,7 @@ define([
         var i;
 
         this.$wrap = $('<div>').addClass('sme-equiv-wrap');
+        explainSubscripts(this.$wrap, this.subscripts, this.ctx);
         this.$tb = toolbar.build(function() {
             return self.activeField();
         }, this.config, this.ctx.defs, this.maxDimension());
@@ -1010,6 +1045,14 @@ define([
             }
         });
         A11y.labelEditor(mq);
+        if (self.subscripts.active) {
+            Subscripts.attach(mq, {
+                exclude: self.subscripts.exclude,
+                convert: function(latex) {
+                    return tex2max.convert(latex, self.convOpts);
+                }
+            });
+        }
 
         fieldData = {
             $line: $line,
@@ -1088,7 +1131,7 @@ define([
         });
 
         if (maximaVal) {
-            mq.latex(latexFromMaxima(maximaVal, self.ctx.defs, self.varMode));
+            mq.latex(latexFromMaxima(maximaVal, self.ctx.defs, self.varMode, self.subscripts));
         }
 
         self.updateStepControls(stepData);

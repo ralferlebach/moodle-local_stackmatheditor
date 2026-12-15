@@ -56,7 +56,7 @@ const FIREFOX = ['smoke.spec.js', 'editor-rendering.spec.js', 'visible-value.spe
 
 /** The classic suites that run on STACK without the freetext input (#107, E6). */
 const LEGACY = ['smoke.spec.js', 'editor-rendering.spec.js', 'capture-flush.spec.js', 'visible-value.spec.js',
-    'equiv.spec.js', 'unicode.spec.js', 'readonly-review.spec.js'];
+    'equiv.spec.js', 'unicode.spec.js', 'readonly-review.spec.js', 'subscripts.spec.js'];
 
 const NAMES = ['default', 'firefox', 'legacy', 'xkb', 'nvda', 'plugins'];
 

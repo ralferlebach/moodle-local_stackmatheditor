@@ -1537,6 +1537,27 @@
         "note": "The same name as x_12, not x12."
     },
     {
+        "id": "subscript-numeric",
+        "group": "variable_decorations",
+        "button": "_{}",
+        "latex": "x_{1}+y_{12}",
+        "maxima": "x_1+y_12",
+        "packages": [],
+        "cas": "accept",
+        "browserSmoke": false,
+        "note": "#126: the index button. With STACK's consolidatesubscripts this is x1+y12; without it x_1+y_12."
+    },
+    {
+        "id": "subscript-letters",
+        "group": "variable_decorations",
+        "latex": "U_{max}+x_{01}",
+        "maxima": "U_max+x_01",
+        "packages": [],
+        "cas": "accept",
+        "browserSmoke": false,
+        "note": "#126/#59: a letter index and a leading zero stay as typed."
+    },
+    {
         "id": "unicode-vulgar-third",
         "group": "basic_operators",
         "latex": "⅓+x",

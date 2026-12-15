@@ -4,8 +4,19 @@ Criteria version **v2026.08.28** (https://baseline.openssf.org/versions/2026-08-
 Level-1 controls. Project entry: https://www.bestpractices.dev/projects/17699 (state when this
 was written: Baseline 1 at 88 %, with QA-05.01 and VM-02.01 "Unmet").
 
-"Badge entry" is what the entry said when it was read on 8 December 2026; it has not been read
-again since and may have changed (nothing here claims what is stored online now). "Status here"
+"Badge entry" is what the entry said when it was read on 8 December 2026. Re-read on 14 December
+2026 from the public JSON (https://www.bestpractices.dev/en/projects/17699.json): all 24 entries
+unchanged (compared row by row), Baseline answers 21 Met, QA-05.01 and VM-02.01 Unmet, BR-01.02
+and BR-01.03 open; the passing level still at 0 % with every answer "?". Nothing here claims
+what is stored online after that date.
+
+Private reporting channel, checked on the development candidate on 14 December 2026 without a
+report: GitHub's public API `repos/ralferlebach/moodle-local_stackmatheditor/private-vulnerability-reporting`
+answers `{"enabled": true}`; the form linked in SECURITY.md
+(`/security/advisories/new`) asks a visitor to sign in (HTTP 403 without a session), as GitHub
+does for every private report. SECURITY.md names the contact, the channel, the scope and the
+disclosure handling; `tests/jest/docs_package_smoke_125.test.js` checks that its links resolve
+and that it ships in the release archive. "Status here"
 is the state of this candidate with its evidence. Repository settings (MFA, rulesets, secret scanning) are the owner's and cannot be seen
 in the code; they are marked as the owner's statements.
 

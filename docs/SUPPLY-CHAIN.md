@@ -56,7 +56,25 @@ The `scorecard-action` cannot do that: it refuses every branch but the default o
   `scorecard-candidate`. A failed scan, a missing report or a report of another commit fails the
   job (`tests/security/scorecard_candidate_test.sh`); a score does not - there is no threshold.
 
-No score and no triage are claimed here before that job has run on the candidate.
+### Scorecard findings on the candidate (run 48683700260, commit a8bbdf3, #124 AK03/D01)
+
+The job ran on `a8bbdf3dc9df50afe7575c67d59684383587b093` (tree `fbb0bb1f`) with Scorecard 5.7.0
+(GitCommit d7552fb3); reports in the artefact `scorecard-candidate`. Aggregates: `--local` 7.5,
+`--repo` 7.7 - indicators, not a target. Every check below 10, and why:
+
+| Check | Scan | Score | Finding | Triage |
+|---|---|---:|---|---|
+| Vulnerabilities | local | 3 | 7 advisories in lock files: GHSA-5h93-6whr-6q8j, GHSA-84m7-p3x7-pcfv, GHSA-qx49-fqc8-xw99, GHSA-rwrf-2pqf-9j8j, GHSA-w4fh-qvv9-3v23 (PyPI `mcp` 1.29.0, fixed in 1.30.0), GHSA-53pm-wgxf-c6qf (PyPI `wcmatch` 8.5.2, fixed in 11.2), GHSA-c6wh-w8c3-cv3g (npm `glob` 7.2.3, fixed in 14.0.6) | **Not in the plugin package**, CI tools only. `mcp` and `wcmatch` are dependencies of Semgrep (`.github/semgrep/requirements.txt`, hash-pinned); Semgrep 1.188.0 and the newest 1.189.0 (9 December 2026) require exactly `mcp==1.29.0` and `wcmatch~=8.3`, so they cannot be raised without breaking Semgrep. Not reachable here: the job runs `semgrep scan` only (no MCP client or server, no OAuth, no bearer tokens), with a read-only token, on the repository's own paths (no untrusted names for `wcmatch`). `glob` 7.2.3 is a dev dependency of Jest (`tests/jest/package-lock.json`), needed in that major version by Jest 29; the advisory needs braces in the root path and an absolute ignore pattern - neither in the CI paths. **Residual risk, owner decision**; re-check with every Semgrep/Jest update. |
+| Vulnerabilities | repo | 10 | "0 existing vulnerabilities" | **Not a result**: in API mode at this commit Scorecard read no files (Dangerous-Workflow "no workflows found", Pinned-Dependencies "no dependencies found", Token-Permissions "no tokens found"). The local scan is the valid one; the wrapper now marks these checks "not evaluated in API mode". |
+| Fuzzing | local | 0 | no fuzzer integration | Not commissioned in 1.4. The converters have property tests (`tests/jest/property.test.js`) - not counted by Scorecard. |
+| SAST | local | 0 | "no pull requests merged into dev branch" | The SAST tools run on every commit (PHPStan 8, Psalm 2 with taint, Semgrep - `moodle-plugin-ci-dev.yml`); Scorecard counts SAST only on merged pull requests. Owner process (direct pushes), see the owner table below. |
+| Code-Review | repo | 0 | 0/24 approved changesets | Single maintainer, direct pushes. Owner task (review/PR requirement), not a code cause. |
+| License | local | 9 | "license file does not contain an FSF or OSI license" | `LICENSE` is the unchanged GPLv3 text; the API scan recognises it ("GNU General Public License v3.0"). The local detector reads the file without GitHub's licence database; no change. |
+| Packaging | local | -1 | no publishing workflow | The plugin is published in the Moodle plugin directory by hand; `release-artefact.yml` builds and tests the ZIP. Not applicable. |
+| Token-Permissions | local | 10 | warnings: `release-artefact.yml` job `publish` has `contents: write` and `actions: write` | Intended and documented: the only writing job; it runs no repository code, downloads the tested ZIP, publishes the release (contents) and deletes the internal artefact (actions). R6 allowlist in `check_workflows.py`. |
+
+No security cause in the plugin's own code or workflows was confirmed by the scan; nothing was
+"fixed" for the score. The binary of the scan is no longer uploaded with the reports.
 
 The CLI's local mode runs the checks that need no GitHub API. Before (development
 192f827) and after the work of build 2026120800:
@@ -126,8 +144,10 @@ The write column is enforced: rule R6 of `.github/tools/check_workflows.py` refu
 | Expressions | PR titles, branch names, inputs | data: they reach scripts through `env:`, never inside `run:` | R2 and `--inventory` (no expression in `run`) |
 | Token | `GITHUB_TOKEN` per job, read-only except the two allowlisted jobs | no persisted credentials in the work tree (R4) | R3, R4, R6 |
 | Secrets | none but `GITHUB_TOKEN` | - | the table above |
-| Caches | `actions/setup-*` and Composer/npm caches keyed by lock files | GitHub scopes caches to the branch; a PR reads the base branch's caches and cannot write them | GitHub cache isolation; keys from lock files only |
-| Artefacts | jobs of the same run | coverage reports, the NVDA site hand-over, the release archive; every `download-artifact` takes artefacts of the same run (no `run-id`, no other repository), so what is installed or tested was built from the checked-out commit in that run | the five `download-artifact` steps (dev, main, release-artefact) |
+| Caches | two kinds (corrected 14.12.2026; the earlier "keys from lock files only" was wrong): **Composer download cache** `~/.cache/composer` in six jobs of `moodle-plugin-ci-dev.yml` and one of `moodle-plugin-ci-main.yml`, key `composer-<os>-<commit SHA>`, restored by the prefix `composer-<os>-` - i.e. the newest entry any earlier run of the branch (or, for a pull request, of its base branch) saved; **npm cache** of `actions/setup-node` (`cache: npm`) in the JavaScript jobs, keyed by the hash of `tests/jest/package-lock.json`. The release lane uses no cache (`release-artefact.yml`: `package-manager-cache: false`, clean checkout) | a cache entry is written only by runs on a branch of this repository; a pull request (also from a fork) can restore the base branch's entries but writes only into its own merge-ref scope, which no other run reads. The Composer cache holds public package downloads, which Composer installs as the lock files of moodle-plugin-ci, Moodle and `.github/sast` name; npm checks every package against the `integrity` hash of the lock file. Nothing cached is published | GitHub's branch-scoped cache isolation; zizmor `cache-poisoning` exception for `moodle-plugin-ci-dev.yml` (`.github/zizmor.yml`, reason given there) |
+| Artefacts | jobs of the same run | coverage reports, the release archive; every `download-artifact` takes artefacts of the same run (no `run-id`, no other repository), so what is installed or tested was built from the checked-out commit in that run | the five `download-artifact` steps (dev, main, release-artefact) |
+| NVDA site hand-over (`a11y-nvda.yml`, dispatch only) | the job "Test site behind a tunnel" of the same run **and attempt**: artefact `nvda-site-<attempt>` (`site.env`: tunnel URL, course and quiz ids, the password of the throw-away test accounts) | the Windows job downloads it with `gh run download` (job token, `actions: read`), masks every `*PASS` value and appends the lines to `GITHUB_ENV`; the values come from `seed-env.php`, which admits only `SME_[A-Z0-9_]` keys and values without quotes, `$`, backticks, `;`, `|`, `&`, angle brackets, backslash or line breaks, so a line cannot add another variable or a command. An artefact of an earlier attempt is never read; after "Re-run failed jobs" the job stops with the reason (run 48604756141) | `tests/security/seed_env_test.sh` (19 cases); attempt-scoped names in the workflow |
+| Scorecard on the candidate | the checked-out candidate and the API at its commit | `contents: read`, the job's `GITHUB_TOKEN`; the binary is checked against a pinned SHA-256 before it runs; reports only are uploaded | `tests/security/scorecard_candidate_test.sh` (7 cases) |
 | Publishing | the tag and release jobs | `publish` (release) and `analysis` (Scorecard, main) only | R6 allowlist | The Coveralls publication jobs
 have `contents: read` and only the run's `GITHUB_TOKEN`; no repository secret is used anywhere
 except that token.
@@ -137,7 +157,10 @@ except that token.
 `python3 .github/tools/check_workflows.py --inventory` lists every `${{ }}` expression of every
 workflow with file, line, the key it feeds and its trust boundary (`outside`: refs, branch and PR
 metadata, dispatch inputs, matrix values; `repository`: the repository's own values). The
-candidate has 322 entries (Nachweis ZIP `124-workflow-inventory.tsv`); rule R2 guarantees that
+candidate of build 2026121400 has 346 entries (322 at 2026121000, 344 at a8bbdf3 after the
+attempt-scoped NVDA hand-over; +2 for the SAST analysis record step of the dev and main
+workflows), regenerated with the command above and also written by every dev CI run
+(`ci-logs/workflow-inventory.tsv` of the Workflow security job); rule R2 guarantees that
 none of them is inside a `run:` script - they reach scripts only through `env:` and are quoted
 there. Rules:
 

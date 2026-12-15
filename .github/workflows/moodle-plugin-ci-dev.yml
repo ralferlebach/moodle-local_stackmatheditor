@@ -804,7 +804,8 @@ jobs:
         if: ${{ always() }}
         working-directory: plugin/.github/sast
         run: |
-          vendor/bin/phpstan analyse -c phpstan.neon --no-progress --memory-limit=2G 2>&1 | tee "$GITHUB_WORKSPACE/ci-logs/phpstan.log"
+          # --debug lists every file PHPStan goes through: the record step counts the plugin's (#121 D01).
+          vendor/bin/phpstan analyse -c phpstan.neon --no-progress --memory-limit=2G --debug 2>&1 | tee "$GITHUB_WORKSPACE/ci-logs/phpstan.log"
           rc=${PIPESTATUS[0]}
           vendor/bin/phpstan analyse -c phpstan.neon --no-progress --memory-limit=2G --error-format=json > "$GITHUB_WORKSPACE/ci-logs/phpstan.json" || true
           exit "$rc"
@@ -828,6 +829,11 @@ jobs:
           test "${PIPESTATUS[0]}" -eq 0
           bash plugin/tests/security/sast_checks_test.sh 2>&1 | tee ci-logs/sast-checks-test.log
           test "${PIPESTATUS[0]}" -eq 0
+      # #121 D01: candidate, Moodle and STACK commits, tool versions and levels, the number of
+      # plugin files each analysis went through and the plugin's findings - next to the raw reports.
+      - name: SAST analysis record
+        if: ${{ always() }}
+        run: bash plugin/.github/sast/analysis-record.sh ci-logs | tee -a "$GITHUB_STEP_SUMMARY"; test "${PIPESTATUS[0]}" -eq 0
       - name: Upload reports
         if: ${{ always() }}
         continue-on-error: true
@@ -932,6 +938,9 @@ jobs:
           test "${PIPESTATUS[0]}" -eq 0
           # CI-01: the Scorecard wrapper fails on a failed scan or a report of another commit.
           bash tests/security/scorecard_candidate_test.sh | tee ci-logs/scorecard-candidate-test.log
+          test "${PIPESTATUS[0]}" -eq 0
+          # #96: release evidence requires every Playwright cell and the NVDA Windows job.
+          bash tests/security/required_runs_test.sh | tee ci-logs/required-runs-test.log
           test "${PIPESTATUS[0]}" -eq 0
       # #123/#125: the coverage gate's own tests, the binary inventory (OSPS-QA-05.02) and the
       # cryptography inventory of the shipped code (OpenSSF crypto_*).

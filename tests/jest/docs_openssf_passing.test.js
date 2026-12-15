@@ -54,3 +54,29 @@ describe('docs/OPENSSF-PASSING.md', () => {
         });
     });
 });
+
+describe('docs/OPENSSF-OWNER-ANSWERS.md (#125 D03)', () => {
+    const text = fs.readFileSync(FILE, 'utf8');
+    const answers = fs.readFileSync(path.join(__dirname, '..', '..', 'docs', 'OPENSSF-OWNER-ANSWERS.md'), 'utf8');
+    const answerRows = answers.split('\n').filter((l) => /^\| \d+ \| `/.test(l)).map((l) => l.split(' | '));
+
+    test('every criterion once, in step with the matrix (regenerate with tools/openssf_owner_answers.py)', () => {
+        const matrix = text.split('\n').filter((l) => /^\| \d+ \| `/.test(l)).map((l) => l.split(' | '));
+        expect(answerRows.map((c) => Number(c[0].replace('| ', ''))).sort((a, b) => a - b))
+            .toEqual(Array.from({length: 67}, (_, i) => i + 1));
+        matrix.forEach((m) => {
+            const a = answerRows.find((c) => c[0] === m[0]);
+            expect(a[1]).toBe(m[1]);
+            if (m[3] === 'Owner') {
+                expect(a[2]).toMatch(/\bif\b|statement/i);
+            } else {
+                expect([a[2], a[3]]).toEqual([m[3], m[4]]);
+            }
+        });
+    });
+
+    test('claims no answer as given', () => {
+        expect(answers).toMatch(/does not claim any answer as given/);
+        expect(answers).not.toMatch(/passing badge (is|was) (awarded|achieved)/i);
+    });
+});

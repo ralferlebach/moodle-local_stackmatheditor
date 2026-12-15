@@ -230,6 +230,10 @@ final class review_2026_10_08_test extends \advanced_testcase {
      * @return void
      */
     public function test_every_static_call_to_the_plugin_resolves(): void {
+        global $CFG;
+        // The class admin_setting_multiselect_sized extends one of adminlib.php; loading it must
+        // not depend on another test having loaded adminlib first (run alone, it did).
+        require_once($CFG->libdir . '/adminlib.php');
         $missing = [];
         $checked = 0;
 

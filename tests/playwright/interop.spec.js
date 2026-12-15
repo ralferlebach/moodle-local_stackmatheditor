@@ -1061,6 +1061,40 @@ test.describe('STACK widgets next to the editor (#102, #103, #104)', () => {
         }
     });
 
+    test('JSXGraph that cannot load (blocked library): the editor still works and sends (#103 AK12)', async({browser}) => {
+        // STACK serves JSXGraph and its binding code itself (corsscripts); a site whose CSP or
+        // proxy refuses them leaves the boards empty. The editor does not reach into the sandboxed
+        // frames, needs nothing from them, and the rest of the page works and is graded as
+        // without the editor.
+        requireFixture(test, Number(env('SME_INTEROP_JSX_LIST_CMID', '0')) > 0, 'SME Interop JSXGraph List Quiz');
+        const scenario = {
+            user: 'sme_student29',
+            cmid: env('SME_INTEROP_JSX_LIST_CMID'),
+            frames: 2,
+            slot: 2,
+            block: [/jsxgraphcore|stackjsxgraph/],
+            // Every input of the page is algebraic and gets an editor, the bound ones too.
+            supported: ['1:mix', '2:ans1', '3:pm', '3:pq', '3:pl'],
+            gradedSlots: ['2'],
+            blockedErrors: /JXG|stack_jxg|jsxgraph|Failed to load|net::/i,
+            act: async(page, mode) => {
+                await typeAlgebraic(page, mode, '2:ans1', 'a+b');
+            },
+        };
+        const runs = {off: await play(browser, scenario, 'off'), on: await play(browser, scenario, 'on')};
+        for (const mode of ['off', 'on']) {
+            expectContract(runs[mode], mode, scenario.supported);
+            // The bound inputs stay empty: nothing is invented for a board that never ran.
+            ['1:mix', '3:pm', '3:pq', '3:pl'].forEach((key) => {
+                expect(runs[mode].posted[key] || '', `${key} empty with the board blocked (${mode})`).toBe('');
+            });
+        }
+        Object.keys(runs.off.before).forEach((key) => {
+            expect(runs.on.posted[key], `${key} on = off with the widget blocked`).toBe(runs.off.posted[key]);
+        });
+        expect(runs.on.graded['2'], 'slot 2 graded the same').toEqual(runs.off.graded['2']);
+    });
+
     test('JSXGraph: one input bound to a point, a slider and a point (bind_list_of, mixed)', async({browser}) => {
         // #103 AK05: STACK's own bind_list_of with a mixed, flat list. Real drags of the two points
         // and of the slider; the input holds [[x,y],v,[x,y]] as STACK serialises it, and that is
@@ -1077,7 +1111,7 @@ test.describe('STACK widgets next to the editor (#102, #103, #104)', () => {
             try {
                 await loginAs(page, user, env('SME_USER_PASS'));
                 await freshAttempt(page, cmid);
-                await settled(page, mode, 1);
+                await settled(page, mode, 2);
                 const r = {mode};
                 r.before = await page.locator('[name$=":1_mix"]').inputValue();
                 // The board's objects by name: A, B and the slider s.
@@ -1106,7 +1140,7 @@ test.describe('STACK widgets next to the editor (#102, #103, #104)', () => {
                 const request = await check(page, 1);
                 r.posted = postedFields(request);
                 r.stored = stored(user, cmid);
-                await settled(page, mode, 1);
+                await settled(page, mode, 2);
                 r.reloaded = await page.locator('[name$=":1_mix"]').inputValue();
                 r.reloadedBoard = await named();
                 expect(errors, 'no script error').toEqual([]);
@@ -1145,6 +1179,90 @@ test.describe('STACK widgets next to the editor (#102, #103, #104)', () => {
             expect(r.reloadedBoard.s).toBeCloseTo(r.moved.s, 4);
             expect(r.graded['1'].fraction).toBe(1);
         }
+    });
+
+    test('JSXGraph: starts_moved fills its input, an untouched point stays empty (#103 AK06)', async({browser}) => {
+        // Slot 3 of the list quiz: P bound with starts_moved, Q bound and never moved, R and the
+        // slider s in one bind_list_of with define_group and starts_moved(s). STACK fills pm and pl
+        // when the board is built and leaves pq empty; the editor shows what STACK wrote, invents
+        // nothing for Q, and sends, stores and grades the same as without it.
+        requireFixture(test, Number(env('SME_INTEROP_JSX_LIST_CMID', '0')) > 0, 'SME Interop JSXGraph List Quiz');
+        const user = 'sme_student28';
+        const cmid = env('SME_INTEROP_JSX_LIST_CMID');
+        const field = (page, name) => page.locator(`[name$=":3_${name}"]`).inputValue();
+        const runs = {};
+        for (const mode of ['off', 'on']) {
+            const previous = siteMode(MODES[mode]);
+            const page = await openPage(browser);
+            await page.addInitScript(() => {
+                // As in play(): the editor of an input is the .sme-input-wrap right before it.
+                window.wrapOf = (input) => {
+                    let el = input ? input.previousElementSibling : null;
+                    while (el && !el.classList.contains('sme-input-wrap')) {
+                        el = el.previousElementSibling;
+                    }
+                    return el;
+                };
+            });
+            const errors = collectErrors(page).errors;
+            try {
+                await loginAs(page, user, env('SME_USER_PASS'));
+                await freshAttempt(page, cmid);
+                await settled(page, mode, 2);
+                const r = {mode};
+                // STACK-JS hands the board's writes to the page by message: wait for them.
+                await expect.poll(() => field(page, 'pm'), {message: `starts_moved wrote P (${mode})`, timeout: 15000})
+                    .not.toBe('');
+                await expect.poll(() => field(page, 'pl'), {message: `starts_moved wrote the group (${mode})`, timeout: 15000})
+                    .not.toBe('');
+                await page.waitForTimeout(1000);
+                r.initial = {pm: await field(page, 'pm'), pq: await field(page, 'pq'), pl: await field(page, 'pl')};
+                if (mode === 'on') {
+                    // The editors of the three fields exist and show what STACK wrote; none was
+                    // filled for the untouched point.
+                    r.editors = [];
+                    for (const n of ['pm', 'pq', 'pl']) {
+                        const has = await page.evaluate((name) => !!(window.wrapOf(document.querySelector(`[name$=":3_${name}"]`))
+                            || {querySelector: () => null}).querySelector('.mq-editable-field'), n);
+                        r.editors.push({name: n, editor: has, text: has ? await editorLatex(page, `3:${n}`) : null});
+                    }
+                }
+                const request = await check(page, 3);
+                r.posted = postedFields(request);
+                r.stored = stored(user, cmid);
+                await settled(page, mode, 2);
+                r.reloaded = {pm: await field(page, 'pm'), pq: await field(page, 'pq'), pl: await field(page, 'pl')};
+                expect(errors, 'no script error').toEqual([]);
+                await finishAttempt(page, cmid);
+                r.graded = grades(user, cmid);
+                runs[mode] = r;
+            } finally {
+                siteMode(previous);
+                await page.context().close();
+            }
+        }
+        await test.info().attach('jsx-starts-moved', {body: JSON.stringify(runs, null, 2), contentType: 'application/json'});
+        for (const mode of ['off', 'on']) {
+            const r = runs[mode];
+            expect(JSON.parse(r.initial.pm), `P's start position, written without a move (${mode})`).toEqual([2, 1]);
+            expect(JSON.parse(r.initial.pl), `R and s, written as a group (${mode})`).toEqual([[1, -3], 2]);
+            expect(r.initial.pq, `nothing invented for the untouched Q (${mode})`).toBe('');
+            expect(r.posted['3:pm']).toBe(r.initial.pm);
+            expect(r.posted['3:pl']).toBe(r.initial.pl);
+            expect(r.posted['3:pq'] || '', `Q sent empty (${mode})`).toBe('');
+            expect(r.stored['3:pm']).toBe(r.initial.pm);
+            expect(r.stored['3:pl']).toBe(r.initial.pl);
+            expect(r.stored['3:pq'] || '').toBe('');
+            expect(r.reloaded).toEqual(r.initial);
+            expect(r.graded['3'].fraction, `P and the group graded right (${mode})`).toBe(1);
+        }
+        const editors = Object.fromEntries(runs.on.editors.map((e) => [e.name, e]));
+        expect(editors.pm.editor && editors.pl.editor && editors.pq.editor, 'all three fields have an editor').toBe(true);
+        expect(editors.pq.text, 'the untouched field\'s editor stays empty').toBe('');
+        expect(editors.pm.text.replace(/\\left|\\right|\s/g, ''), 'the editor shows what starts_moved wrote').toContain('2,1');
+        // Editor on = editor off: the same request, the same stored step, the same grade.
+        ['3:pm', '3:pq', '3:pl'].forEach((key) => expect(runs.on.posted[key], key).toBe(runs.off.posted[key]));
+        expect(runs.on.graded['3'].fraction).toBe(runs.off.graded['3'].fraction);
     });
 
     test('JSXGraph: fast drags and typing right before the Check, and a replaced question', async({browser}) => {

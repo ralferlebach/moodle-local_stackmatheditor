@@ -37,9 +37,10 @@ else
         || { echo "::error::could not download $tarball"; exit 1; }
     echo "${SCORECARD_SHA256}  $tmp/$tarball" | sha256sum -c - \
         || { echo "::error::$tarball does not have the pinned SHA-256 - not run"; exit 1; }
-    mkdir -p "$tmp/scorecard"
-    tar -xzf "$tmp/$tarball" -C "$tmp/scorecard" scorecard
-    bin="$tmp/scorecard/scorecard"
+    # Not under OUT: the reports are uploaded, the 80 MB binary is not (run 48683700260 uploaded it).
+    mkdir -p "$tmp/scorecard-bin"
+    tar -xzf "$tmp/$tarball" -C "$tmp/scorecard-bin" scorecard
+    bin="$tmp/scorecard-bin/scorecard"
 fi
 
 {
@@ -87,7 +88,16 @@ for kind, name in (('candidate code (--local)', 'scorecard-local.json'), ('repos
         ok = False
     for check in sorted(report.get('checks', []), key=lambda c: (c.get('score', -1), c.get('name', ''))):
         scope = 'repository/default branch' if check.get('name') in REPOSITORY else 'files of the commit'
-        print(f"{check.get('score'):>3}  {check.get('name')} [{scope}]: {check.get('reason')}")
+        note = ''
+        if name == 'scorecard-repo.json' and check.get('name') not in REPOSITORY and check.get('score') == -1:
+            # In API mode at a commit that is not the default branch's head, Scorecard 5.7 read no
+            # files (run 48683700260: "no workflows found", "no dependencies found"): not a result.
+            note = ' - not evaluated in API mode, see the --local report'
+        print(f"{check.get('score'):>3}  {check.get('name')} [{scope}]: {check.get('reason')}{note}")
+        if check.get('name') == 'Vulnerabilities':
+            for detail in check.get('details') or []:
+                print(f'       {detail}')
+    print('Triage of the findings: docs/SUPPLY-CHAIN.md, "Scorecard findings on the candidate".')
 sys.exit(0 if ok else 1)
 PY
 exit "$status"

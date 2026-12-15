@@ -77,6 +77,25 @@ async function expectState(page, step, rows, lines) {
 }
 
 /**
+ * Type lines one by one (Enter between them) and check the STACK textarea after every line and
+ * every Enter (#96 G: the hidden input after each relevant step, not only at the end).
+ *
+ * @param {import('@playwright/test').Page} page Student page.
+ * @param {string[]} lines The lines to type into the focused row and the rows that Enter opens.
+ * @returns {Promise<void>}
+ */
+async function typeLines(page, lines) {
+    for (let i = 0; i < lines.length; i += 1) {
+        if (i > 0) {
+            await page.keyboard.press('Enter');
+            await expectState(page, `Enter after line ${i}`, i + 1, [...lines.slice(0, i), ''].join('|'));
+        }
+        await page.keyboard.type(lines[i]);
+        await expectState(page, `typed line ${i + 1} "${lines[i]}"`, i + 1, lines.slice(0, i + 1).join('|'));
+    }
+}
+
+/**
  * Click into one row of the editor and put the cursor at its end.
  *
  * The Behat step focused the row through MathQuill's API; a click and End is what a student does.
@@ -130,12 +149,7 @@ test.describe('multi-line editor for STACK textarea inputs (#96)', () => {
     test('clearing a line keeps it as an empty line; a second Backspace removes it', async() => {
         const page = student;
         await focusRow(page, 1);
-        await page.keyboard.type('x=1');
-        await page.keyboard.press('Enter');
-        await page.keyboard.type('y');
-        await page.keyboard.press('Enter');
-        await page.keyboard.type('x=2');
-        await expectState(page, 'three lines typed', 3, 'x=1|y|x=2');
+        await typeLines(page, ['x=1', 'y', 'x=2']);
 
         await focusRow(page, 2);
         await page.keyboard.press('Backspace');
@@ -148,12 +162,7 @@ test.describe('multi-line editor for STACK textarea inputs (#96)', () => {
     test('Delete removes an already empty line as well', async() => {
         const page = student;
         await focusRow(page, 1);
-        await page.keyboard.type('a');
-        await page.keyboard.press('Enter');
-        await page.keyboard.type('b');
-        await page.keyboard.press('Enter');
-        await page.keyboard.type('c');
-        await expectState(page, 'three lines typed', 3, 'a|b|c');
+        await typeLines(page, ['a', 'b', 'c']);
 
         await focusRow(page, 2);
         await page.keyboard.press('Backspace');
@@ -170,9 +179,11 @@ test.describe('multi-line editor for STACK textarea inputs (#96)', () => {
         await expectState(page, 'typed "a"', 1, 'a');
 
         await page.keyboard.press('Backspace');
+        await expectState(page, 'first Backspace', 1, '');
         await page.keyboard.press('Backspace');
+        await expectState(page, 'second Backspace in the last line', 1, '');
         await page.keyboard.press('Delete');
-        await expectState(page, 'Backspace, Backspace, Delete', 1, '');
+        await expectState(page, 'Delete in the last line', 1, '');
     });
 
     test('an emptied denominator does not survive the finished fraction', async() => {
@@ -182,12 +193,16 @@ test.describe('multi-line editor for STACK textarea inputs (#96)', () => {
         await expectState(page, 'typed "2/12"', null, '(2)/(12)');
 
         await page.keyboard.press('Backspace');
+        await expectState(page, 'one digit of the denominator removed', null, '(2)/(1)');
         await page.keyboard.press('Backspace');
         await expectState(page, 'denominator emptied', null, '(2)/()');
 
         await page.keyboard.type('6');
+        await expectState(page, 'new denominator typed', null, '(2)/(6)');
         await page.keyboard.press('ArrowUp');
+        await expectState(page, 'cursor moved to the numerator', null, '(2)/(6)');
         await page.keyboard.press('Backspace');
+        await expectState(page, 'numerator emptied', null, '()/(6)');
         await page.keyboard.type('1');
         await expectState(page, 'numerator replaced', 1, '(1)/(6)');
     });
@@ -195,10 +210,7 @@ test.describe('multi-line editor for STACK textarea inputs (#96)', () => {
     test('Enter in an earlier line inserts the new line right after it', async() => {
         const page = student;
         await focusRow(page, 1);
-        await page.keyboard.type('a');
-        await page.keyboard.press('Enter');
-        await page.keyboard.type('c');
-        await expectState(page, 'two lines typed', 2, 'a|c');
+        await typeLines(page, ['a', 'c']);
 
         // Back to the first line: Enter opens a line between the two, and typing goes there.
         await focusRow(page, 1);
@@ -211,12 +223,7 @@ test.describe('multi-line editor for STACK textarea inputs (#96)', () => {
     test('Backspace in an emptied first line removes it and keeps the others in order', async() => {
         const page = student;
         await focusRow(page, 1);
-        await page.keyboard.type('a');
-        await page.keyboard.press('Enter');
-        await page.keyboard.type('b');
-        await page.keyboard.press('Enter');
-        await page.keyboard.type('c');
-        await expectState(page, 'three lines typed', 3, 'a|b|c');
+        await typeLines(page, ['a', 'b', 'c']);
 
         // The first line is not the last remaining one, so the two-stage rule applies to it too.
         await focusRow(page, 1);
@@ -298,12 +305,7 @@ test.describe('multi-line editor for STACK textarea inputs (#96)', () => {
     test('the remove buttons work with the mouse, and the numbering follows (#41)', async() => {
         const page = student;
         await focusRow(page, 1);
-        await page.keyboard.type('a');
-        await page.keyboard.press('Enter');
-        await page.keyboard.type('b');
-        await page.keyboard.press('Enter');
-        await page.keyboard.type('c');
-        await expectState(page, 'three lines typed', 3, 'a|b|c');
+        await typeLines(page, ['a', 'b', 'c']);
         expect(await numbers(page)).toEqual(['1', '2', '3']);
 
         await page.locator(QUESTION).first().locator('.sme-equiv-row').nth(1).locator('.sme-equiv-del').click();

@@ -46,7 +46,8 @@ fi
 web="$MOODLE_DIR"; [ -d "$MOODLE_DIR/public" ] && web="$MOODLE_DIR/public"
 extra=""
 for d in lib/classes lib/dml lib/form lib/external/classes lib/ddl question/engine question/classes \
-         mod/quiz/classes question/type/stack/classes admin/tool/log/classes backup/util backup/moodle2; do
+         mod/quiz/classes question/type/stack/classes question/type/stack/stack/input \
+         admin/tool/log/classes backup/util backup/moodle2; do
     [ -d "$web/$d" ] && extra="$extra        <directory name=\"$web/$d\" />"$'\n'
 done
 for f in "$web"/lib/outputcomponents.php "$web"/lib/outputrenderers.php \

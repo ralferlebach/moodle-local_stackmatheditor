@@ -112,8 +112,10 @@
    "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > GeoGebra values: floats, negatives, empty, several remembered objects; late polling wins; continue",
    "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > GeoGebra: set, watch and remember on two boards; the answer built from set is graded right",
    "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > JSXGraph bindings: points, sliders, pairs, lists, groups and a custom binding",
+   "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > JSXGraph that cannot load (blocked library): the editor still works and sends (#103 AK12)",
    "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > JSXGraph: fast drags and typing right before the Check, and a replaced question",
    "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > JSXGraph: one input bound to a point, a slider and a point (bind_list_of, mixed)",
+   "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > JSXGraph: starts_moved fills its input, an untouched point stays empty (#103 AK06)",
    "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > Parsons proof and grid, reveal, adapt, STACK-JS, free text with ASCII extractor and hint",
    "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > every STACK input type: only algebraic and units get an editor; nothing foreign changes"
   ],
@@ -190,6 +192,14 @@
    "smoke.spec.js :: local_stackmatheditor smoke > an administrator can open the plugin settings page",
    "smoke.spec.js :: local_stackmatheditor smoke > the login page is reachable",
    "smoke.spec.js :: local_stackmatheditor smoke > the shipped AMD build of tex2max is served"
+  ],
+  "subscripts.spec.js": [
+   "subscripts.spec.js :: #126 indices and consolidatesubscripts > Ctrl+Z puts a fresh index back on the line; a function name keeps its digits",
+   "subscripts.spec.js :: #126 indices and consolidatesubscripts > a stored x1 is drawn as an index but not rewritten: reload, switch, Check without change",
+   "subscripts.spec.js :: #126 indices and consolidatesubscripts > option off: x_1 is not x1 - an explicit index stays an index, and is graded wrong against x1",
+   "subscripts.spec.js :: #126 indices and consolidatesubscripts > option on: typed digits become indices, sent as x_1, graded as STACK says",
+   "subscripts.spec.js :: #126 indices and consolidatesubscripts > read-only review stays STACK's own (#112) and changes nothing",
+   "subscripts.spec.js :: #126 the index button (group variable decorations on) > the button opens an index with the cursor in it, in an input with and without the option"
   ],
   "toolbar_layout.spec.js": [
    "toolbar_layout.spec.js :: a narrow container wraps the toolbar without a narrow window",
@@ -276,8 +286,10 @@
    "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > GeoGebra values: floats, negatives, empty, several remembered objects; late polling wins; continue",
    "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > GeoGebra: set, watch and remember on two boards; the answer built from set is graded right",
    "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > JSXGraph bindings: points, sliders, pairs, lists, groups and a custom binding",
+   "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > JSXGraph that cannot load (blocked library): the editor still works and sends (#103 AK12)",
    "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > JSXGraph: fast drags and typing right before the Check, and a replaced question",
    "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > JSXGraph: one input bound to a point, a slider and a point (bind_list_of, mixed)",
+   "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > JSXGraph: starts_moved fills its input, an untouched point stays empty (#103 AK06)",
    "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > Parsons proof and grid, reveal, adapt, STACK-JS, free text with ASCII extractor and hint",
    "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > every STACK input type: only algebraic and units get an editor; nothing foreign changes"
   ],
@@ -394,6 +406,14 @@
    "smoke.spec.js :: local_stackmatheditor smoke > an administrator can open the plugin settings page",
    "smoke.spec.js :: local_stackmatheditor smoke > the login page is reachable",
    "smoke.spec.js :: local_stackmatheditor smoke > the shipped AMD build of tex2max is served"
+  ],
+  "subscripts.spec.js": [
+   "subscripts.spec.js :: #126 indices and consolidatesubscripts > Ctrl+Z puts a fresh index back on the line; a function name keeps its digits",
+   "subscripts.spec.js :: #126 indices and consolidatesubscripts > a stored x1 is drawn as an index but not rewritten: reload, switch, Check without change",
+   "subscripts.spec.js :: #126 indices and consolidatesubscripts > option off: x_1 is not x1 - an explicit index stays an index, and is graded wrong against x1",
+   "subscripts.spec.js :: #126 indices and consolidatesubscripts > option on: typed digits become indices, sent as x_1, graded as STACK says",
+   "subscripts.spec.js :: #126 indices and consolidatesubscripts > read-only review stays STACK's own (#112) and changes nothing",
+   "subscripts.spec.js :: #126 the index button (group variable decorations on) > the button opens an index with the cursor in it, in an input with and without the option"
   ],
   "unicode.spec.js": [
    "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > Backspace after a typed superscript removes it, not the base",

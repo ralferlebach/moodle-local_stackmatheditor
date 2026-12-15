@@ -33,7 +33,8 @@ define([
     'local_stackmatheditor/stack_bridge',
     'local_stackmatheditor/local_validation',
     'local_stackmatheditor/a11y',
-    'local_stackmatheditor/editor_toggle'
+    'local_stackmatheditor/editor_toggle',
+    'local_stackmatheditor/subscripts'
 ], function(
     $,
     tex2max,
@@ -43,7 +44,8 @@ define([
     Bridge,
     LocalValidation,
     A11y,
-    Toggle
+    Toggle,
+    Subscripts
 ) {
     'use strict';
 
@@ -523,6 +525,7 @@ define([
             }
         });
         A11y.labelEditor(row.mqField);
+        watchSubscripts(row.mqField, convOpts);
 
         /**
          * Mark the current system row as active.
@@ -593,9 +596,13 @@ define([
             return;
         }
         try {
+            // #126: the field's index semantics, set by watchSubscripts().
+            var subs = mqField.smeSubscripts || {};
             var latex = max2tex.convert(maxima, {
                 defs: defs,
-                variableMode: varMode
+                variableMode: varMode,
+                consolidateSubscripts: !!subs.active,
+                subscriptExclude: subs.exclude
             });
             mqField.latex(latex);
             dbg('Pre-fill: Maxima="' + maxima
@@ -610,6 +617,71 @@ define([
             }
         }
     }
+
+    /**
+     * Give a MathQuill field its input's index semantics (#126).
+     *
+     * Remembered on the field for prefill(); where STACK reads x1 and x_1 alike, a digit typed
+     * after a variable becomes its index (Subscripts.attach). The check whether the field would
+     * send the same atom uses the field's own conversion options.
+     *
+     * @param {Object} field MathQuill field.
+     * @param {Object} convOpts Conversion options of the field (with subscripts from subscriptOptions()).
+     */
+    function watchSubscripts(field, convOpts) {
+        var subs = convOpts.subscripts || {active: false};
+        field.smeSubscripts = subs;
+        if (subs.active) {
+            Subscripts.attach(field, {
+                exclude: subs.exclude,
+                convert: function(latex) {
+                    return tex2max.convert(latex, convOpts);
+                }
+            });
+        }
+    }
+
+    /**
+     * Index semantics of a field from the runtime (#126), and the hint that explains them.
+     *
+     * @param {Object} ctx Shared context.
+     * @param {number|string} slot Slot.
+     * @param {string} name Name attribute of the STACK input.
+     * @param {boolean} units True for a STACK units input.
+     * @returns {Object} {consolidate, insertstars, active, exclude}.
+     */
+    function subscriptOptions(ctx, slot, name, units) {
+        var rule = Subscripts.ruleFor(ctx, slot, name);
+        rule.exclude = Subscripts.exclusions(ctx.defs, units);
+        return rule;
+    }
+
+    /**
+     * Explain the active index semantics next to the editor (#126 AK03), for screen readers and
+     * as a tooltip. Nothing is added where STACK keeps x_1 and x1 apart.
+     *
+     * @param {jQuery} $container Editor container.
+     * @param {Object} subs Result of subscriptOptions().
+     * @param {Object} ctx Shared context (strings).
+     */
+    function explainSubscripts($container, subs, ctx) {
+        if (!subs.consolidate) {
+            return;
+        }
+        var strings = (ctx.defs && ctx.defs.strings) || {};
+        var text = strings[subs.active ? 'subscripts_hint' : 'subscripts_hint_singlechar'] || '';
+        if (!text) {
+            return;
+        }
+        var id = 'sme-subscripts-hint-' + (++subscriptHints);
+        $container.attr('title', text).attr('data-sme-subscripts', subs.active ? 'index' : 'line');
+        $container.append($('<span>').addClass('sr-only visually-hidden sme-subscripts-hint').attr('id', id).text(text));
+        var described = ($container.attr('aria-describedby') || '').trim();
+        $container.attr('aria-describedby', (described ? described + ' ' : '') + id);
+    }
+
+    /** Counter for the ids of the index hints. */
+    var subscriptHints = 0;
 
     /**
      * Is the editor enabled for this slot?
@@ -770,7 +842,9 @@ define([
             // #106: the cross product button writes \times only where the question offers it.
             crossProduct: !!(config && config.vector_products),
             // #106: the micro sign is a unit prefix only in a STACK units input.
-            units: inputType === 'units'
+            units: inputType === 'units',
+            // #126: STACK's consolidatesubscripts of this input.
+            subscripts: subscriptOptions(ctx, slot, name, inputType === 'units')
         };
 
         // Build editor wrapper.
@@ -792,6 +866,7 @@ define([
         var $mqSpan = $('<span>');
         $container.append($mqSpan);
         $wrap.append($container);
+        explainSubscripts($container, convOpts.subscripts, ctx);
 
         $container.on('click', function() {
             if (mqField) {
@@ -1002,6 +1077,7 @@ define([
             }
         });
         A11y.labelEditor(mqField);
+        watchSubscripts(mqField, convOpts);
 
         // What the editor showed when it last took its content from the input. Until the
         // student changes the editor, the input already holds the answer - possibly written

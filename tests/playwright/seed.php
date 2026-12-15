@@ -233,6 +233,9 @@ for ($i = 1; $i <= $students; $i++) {
 // Issue #108: one student with Moodle's text editor, one who chose plain text as their editor.
 $users['sme_tiny_student'] = 'student';
 $users['sme_tiny_plain'] = 'student';
+// Issue #126: own accounts, so that the index cases start from their own attempts.
+$users['sme_subscripts_student'] = 'student';
+$users['sme_subscripts_toolbar'] = 'student';
 foreach ($users as $username => $role) {
     $user = $DB->get_record('user', ['username' => $username]);
     if (!$user) {
@@ -402,6 +405,32 @@ if ($dimensioncm) {
     }
 }
 
+// Issue #126: one question with three inputs - consolidatesubscripts on (algebraic, textarea) and
+// off (algebraic). Two quizzes: the toolbar group "variable decorations" off (its default) and on.
+// The group decides about the index button only; the semantics come from STACK's option.
+$subscriptscm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Subscripts Quiz',
+    ['stack_subscripts.xml']
+);
+$subscriptstoolbarcm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Subscripts Toolbar Quiz',
+    ['stack_subscripts.xml']
+);
+// The index button: on for the toolbar quiz, explicitly off for the other one. Several suites switch
+// every group on site-wide (a11y, toolbar layout); the subscripts quiz must not depend on that.
+if ($subscriptscm) {
+    \local_stackmatheditor\config_manager::save_quiz_default($subscriptscm, ['variable_decorations' => 0]);
+}
+if ($subscriptstoolbarcm) {
+    \local_stackmatheditor\config_manager::save_quiz_default($subscriptstoolbarcm, ['variable_decorations' => 1]);
+}
+
 // Issues #102 - #104: STACK's own widgets next to the editor. The fixtures in tests/fixtures/interop
 // are STACK's documented sample questions (GPL, from qtype_stack's samplequestions) plus a question
 // with one input of every STACK type. Each quiz puts an algebraic editor field on the same page.
@@ -427,12 +456,13 @@ $interopggbcm = local_stackmatheditor_seed_optional_quiz(
     ['interop/stack_geogebra_watch.xml', 'interop/stack_geogebra_input.xml', 'stack_algebraic.xml']
 );
 // Issue #103 AK05: STACK's bind_list_of with a mixed list (point, slider, point) next to an editor.
+// AK06 (slot 3): starts_moved, define_group and an untouched point.
 $interopjsxlistcm = local_stackmatheditor_seed_optional_quiz(
     $gen,
     $course,
     $category,
     'SME Interop JSXGraph List Quiz',
-    ['interop/stack_jsxgraph_mixed_list.xml', 'stack_algebraic.xml']
+    ['interop/stack_jsxgraph_mixed_list.xml', 'stack_algebraic.xml', 'interop/stack_jsxgraph_starts_moved.xml']
 );
 // Issue #102 AK04/AK06: an angle in radians from a local applet (no geogebra.org material), and a second
 // board on the same page, next to an algebraic input with the editor.
@@ -574,6 +604,8 @@ $exports = [
     'SME_INTEROP_GGB_ANGLE_CMID' => $interopggbanglecm,
     'SME_INTEROP_JSX_LIST_CMID' => $interopjsxlistcm,
     'SME_INTEROP_GOODIES_CMID' => $interopgoodiescm,
+    'SME_SUBSCRIPTS_CMID' => $subscriptscm,
+    'SME_SUBSCRIPTS_TOOLBAR_CMID' => $subscriptstoolbarcm,
     'SME_USER_PASS' => $password,
     'SME_STUDENTS' => $students,
 ];

@@ -49,6 +49,8 @@ the fields. Green on Moodle 4.5 and 5.3 (Chromium).
 | Parsons, reveal, adapt, STACK-JS, free text | STACK's samples (`interop/README.md`) | proof steps by real pointer drags in STACK's frame (`frameLocator().dragTo()`), chosen by their key, the second dropped onto the top edge of the first (#104 AK05); a grid cell by a real drag; reveal by answering true; the adapt button; the delayed adapt block; `a£b` into the string field that the STACK-JS script turns into `pound(a,b)` in a hidden algebraic field (its `change` event does not bubble); free text whose `[[ascii]]` extractor writes `x = 1` into a hidden algebraic field; the `[[hint]]` opened | the revealed editor is visible and usable; the editor shows the value STACK-JS wrote (asynchronously, from its iframe, with events that do not bubble - #104 AK08); the STACK-JS and the extractor values are sent unchanged; the proof order the drags made (`assume`, `contra`) is the order on the page, in the request and in the stored step; the Parsons state is identical apart from its timestamp; same grading of all eight questions |
 | GeoGebra angle in radians, a part of the page removed and put back (#102 AK04/AK06) | `interop/stack_geogebra_angle.xml` twice (a local applet `geogebra/angle.ggb`: points A, B, the angle `phi` of AB in radians, watched into `phi`; A and B remembered; no geogebra.org material) and an algebraic question | the applet's API moves B to (1,1) and (-1,1); the algebraic question's part leaves the page and comes back; then `a*b` typed into it; Check | the applet says pi/4 and 3pi/4, the fields hold those radians; sent, stored, reloaded and restored by the applet unchanged; board 1 graded right, board 2 wrong, with the editor off and on; after the part came back: one editor, no second flush registration, one value sent |
 | JSXGraph, one input for a point, a slider and a point (#103 AK05) | `interop/stack_jsxgraph_mixed_list.xml` (STACK's `bind_list_of(input, [A, s, B])`, a flat list) | real mouse drags of A, the slider handle and B | nothing written before the first move; the field holds `[[x,y],v,[x,y]]` with the board's own values; sent, stored, reloaded and restored by the board; graded; editor off and on. Lists of lists of objects are not something STACK binds (`bind_list_of` iterates a flat list) |
+| JSXGraph `starts_moved`, `define_group`, an untouched point (#103 AK06) | `interop/stack_jsxgraph_starts_moved.xml` (slot 3 of the list quiz: P bound with `starts_moved`, Q bound and never moved, R and a slider in one `bind_list_of` with `define_group` and `starts_moved(s)`) | none: the board is only built | STACK writes P's start position `[2,1]` and the group `[[1,-3],2]` when the board is built; Q's field stays empty and its editor shows nothing (no invented answer); request, stored step, reload and grade (both PRTs right) the same with the editor off and on; the editor shows what `starts_moved` wrote |
+| JSXGraph that cannot load (#103 AK12) | the list quiz, with STACK's `jsxgraphcore` and `stackjsxgraph` scripts refused (as by a CSP or proxy) | typing into the algebraic question of slot 2 | every bound field stays empty (not even `starts_moved` runs, which proves the boards are dead); the page, the editors and the submit work; request and grade of slot 2 the same with the editor off and on. The editor never reaches into STACK's sandboxed frames: it talks to the page's inputs only (no `contentWindow`/`parent` access in `amd/src`). |
 
 The Jest matrix (`tests/jest/foreign_input_types_102_104.test.js`, 71 tests) covers the same
 decision for 13 explicit types x 4 name variants, the legacy markers, and a mixed page with
@@ -99,7 +101,30 @@ reduced to their single question. Changes, so that a test can see and use them:
   are not editor pages, so no editor script is loaded there in any activation mode
   (`context_resolver_test::test_geogebra_activity_pages`).
 
+## JSXGraph in 1.4 and later (#103)
+
+1.4 supports STACK's native JSXGraph bindings: `bind_point`, `bind_slider`, `bind_point_dual`,
+`bind_point_relative`, `bind_point_direction`, `bind_list_of`, `define_group`, `starts_moved`
+and `custom_bind`, written by the question author in STACK's `[[jsxgraph]]` block. The board
+writes the input; the editor next to it adopts, shows and sends that value (rows above). The
+editor offers no board of its own and does not draw into STACK's.
+
+A visual construction mode of the editor itself (a JSXGraph board that the student uses to build
+a point, a line or a function, and that writes Maxima into the input without a `[[jsxgraph]]`
+block of the author) is not part of 1.4. It is a candidate for 2.x and would need its own
+specification: what the board writes, how it is graded and how it stays accessible.
+
 ## Limits
+
+* `bind_list_of` takes a flat list of points and sliders (STACK 4.15,
+  `corsscripts/stackjsxgraph.js`: every element that is not a slider is serialised as a point). A
+  nested list (`[A, [B, C]]`) is not a STACK binding; an author who needs one writes a
+  `custom_bind`, which the editor treats like every other value a widget writes (adopted, shown,
+  sent unchanged). This is STACK's boundary, not the editor's (#103 AK05).
+* JSXGraph keyboard and touch (#103 AK13): the boards live in STACK's sandboxed frames, which own
+  their keyboard and pointer events; the editor neither listens there nor takes the focus during a
+  drag (tested: "JSXGraph slider and focus"). Keyboard moves of board objects (JSXGraph's
+  `keyboard` board option) and touch drags were not run as browser tests in 1.4.
 
 * Firefox: the GeoGebra scenarios of `interop.spec.js` and the mod_geogebra activity (`plugins/geogebra-activity.spec.js`) ran locally in Firefox 155 (Playwright's build) on Moodle 4.5 and 5.3 (build 2026120801, `SME_BROWSER=firefox`); CI runs Chromium. Firefox reports a script load aborted by leaving the page as an error of that page; `collectErrors()` keeps those apart.
 * `mod_geogebra` runs locally on both versions (above); it is not part of the CI matrix (an

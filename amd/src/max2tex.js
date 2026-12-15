@@ -22,7 +22,7 @@
  * @copyright  2026 Ralf Erlebach
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
+define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/subscripts'], function(OperatorMap, Subscripts) {
     'use strict';
 
     /**
@@ -1703,14 +1703,20 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
      * Convert a Maxima expression string to LaTeX.
      *
      * @param {string} maxima  Maxima expression.
-     * @param {Object} options Conversion options (defs, commaDecimal).
+     * @param {Object} options Conversion options (defs, commaDecimal; consolidateSubscripts and
+     *     subscriptExclude where STACK reads x1 and x_1 alike, #126).
      * @returns {string} LaTeX string.
      */
     function convert(maxima, options) {
         var opts = options || {};
         var commaDecimal = opts.commaDecimal || false;
         var defs = opts.defs || {};
-        var s = collapsePlusMinus(maxima.trim());
+        // #126: in an input where STACK consolidates subscripts, x1 is drawn as the index x_1.
+        // Only the drawing: the stored answer is not rewritten by showing it.
+        var source = opts.consolidateSubscripts
+            ? Subscripts.expandAtoms(maxima, {exclude: opts.subscriptExclude})
+            : maxima;
+        var s = collapsePlusMinus(source.trim());
         var prev;
         var integrals = [];
 

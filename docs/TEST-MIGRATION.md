@@ -162,7 +162,7 @@ reference for the CI runtime after #96; the step count above is from the local r
 | 89 | `cas_contract.feature` | 94 | Greek letters |  | Contract `greek-letters` in `math_contracts.json`: PHPUnit `cas_contract_test.php` (real STACK + Maxima), Jest `math_contracts.test.js` (tex2max and MathQuill) | split: STACK + Maxima accept the contract's Maxima (PHPUnit), the editor writes it (Jest, MathQuill and tex2max); the browser path is the kept Behat smoke and conversion-browser.spec.js |
 | 90 | `cas_contract.feature` | 99 | Mathematical constants |  | Contract `constants` in `math_contracts.json`: PHPUnit `cas_contract_test.php` (real STACK + Maxima), Jest `math_contracts.test.js` (tex2max and MathQuill) | split: STACK + Maxima accept the contract's Maxima (PHPUnit), the editor writes it (Jest, MathQuill and tex2max); the browser path is the kept Behat smoke and conversion-browser.spec.js |
 | 91 | `cas_contract.feature` | 104 | Integrals |  | Contract `integral-indefinite` in `math_contracts.json`: PHPUnit `cas_contract_test.php` (real STACK + Maxima), Jest `math_contracts.test.js` (tex2max and MathQuill) | split: STACK + Maxima accept the contract's Maxima (PHPUnit), the editor writes it (Jest, MathQuill and tex2max); the browser path is the kept Behat smoke and conversion-browser.spec.js |
-| 92 | `cas_contract.feature` | 109 | Derivatives |  | Contract `derivative-d` in `math_contracts.json`: PHPUnit `cas_contract_test.php` (real STACK + Maxima), Jest `math_contracts.test.js` (tex2max and MathQuill) | split: STACK + Maxima accept the contract's Maxima (PHPUnit), the editor writes it (Jest, MathQuill and tex2max); the browser path is the kept Behat smoke and conversion-browser.spec.js |
+| 92 | `cas_contract.feature` | 109 | Derivatives |  | Contract `derivative-d` in `math_contracts.json`: PHPUnit `cas_contract_test.php` (real STACK + Maxima), Jest `math_contracts.test.js` (tex2max and MathQuill) | split: STACK + Maxima accept the contract's Maxima (PHPUnit), the editor writes it (Jest, MathQuill and tex2max); the browser path is the kept Behat smoke and conversion-browser.spec.js; changed input (found by `behat_semantic_96.test.js`, build 2026121400): the scenario wrote `\frac{\mathrm{d}}{\mathrm{d}x}x^{2}` without brackets, which the derivative contract refuses on purpose (operand in obligatory brackets, message `derivative_operand_missing`, pinned by that test; `derivative.test.js` pins the same rule for `\partial`); the contract uses `\frac{\mathrm{d}}{\mathrm{d}x}\left(x^{2}\right)` |
 
 ## Kept in the Behat suite but rewritten
 
@@ -187,3 +187,24 @@ The table above was checked against the tests it names, not only against file na
 
 What the audit cannot replace: whether an assertion is as strict as the Behat step it replaced was
 judged when each row was written (#96); this check proves that every named test exists and runs.
+
+## Semantic re-execution (build 2026121400)
+
+`tests/jest/behat_semantic_96.test.js` re-reads the removed feature files themselves (frozen from
+the commit before their removal in `tests/jest/fixtures/removed_behat_96/`), expands every
+Scenario Outline row, and runs each scenario's own steps and literal values against the shipped
+converters, without going through the mapping:
+
+| Feature | Instances | Re-executed with their own assertions | Browser-only (row must name Playwright or the kept Behat) |
+|---|---:|---:|---:|
+| `tex2max_conversion.feature` | 51 | 44 (60 assertions) | 7 (keyboard typing, reload) |
+| `editor_rendering.feature` | 7 | 0 | 7 |
+| `multiline_editor.feature` | 4 | 0 | 4 |
+| `cas_contract.feature` | 16 | 16: the scenario's LaTeX gives the contract's Maxima, which `cas_contract_test.php` sends to STACK and Maxima | - |
+
+`configure_toolbar.feature` (14) is server logic and stays with the PHPUnit methods named in the
+rows. Every instance matches exactly one row of the table (by feature and line; Outline rows by
+the line of their Examples row). One difference was found and is recorded in row 92 (the
+derivative without brackets, refused on purpose). A changed expected value or an unknown step is
+proven to fail the test, so the check is not vacuous. The multi-line Playwright tests check the
+STACK textarea after every typed line, Enter, Backspace, Delete and cursor move (#96 G).

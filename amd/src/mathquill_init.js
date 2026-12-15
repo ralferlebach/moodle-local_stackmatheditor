@@ -289,6 +289,8 @@ define([
             slotFreetextEditor: runtime.slotFreetextEditor || {},
             freetextEditor: runtime.freetextEditor || 'text',
             freetextTiny: runtime.freetextTiny || null,
+            // STACK's consolidatesubscripts per slot and input (#126); missing = off.
+            slotSubscripts: runtime.slotSubscripts || {},
             allowStudentToggle: runtime.allowStudentToggle !== false,
             instanceDefaults: instanceDefaults,
             instanceVarMode: instanceVarMode,

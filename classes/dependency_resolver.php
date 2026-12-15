@@ -101,6 +101,10 @@ class dependency_resolver {
         if ($questionid <= 0) {
             return null;
         }
+        $cached = self::variables_cache()->get($questionid);
+        if (is_array($cached)) {
+            return $cached['v'];
+        }
 
         if (!$DB->get_manager()->table_exists('qtype_stack_options')) {
             return null;
@@ -114,6 +118,53 @@ class dependency_resolver {
         );
 
         return $value === false ? null : (string) $value;
+    }
+
+    /**
+     * Read the question variables of several STACK questions in one query, for the page that
+     * renders them all (#102 AK10). get_question_variables() then answers from this request's
+     * copy; a question that was not prefetched is still read on its own.
+     *
+     * The copy is a request cache: it lives while one page is built, and Moodle empties it with
+     * every other cache (also between PHPUnit tests).
+     *
+     * @param int[] $questionids Question ids.
+     * @return void
+     */
+    public static function prefetch_question_variables(array $questionids): void {
+        global $DB;
+
+        $cache = self::variables_cache();
+        $questionids = array_values(array_filter(
+            array_unique(array_filter(array_map('intval', $questionids))),
+            fn(int $id): bool => !is_array($cache->get($id))
+        ));
+        if (!$questionids || !$DB->get_manager()->table_exists('qtype_stack_options')) {
+            return;
+        }
+        [$insql, $params] = $DB->get_in_or_equal($questionids, SQL_PARAMS_NAMED, 'qid');
+        $values = $DB->get_records_select_menu(
+            'qtype_stack_options',
+            "questionid {$insql}",
+            $params,
+            '',
+            'questionid, questionvariables'
+        );
+        foreach ($questionids as $questionid) {
+            $cache->set($questionid, ['v' => array_key_exists($questionid, $values) ? (string) $values[$questionid] : null]);
+        }
+    }
+
+    /**
+     * The request cache of prefetched question variables.
+     *
+     * @return \core_cache\loader_interface
+     */
+    private static function variables_cache(): \core_cache\loader_interface {
+        return \cache::make_from_params(\cache_store::MODE_REQUEST, 'local_stackmatheditor', 'questionvariables', [], [
+            'simplekeys' => true,
+            'simpledata' => false,
+        ]);
     }
 
     /**

@@ -72,6 +72,14 @@
         "left": 2
     },
     {
+        "group": "variable_decorations",
+        "display": "xₙ",
+        "kind": "write",
+        "template": "_{}",
+        "semantic": "",
+        "left": 1
+    },
+    {
         "group": "exponential_log",
         "display": "exp",
         "kind": "write",

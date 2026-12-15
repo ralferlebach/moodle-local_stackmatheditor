@@ -137,6 +137,19 @@ class definitions {
                 ],
             ],
 
+            // 2b. Variable decorations (#126): an index on a variable. Its own group, off by default;
+            // vector arrows stay with the vectors. Whether a typed digit becomes an index is STACK's
+            // consolidatesubscripts option of the input, not this group: switching the group off
+            // removes the button and nothing else.
+            'variable_decorations' => [
+                'label'           => get_string('group_variable_decorations', $p),
+                'default_enabled' => false,
+                'elements'        => [
+                    ['display' => "x\u{2099}", 'write' => '_{}', 'left' => 1,
+                        'tooltip' => get_string('btn_subscript', $p)],
+                ],
+            ],
+
             // 3. Exponential and logarithm.
             'exponential_log' => [
                 'label'           => get_string('group_exponential_log', $p),
@@ -719,6 +732,8 @@ class definitions {
             'hold_dialog_switch',
             'hold_dialog_title',
             'resize_confirm',
+            'subscripts_hint',
+            'subscripts_hint_singlechar',
             'toggle_editor',
             'toggle_editor_off',
             'toggle_editor_on',

@@ -209,6 +209,35 @@ class config_manager {
     }
 
     /**
+     * Question bank entries of several questions in one query (#102 AK10: no query per slot).
+     *
+     * A question id belongs to exactly one entry (question_versions has one row per question), so
+     * the result is the same as resolve_qbeid() for each id.
+     *
+     * @param int[] $questionids Question ids.
+     * @return array<int, int> Question id => question bank entry id; ids without an entry are absent.
+     */
+    public static function resolve_qbeids(array $questionids): array {
+        global $DB;
+        $questionids = array_values(array_unique(array_filter(array_map('intval', $questionids))));
+        if (!$questionids) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($questionids, SQL_PARAMS_NAMED, 'qid');
+        $records = $DB->get_records_sql(
+            "SELECT qv.questionid, qv.questionbankentryid
+               FROM {question_versions} qv
+              WHERE qv.questionid {$insql}",
+            $params
+        );
+        $map = [];
+        foreach ($records as $record) {
+            $map[(int) $record->questionid] = (int) $record->questionbankentryid;
+        }
+        return $map;
+    }
+
+    /**
      * Ensure we have a qbeid.
      *
      * @param int $qbeid

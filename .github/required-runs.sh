@@ -13,8 +13,11 @@
 # green one, fails the check. Only runs whose head_sha is the commit count - a green run on
 # another commit is not looked at.
 #
-# The Playwright run must contain one green job per Moodle branch of the support matrix (4.5 and
-# 5.3, see playwright.yml); a run started for a single branch does not satisfy it.
+# The Playwright run must contain one green job per cell of the support matrix (playwright.yml):
+# Chromium and Firefox on Moodle 4.5 and 5.3, the legacy STACK 4.12 cell, and the completion job;
+# a run started for a single branch, browser or variant does not satisfy it (#96: the variants
+# are checked by their real job names, not by the branch alone). The NVDA run must contain the
+# green Windows job, so a run whose test site failed before Windows started does not count.
 #
 # No state is kept in a pipeline: the result variable is set in this shell, the caller writes
 # the output to a file with a plain redirect. (A "{ ... } | tee" block runs in a subshell and
@@ -31,8 +34,8 @@ failed=0
 # jobs (empty: the run conclusion is enough).
 declare -A jobs=(
     [moodle-plugin-ci-main.yml]="CI complete"
-    [playwright.yml]="Playwright / MOODLE_405_STABLE|Playwright / MOODLE_503_STABLE"
-    [a11y-nvda.yml]=""
+    [playwright.yml]="Playwright / MOODLE_405_STABLE / chromium|Playwright / MOODLE_503_STABLE / chromium|Playwright / MOODLE_405_STABLE / firefox|Playwright / MOODLE_503_STABLE / firefox|Playwright / MOODLE_405_STABLE / chromium / legacy STACK|Playwright complete"
+    [a11y-nvda.yml]="NVDA on Windows"
     [load-k6.yml]=""
     [load-jmeter.yml]=""
 )

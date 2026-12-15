@@ -360,6 +360,15 @@ class configure_form extends \moodleform {
                     s($input['name']),
                     \html_writer::span(s($input['label']))
                 );
+                if (($input['subscripts'] ?? null) !== null) {
+                    // STACK's consolidatesubscripts, shown like insert stars: read-only, edited in STACK (#126 AK03).
+                    $mform->addElement(
+                        'static',
+                        'stacksubscripts' . $index,
+                        '',
+                        \html_writer::span(s($input['subscripts']), 'sme-stack-subscripts')
+                    );
+                }
                 if (!empty($input['missingwords'])) {
                     // Without these allowed words STACK answers every use of the button with
                     // "unknown function": the author has to add them in the question.
