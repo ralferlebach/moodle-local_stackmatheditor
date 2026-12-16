@@ -1037,6 +1037,9 @@ jobs:
           # #96: release evidence requires every Playwright cell and the NVDA Windows job.
           bash tests/security/required_runs_test.sh | tee ci-logs/required-runs-test.log
           test "${PIPESTATUS[0]}" -eq 0
+          # #103: the NVDA site's tunnel waits for its name at the zone's name servers (cloudflared#1835).
+          bash tests/security/quick_tunnel_test.sh | tee ci-logs/quick-tunnel-test.log
+          test "${PIPESTATUS[0]}" -eq 0
       # #123/#125: the coverage gate's own tests, the binary inventory (OSPS-QA-05.02) and the
       # cryptography inventory of the shipped code (OpenSSF crypto_*).
       - name: Repository inventories and gate tests

@@ -8,6 +8,33 @@ Version numbers follow `version.php`: the release name (`1.4.0`) and the build
 (`YYYYMMDDNN`).
 
 
+1.4.0 (2026121507) - stable
+----------------------------
+
+Build 2026121507 is build 2026121506 with the NVDA workflow's quick tunnel repaired (#103); no
+plugin code, no database change, no new strings. The P0 findings of the re-audit of build
+2026121506 (#135 F8, #136 F9, #132 fork gate) follow in the next build.
+
+### NVDA (#103): the tunnel waits for its name
+
+* NVDA runs 49796468128 and 49892492394 tested nothing: every quick tunnel registered with
+  Cloudflare (QUIC, connectivity checks passed), but its trycloudflare.com name was unknown to
+  1.1.1.1 and 8.8.8.8 after 90 s, the tunnel was replaced, and after four tunnels the site job gave
+  up. Since 15 December 2026 Cloudflare publishes the DNS record of a new quick tunnel minutes after
+  the tunnel registered (cloudflare/cloudflared#1835, 4.5 to more than 7.5 minutes); each new
+  tunnel started that wait again.
+* `.github/quick-tunnel.sh` asks the name servers of trycloudflare.com itself (looked up once per
+  run, the public resolvers only when there are none) - no resolver in between can remember "no
+  such host" from the minutes before - and gives one tunnel up to 12 minutes
+  (`SME_TUNNEL_DNS_WAIT`, 720 s) before a new one; three tunnels at most. The Windows job waits up
+  to 50 minutes for the site (was 30). Job timeouts unchanged (75 minutes).
+* New `tests/security/quick_tunnel_test.sh` (stand-ins for nslookup, curl, sleep and cloudflared;
+  17 checks, in the rules step of both CI workflows): a name that appears after five minutes is
+  taken with the first tunnel; the host name is asked at the zone's name servers only; the
+  fallback; a name that never appears ends after the wait (exit 2) and after three tunnels (exit
+  1); a resolved name whose site does not answer is no reason for a new tunnel. Against the script
+  of build 2026121506 eight of the checks fail.
+
 1.4.0 (2026121506) - stable
 ----------------------------
 

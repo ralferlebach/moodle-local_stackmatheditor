@@ -115,10 +115,13 @@ jobs:
           echo "Local server: HTTP $code"
 
           # The quick tunnel is an external, account-less service (quick-tunnel.sh): a new tunnel
-          # only for a refused provisioning (429, run 48559123651) or a host name that never
-          # appears in public DNS; the runner's resolver is asked only once the name exists, so it
-          # cannot cache "no such host" (run 49596540339: tunnel up, 30 probes "HTTP 000", not one
-          # request at the server). Nothing of the tests is repeated.
+          # only for a refused provisioning (429, run 48559123651) or a host name that does not
+          # appear within 12 minutes - since 15 December 2026 Cloudflare publishes a new tunnel's
+          # name minutes late (cloudflare/cloudflared#1835; runs 49796468128, 49892492394), so the
+          # name is watched at trycloudflare.com's own name servers; the runner's resolver is asked
+          # only once the name exists, so it cannot cache "no such host" (run 49596540339: tunnel
+          # up, 30 probes "HTTP 000", not one request at the server). Nothing of the tests is
+          # repeated.
           url=$(bash plugin/.github/quick-tunnel.sh open /tmp/cloudflared http://127.0.0.1:8000) \
             || { echo "::error::no tunnel reaches the test site (see above)"; tail -40 /tmp/moodle-server.log; exit 1; }
           echo "Tunnel: $url"
@@ -266,7 +269,9 @@ jobs:
           GH_REPOSITORY: ${{ github.repository }}
           GH_RUN_ID: ${{ github.run_id }}
         run: |
-          for _ in $(seq 1 120); do
+          # Up to 50 minutes: the site job may wait up to 12 minutes for each of up to three
+          # tunnel names (quick-tunnel.sh), after building the site.
+          for _ in $(seq 1 200); do
             # Only the site of this attempt: the one of an earlier attempt has closed its tunnel.
             id=$(gh api "repos/${GH_REPOSITORY}/actions/runs/${GH_RUN_ID}/artifacts" \
               --jq ".artifacts[] | select(.name==\"nvda-site-${GITHUB_RUN_ATTEMPT}\") | .id" 2>/dev/null || true)
@@ -288,7 +293,7 @@ jobs:
             # The site job ended without handing over a site for this attempt: its setup or its
             # tunnel failed, or only this job was re-run ("Re-run failed jobs" keeps the earlier,
             # finished site job). Either way no site will come, so stop now with the reason
-            # instead of waiting out the half hour (CI-07).
+            # instead of waiting out the 50 minutes (CI-07).
             # A reused job is listed in this attempt as completed and successful (the API shows
             # it with this attempt's number), so "successful but no site for this attempt" is the
             # sign of a partial re-run.
@@ -316,7 +321,7 @@ jobs:
             https://*.trycloudflare.com) ;;
             *) echo "::error::SME_BASE_URL is '$SME_BASE_URL', not the tunnel"; exit 1 ;;
           esac
-          # The same check as on the site's side (quick-tunnel.sh): the name in public DNS first,
+          # The same check as on the site's side (quick-tunnel.sh): the name in DNS first,
           # then this runner's DNS cache flushed, then the login page - with curl's own error text.
           bash .github/quick-tunnel.sh wait "$SME_BASE_URL" flush \
             || { echo "::error::the test site does not answer through $SME_BASE_URL from Windows"; exit 1; }

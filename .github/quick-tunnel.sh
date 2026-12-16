@@ -24,11 +24,12 @@
 #
 # Run 49596540339 (15 December 2026): the tunnel registered and published its URL, the local
 # server answered 200, and not one request came through the tunnel - 30 probes, each "HTTP 000".
-# A quick tunnel's host name exists in public DNS only some seconds after the URL is printed. A
+# A quick tunnel's host name exists in DNS only some time after the URL is printed (below). A
 # probe in that gap asks the runner's own resolver, which then caches "no such host" (negative
 # caching) and keeps answering it for minutes, while the tunnel itself is up. So:
-# - "wait" first asks a public resolver directly (nslookup, on Linux and in Git Bash on Windows)
-#   until the name resolves, only then flushes the runner's cache ("flush") and probes with curl;
+# - "wait" first asks the zone's name servers directly (nslookup, on Linux and in Git Bash on
+#   Windows; see below) until the name exists, only then flushes the runner's cache ("flush") and
+#   probes with curl;
 # - every probe reports curl's own error text, so a DNS, TLS or HTTP failure reads as what it is
 #   instead of "HTTP 000";
 # - "open" provisions a new tunnel for the two answers of the service that are worth a second
@@ -40,20 +41,47 @@
 
 set -u
 
-# Whether a public resolver knows the host name: Cloudflare's or Google's (run 49796468128, 16
-# December 2026: four tunnels in a row whose names 1.1.1.1 did not know after 90 s each - the
-# tunnels themselves had registered; which resolver answered what is printed then, see below).
+# Since 15 December 2026 Cloudflare publishes the DNS record of a new quick tunnel minutes after
+# the tunnel has registered, not seconds (cloudflare/cloudflared#1835: 4.5 to 7.5 minutes and
+# more; runs 49796468128 and 49892492394 here: eight tunnels, each registered, each NXDOMAIN at
+# 1.1.1.1 and 8.8.8.8 after 90 s). Two things follow:
+# - the name is asked at the zone's own name servers (trycloudflare.com's, found once through a
+#   public resolver): they answer from the zone itself, so the moment the record exists is seen,
+#   and no resolver in between remembers "no such host" from the minutes before (negative caching
+#   at the public resolvers this script asked until then could outlast the record's arrival);
+#   public resolvers only when the zone's servers cannot be found;
+# - one tunnel is given the time its record needs (SME_TUNNEL_DNS_WAIT seconds, 12 minutes): a new
+#   tunnel only starts the same wait again.
+
+# The name servers of the zone of a host name ("a.trycloudflare.com" -> trycloudflare.com's), looked
+# up once per script run (in this shell, not in a command substitution, so that the answer stays);
+# the public resolvers when there is none.
+AUTHORITIES=''
+find_authorities() {
+    local zone="${1#*.}"
+    [ -n "$AUTHORITIES" ] && return 0
+    AUTHORITIES=$(nslookup -type=NS "$zone" 1.1.1.1 2>/dev/null \
+        | awk 'tolower($0) ~ /nameserver *=/ {print $NF}' | sed 's/\.$//' | head -2 | tr '\n' ' ')
+    if [ -n "$AUTHORITIES" ]; then
+        echo "quick-tunnel: name servers of $zone: $AUTHORITIES" >&2
+    else
+        AUTHORITIES='1.1.1.1 8.8.8.8'
+        echo "quick-tunnel: no name servers of $zone found; asking $AUTHORITIES" >&2
+    fi
+}
+
+# Whether the host name exists: the zone's name servers know it.
 resolved() {
     local server
-    for server in 1.1.1.1 8.8.8.8; do
+    for server in $AUTHORITIES; do
         nslookup "$1" "$server" 2>/dev/null | sed -n '/^Name:/,$p' | grep -qE 'Address(es)?:' && return 0
     done
     return 1
 }
-# What the public resolvers answer for the host name, for the log of a name that never resolved.
+# What the name servers answer for the host name, for the log of a name that never appeared.
 answers() {
     local server
-    for server in 1.1.1.1 8.8.8.8; do
+    for server in $AUTHORITIES; do
         echo "quick-tunnel: nslookup $1 $server:" >&2
         nslookup "$1" "$server" 2>&1 | sed 's/^/    /' >&2
     done
@@ -68,20 +96,22 @@ flush() {
     fi
 }
 
-# wait_for <url> [flush] [any]: the name resolves publicly, then the login page answers through it
+# wait_for <url> [flush] [any]: the zone's name servers know the name, then the login page answers through it
 # - 200, or with "any" any HTTP status (the request reached the site).
 wait_for() {
-    local url="$1" host code err=''
+    local url="$1" host code err='' waited=0 limit="${SME_TUNNEL_DNS_WAIT:-720}"
     host=$(printf '%s' "$url" | sed -E 's#^https?://##; s#/.*$##')
-    for _ in $(seq 1 45); do
-        resolved "$host" && break
-        sleep 2
+    find_authorities "$host"
+    until resolved "$host"; do
+        if [ "$waited" -ge "$limit" ]; then
+            echo "quick-tunnel: $host is not in DNS after $waited s" >&2
+            answers "$host"
+            return 2
+        fi
+        sleep 5
+        waited=$((waited + 5))
     done
-    if ! resolved "$host"; then
-        echo "quick-tunnel: $host is not in public DNS after 90 s" >&2
-        answers "$host"
-        return 2
-    fi
+    echo "quick-tunnel: $host is in DNS after $waited s" >&2
     [ "${2:-}" = "flush" ] && flush
     for _ in $(seq 1 20); do
         code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "$url/login/index.php" 2>/tmp/quick-tunnel-curl.err || true)
@@ -99,7 +129,7 @@ wait_for() {
 # open <cloudflared> <local url>: start a quick tunnel and print its URL once it answers.
 open_tunnel() {
     local bin="$1" local_url="$2" url attempt rc
-    for attempt in 1 2 3 4; do
+    for attempt in 1 2 3; do
         setsid nohup "$bin" tunnel --no-autoupdate --url "$local_url" > /tmp/cloudflared.log 2>&1 < /dev/null &
         echo $! > /tmp/cloudflared.pid
         url=''
@@ -132,10 +162,10 @@ open_tunnel() {
             echo "::warning::trycloudflare.com answered 429 (attempt $attempt)" >&2
         fi
         kill "$(cat /tmp/cloudflared.pid)" 2>/dev/null || true
-        [ "$attempt" = 4 ] && break
+        [ "$attempt" = 3 ] && break
         sleep $((attempt * 60))
     done
-    echo "quick-tunnel: no reachable tunnel after 4 attempts" >&2
+    echo "quick-tunnel: no reachable tunnel after 3 attempts" >&2
     return 1
 }
 
