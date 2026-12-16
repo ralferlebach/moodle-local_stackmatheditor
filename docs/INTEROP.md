@@ -129,12 +129,21 @@ specification: what the board writes, how it is graded and how it stays accessib
   is the student's, the editor does not rewrite it). Tested with a copy of the LGS question
   (`tests/fixtures/stack_lgs_127.xml`): `lgs_textarea_127_cas_test.php` (STACK validation and PRT
   with the editor on and off), `lgs.spec.js` (keyboard, legacy line, equivalence steps, review).
-* Systems in a one-line algebraic input are still joined `(e1) nounand (e2)` with spaces (and
-  `nounor` solution sets likewise). In an input with insert stars 0 - 2, STACK refuses such a
-  line as "Illegal spaces" when a later part has an implied product, exactly as it refuses the
-  same text typed without the editor. #127 changed only textarea and equivalence inputs; whether
-  the algebraic join loses its spaces too is an owner decision (finding F-127-A in the
-  completion matrix).
+* Algebraic inputs (#131, F-127-A, owner decision of 15.12.2026): the editor's own joins - an
+  equation system (`cases`, or the rows of the system editor) and the two alternatives of ± and
+  ∓ - are written without spaces: `(x+y=3)nounand(x-y=1)`, `(x=2)nounor(x=-2)`; nested groups
+  keep their brackets, `((x=1)nounand(y=2))nounor((x=-1)nounand(y=-2))`. A student's own `and`
+  and `or` (the ∧ and ∨ buttons) keep their spaces; an answer stored with the spaces of earlier
+  builds is read the same way and not rewritten until it is edited (#112).
+  Native probe (`join_probe_131.php` in the evidence of build 2026121503, STACK 4.15 on Moodle 4.5 and 5.3, algebraic input, both operators,
+  insertstars 0, 1 and 2; STACK 4.15 parses student answers strictly, there is no strictsyntax
+  option any more): both spellings parse to the same expression and AlgEquiv grades them 1 against
+  a teacher answer of the same structure. With insertstars 1 and 2 STACK refuses the spaced
+  spelling as "Illegal spaces" as soon as a part after the first holds an implied product
+  (`(2x=4) nounor (2x=-4)`, `(x=1) nounand (2y=3) nounand (z=1)`) and accepts the unspaced one;
+  with insertstars 0 an implied product is refused in either spelling ("missing * characters"),
+  as typed without the editor. Browser: `lgs.spec.js` (slot 3, editor on and off, Check, store,
+  reload, grade) on both Moodle versions.
 
 * `bind_list_of` takes a flat list of points and sliders (STACK 4.15,
   `corsscripts/stackjsxgraph.js`: every element that is not a slider is serialised as a point). A
@@ -150,6 +159,16 @@ specification: what the board writes, how it is graded and how it stays accessib
   are the same. Finding: JSXGraph as STACK 4.15 ships it gives points `tabindex -1`; a keyboard
   user reaches a point only when the author sets JSXGraph's `tabindex: 0` (the test does that, as
   an author would). That is STACK's and the author's default, with and without the editor.
+* Screen reader (#103 AK13, build 2026121503): `a11y-nvda.spec.js` runs the combined case under
+  NVDA on Windows (a11y-nvda.yml) - the board's point made focusable as above, NVDA's words on the
+  point and in the editor of a field of the same question, the arrow keys moving the point (focus
+  mode where NVDA's browse mode keeps the arrows), the bound field following, the editor never
+  taking the focus, and the native value unchanged by the focus moves; the transcript is kept
+  (`jsxgraph-board-and-editor`). What NVDA says on the point is JSXGraph's: STACK 4.15's boards
+  give a point no accessible name (`aria-label` is empty, checked in Chromium on 15.12.2026), so a
+  screen-reader user hears the element role at most. That is the upstream limit; the editor adds
+  no board accessibility of its own (no core or JSXGraph patch) and does not interfere. Whether the
+  contract of AK13 needs a sentence about the board's own announcement is the owner's decision.
 * Narrow touch screens (#103 AK13): on 390 px with touch, the editors next to the boards stay
   inside their place in the question (the question's own table with 360 px boards is wider than
   the screen with the editor off as well), add no horizontal scrolling, have accessible names,

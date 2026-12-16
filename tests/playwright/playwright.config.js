@@ -32,12 +32,17 @@ const profiles = require('./profiles');
 //   plugins/seed-plugins.php.
 // - keyboard-xkb.spec.js types with a real X keyboard layout (#106): profile xkb, started by
 //   tests/release/xkb/run-xkb.sh on an X display with that layout; without the display it fails.
+// The default profile runs in two parts in CI (SME_SHARD, profiles.js); without SME_SHARD a run
+// executes the whole profile.
 const profile = profiles.current(process.env);
-const files = profiles.testMatch(profile);
+const MEDIA_ALL = process.env.SME_MEDIA === 'all';
+const files = profiles.testMatch(profile, __dirname, profiles.shard(profile, process.env));
 
 module.exports = defineConfig({
     testDir: '.',
     testMatch: files,
+    // A site switch an interrupted run left behind is put back before any test (global-setup.js).
+    globalSetup: require.resolve('./global-setup.js'),
     projects: profile === 'nvda' ? [
         {
             name: 'nvda',
@@ -67,11 +72,13 @@ module.exports = defineConfig({
         // Chromium by default; the Firefox job of playwright.yml sets SME_BROWSER=firefox (R6).
         browserName: process.env.SME_BROWSER || 'chromium',
         headless: true,
-        // Captured on every run, not just on failure: a green run documents the intended journey
-        // end to end, a red one can be diagnosed without reproducing it locally.
-        screenshot: 'on',
-        trace: 'on',
-        video: 'on',
+        // Recorded for every test at full quality; kept for every test that failed (each attempt,
+        // the retry included) and dropped for every test that passed. A red CI run then uploads
+        // the failed tests with video, trace and screenshot instead of 1.1 GB of passed journeys
+        // (owner decision, 15 December 2026). SME_MEDIA=all keeps everything (evidence runs).
+        screenshot: MEDIA_ALL ? 'on' : 'only-on-failure',
+        trace: MEDIA_ALL ? 'on' : 'retain-on-failure',
+        video: MEDIA_ALL ? 'on' : 'retain-on-failure',
     },
     // In GitHub Actions each failure also becomes an annotation on the run page, and the JSON
     // file feeds the NVDA job summary - a red run can be read without opening a log.

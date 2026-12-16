@@ -242,6 +242,7 @@ $users['sme_struct_student'] = 'student';
 $users['sme_struct_touch'] = 'student';
 $users['sme_struct_off'] = 'student';
 $users['sme_copy_student'] = 'student';
+$users['sme_equiv_touch'] = 'student';
 // Issues #107/#108: STACK's extractors, Try again, Redo and the input-method simulation.
 $users['sme_extract_text'] = 'student';
 $users['sme_extract_tiny'] = 'student';
@@ -249,6 +250,11 @@ $users['sme_extract_off'] = 'student';
 // Issue #103 AK12/AK13: JSXGraph under a CSP that refuses frames, and with keyboard and touch.
 $users['sme_jsx_csp'] = 'student';
 $users['sme_jsx_keys'] = 'student';
+// Issue #103 AK13 with NVDA (a11y-nvda.spec.js): the board and the editor with a screen reader.
+$users['sme_jsx_nvda'] = 'student';
+// Issue #106: the XKB run (real German layout) with an account no other spec uses, so its attempt
+// starts from nothing but the seed (unicode.spec.js had shared sme_student25 with it).
+$users['sme_xkb_student'] = 'student';
 // Issue #96: the frozen Behat scenarios (their "student1").
 $users['sme_frozen_student'] = 'student';
 foreach ($users as $username => $role) {
@@ -460,13 +466,14 @@ $subscriptscm = local_stackmatheditor_seed_optional_quiz(
     ['stack_subscripts.xml']
 );
 // Issue #127: LGS-01 a) (textarea answers are STACK lists; tests/fixtures/stack_lgs_127.xml) in slot 1, an
-// equation system per step of an equivalence chain in slot 2.
+// equation system per step of an equivalence chain in slot 2. Issue #131: an algebraic input with
+// insertstars 1 whose answer is a ± pair with an implied product, in slot 3.
 $lgscm = local_stackmatheditor_seed_optional_quiz(
     $gen,
     $course,
     $category,
     'SME LGS Quiz',
-    ['stack_lgs_127.xml', 'stack_equiv_lgs_127.xml']
+    ['stack_lgs_127.xml', 'stack_equiv_lgs_127.xml', 'stack_algebraic_joins_131.xml']
 );
 // Issues #128/#129/#130: a column vector, a row vector, a sum of two vectors, a matrix, a vector as a
 // list and two matrices in a textarea (tests/fixtures/structures_128_130/), each graded

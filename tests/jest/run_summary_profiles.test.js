@@ -26,7 +26,7 @@
 
 const path = require('path');
 const profiles = require(path.join(__dirname, '..', 'playwright', 'profiles.js'));
-const {summarise} = require(path.join(__dirname, '..', 'playwright', 'run-summary.js'));
+const {summarise, mergeReports} = require(path.join(__dirname, '..', 'playwright', 'run-summary.js'));
 
 const manifest = profiles.manifest();
 const STRICT = {SME_STRICT_FIXTURES: '1'};
@@ -278,6 +278,56 @@ describe('run-summary gate', () => {
         expect(p.some((x) => x.startsWith('unexpected skip:') && x.includes('no fixture'))).toBe(true);
         expect(p.length).toBe(2);
         expect(problems('legacy', report(keys, status), {SME_NO_OPTIONAL_SKIPS: '1'}).length).toBe(3);
+    });
+});
+
+describe('the default profile in two parts (CI run 49596411975: one run hit the global limit)', () => {
+    const part = (i) => profiles.partSpecs('default', {index: i, total: 2});
+
+    test('the two parts are an exact partition of the profile: every spec once, none twice', () => {
+        expect(profiles.shardProblems()).toEqual([]);
+        const both = part(1).concat(part(2));
+        expect(both.slice().sort()).toEqual(profiles.specs('default'));
+        expect(new Set(both).size).toBe(both.length);
+        expect(part(2)).toEqual(profiles.SHARD_TWO.slice().sort());
+    });
+
+    test('a new spec lands in part 1 unless part 2 names it, so it is always run', () => {
+        expect(part(1)).toContain('smoke.spec.js');
+        expect(part(2)).not.toContain('smoke.spec.js');
+    });
+
+    test('SME_SHARD is read strictly: only the parts of a sharded profile', () => {
+        expect(profiles.shard('default', {SME_SHARD: '2/2'})).toEqual({index: 2, total: 2});
+        expect(profiles.shard('default', {})).toBeNull();
+        expect(() => profiles.shard('default', {SME_SHARD: '3/2'})).toThrow(/not a part/);
+        expect(() => profiles.shard('default', {SME_SHARD: '1/3'})).toThrow(/not a part/);
+        expect(() => profiles.shard('default', {SME_SHARD: 'x'})).toThrow(/not a part/);
+        expect(() => profiles.shard('firefox', {SME_SHARD: '1/2'})).toThrow(/runs whole/);
+        expect(profiles.runSpecs({SME_PROFILE: 'default', SME_SHARD: '2/2'})).toEqual(part(2));
+        expect(profiles.testMatch('default', '/x', {index: 2, total: 2})).toHaveLength(part(2).length);
+    });
+
+    test('a part is complete with its own specs; a test of the other part fails it', () => {
+        const keysOfPart = (i) => part(i).reduce((all, file) => all.concat((manifest.default || {})[file] || []), []);
+        expect(problems('default', report(keysOfPart(2)), {SME_SHARD: '2/2'})).toEqual([]);
+        expect(problems('default', report(keysOfPart(2)), {})).not.toEqual([]);
+        const foreign = problems('default', report(keysOfPart(2).concat(keysOfPart(1).slice(0, 1))), {SME_SHARD: '2/2'});
+        expect(foreign.some((p) => /test outside profile/.test(p))).toBe(true);
+        const missing = problems('default', report(keysOfPart(2).slice(1)), {SME_SHARD: '2/2'});
+        expect(missing.some((p) => /missing test/.test(p))).toBe(true);
+    });
+
+    test('the union of both parts is checked against the whole profile, and a test run twice is named', () => {
+        const keysOfPart = (i) => part(i).reduce((all, file) => all.concat((manifest.default || {})[file] || []), []);
+        const merged = mergeReports([report(keysOfPart(1)), report(keysOfPart(2))]);
+        expect(merged.twice).toEqual([]);
+        expect(problems('default', merged.report, {})).toEqual([]);
+        expect(merged.report.stats.expected).toBe(keysOf('default').length);
+        const twice = mergeReports([report(keysOfPart(1)), report(keysOfPart(2).concat(keysOfPart(1).slice(0, 1)))]);
+        expect(twice.twice).toEqual(keysOfPart(1).slice(0, 1));
+        const half = mergeReports([report(keysOfPart(1)), null]);
+        expect(problems('default', half.report, {}).length).toBeGreaterThan(0);
     });
 });
 

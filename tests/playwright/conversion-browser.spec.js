@@ -61,10 +61,10 @@ const LATEX_CASES = [
     {latex: '21\\frac{3}{4}', is: '(21+3/4)'},
     {latex: '\\frac{1}{2}', is: '(1)/(2)'},
     // Plus-minus and minus-plus expansion (#30, #49).
-    {latex: 'x=\\pm 2', is: '(x=2) nounor (x=-2)', absent: ['x=+2']},
-    {latex: 'a\\pm b', is: '(a+b) nounor (a-b)'},
-    {latex: 'x=a\\pm b\\mp c', is: '(x=a+b-c) nounor (x=a-b+c)'},
-    {latex: 'x=\\mp 2', is: '(x=-2) nounor (x=2)', absent: ['+']},
+    {latex: 'x=\\pm 2', is: '(x=2)nounor(x=-2)', absent: ['x=+2']},
+    {latex: 'a\\pm b', is: '(a+b)nounor(a-b)'},
+    {latex: 'x=a\\pm b\\mp c', is: '(x=a+b-c)nounor(x=a-b+c)'},
+    {latex: 'x=\\mp 2', is: '(x=-2)nounor(x=2)', absent: ['+']},
     {latex: 'x=a\\left(\\pm b+c\\right)', contains: ['(b+c)', '(-b+c)', 'nounor']},
     // Square root (#39).
     {latex: 'x=-\\frac{p}{2}\\pm\\sqrt{\\frac{p^2}{4-q}}', contains: ['sqrt((p^2)/(4-q))'],

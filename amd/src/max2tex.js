@@ -1180,8 +1180,10 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/subscripts'
 
             before = i > 0 ? s.charAt(i - 1) : ' ';
             after = i + keyword.length < s.length ? s.charAt(i + keyword.length) : ' ';
-            boundaryBefore = /\s|\(/.test(before);
-            boundaryAfter = /\s|\)/.test(after);
+            // A keyword is a word of its own: not part of a name on either side. A bracket may
+            // touch it - the editor writes its joins without spaces, "(x=2)nounor(x=-2)" (#131).
+            boundaryBefore = !/[A-Za-z0-9_%]/.test(before);
+            boundaryAfter = !/[A-Za-z0-9_%]/.test(after);
 
             if (!boundaryBefore || !boundaryAfter) {
                 continue;

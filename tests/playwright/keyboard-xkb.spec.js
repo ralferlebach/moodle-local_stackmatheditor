@@ -27,7 +27,14 @@
  * in a visible browser). Windows (AltGr+2/3 there) and Android long press are not available in
  * the development environment; docs/UNICODE.md names that limit.
  *
- * Quiz: SME_VISIBLE_CMID, slot 2 (algebraic).
+ * Quiz: SME_VISIBLE_CMID, slot 2 (algebraic), with an account of its own (sme_xkb_student).
+ *
+ * Starting conditions (CI run 49596411975, Moodle 4.5: the run waited 60 s for an editor that the
+ * site had switched off, left so by a default run ended at its time limit): global-setup.js puts
+ * back a site switch an interrupted run left behind; the run's own account has no attempt but the
+ * one it starts; and when the editor of slot 2 does not appear, the failure says why - the site's
+ * editor mode, the page, whether the field is there, the browser's errors - instead of a bare
+ * timeout. Nothing is retried or relaxed: the editor has to mount, the keys have to be real.
  *
  * @copyright  2026 Ralf Erlebach
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
@@ -39,7 +46,7 @@ const {env, loginAs, open, openPage, closeLeftovers, requireFixture} = require('
 
 test.describe.configure({mode: 'serial', timeout: 240000});
 
-const STUDENT = 'sme_student25';
+const STUDENT = 'sme_xkb_student';
 const DISPLAY = process.env.SME_XKB_DISPLAY;
 const field = (slot) => `[name$=":${slot}_ans1"]`;
 const que = (slot) => `.que:has(${field(slot)})`;
@@ -109,6 +116,24 @@ function stored() {
     return JSON.parse(execFileSync('php', [__dirname + '/attempt-state.php', STUDENT, env('SME_VISIBLE_CMID')]).toString());
 }
 
+/** Browser errors of the page, for the diagnosis. */
+const pageErrors = [];
+
+/**
+ * Why the editor of slot 2 is not there: what the site and the page say.
+ *
+ * @param {import('@playwright/test').Page} page Page.
+ * @returns {Promise<string>} One line.
+ */
+async function diagnosis(page) {
+    const mode = execFileSync('php', [__dirname + '/editor-switch.php']).toString().trim();
+    const fieldThere = await page.locator(field(2)).count();
+    const containers = await page.locator('.sme-mq-container').count();
+    return `site editor mode ${mode} (0 = off for the site), page ${page.url()}, slot 2 field `
+        + `${fieldThere ? 'present' : 'missing'}, editor containers ${containers}, browser errors: `
+        + (pageErrors.length ? pageErrors.slice(0, 5).join(' | ') : 'none');
+}
+
 /**
  * Wait for the editor of slot 2, give the browser window the X focus and the pointer, and record
  * every keydown of the page.
@@ -117,7 +142,11 @@ function stored() {
  * @returns {Promise<void>}
  */
 async function ready(page) {
-    await page.locator(`${que(2)} .mq-editable-field`).first().waitFor({timeout: 60000});
+    try {
+        await page.locator(`${que(2)} .mq-editable-field`).first().waitFor({timeout: 60000});
+    } catch (e) {
+        throw new Error(`the editor of slot 2 did not appear: ${await diagnosis(page)}\n${e.message}`);
+    }
     const win = xdo('search', '--onlyvisible', '--class', 'chrom').trim().split('\n').pop();
     xdo('windowfocus', '--sync', win);
     xdo('mousemove', '--window', win, '200', '200');
@@ -149,6 +178,12 @@ test.describe('#106: a real German keyboard layout under X11', () => {
         requireFixture(test, Number(process.env.SME_VISIBLE_CMID || 0), 'the visible value quiz (SME_VISIBLE_CMID)');
         requireFixture(test, DISPLAY ? 1 : 0, 'an X display with the de layout (SME_XKB_DISPLAY)');
         page = await openPage(browser);
+        page.on('pageerror', (error) => pageErrors.push(error.message));
+        page.on('console', (message) => {
+            if (message.type() === 'error') {
+                pageErrors.push(message.text());
+            }
+        });
         await loginAs(page, STUDENT, env('SME_USER_PASS'));
         await open(page, `/mod/quiz/view.php?id=${env('SME_VISIBLE_CMID')}`);
         await page.getByRole('button',

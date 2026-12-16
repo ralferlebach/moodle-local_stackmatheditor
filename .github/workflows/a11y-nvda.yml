@@ -87,7 +87,7 @@ jobs:
             || { echo "Seed failed. Its output:"; cat /tmp/sme-seed.log; exit 1; }
           sed 's/PASS=.*/PASS=***/' /tmp/sme-seed.log
           php "$pw/seed-env.php" /tmp/sme-seed.json \
-            --require=SME_BASE_URL,SME_COURSE_ID,SME_USER_PASS,SME_SETTINGS_CMID > /tmp/sme-seed.env
+            --require=SME_BASE_URL,SME_COURSE_ID,SME_USER_PASS,SME_SETTINGS_CMID,SME_INTEROP_JSX_CMID > /tmp/sme-seed.env
 
       - name: Open a tunnel and point Moodle at it
         run: |
@@ -114,34 +114,13 @@ jobs:
           done
           echo "Local server: HTTP $code"
 
-          # The quick tunnel is an external, account-less service. Run 48559123651 got
-          # "quick tunnel provisioning failed with status 429" from trycloudflare.com: a refused
-          # provisioning request, before any test. It is asked again up to three more times, with
-          # a growing pause, and only for that answer (CI-07); every other failure ends the step
-          # at once. Nothing of the tests is repeated.
-          url=''
-          for attempt in 1 2 3 4; do
-            setsid nohup /tmp/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8000 \
-              > /tmp/cloudflared.log 2>&1 < /dev/null &
-            echo $! > /tmp/cloudflared.pid
-            for _ in $(seq 1 60); do
-              # `|| true`: while the tunnel is still starting, grep finds nothing and exits 1, and
-              # with bash -e and pipefail that ended the whole step on the first try.
-              url=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/cloudflared.log \
-                2>/dev/null | head -1 || true)
-              [ -n "$url" ] && break
-              grep -q 'status 429' /tmp/cloudflared.log && break
-              sleep 2
-            done
-            [ -n "$url" ] && break
-            cat /tmp/cloudflared.log >> /tmp/cloudflared-attempts.log
-            if ! grep -q 'status 429' /tmp/cloudflared.log || [ "$attempt" = 4 ]; then
-              echo "The tunnel did not come up (attempt $attempt):"; tail -40 /tmp/cloudflared.log; exit 1
-            fi
-            kill "$(cat /tmp/cloudflared.pid)" 2>/dev/null || true
-            echo "::warning::trycloudflare.com answered 429 (attempt $attempt); asking again in $((attempt * 60)) s"
-            sleep $((attempt * 60))
-          done
+          # The quick tunnel is an external, account-less service (quick-tunnel.sh): a new tunnel
+          # only for a refused provisioning (429, run 48559123651) or a host name that never
+          # appears in public DNS; the runner's resolver is asked only once the name exists, so it
+          # cannot cache "no such host" (run 49596540339: tunnel up, 30 probes "HTTP 000", not one
+          # request at the server). Nothing of the tests is repeated.
+          url=$(bash plugin/.github/quick-tunnel.sh open /tmp/cloudflared http://127.0.0.1:8000) \
+            || { echo "::error::no tunnel reaches the test site (see above)"; tail -40 /tmp/moodle-server.log; exit 1; }
           echo "Tunnel: $url"
 
           # Moodle redirects every request to wwwroot, so it has to be the address the Windows
@@ -152,14 +131,9 @@ jobs:
           grep -n "wwwroot\|sslproxy" "$cfg"
           php moodle/admin/cli/purge_caches.php
 
-          # Wait until the site answers through the tunnel, not only locally.
-          for _ in $(seq 1 30); do
-            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$url/login/index.php" || true)
-            [ "$code" = "200" ] && break
-            sleep 3
-          done
-          echo "Through the tunnel: HTTP $code"
-          [ "$code" = "200" ] || { tail -40 /tmp/moodle-server.log; exit 1; }
+          # The site answers through the tunnel with its new address, not only locally.
+          bash plugin/.github/quick-tunnel.sh wait "$url" \
+            || { echo "::error::the site does not answer HTTP 200 through $url"; tail -40 /tmp/moodle-server.log; exit 1; }
 
           # The seed prints SME_BASE_URL too - the address the site had when it was seeded, which
           # is 127.0.0.1. In GITHUB_ENV the last assignment wins, so that line sent the Windows
@@ -319,16 +293,10 @@ jobs:
             https://*.trycloudflare.com) ;;
             *) echo "::error::SME_BASE_URL is '$SME_BASE_URL', not the tunnel"; exit 1 ;;
           esac
-          code=000
-          for _ in $(seq 1 20); do
-            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 \
-              "$SME_BASE_URL/login/index.php" || true)
-            [ "$code" = "200" ] && break
-            sleep 5
-          done
-          echo "Through the tunnel, from Windows: HTTP $code"
-          [ "$code" = "200" ] \
-            || { echo "::error::the test site answers HTTP $code through $SME_BASE_URL"; exit 1; }
+          # The same check as on the site's side (quick-tunnel.sh): the name in public DNS first,
+          # then this runner's DNS cache flushed, then the login page - with curl's own error text.
+          bash .github/quick-tunnel.sh wait "$SME_BASE_URL" flush \
+            || { echo "::error::the test site does not answer through $SME_BASE_URL from Windows"; exit 1; }
 
       - name: Record what NVDA says
         working-directory: tests/playwright

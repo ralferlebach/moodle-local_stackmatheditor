@@ -50,6 +50,8 @@ const LANG = {
     resize_confirm: 'This removes {a} filled cells. Continue?',
     // eslint-disable-next-line camelcase
     structure_too_large: 'Larger than the chooser offers: a new structure goes to the right.',
+    // eslint-disable-next-line camelcase
+    structure_target_gone: 'The place this chooser was opened on is gone: nothing was changed.',
 };
 
 let Model;
@@ -702,6 +704,138 @@ describe('#129: changing an existing matrix', () => {
         const bar = toolbarFor(field);
         chooseMatrix(bar, 2, 3);
         expect(field.latex()).toBe('2\\cdot\\begin{bmatrix}a&b&\\\\c&d&\\end{bmatrix}-I');
+    });
+});
+
+describe('#129 AK02/AK07: a chooser whose place is gone changes nothing', () => {
+    /**
+     * Count the edit events of a field (the editor writes its hidden input on them).
+     *
+     * @param {Object} field MathQuill field.
+     * @returns {Function} jest mock called once per edit event.
+     */
+    function editsOf(field) {
+        const edits = jest.fn();
+        field.__controller.handle = ((orig) => function(name, ...rest) {
+            if (name === 'edit') {
+                edits();
+            }
+            return orig.call(this, name, ...rest);
+        })(field.__controller.handle);
+        return edits;
+    }
+
+    /**
+     * The notice next to the toolbar, or null.
+     *
+     * @returns {?HTMLElement} The status element when it shows text.
+     */
+    function notice() {
+        const status = document.querySelector('.sme-structure-status');
+        return status && !status.hidden ? status : null;
+    }
+
+    const LARGE = '\\begin{pmatrix}1\\\\2\\\\3\\\\4\\\\5\\\\6\\end{pmatrix}';
+    const TWO = '\\begin{pmatrix}1\\\\2\\end{pmatrix}+\\begin{pmatrix}3\\\\4\\end{pmatrix}';
+
+    test('over the limit, the structure deleted before the confirmation: nothing inserted, no edit, a notice', () => {
+        const field = makeField(LARGE);
+        type(field, '{Left}');
+        const bar = toolbarFor(field, 4);
+        bar.vector.trigger('click');
+        field.latex('k+1');
+        const edits = editsOf(field);
+        dimensionButton(2).click();
+        expect(field.latex()).toBe('k+1');
+        expect(edits).not.toHaveBeenCalled();
+        expect(notice().textContent).toBe(LANG.structure_target_gone);
+        expect(notice().getAttribute('role')).toBe('status');
+    });
+
+    test('over the limit, the field replaced while the chooser is open: neither field changes', () => {
+        const first = makeField(LARGE);
+        type(first, '{Left}');
+        let current = first;
+        const bar = toolbarFor(first, 4, () => current);
+        bar.vector.trigger('click');
+        const before = first.latex();
+        current = makeField('w');
+        const edits = editsOf(current);
+        dimensionButton(2).click();
+        expect(first.latex()).toBe(before);
+        expect(current.latex()).toBe('w');
+        expect(edits).not.toHaveBeenCalled();
+        expect(notice()).not.toBeNull();
+    });
+
+    test('an ambiguous selection whose structures are gone: nothing inserted, no edit', () => {
+        const field = makeField(TWO);
+        type(field, '{Shift-Left}', '{Shift-Left}', '{Shift-Left}');
+        const bar = toolbarFor(field);
+        bar.vector.trigger('click');
+        field.latex('a');
+        const edits = editsOf(field);
+        dimensionButton(3).click();
+        expect(field.latex()).toBe('a');
+        expect(edits).not.toHaveBeenCalled();
+        expect(notice()).not.toBeNull();
+    });
+
+    test('an ambiguous selection and another field active at the confirmation: neither field changes', () => {
+        const field = makeField(TWO);
+        type(field, '{Shift-Left}', '{Shift-Left}', '{Shift-Left}');
+        let current = field;
+        const bar = toolbarFor(field, 5, () => current);
+        bar.matrix.trigger('click');
+        const before = field.latex();
+        current = makeField('v');
+        const cell = document.querySelector('.sme-matrix-grid-cell[data-row="2"][data-column="2"]');
+        pointer(cell, 'pointerdown', 5, 5);
+        pointer(cell, 'pointerup', 5, 5);
+        expect(field.latex()).toBe(before);
+        expect(current.latex()).toBe('v');
+    });
+
+    test('Escape and a cancelled gesture: nothing changes, no notice', () => {
+        const field = makeField(LARGE);
+        type(field, '{Left}');
+        const before = field.latex();
+        const bar = toolbarFor(field, 4);
+        bar.vector.trigger('click');
+        key(document.querySelector('.sme-vector-popup'), 'Escape');
+        expect(field.latex()).toBe(before);
+        expect(notice()).toBeNull();
+    });
+
+    test('a valid place: the new structure goes right of it, and a notice from before is cleared', () => {
+        const field = makeField(LARGE);
+        type(field, '{Left}');
+        const bar = toolbarFor(field, 4);
+        bar.vector.trigger('click');
+        field.latex('k');
+        dimensionButton(2).click();
+        expect(notice()).not.toBeNull();
+
+        // The student opens the chooser again: the cursor is the place now, a deliberate new insert.
+        field.latex(LARGE);
+        type(field, '{Left}');
+        const before = field.latex();
+        bar.vector.trigger('click');
+        dimensionButton(2).click();
+        expect(field.latex().startsWith(before)).toBe(true);
+        expect(structures(field.latex())).toBe(2);
+        expect(notice()).toBeNull();
+    });
+
+    test('the same for an edit whose structure is gone: a notice, nothing inserted', () => {
+        const field = makeField('\\begin{pmatrix}a\\\\b\\end{pmatrix}');
+        type(field, '{Left}', '{Up}');
+        const bar = toolbarFor(field);
+        bar.vector.trigger('click');
+        field.latex('c');
+        dimensionButton(4).click();
+        expect(field.latex()).toBe('c');
+        expect(notice().textContent).toBe(LANG.structure_target_gone);
     });
 });
 

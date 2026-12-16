@@ -68,8 +68,14 @@ with 1 when a spec file of the run collected no test, when a test was skipped wi
 `optional-skip` annotation, or when a test is marked `fixme`. Playwright's own exit code says that
 nothing failed; the gate says that everything that should run did run.
 
-Reports land in `playwright-report/` (HTML) and `test-results/` (videos, traces, screenshots).
-Open a trace with `npx playwright show-trace test-results/<test>/trace.zip`.
+Reports land in `playwright-report/` (HTML) and `test-results/` (videos, traces, screenshots of
+the tests that failed; `SME_MEDIA=all` keeps them for every test). Open a trace with
+`npx playwright show-trace test-results/<test>/trace.zip`.
+
+The default profile can run in its two CI parts: `SME_SHARD=1/2` or `SME_SHARD=2/2` (see
+`profiles.js`); without it a run executes the whole profile. `node run-summary.js --merge <title>
+<part 1 report> <part 2 report>` checks two JSON reports together against the whole profile.
+Every run first puts back an editor switch an interrupted run left behind (`global-setup.js`).
 
 ## Screen reader evidence (NVDA)
 

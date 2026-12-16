@@ -8,6 +8,94 @@ Version numbers follow `version.php`: the release name (`1.4.0`) and the build
 (`YYYYMMDDNN`).
 
 
+1.4.0 (2026121503) - stable
+----------------------------
+
+Build 2026121503 is the closing round of 15 December 2026 (re-audit with the owner's three
+decisions): #129, #130, #126, #106, #103, #104, #96, #71 and the new #131 (F-127-A), with the CI
+fixes. It contains build 2026121502 (below). No database change.
+
+### Changed (build 2026121503)
+
+* #131 (F-127-A, owner decision): in an algebraic input the editor's own joins have no spaces -
+  an equation system `(x+y=3)nounand(x-y=1)` (cases, and the rows of the system editor) and the
+  two alternatives of ± and ∓ `(x=2)nounor(x=-2)`; nested groups keep their brackets. STACK's
+  algebraic input refuses the spaced spelling with insertstars 1 or 2 as soon as a later part has
+  an implied product ("Illegal spaces"); both spellings parse to the same expression and AlgEquiv
+  grades them alike (native probe, docs/INTEROP.md). A student's own `and` and `or` keep their
+  spaces; a stored answer with the old spaces reads as before and is not rewritten until it is
+  edited. max2tex reads a keyword next to a bracket (`)nounor(`) as a keyword.
+* F-96-92 (owner decision): the bracketed derivative is the contract - `d/dx (f(x)*g(x))`, never
+  the ambiguous `d/dx f(x)*g(x)`. Nothing in the code changed (the toolbar already writes the
+  brackets with the cursor inside, a missing bracket is reported as `derivative_operand_missing`,
+  for d and ∂, first, higher and mixed orders); the frozen row 92 is recorded as an authorized
+  changed contract (docs/TEST-MIGRATION.md), and Jest pins the toolbar templates and the refusal.
+
+### Fixed (build 2026121503)
+
+* #129 AK02/AK07: a chooser opened on a structure it may not change (larger than its limit) or on
+  an ambiguous selection inserts its new structure right after that place - and when the place is
+  gone at the confirmation (deleted, the field replaced, another field active), it now inserts
+  nothing anywhere and says so next to the editor (`structure_target_gone`, a polite status that
+  the next confirmation clears); before, it inserted into whatever field was active. The same
+  notice for an edit whose structure is gone. Whether a node is still in its field is now checked
+  through its parent's children: MathQuill keeps the parent of a removed node.
+* #130 AK01: a copied line gets the focus where the cursor was in its source - the same row of an
+  equation system and the same matrix cell - for Enter, the "Add line" button and the row "+";
+  "Add line" focused the first row of the copy before. Without a fitting place the cursor goes to
+  the end of the row.
+
+### CI (build 2026121503)
+
+* The default Playwright profile runs in two parts per Moodle branch (`SME_SHARD` 1/2 and 2/2,
+  `profiles.js`): one run of all of it took 55 minutes on Moodle 4.5 in run 49596411975 and hit
+  Playwright's global limit. Part 2 holds the long specs (interop, the frozen Behat scenarios,
+  free-text lifecycle, settings, free-text unwritten), part 1 every other spec. Each part is
+  checked against its own specs; the new job "Playwright default, both parts" checks the two
+  reports together against the whole profile - every test once, none twice. No test was left
+  out, skipped or given a longer timeout.
+* XKB (#106): the XKB run of Moodle 4.5 waited for an editor the site no longer had - Playwright
+  had ended the default run at its time limit inside a test that switches the editor off for the
+  site, and the test's finally block never ran. `editor-switch.php` now records the mode it
+  switched away from, and the global setup of every run (`global-setup.js`) puts back a switch an
+  interrupted run left behind and says so. The XKB run has an account of its own
+  (`sme_xkb_student`; `unicode.spec.js` shared one with it), runs first in part 2 on the freshly
+  seeded site, and a missing editor is reported with the site's editor mode, the page, the field
+  and the browser's errors.
+* NVDA (#103): the quick tunnel is checked the way its failure happened in run 49596540339 (the
+  tunnel up, its name not yet in DNS, the runner's resolver caching "no such host"): both jobs wait
+  for the name in public DNS before they ask their own resolver (flushed first), report curl's own
+  error instead of "HTTP 000", and only a name that never resolves or a refused provisioning gets a
+  new tunnel (`.github/quick-tunnel.sh`).
+* Playwright artefacts: video, trace and screenshot are kept only for the tests that failed (each
+  attempt), so a red run uploads the failed tests with their recordings instead of 1.1 GB of
+  passed journeys (owner, 15.12.2026); recording quality is unchanged. `SME_MEDIA=all` keeps
+  everything for evidence runs.
+
+### Tests (build 2026121503)
+
+* #129 D02/D03 (`structures.spec.js`): the 3 x 4 matrix is filled with 7..12 before it is cut
+  to 2 x 2 (eight filled cells asked, Cancel keeps all twelve, confirm keeps the top left 2 x 2); a
+  matrix with a negative number, a fraction and an index inside `2*M-y` grown and shrunk in place;
+  a vector edited with the keyboard only (focus and ARIA of the chooser) and by touch (380 px).
+  Jest: the place-is-gone cases (over the limit, ambiguous selection, field replaced, Escape).
+* #130 (`structures.spec.js`, `equiv.spec.js`): the focus of a copy for Enter, "Add line" and the
+  row "+" from a cell other than the first and from the second relation of a system; the copy
+  paths by touch in a textarea and an equivalence input. Jest `multiline_copy_130`.
+* #126 (`adaptivequiz.spec.js`): the adaptive quiz moves on from a question without
+  consolidatesubscripts to one with it (a second question in its pool, `seed_adaptivequiz.php`) -
+  same usage, next slot, the editor takes the new rule and hint, nothing of the first question.
+* #131: `lgs.spec.js` slot 3 (an algebraic ± pair with an implied product, insertstars 1; editor
+  on: request, validation, store, reload, grade; editor off: the same, and the spaced spelling
+  refused by STACK); Jest `joins_131`; the frozen Behat expectations of the ± scenarios are
+  revised explicitly (`behat_semantic_96.test.js`, REVISED).
+* #103 AK13 (`a11y-nvda.spec.js`): the JSXGraph board with a focusable point and the editor of its
+  field under NVDA - what NVDA says on the point and in the editor, the arrow keys move the point,
+  the editor never takes the focus, the native value stays.
+* Jest: the shard partition and the union check (`run_summary_profiles`), the derivative
+  contract (`derivative`).
+
+
 1.4.0 (2026121502) - stable
 ----------------------------
 

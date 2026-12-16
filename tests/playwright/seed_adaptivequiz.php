@@ -120,6 +120,14 @@ if (!$student) {
         'firstname' => 'Adaptive', 'lastname' => 'Student', 'email' => $username . '@example.invalid']);
 }
 $gen->enrol_user($student->id, $course->id, 'student');
+// Issue #126: a second student for the change of question, so the first one's attempt stays at
+// its first question.
+$switcher = $DB->get_record('user', ['username' => 'sme_adaptive_switch']);
+if (!$switcher) {
+    $switcher = $gen->create_user(['username' => 'sme_adaptive_switch', 'password' => 'Test!2345',
+        'firstname' => 'Adaptive', 'lastname' => 'Switch', 'email' => 'sme_adaptive_switch@example.invalid']);
+}
+$gen->enrol_user($switcher->id, $course->id, 'student');
 
 $name = 'SME AdaptiveQuiz';
 $existing = $DB->get_record('adaptivequiz', ['course' => $course->id, 'name' => $name]);
@@ -157,6 +165,28 @@ core_tag_tag::set_item_tags(
     $questionid,
     context::instance_by_id($category->contextid),
     [ADAPTIVEQUIZ_QUESTION_TAG . $startinglevel]
+);
+
+// Issue #126: a second question with the opposite index rule (consolidatesubscripts on), tagged for the
+// levels above the start only. A correct answer to the first question raises the level, the
+// adaptive quiz draws this one, and the page is rebuilt for it: a real change of question within
+// one usage. It cannot come first (no tag for the starting level).
+$secondid = local_stackmatheditor_seed_adaptive_import(
+    'stack_adaptive_subscripts_126.xml',
+    $category,
+    $course,
+    'SME Adaptive Q2'
+);
+$secondtags = [];
+for ($level = $startinglevel + 1; $level <= $startinglevel + 10; $level++) {
+    $secondtags[] = ADAPTIVEQUIZ_QUESTION_TAG . $level;
+}
+core_tag_tag::set_item_tags(
+    'core_question',
+    'question',
+    $secondid,
+    context::instance_by_id($category->contextid),
+    $secondtags
 );
 
 $adaptive = $gen->create_module('adaptivequiz', [

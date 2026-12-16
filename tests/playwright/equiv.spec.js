@@ -155,4 +155,89 @@ test.describe('equivalence reasoning input (#23)', () => {
         await page.locator(QUESTION).first().getByRole('button', {name: 'Add line', exact: true}).click();
         await expectState(page, 'after "Add line"', 2, '2x=6|2x=6');
     });
+
+    test('#130 AK01: the cursor in the second relation of a system - Enter and "Add line" focus that relation of the copy',
+        async() => {
+            const page = student;
+            const rows = page.locator(QUESTION).first().locator('.sme-equiv-row');
+            // Which row and which relation of it has the focus: the place a student sees.
+            const focusAt = () => page.evaluate(() => {
+                const line = document.activeElement && document.activeElement.closest('.sme-equiv-line');
+                const row = line && line.closest('.sme-equiv-row');
+                if (!row) {
+                    return null;
+                }
+                return [Array.from(row.parentNode.querySelectorAll('.sme-equiv-row')).indexOf(row),
+                    Array.from(row.querySelectorAll('.sme-equiv-line')).indexOf(line)];
+            });
+            await focusRow(page, 1);
+            await page.keyboard.type('x+y=3');
+            await rows.first().locator('.sme-equiv-subadd').click();
+            await page.keyboard.press('Control+a');
+            await page.keyboard.type('x-y=1');
+            const system = '(x+y=3)nounand(x-y=1)';
+            await expectState(page, 'system typed, the cursor in its second relation', 1, system);
+
+            // Enter: the copy right below, the focus in its second relation, at the same place.
+            await page.keyboard.press('Enter');
+            await expectState(page, 'Enter in the second relation', 2, `${system}|${system}`);
+            expect(await focusAt()).toEqual([1, 1]);
+            await page.keyboard.type('0');
+            await expectState(page, 'typed into the copy', 2, `${system}|(x+y=3)nounand(x-y=10)`);
+            await page.keyboard.press('Backspace');
+
+            // "Add line" with the cursor in the second relation of the first step: the copy goes to
+            // the end, the focus into its second relation - not its first.
+            await rows.first().locator('.sme-equiv-line').nth(1).locator('.mq-editable-field').click();
+            await page.keyboard.press('End');
+            await page.locator(QUESTION).first().getByRole('button', {name: 'Add line', exact: true}).click();
+            await expectState(page, 'after "Add line"', 3, `${system}|${system}|${system}`);
+            expect(await focusAt()).toEqual([2, 1]);
+            await page.keyboard.type('0');
+            await expectState(page, 'typed into the copy at the end', 3, `${system}|${system}|(x+y=3)nounand(x-y=10)`);
+        });
+});
+
+test.describe('#130 D02: copying steps by touch (equiv)', () => {
+    test('a tap on the row "+" and on "Add line": a new relation of the system, a copy of the step', async({browser, browserName}) => {
+        requireFixture(test, Number(process.env.SME_EQUIV_CMID || 0), 'the equivalence reasoning quiz (SME_EQUIV_CMID)');
+        const mobile = browserName === 'chromium' ? {isMobile: true} : {};
+        const page = await openPage(browser, Object.assign({viewport: {width: 390, height: 800}, hasTouch: true}, mobile));
+        try {
+            await loginAs(page, 'sme_equiv_touch', env('SME_USER_PASS'));
+            await open(page, `/mod/quiz/view.php?id=${env('SME_EQUIV_CMID')}`);
+            await page.getByRole('button',
+                {name: /Attempt quiz|Re-attempt quiz|Continue your attempt|Continue the last attempt/}).click();
+            const start = page.getByRole('button', {name: /Start attempt/});
+            if (await start.count()) {
+                await start.click();
+            }
+            await page.waitForURL(/attempt\.php/);
+            const rows = page.locator(QUESTION).first().locator('.sme-equiv-row');
+            await rows.first().waitFor({timeout: 60000});
+            await page.evaluate((sel) => {
+                const area = document.querySelector(sel);
+                area.value = '';
+                area.dispatchEvent(new Event('change'));
+            }, TEXTAREA);
+            await expectState(page, 'reset', 1, '');
+            await rows.first().locator('.mq-editable-field').first().tap();
+            await page.keyboard.type('x+y=3');
+            // The row "+" by touch: equiv gives the step a second relation, a copy of the first.
+            await rows.first().locator('.sme-equiv-subadd').tap();
+            await expectState(page, 'row "+" tapped', 1, '(x+y=3)nounand(x+y=3)');
+            await page.keyboard.press('Control+a');
+            await page.keyboard.type('x-y=1');
+            const system = '(x+y=3)nounand(x-y=1)';
+            await expectState(page, 'second relation typed', 1, system);
+            // "Add line" by touch: the whole system copied as the next step.
+            await page.locator(QUESTION).first().getByRole('button', {name: 'Add line', exact: true}).tap();
+            await expectState(page, '"Add line" tapped', 2, `${system}|${system}`);
+            expect((await state(page)).fields).toBe('2|2');
+            const scroll = await page.evaluate(() => document.documentElement.scrollWidth);
+            expect(scroll).toBeLessThanOrEqual(410);
+        } finally {
+            await page.close();
+        }
+    });
 });

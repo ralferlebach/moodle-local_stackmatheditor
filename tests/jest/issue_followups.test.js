@@ -47,7 +47,7 @@ describe.each(VARIABLE_MODES)('mode %s', (mode) => {
     test('#30: a unary plus is optional on the way back', () => {
         const tex = max2tex.convert('(x=+2) nounor (x=-2)', opts(mode));
         expect(tex).toBe('x=\\pm 2');
-        expect(tex2max.convert(tex, opts(mode))).toBe('(x=2) nounor (x=-2)');
+        expect(tex2max.convert(tex, opts(mode))).toBe('(x=2)nounor(x=-2)');
     });
 
     test.each([
@@ -62,14 +62,16 @@ describe.each(VARIABLE_MODES)('mode %s', (mode) => {
     });
 
     test('#42: an equation system is string-stable over a round trip', () => {
+        // A stored system with the spaces of builds up to 2026121502 reads as a system; the editor
+        // writes it without them (#131), and that spelling is stable.
         const first = tex2max.convert(max2tex.convert('(a+2*b=5) nounand (a=1)', opts(mode)), opts(mode));
-        expect(first).toMatch(/^\(a\+2[ *]?b=5\) nounand \(a=1\)$/);
+        expect(first).toMatch(/^\(a\+2[ *]?b=5\)nounand\(a=1\)$/);
         expect(tex2max.convert(max2tex.convert(first, opts(mode)), opts(mode))).toBe(first);
     });
 
     test('#42: the alignment mark leaves no space behind the relation', () => {
         expect(tex2max.convert('\\begin{cases}x&=1\\\\y&=2\\end{cases}', opts(mode)))
-            .toBe('(x=1) nounand (y=2)');
+            .toBe('(x=1)nounand(y=2)');
     });
 
     test('#42: mod is a function call', () => {

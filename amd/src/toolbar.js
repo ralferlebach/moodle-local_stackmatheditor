@@ -364,6 +364,30 @@ define([
             if (n === root) {
                 return true;
             }
+            // MathQuill keeps the parent of a removed node (Fragment.disown): only a node its
+            // parent still lists among its children is in the tree. Without this, a structure
+            // replaced by field.latex() still looked attached, and the insertion next to it threw
+            // inside MathQuill instead of being refused (#129 AK07).
+            if (!n.parent || !listsChild(n.parent, n)) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether a MathQuill node lists another one among its children (its ends and the sibling
+     * links between them; -1 and 1 are MathQuill's left and right).
+     *
+     * @param {Object} parent MathQuill node.
+     * @param {Object} child MathQuill node.
+     * @returns {boolean} The child is one of the parent's children.
+     */
+    function listsChild(parent, child) {
+        for (var c = parent.ends ? parent.ends[-1] : null; c; c = c[1]) {
+            if (c === child) {
+                return true;
+            }
         }
         return false;
     }
@@ -512,25 +536,27 @@ define([
      * @param {Object} target {field, node, described} captured when the chooser opened.
      * @param {Object} model Chosen model.
      * @param {Object} strings Language strings.
+     * @returns {boolean} False when the structure is gone and nothing was changed.
      */
     function editStructure(field, target, model, strings) {
         if (field !== target.field || !stillInField(field, target.node)) {
             dbg('the structure the chooser was opened on is gone: nothing changed');
-            return;
+            return false;
         }
         var size = Model.dimensions(model);
         var was = target.described;
         if (model.type === 'vector' && was.isVector && model.orientation !== was.orientation) {
             transposeVector(field, target.node, model, strings);
-            return;
+            return true;
         }
         if (size.rows === was.rows && size.columns === was.columns) {
             enterStructure(field, target.node);
             field.focus();
-            return;
+            return true;
         }
         enterStructure(field, target.node);
         resizeStructure(field, model, strings);
+        return true;
     }
 
     /**
@@ -579,12 +605,25 @@ define([
                 return;
             }
             try {
+                structureNotice(button, '');
                 if (edit) {
-                    editStructure(f, edit, model, strings);
+                    if (editStructure(f, edit, model, strings) === false) {
+                        structureNotice(button, strings.structure_target_gone);
+                    }
                     return;
                 }
+                // A chooser opened on a structure it may not change, or on an ambiguous selection,
+                // inserts right after that structure or selection - and only there. When that place
+                // is gone by the time of the confirmation (the structure deleted, the field
+                // replaced, another field active), nothing is inserted anywhere else: the field
+                // stays as it is, and the notice says so (#129 AK02/AK07).
                 var anchor = tooLarge || after;
-                if (anchor && f === field && stillInField(f, anchor)) {
+                if (anchor) {
+                    if (f !== field || !stillInField(f, anchor)) {
+                        dbg('the place the chooser was opened on is gone: nothing inserted');
+                        structureNotice(button, strings.structure_target_gone);
+                        return;
+                    }
                     var cursor = f.__controller.cursor;
                     if (cursor.selection && typeof cursor.clearSelection === 'function') {
                         cursor.clearSelection();
@@ -605,6 +644,35 @@ define([
             element.insertBefore(note, element.firstChild);
             element.setAttribute('aria-describedby', note.id);
         }
+    }
+
+    /**
+     * Say next to the toolbar that a chooser's confirmation changed nothing, or clear that notice.
+     *
+     * A polite status in the editor's own wrapper (one per editor), visible and read by screen
+     * readers; the next confirmation of a chooser clears it.
+     *
+     * @param {HTMLElement} button The chooser's toolbar button.
+     * @param {string} text Notice, or '' to clear it.
+     */
+    function structureNotice(button, text) {
+        var wrap = button && button.closest ? (button.closest('.sme-input-wrap') || button.parentNode) : null;
+        if (!wrap) {
+            return;
+        }
+        var status = wrap.querySelector('.sme-structure-status');
+        if (!status) {
+            if (!text) {
+                return;
+            }
+            status = document.createElement('div');
+            status.className = 'sme-structure-status';
+            status.setAttribute('role', 'status');
+            status.setAttribute('aria-live', 'polite');
+            wrap.appendChild(status);
+        }
+        status.textContent = text || '';
+        status.hidden = !text;
     }
 
     /**

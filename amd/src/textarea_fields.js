@@ -498,6 +498,107 @@ define([
     }
 
     /**
+     * Where the cursor is in a MathQuill field, as a path that fits an identical copy (#130 AK01).
+     *
+     * From the root block down: for each level the index of the command in its block and the
+     * index of the block in that command (a matrix cell, a numerator, an exponent ...), and at
+     * the end the number of nodes left of the cursor. A copy has the same structure as its
+     * source, so the same path names the corresponding cell there.
+     *
+     * @param {Object} mq MathQuill field.
+     * @returns {?Object[]} Path ({command, block} per level, then {offset}), or null.
+     */
+    function cursorPath(mq) {
+        var ctrl = mq && mq.__controller;
+        var cursor = ctrl && ctrl.cursor;
+        if (!cursor || !cursor.parent) {
+            return null;
+        }
+        // The nodes left of the cursor: the index of its left neighbour, plus one.
+        var offset = cursor[-1] ? indexAmong(cursor.parent, cursor[-1]) + 1 : 0;
+        var path = [{offset: offset}];
+        var block;
+        for (block = cursor.parent; block && block !== ctrl.root; block = block.parent && block.parent.parent) {
+            var command = block.parent;
+            if (!command || !command.parent) {
+                return null;
+            }
+            path.unshift({command: indexAmong(command.parent, command), block: indexAmong(command, block)});
+            if (path[0].command < 0 || path[0].block < 0) {
+                return null;
+            }
+        }
+        return block === ctrl.root ? path : null;
+    }
+
+    /**
+     * The index of a MathQuill node among its parent's children (-1 and 1: left and right).
+     *
+     * @param {Object} parent MathQuill node.
+     * @param {Object} child MathQuill node.
+     * @returns {number} Index, or -1.
+     */
+    function indexAmong(parent, child) {
+        var i = 0;
+        for (var c = parent.ends ? parent.ends[-1] : null; c; c = c[1]) {
+            if (c === child) {
+                return i;
+            }
+            i++;
+        }
+        return -1;
+    }
+
+    /**
+     * The n-th child of a MathQuill node, or null.
+     *
+     * @param {Object} parent MathQuill node.
+     * @param {number} n Index.
+     * @returns {?Object} Child.
+     */
+    function childAt(parent, n) {
+        var c = parent && parent.ends ? parent.ends[-1] : null;
+        for (var i = 0; c && i < n; i++) {
+            c = c[1];
+        }
+        return c || null;
+    }
+
+    /**
+     * Put the cursor of a field where a path says (see cursorPath()). A path that does not fit
+     * (the copy was changed before the focus) leaves the cursor at the end of the field: the
+     * documented fallback.
+     *
+     * @param {Object} mq MathQuill field.
+     * @param {?Object[]} path Path.
+     * @returns {boolean} The path fitted.
+     */
+    function placeCursor(mq, path) {
+        var ctrl = mq && mq.__controller;
+        if (!ctrl || !ctrl.cursor || !path || !path.length) {
+            return false;
+        }
+        var block = ctrl.root;
+        for (var i = 0; i < path.length - 1 && block; i++) {
+            block = childAt(childAt(block, path[i].command), path[i].block);
+        }
+        if (!block) {
+            return false;
+        }
+        var offset = path[path.length - 1].offset;
+        if (offset === 0) {
+            ctrl.cursor.insAtLeftEnd(block);
+            return true;
+        }
+        var node = childAt(block, offset - 1);
+        if (!node) {
+            return false;
+        }
+        ctrl.cursor.insRightOf(node);
+        return true;
+    }
+
+    /**
      * Copy every row of a step (an equation system keeps all its rows).
      *
      * @param {Object} step Step data object.
@@ -809,15 +910,20 @@ define([
             .html('<i class="fa fa-plus" aria-hidden="true"></i>')
             .on('click', function(e) {
                 var template = [''];
+                var target = {fieldIdx: 0, path: null};
+                var source;
                 e.preventDefault();
                 // The new line starts as a copy of the active step - or of the last one - in a
                 // textarea as in an equiv input (#130 AK01, revising #23's empty textarea line).
-                // It goes to the end, where this button is.
+                // It goes to the end, where this button is; the focus goes to the row and the
+                // place of the copy that correspond to where the cursor was in the active step.
                 if (self.rows.length) {
-                    template = copyOfStep(self.rows[self.activeStepIdx] || self.rows[self.rows.length - 1]);
+                    source = self.rows[self.activeStepIdx] || self.rows[self.rows.length - 1];
+                    template = copyOfStep(source);
+                    target = self.copyFocus(source, source === self.rows[self.activeStepIdx] ? self.activeFieldIdx : -1);
                 }
                 self.addStep(template);
-                self.focusStep(self.rows.length - 1, 0);
+                self.focusStep(self.rows.length - 1, target.fieldIdx, target.path);
                 // A new line changes the answer (a copied step, or an empty one copied from an
                 // empty line): it reaches STACK like typing does, not only on submit (#23).
                 self.debouncedSync();
@@ -1056,15 +1162,36 @@ define([
      *
      * @param {number} stepIdx Target step index.
      * @param {number} fieldIdx Target field index.
+     * @param {?Object[]} [path] Cursor path in that field (cursorPath() of a copied source).
      */
-    EquivEditor.prototype.focusStep = function(stepIdx, fieldIdx) {
+    EquivEditor.prototype.focusStep = function(stepIdx, fieldIdx, path) {
         var step = this.rows[stepIdx];
         var targetIdx = fieldIdx || 0;
         if (!step || !step.fields[targetIdx]) {
             return;
         }
         this.setActive(stepIdx, targetIdx);
+        // A copied line gets the cursor where it was in its source: the same row of a system,
+        // the same matrix cell (#130 AK01). Without a fitting path: the end of the row.
+        if (path && !placeCursor(step.fields[targetIdx].mq, path)) {
+            step.fields[targetIdx].mq.moveToRightEnd();
+        }
         step.fields[targetIdx].mq.focus();
+    };
+
+    /**
+     * Where a copy of a step gets the focus: the row of the system and the place in it where the
+     * cursor was in the source step (#130 AK01).
+     *
+     * @param {Object} step Source step.
+     * @param {number} fieldIdx Row of the source step the cursor was in, or -1 if none.
+     * @returns {{fieldIdx: number, path: ?Object[]}} Focus target in the copy.
+     */
+    EquivEditor.prototype.copyFocus = function(step, fieldIdx) {
+        if (fieldIdx < 0 || !step || !step.fields[fieldIdx]) {
+            return {fieldIdx: 0, path: null};
+        }
+        return {fieldIdx: fieldIdx, path: cursorPath(step.fields[fieldIdx].mq)};
     };
 
     /**
@@ -1214,8 +1341,9 @@ define([
                     // Enter copies the step it was pressed in, right below it - textarea and
                     // equiv alike (#130 AK01).
                     template = copyOfStep(self.rows[pos.stepIdx]);
+                    var target = self.copyFocus(self.rows[pos.stepIdx], pos.fieldIdx);
                     self.addStep(template, pos.stepIdx + 1);
-                    self.focusStep(pos.stepIdx + 1, pos.fieldIdx < template.length ? pos.fieldIdx : 0);
+                    self.focusStep(pos.stepIdx + 1, target.fieldIdx, target.path);
                     self.debouncedSync();
                     // Enter stays observable for external scripts.
                     Bridge.signalEnter(self.$ta[0], {trigger: 'key', inputType: self.inputType, slot: self.slot});
@@ -1432,19 +1560,22 @@ define([
                 // the next entry of STACK's list - the same as Enter (#127 AK01/AK05) - as a copy
                 // of the line it belongs to (#130 AK03).
                 here = self.rows.indexOf(stepData);
+                var target = self.copyFocus(stepData, self.activeStepIdx === here ? self.activeFieldIdx : -1);
                 self.addStep(copyOfStep(stepData), here + 1);
-                self.focusStep(here + 1, 0);
+                self.focusStep(here + 1, target.fieldIdx, target.path);
                 self.debouncedSync();
                 Bridge.signalEnter(self.$ta[0], {trigger: 'button', inputType: self.inputType, slot: self.slot});
                 return;
             }
             // Equiv: a new row of this step's equation system, a copy of the row it follows
             // (#130 AK03).
+            var subPath = null;
             if (focusField >= 0 && stepData.fields[focusField]) {
                 templateValue = copyOfField(stepData.fields[focusField]);
+                subPath = self.activeStepIdx === self.rows.indexOf(stepData) ? cursorPath(stepData.fields[focusField].mq) : null;
             }
             self.addField(self.rows.indexOf(stepData), templateValue, focusField + 1);
-            self.focusStep(self.rows.indexOf(stepData), focusField + 1);
+            self.focusStep(self.rows.indexOf(stepData), focusField + 1, subPath);
             // The "+" button adds a row like Enter does, and says so.
             Bridge.signalEnter(self.$ta[0], {trigger: 'button', inputType: self.inputType, slot: self.slot});
         });

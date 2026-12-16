@@ -214,7 +214,7 @@ Größte Lücken: `form/configure_form.php`, die drei Injector-Klassen, `externa
 |---|---|---|
 | `moodle-plugin-ci-dev.yml` | Push/PR auf jeden Branch außer `main` (also `development`) | Schnelles paralleles Feedback |
 | `moodle-plugin-ci-main.yml` | Push/PR auf `main` | Volle Matrix 4.5–5.2 × PHP × DB + Release-Gates |
-| `playwright.yml` | **nur manuell** | Browser-Smoke mit Videos |
+| `playwright.yml` | **nur manuell** | Browsertests; Videos der fehlgeschlagenen Tests |
 | `load-k6.yml`, `load-jmeter.yml` | **nur manuell** | Last-Smoke |
 
 **Aufbau der Dev-Pipeline.** Parallel starten `lint-php`, `codeanalysis`, `quality`
@@ -280,8 +280,11 @@ GitHub-Lauf der neuen Suiten nachgeschärft.
 ### Artefakte
 
 Jeder Job lädt ein `error-summary-*`-ZIP mit allen Logs hoch. Behat legt `behat_dump` und
-`behat_faildump` hinein. Playwright lädt Report, Videos, Traces und das Serverlog in **beiden**
-Ausgängen hoch (`playwright-success-…` bzw. `playwright-failure-…`). JMeter liefert
+`behat_faildump` hinein. Playwright lädt in beiden Ausgängen Report und Serverlog hoch
+(`playwright-…-success-report` bzw. `playwright-…-failure-report`); Video, Trace und Screenshot
+enthält das Artefakt nur für die fehlgeschlagenen Tests (jeder Versuch, auch die Wiederholung),
+bestandene Tests werden aufgezeichnet, ihre Aufnahmen aber verworfen (Owner-Entscheidung vom
+15.12.2026, `retain-on-failure`; `SME_MEDIA=all` behält alles für lokale Nachweisläufe). JMeter liefert
 `results.jtl` und das HTML-Dashboard, k6 die `k6-summary.json`.
 
 ---

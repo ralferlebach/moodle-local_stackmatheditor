@@ -492,10 +492,29 @@ test.describe('#128/#129/#130: vectors, matrices and copied lines in a real quiz
         expect(await structuresOf(page, 4)).toEqual([[3, 4]]);
         await expectHidden(page, 4, '', 'grown: empty cells');
         expect(await latexOf(page, 4)).toMatch(/^\\begin\{bmatrix\}1&2&3&\\\\4&5&6&\\\\&&&\\end\{bmatrix\}$/);
-        page.once('dialog', (d) => d.dismiss());
+        // D03: the six new cells filled with 7..12 before the matrix is cut down (cells in row
+        // order: the 4th of row 1, the 4th of row 2, then row 3).
+        const cells = page.locator(`${que(4)} .mq-matrix-cell`);
+        for (const [index, text] of [[3, '7'], [7, '8'], [8, '9'], [9, '10'], [10, '11'], [11, '12']]) {
+            await cells.nth(index).click();
+            await page.keyboard.press('End');
+            await page.keyboard.type(text);
+        }
+        const full = 'matrix([1,2,3,7],[4,5,6,8],[9,10,11,12])';
+        await expectHidden(page, 4, full, 'all twelve cells filled');
+        expect(await latexOf(page, 4)).toBe('\\begin{bmatrix}1&2&3&7\\\\4&5&6&8\\\\9&10&11&12\\end{bmatrix}');
+        // 2 x 2: eight filled cells would go (3, 7, 6, 8 and the whole third row) - asked with
+        // that number; cancelled, the whole 3 x 4 stays.
+        let asked = null;
+        page.once('dialog', (d) => {
+            asked = d.message();
+            d.dismiss();
+        });
         await openChooser(page, 4, 'matrix');
         await page.locator('.sme-matrix-grid-cell[data-row="2"][data-column="2"]').click();
+        expect(asked).toMatch(/\b8\b/);
         expect(await structuresOf(page, 4)).toEqual([[3, 4]]);
+        await expectHidden(page, 4, full, 'shrink cancelled: all twelve stay');
         page.once('dialog', (d) => d.accept());
         await openChooser(page, 4, 'matrix');
         await page.locator('.sme-matrix-grid-cell[data-row="2"][data-column="2"]').click();
@@ -504,6 +523,102 @@ test.describe('#128/#129/#130: vectors, matrices and copied lines in a real quiz
         const sent = await check(page, 4);
         expect(sent).toBe('matrix([1,2],[4,5])');
         expect(Number((await storedSlot(STUDENT, 4, sent)).fraction)).toBe(1);
+    });
+
+    test('#129 D03: a matrix with a negative number, a fraction and an index inside a formula, resized in place', async() => {
+        // Slot 4 holds the graded 2 x 2 matrix; this test builds 2*M-y there instead (not graded:
+        // what counts here is that the matrix changes inside its formula and nothing around it).
+        await focusEnd(page, 4);
+        await page.keyboard.press('Control+a');
+        await page.keyboard.press('Backspace');
+        await page.keyboard.type('2*');
+        await openChooser(page, 4, 'matrix');
+        const grid = page.locator('.sme-matrix-grid');
+        await page.locator('.sme-matrix-grid-cell[data-row="1"][data-column="1"]').focus();
+        await grid.press('ArrowDown');
+        await grid.press('ArrowRight');
+        await grid.press('Enter');
+        const cells = page.locator(`${que(4)} .mq-matrix-cell`);
+        for (const [index, text] of [[0, '-1'], [1, '1/2'], [2, 'x_1'], [3, '3']]) {
+            await cells.nth(index).click();
+            await page.keyboard.press('End');
+            await page.keyboard.type(text);
+        }
+        await focusEnd(page, 4);
+        await page.keyboard.type('-y');
+        const two = compact(await page.locator(field(4)).inputValue());
+        expect(two).toMatch(/^2\*matrix\(\[-1,.*1.*2.*\],\[x_1,3\]\)-y$/);
+        const half = two.match(/^2\*matrix\(\[-1,(.*)\],\[x_1,3\]\)-y$/)[1];
+        // The cursor into the index cell; the chooser shows 2 x 2; 2 x 3 adds an empty column.
+        await cells.nth(2).click();
+        await openChooser(page, 4, 'matrix');
+        await expect(page.locator('.sme-structured-popup-label')).toHaveText(/2\D+2/);
+        await page.locator('.sme-matrix-grid-cell[data-row="2"][data-column="3"]').click();
+        expect(await structuresOf(page, 4)).toEqual([[2, 3]]);
+        await expectHidden(page, 4, '', 'grown inside the formula: two empty cells');
+        await cells.nth(2).click();
+        await page.keyboard.press('End');
+        await page.keyboard.type('7');
+        await cells.nth(5).click();
+        await page.keyboard.press('End');
+        await page.keyboard.type('8');
+        await expectHidden(page, 4, `2*matrix([-1,${half},7],[x_1,3,8])-y`, 'new column filled, surroundings kept');
+        // Back to 2 x 2: two filled cells go, asked; the fraction, the index and the formula stay.
+        page.once('dialog', (d) => {
+            expect(d.message()).toMatch(/\b2\b/);
+            d.accept();
+        });
+        await openChooser(page, 4, 'matrix');
+        await page.locator('.sme-matrix-grid-cell[data-row="2"][data-column="2"]').click();
+        await expectHidden(page, 4, `2*matrix([-1,${half}],[x_1,3])-y`, 'shrunk inside the formula');
+        expect(await latexOf(page, 4)).toBe('2\\cdot\\begin{bmatrix}-1&\\frac{1}{2}\\\\x_{1}&3\\end{bmatrix}-y');
+        runs.formulaMatrix = {two, half};
+    });
+
+    test('#129 D02: editing a vector with the keyboard only - focus and ARIA of the chooser on its target', async() => {
+        // Slot 1 holds the column vector (1,2,3). The cursor into it by keyboard, the toolbar
+        // button by keyboard, the chooser operated by Tab and Enter only.
+        await focusEnd(page, 1);
+        await page.keyboard.press('ArrowLeft');
+        await page.keyboard.press('ArrowUp');
+        const button = page.locator(`${que(1)} .sme-tb-btn[data-command="vector"]`);
+        await button.focus();
+        await page.keyboard.press('Enter');
+        const popup = page.locator('.sme-vector-popup');
+        await popup.waitFor();
+        await expect(popup).toHaveAttribute('role', 'dialog');
+        await expect(button).toHaveAttribute('aria-expanded', 'true');
+        await expect(page.locator('.sme-vector-dimension[data-dimension="3"]')).toHaveAttribute('aria-pressed', 'true');
+        await expect(page.locator('.sme-vector-orientation[data-orientation="column"]')).toHaveAttribute('aria-pressed', 'true');
+        expect(await page.evaluate(() => !!document.activeElement.closest('.sme-vector-popup')),
+            'the focus is in the chooser').toBe(true);
+        const focusedIs = (sel) => page.evaluate((s) => document.activeElement.matches(s), sel);
+        for (let i = 0; i < 25 && !(await focusedIs('.sme-vector-orientation[data-orientation="row"]')); i++) {
+            await page.keyboard.press('Tab');
+        }
+        expect(await focusedIs('.sme-vector-orientation[data-orientation="row"]')).toBe(true);
+        await page.keyboard.press('Enter');
+        await expect(page.locator('.sme-vector-orientation[data-orientation="row"]')).toHaveAttribute('aria-pressed', 'true');
+        await expectHidden(page, 1, 'matrix([1],[2],[3])', 'orientation by keyboard: a preview');
+        for (let i = 0; i < 25 && !(await focusedIs('.sme-vector-dimension[data-dimension="3"]')); i++) {
+            await page.keyboard.press('Shift+Tab');
+        }
+        await page.keyboard.press('Enter');
+        await expect(popup).toHaveCount(0);
+        await expect(button).toHaveAttribute('aria-expanded', 'false');
+        await expectHidden(page, 1, 'matrix([1,2,3])', 'transposed by keyboard');
+        // The focus is back in the editor, in the transposed vector.
+        expect(await page.evaluate((sel) => !!document.activeElement.closest(sel), `${que(1)} .mq-editable-field`),
+            'the focus is back in the editor').toBe(true);
+        await page.keyboard.type('0');
+        expect(compact(await page.locator(field(1)).inputValue())).toMatch(/^matrix\(\[/);
+        await page.keyboard.press('Backspace');
+        await expectHidden(page, 1, 'matrix([1,2,3])', 'the typed key went into the vector');
+        // And back to the column the graded answer had.
+        await openChooser(page, 1, 'vector');
+        await page.locator('.sme-vector-orientation[data-orientation="column"]').click();
+        await page.locator('.sme-vector-dimension[data-dimension="3"]').click();
+        await expectHidden(page, 1, 'matrix([1],[2],[3])', 'transposed back');
     });
 
     test('#129 AK06: vectors as lists carry no orientation; checked, graded, reloaded', async() => {
@@ -596,6 +711,56 @@ test.describe('#128/#129/#130: vectors, matrices and copied lines in a real quiz
         await expect(rows).toHaveCount(3);
         await expect.poll(lines, {timeout: 5000}).toEqual([before[0], before[1], before[1]]);
     });
+
+    test('#130 AK01: Enter, "Add line" and the row "+" from a cell other than the first - the same cell of the copy has the focus',
+        async() => {
+            const rows = page.locator(`${que(6)} .sme-equiv-row`);
+            await expect(rows).toHaveCount(3);
+            const lines = async() => (await page.locator(field(6)).inputValue()).split('\n');
+            const before = await lines();
+            // Which row of the editor and which matrix cell of it has the cursor (read only).
+            const cursorAt = () => page.evaluate((sel) => {
+                const row = document.activeElement && document.activeElement.closest('.sme-equiv-row');
+                if (!row) {
+                    return null;
+                }
+                const mq = window.MathQuill.getInterface(2)(row.querySelector('.mq-editable-field'));
+                const block = mq.__controller.cursor.parent;
+                const cells = block.parent && block.parent.cells;
+                let cell = null;
+                (cells || []).forEach((r, i) => {
+                    if (r.indexOf(block) >= 0) {
+                        cell = [i, r.indexOf(block)];
+                    }
+                });
+                return {row: Array.from(row.parentNode.querySelectorAll('.sme-equiv-row')).indexOf(row), cell};
+            }, field(6));
+            const cellOf = (row, index) => rows.nth(row).locator('.mq-matrix-cell').nth(index);
+            // Enter in the cell holding 6 (row 2, column 3) of the first line.
+            await cellOf(0, 5).click();
+            await page.keyboard.press('End');
+            await page.keyboard.press('Enter');
+            await expect(rows).toHaveCount(4);
+            expect(await cursorAt()).toEqual({row: 1, cell: [1, 2]});
+            await page.keyboard.type('1');
+            await expect.poll(lines, {timeout: 5000})
+                .toEqual([before[0], before[0].replace('[4,5,6]', '[4,5,61]'), before[1], before[2]]);
+            // "Add line" from the cell holding 7 (row 3, column 1) of the first line: the copy at the
+            // end, the cursor in its row 3, column 1.
+            await cellOf(0, 6).click();
+            await page.keyboard.press('End');
+            await page.locator(`${que(6)}`).getByRole('button', {name: 'Add line', exact: true}).click();
+            await expect(rows).toHaveCount(5);
+            expect(await cursorAt()).toEqual({row: 4, cell: [2, 0]});
+            // The row "+" from the cell holding 2 (row 1, column 2) of the first line: right below it.
+            await cellOf(0, 1).click();
+            await page.keyboard.press('End');
+            await rows.first().locator('.sme-equiv-subadd').click();
+            await expect(rows).toHaveCount(6);
+            expect(await cursorAt()).toEqual({row: 1, cell: [0, 1]});
+            await page.keyboard.type('0');
+            await expect.poll(lines, {timeout: 5000}).toContain(before[0].replace('[1,2,3]', '[1,20,3]'));
+        });
 });
 
 test.describe('#128: touch on a 380 px screen', () => {
@@ -620,6 +785,27 @@ test.describe('#128: touch on a 380 px screen', () => {
             await typeCells(page, ['1', '2', '3'], 'ArrowDown');
             await expectHidden(page, 1, 'matrix([1],[2],[3])', 'tapped and typed');
 
+            // #129 D02 by touch: a tap into a cell of that vector, a tap on the vector button - the
+            // chooser shows 3 and column; taps on row and 3 transpose it, a tap on 5 grows it.
+            await page.locator(`${que(1)} .mq-matrix-cell`).nth(1).tap();
+            await page.locator(`${que(1)} .sme-tb-btn[data-command="vector"]`).tap();
+            await popup.waitFor();
+            await expect(page.locator('.sme-vector-dimension[data-dimension="3"]')).toHaveAttribute('aria-pressed', 'true');
+            await expect(page.locator('.sme-vector-orientation[data-orientation="column"]')).toHaveAttribute('aria-pressed', 'true');
+            await page.locator('.sme-vector-orientation[data-orientation="row"]').tap();
+            await expectHidden(page, 1, 'matrix([1],[2],[3])', 'touch: orientation previewed only');
+            await page.locator('.sme-vector-dimension[data-dimension="3"]').tap();
+            await expect(popup).toHaveCount(0);
+            await expectHidden(page, 1, 'matrix([1,2,3])', 'touch: transposed');
+            await page.locator(`${que(1)} .mq-matrix-cell`).nth(0).tap();
+            await page.locator(`${que(1)} .sme-tb-btn[data-command="vector"]`).tap();
+            await popup.waitFor();
+            await expect(page.locator('.sme-vector-orientation[data-orientation="row"]')).toHaveAttribute('aria-pressed', 'true');
+            await page.locator('.sme-vector-dimension[data-dimension="5"]').tap();
+            expect(await structuresOf(page, 1)).toEqual([[1, 5]]);
+            await expectHidden(page, 1, '', 'touch: grown, two empty components');
+            expect(await latexOf(page, 1)).toMatch(/^\\begin\{pmatrix\}1&2&3&&\\end\{pmatrix\}$/);
+
             if (browserName === 'chromium') {
                 // A horizontal touch drag on the pad of slot 2: a row vector of the dragged length.
                 await page.locator(`${que(2)} .mq-editable-field`).first().tap();
@@ -641,6 +827,41 @@ test.describe('#128: touch on a 380 px screen', () => {
                 await expect(popup).toHaveCount(0);
                 expect(await structuresOf(page, 2)).toEqual([[1, 4]]);
             }
+            const scroll = await page.evaluate(() => document.documentElement.scrollWidth);
+            expect(scroll).toBeLessThanOrEqual(400);
+        } finally {
+            await closePage(page);
+        }
+    });
+
+    test('#130 D02: copying lines by touch (textarea): the row "+" and "Add line"', async({browser, browserName}) => {
+        // A page of its own: in Chromium's touch emulation a tap within a moment of the CDP drag
+        // of the test above is not turned into a tap at all (no mouse events, no click).
+        requireFixture(test, Number(process.env.SME_STRUCT_CMID || 0), 'the structures quiz (SME_STRUCT_CMID)');
+        const mobile = browserName === 'chromium' ? {isMobile: true} : {};
+        const page = await openPage(browser, Object.assign({viewport: {width: 380, height: 800}, hasTouch: true}, mobile));
+        try {
+            await loginAs(page, TOUCH_STUDENT, env('SME_USER_PASS'));
+            await freshAttempt(page, TOUCH_STUDENT);
+            // Slot 6: a tap on the row "+" copies the line as a new list
+            // line right below; a tap on "Add line" copies the active line to the end.
+            const rows = page.locator(`${que(6)} .sme-equiv-row`);
+            const lines = async() => (await page.locator(field(6)).inputValue()).split('\n');
+            await rows.first().locator('.mq-editable-field').tap();
+            await expect.poll(() => page.evaluate((sel) => !!(document.activeElement
+                && document.activeElement.closest(sel)), `${que(6)} .sme-equiv-row`), {timeout: 5000}).toBe(true);
+            await page.keyboard.type('x=1');
+            await expect.poll(lines, {timeout: 5000}).toEqual(['x=1']);
+            await rows.first().locator('.sme-equiv-subadd').tap();
+            await expect(rows).toHaveCount(2);
+            await expect.poll(lines, {timeout: 5000}).toEqual(['x=1', 'x=1']);
+            await expect(page.locator(`${que(6)} .sme-equiv-system-brace`)).toHaveCount(0);
+            await page.keyboard.press('Control+a');
+            await page.keyboard.type('y=2');
+            await expect.poll(lines, {timeout: 5000}).toEqual(['x=1', 'y=2']);
+            await page.locator(`${que(6)}`).getByRole('button', {name: 'Add line', exact: true}).tap();
+            await expect(rows).toHaveCount(3);
+            await expect.poll(lines, {timeout: 5000}).toEqual(['x=1', 'y=2', 'y=2']);
             const scroll = await page.evaluate(() => document.documentElement.scrollWidth);
             expect(scroll).toBeLessThanOrEqual(400);
         } finally {

@@ -247,7 +247,7 @@ Function names (sqrt, sin, log, …), constants and Greek letter names are never
 ### Conversion rules worth knowing
 
 * **Roots** always become `sqrt(...)` and never touch neighbouring symbols.
-* **Plus/minus** becomes a solution set: `x = ±2` → `(x=2) nounor (x=-2)`; `∓` is the mirror image;
+* **Plus/minus** becomes a solution set: `x = ±2` → `(x=2)nounor(x=-2)` (no spaces around the join since 1.4.0 build 2026121503, #131: STACK refuses them with insertstars 1 or 2 next to an implied product); `∓` is the mirror image;
   several signs are coupled (exactly two alternatives).
 * **Equation systems** join their rows with `nounand`. STACK assesses each part of a `nounor` /
   `nounand` structure separately.

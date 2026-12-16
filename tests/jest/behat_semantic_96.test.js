@@ -122,6 +122,26 @@ const STAGE = [
     /^I start the STACK MathQuill quiz attempt "[^"]*"$/,
 ];
 
+/**
+ * Frozen expectations the owner revised (docs/TEST-MIGRATION.md, "Owner revisions of frozen
+ * contracts"): by feature and scenario line, the frozen value and the value that replaces it.
+ * An instance listed here must still assert exactly the frozen value in the frozen file, the code
+ * must give exactly the new value, and its mapping row must say "authorized changed contract"
+ * with the issue - a revision is a recorded decision, never a looser comparison.
+ *
+ * #131 (F-127-A, owner 15.12.2026): the editor writes its nounor join without spaces, which
+ * STACK's algebraic input otherwise refuses with insertstars 1 or 2 when an alternative holds an
+ * implied product; both spellings parse to the same expression.
+ */
+const REVISED = {
+    'tex2max_conversion.feature': {
+        84: {from: '(x=2) nounor (x=-2)', to: '(x=2)nounor(x=-2)', issue: '#131'},
+        90: {from: '(a+b) nounor (a-b)', to: '(a+b)nounor(a-b)', issue: '#131'},
+        95: {from: '(x=a+b-c) nounor (x=a-b+c)', to: '(x=a+b-c)nounor(x=a-b+c)', issue: '#131'},
+        100: {from: '(x=-2) nounor (x=2)', to: '(x=-2)nounor(x=2)', issue: '#131'},
+    },
+};
+
 /** Unescape a Gherkin string argument (the feature writes \\ for one backslash only in a few places). */
 const arg = (s) => s;
 
@@ -131,7 +151,7 @@ const arg = (s) => s;
  * @param {Object} inst Scenario instance.
  * @returns {Object} {browser: ?string, checks: number}.
  */
-function execute(inst) {
+function execute(inst, revised = null) {
     let percentpi = false;
     let stack = null;
     let result = null;
@@ -159,7 +179,11 @@ function execute(inst) {
             const value = m[1] === 'tex2max result' ? result : stack;
             expect([inst.title, inst.example, value === null]).toEqual([inst.title, inst.example, false]);
             const want = arg(m[3]);
-            if (m[2] === 'be') {
+            if (m[2] === 'be' && revised && want === revised.from) {
+                // The owner's revision: the frozen value stands in the frozen file, the code gives
+                // exactly the revised one.
+                expect([inst.title, revised.issue, value]).toEqual([inst.title, revised.issue, revised.to]);
+            } else if (m[2] === 'be') {
                 expect([inst.title, inst.example, value]).toEqual([inst.title, inst.example, want]);
             } else {
                 expect([inst.title, inst.example, m[2], value.includes(want)])
@@ -196,8 +220,23 @@ describe.each(FEATURES)('#96 removed scenarios of %s', (feature) => {
     const all = instances(fs.readFileSync(path.join(FROZEN, `${feature}.txt`), 'utf8'));
     const rows = mapping(feature);
     let results = [];
+    const revisions = REVISED[feature] || {};
     beforeAll(() => {
-        results = all.map((inst) => ({inst, ...execute(inst)}));
+        results = all.map((inst) => ({inst, ...execute(inst, revisions[inst.line] || null)}));
+    });
+
+    test('every owner revision names a frozen instance that asserts the old value, and its row says so', () => {
+        Object.keys(revisions).forEach((line) => {
+            const revision = revisions[line];
+            const inst = all.find((i) => i.line === Number(line));
+            expect([line, !!inst]).toEqual([line, true]);
+            const asserted = inst.steps.some((step) => step.text.endsWith(`should be "${revision.from}"`));
+            expect([line, revision.from, asserted]).toEqual([line, revision.from, true]);
+            expect(revision.to).not.toBe(revision.from);
+            const row = rows.find((r) => r.line === Number(line));
+            expect([line, row.review.includes('authorized changed contract'), row.review.includes(revision.issue)])
+                .toEqual([line, true, true]);
+        });
     });
 
     test('every scenario instance of the feature has exactly one mapping row', () => {

@@ -40,6 +40,8 @@ test.describe.configure({mode: 'serial', timeout: 180000});
 // The navigation node's language string (lang/en: configure_quiz_nav).
 const NAV_TEXT = 'Set up STACK MathQuill Editor';
 const STUDENT = 'sme_adaptive_student';
+// #126: the change of question (its own account: the first student's attempt stays at question 1).
+const SWITCH_STUDENT = 'sme_adaptive_switch';
 // A value no other activity of the seed stores, so the runtime shows whose setting it carries.
 const MARKER_DIMENSION = '13';
 
@@ -187,5 +189,90 @@ if (!CMID) {
             await expect(page.locator('.que.stack .sme-mq-container').first()).not.toHaveAttribute('data-sme-subscripts', /./);
             await closePage(page);
         });
+
+        test('#126: the adaptive quiz moves on to a question with the opposite index rule - the editor follows it',
+            async({browser}) => {
+                // The pool (seed_adaptivequiz.php): the first question without consolidatesubscripts
+                // at the starting level, a second one with it above the start. A correct answer
+                // raises the level and the adaptive quiz draws the second question: the page is
+                // built anew for slot 2 of the same question usage. The editor has to take that
+                // question's rule (index, with its hint) and nothing of the first question's state.
+                const cmid = adaptiveCmid();
+                const page = await openPage(browser);
+                await loginAs(page, SWITCH_STUDENT, env('SME_USER_PASS'));
+                const attemptUrl = `${env('SME_BASE_URL')}/mod/adaptivequiz/attempt.php?cmid=${cmid}`;
+                // Into the attempt the way a student goes: the activity's own link where the view page
+                // offers one (4.5); mod_adaptivequiz 2.6 (5.3) may show its item-bank notice instead
+                // of the link, and the attempt page is opened directly, as the case above does.
+                const enter = async() => {
+                    await open(page, `/mod/adaptivequiz/view.php?id=${cmid}`);
+                    await moodleJsReady(page);
+                    const link = page.locator('a[href*="/mod/adaptivequiz/attempt.php"]').first();
+                    if (await link.count()) {
+                        await Promise.all([page.waitForURL(/\/mod\/adaptivequiz\/attempt\.php/, {timeout: 60000}), link.click()]);
+                    } else {
+                        await open(page, `/mod/adaptivequiz/attempt.php?cmid=${cmid}`);
+                    }
+                    await moodleJsReady(page);
+                };
+                await enter();
+                const runtime = () => page.evaluate(() => JSON.parse(document.getElementById('sme-runtime').textContent));
+                // The account's attempt starts at the first question; the adaptive quiz does not draw
+                // a question a student has had before, so the case runs once per seeded site.
+                const first = page.locator('.que.stack').first();
+                await expect(first.locator('.mq-editable-field').first()).toBeVisible({timeout: 30000});
+                const name1 = await first.locator('input[name$="_ans1"]').first().getAttribute('name');
+                const [, usage, slot1] = /^q(\d+):(\d+)_ans1$/.exec(name1);
+                expect(slot1, 'the attempt starts at its first question (a freshly seeded site)').toBe('1');
+                expect(String((await runtime()).subscriptsUsage)).toBe(usage);
+                expect((await runtime()).slotSubscripts[slot1]).toBeUndefined();
+                await expect(first.locator('.sme-mq-container').first()).not.toHaveAttribute('data-sme-subscripts', /./);
+                await expect(first.locator('.sme-subscripts-hint')).toHaveCount(0);
+                // The first question's answer, typed (its text shows it): a*b.
+                await first.locator('.mq-editable-field').first().click();
+                await page.keyboard.type('a*b');
+                await expect.poll(() => first.locator('input[name$="_ans1"]').first().inputValue(), {timeout: 5000})
+                    .toMatch(/^a\*\s?b$/);
+                await Promise.all([page.waitForNavigation({waitUntil: 'domcontentloaded', timeout: 90000}),
+                    page.locator('[type="submit"][name="submitanswer"]').click()]);
+                await moodleJsReady(page);
+
+                // The second question: same usage, the next slot, a page of its own.
+                const second = page.locator('.que.stack').first();
+                await expect(second.locator('.mq-editable-field').first()).toBeVisible({timeout: 30000});
+                const name2 = await second.locator('input[name$="_ans1"]').first().getAttribute('name');
+                const [, usage2, slot2] = /^q(\d+):(\d+)_ans1$/.exec(name2);
+                expect(usage2).toBe(usage);
+                expect(Number(slot2)).toBe(Number(slot1) + 1);
+                const rt = await runtime();
+                expect(String(rt.subscriptsUsage)).toBe(usage);
+                expect(rt.slotSubscripts[slot2]).toEqual({ans1: {c: 1, s: 1}});
+                expect(rt.slotSubscripts[slot1]).toBeUndefined();
+                await expect(second.locator('.sme-mq-container').first()).toHaveAttribute('data-sme-subscripts', 'index');
+                await expect(second.locator('.sme-subscripts-hint')).toHaveText(/x_1 and x1/);
+                // Nothing of the first question: an empty field and an empty editor.
+                expect(await second.locator('input[name$="_ans1"]').first().inputValue()).toBe('');
+                // The rule acts: a number typed right after a variable becomes its index.
+                await second.locator('.mq-editable-field').first().click();
+                await page.keyboard.type('x1+y12');
+                await expect.poll(() => second.locator('input[name$="_ans1"]').first().inputValue(), {timeout: 5000})
+                    .toBe('x_1+y_12');
+                // The fragment of the second question swapped in again: the service answers for
+                // this slot alone, with both of its STACK options (atomic, #126 AK10).
+                const asked = page.waitForRequest((r) => /local_stackmatheditor_get_subscripts/.test(r.url() + (r.postData() || '')),
+                    {timeout: 30000});
+                // (The page after the answer was a POST; its fragment comes from the attempt's address.)
+                await page.evaluate(async(url) => {
+                    const html = await (await fetch(url, {credentials: 'same-origin'})).text();
+                    const doc = new DOMParser().parseFromString(html, 'text/html');
+                    document.querySelector('.que.stack').replaceWith(document.importNode(doc.querySelector('.que.stack'), true));
+                }, attemptUrl);
+                const body = await (await (await asked).response()).json();
+                expect(body[0].error).toBe(false);
+                expect(body[0].data).toEqual([{slot: Number(slot2), inputs: [{name: 'ans1', consolidate: true, insertstars: 1}]}]);
+                await expect(page.locator('.que.stack .sme-mq-container').first()).toHaveAttribute('data-sme-subscripts', 'index',
+                    {timeout: 30000});
+                await closePage(page);
+            });
     });
 }

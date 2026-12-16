@@ -1106,6 +1106,9 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
      * Convert a LaTeX cases environment to an equation system: the rows are
      * joined by STACK's nounand, so that every row is assessed on its own.
      *
+     * The join is written " nounand " here, where the rest of the conversion still reads it as
+     * a logic boundary (convertSegments()); tightenJoins() drops the two spaces at the end.
+     *
      * @param {string} s Input.
      * @returns {string} Converted string.
      */
@@ -1480,6 +1483,26 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
     }
 
     /**
+     * Drop the spaces around the editor's own system join, ") nounand (", at the end of the
+     * conversion (#131, F-127-A).
+     *
+     * STACK's algebraic input refuses "(x=1) nounand (2y=3)" with insertstars 1 or 2 ("Illegal
+     * spaces": a space next to an implied product is read as a multiplication it may not insert)
+     * and accepts "(x=1)nounand(2y=3)"; both parse to the same expression, and AlgEquiv grades
+     * them alike (native probe of 15 December 2026, docs/INTEROP.md). Only this pattern changes -
+     * the bracketed rows the cases conversion writes with exactly one space on each side - so no
+     * other space of the answer, and no "and" a student wrote, is touched.
+     *
+     * @param {string} s Maxima string.
+     * @returns {string} The same string with the system joins tightened.
+     */
+    function tightenJoins(s) {
+        return s.indexOf(' ' + OperatorMap.SYSTEM_JOIN + ' ') === -1
+            ? s
+            : s.split(') ' + OperatorMap.SYSTEM_JOIN + ' (').join(')' + OperatorMap.SYSTEM_JOIN + '(');
+    }
+
+    /**
      * Expand plus-minus (±) and minus-plus (∓) into two coupled alternatives
      * joined by STACK's non-simplifying "nounor".
      *
@@ -1494,7 +1517,8 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
      * "+x = ...". A binary "+" is never touched.
      *
      * Both alternatives are wrapped in brackets so that "nounor" never binds
-     * into a relation: (x=2) nounor (x=-2).
+     * into a relation, and the join has no spaces (#131): (x=2)nounor(x=-2) - STACK refuses
+     * "(2x=4) nounor (2x=-4)" with insertstars 1 or 2 for its spaces, not for its meaning.
      *
      * @param {string} s Maxima string possibly containing ± or ∓.
      * @returns {string} Expanded string or unmodified input.
@@ -1514,7 +1538,7 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
         v1 = stripUnaryPlus(v1);
         v2 = stripUnaryPlus(v2);
 
-        return '(' + v1.trim() + ') ' + OperatorMap.SOLUTION_JOIN + ' (' + v2.trim() + ')';
+        return '(' + v1.trim() + ')' + OperatorMap.SOLUTION_JOIN + '(' + v2.trim() + ')';
     }
 
     /**
@@ -2679,6 +2703,7 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
             // Never fuse with a preceding identifier ("xintegrate(...)" in stack mode).
             return before + (/[A-Za-z_]/.test(before) ? ' ' : '') + placeholders[Number(index)];
         });
+        s = tightenJoins(s);
         if (!fragment) {
             s = expandPlusMinus(s);
         }

@@ -359,3 +359,157 @@ describe('#130: the "+" next to a row, per input type', () => {
         expect(ed.ta.value).toBe('(x+y=1)nounand(x-y=3)\n(x+y=1)nounand(y=-1)');
     });
 });
+
+/**
+ * The matrix cell the cursor of a field is in, as {row, column}, or null.
+ *
+ * @param {Object} field MathQuill field.
+ * @returns {?{row: number, column: number}} Cell.
+ */
+function cursorCell(field) {
+    const block = field.__controller.cursor.parent;
+    const matrix = block && block.parent;
+    if (!matrix || !matrix.cells) {
+        return null;
+    }
+    for (let r = 0; r < matrix.cells.length; r++) {
+        const c = matrix.cells[r].indexOf(block);
+        if (c >= 0) {
+            return {row: r, column: c};
+        }
+    }
+    return null;
+}
+
+/**
+ * Put the cursor of a field at the end of a matrix cell by keyboard: from the left end into the
+ * first cell, then Down and Right as MathQuill's own matrix navigation moves, then End.
+ *
+ * @param {Object} field MathQuill field.
+ * @param {number} row Row (0-based).
+ * @param {number} column Column (0-based).
+ */
+function intoCell(field, row, column) {
+    field.focus();
+    field.moveToLeftEnd();
+    field.keystroke('Right');
+    for (let r = 0; r < row; r++) {
+        field.keystroke('Down');
+    }
+    for (let c = 0; c < column; c++) {
+        // To the end of the cell, then one more step into the next one.
+        field.keystroke('End');
+        field.keystroke('Right');
+    }
+    field.keystroke('End');
+}
+
+/**
+ * The editor field that has the focus.
+ *
+ * @returns {?HTMLElement} Its .mq-editable-field.
+ */
+function focusedField() {
+    return document.activeElement ? document.activeElement.closest('.mq-editable-field') : null;
+}
+
+describe('#130 AK01: the focus goes to the corresponding row and cell of the copy', () => {
+    test.each(['textarea', 'equiv'])('%s: Enter in a cell of a 3 x 3 matrix - the same cell of the copy', async(type) => {
+        const ed = await mount(type, M33);
+        const source = ed.fields(ed.rows()[0])[0];
+        intoCell(source, 1, 2);
+        expect(cursorCell(source)).toEqual({row: 1, column: 2});
+        enter(source);
+        expect(ed.rows()).toHaveLength(2);
+        const copy = ed.fields(ed.rows()[1])[0];
+        expect(focusedField()).toBe(copy.el());
+        expect(cursorCell(copy)).toEqual({row: 1, column: 2});
+        // What is typed goes into that cell of the copy, not into the source.
+        copy.typedText('0');
+        copy.el().dispatchEvent(new KeyboardEvent('keyup', {bubbles: true}));
+        ed.check();
+        expect(ed.ta.value).toBe(M33 + '\nmatrix([1,2,3],[4,5,60],[7,8,9])');
+    });
+
+    test('equiv: Enter in the second row of a system - the second row of the copy, same place', async() => {
+        const ed = await mount('equiv', '(x+y=1)nounand(x-y=3)');
+        const second = ed.fields(ed.rows()[0])[1];
+        second.focus();
+        second.moveToLeftEnd();
+        second.keystroke('Right');
+        enter(second);
+        const copy = ed.fields(ed.rows()[1]);
+        expect(focusedField()).toBe(copy[1].el());
+        copy[1].typedText('2');
+        copy[1].el().dispatchEvent(new KeyboardEvent('keyup', {bubbles: true}));
+        ed.check();
+        expect(ed.ta.value).toBe('(x+y=1)nounand(x-y=3)\n(x+y=1)nounand(x2-y=3)');
+    });
+
+    test('equiv: "Add line" with the cursor in the second row of a system - that row of the copy, not the first', async() => {
+        const ed = await mount('equiv', '(x+y=1)nounand(x-y=3)\nx=2');
+        const second = ed.fields(ed.rows()[0])[1];
+        second.focus();
+        second.moveToRightEnd();
+        ed.que.querySelector('.sme-equiv-rows + button').click();
+        expect(ed.rows()).toHaveLength(3);
+        const copy = ed.fields(ed.rows()[2]);
+        expect(copy).toHaveLength(2);
+        expect(focusedField()).toBe(copy[1].el());
+        copy[1].typedText('0');
+        copy[1].el().dispatchEvent(new KeyboardEvent('keyup', {bubbles: true}));
+        ed.check();
+        expect(ed.ta.value).toBe('(x+y=1)nounand(x-y=3)\nx=2\n(x+y=1)nounand(x-y=30)');
+    });
+
+    test('textarea: "Add line" from a matrix cell - the same cell of the copy at the end', async() => {
+        const ed = await mount('textarea', M33 + '\nx=1');
+        const source = ed.fields(ed.rows()[0])[0];
+        intoCell(source, 2, 0);
+        ed.que.querySelector('.sme-equiv-rows + button').click();
+        const copy = ed.fields(ed.rows()[2])[0];
+        expect(focusedField()).toBe(copy.el());
+        expect(cursorCell(copy)).toEqual({row: 2, column: 0});
+    });
+
+    test('textarea: the row "+" from a matrix cell - the same cell of the copy right below', async() => {
+        const ed = await mount('textarea', M33 + '\nx=1');
+        const source = ed.fields(ed.rows()[0])[0];
+        intoCell(source, 0, 1);
+        ed.rows()[0].querySelector('.sme-equiv-subadd').click();
+        const copy = ed.fields(ed.rows()[1])[0];
+        expect(focusedField()).toBe(copy.el());
+        expect(cursorCell(copy)).toEqual({row: 0, column: 1});
+    });
+
+    test('equiv: the row "+" - the new row of the system, the cursor where it was in its source row', async() => {
+        const ed = await mount('equiv', '(x+y=1)nounand(x-y=3)');
+        const first = ed.fields(ed.rows()[0])[0];
+        first.focus();
+        first.moveToLeftEnd();
+        first.keystroke('Right');
+        ed.rows()[0].querySelector('.sme-equiv-subadd').click();
+        const rows = ed.fields(ed.rows()[0]);
+        expect(rows).toHaveLength(3);
+        expect(focusedField()).toBe(rows[1].el());
+        rows[1].typedText('2');
+        rows[1].el().dispatchEvent(new KeyboardEvent('keyup', {bubbles: true}));
+        ed.check();
+        expect(ed.ta.value).toBe('(x+y=1)nounand(x2+y=1)nounand(x-y=3)');
+    });
+
+    test('"Add line" keeps the place of the cursor in the active step, also at the left end', async() => {
+        const ed = await mount('textarea', 'a=1\nb=2');
+        const last = ed.fields(ed.rows()[1])[0];
+        last.focus();
+        last.moveToLeftEnd();
+        ed.que.querySelector('.sme-equiv-rows + button').click();
+        const copy = ed.fields(ed.rows()[2])[0];
+        expect(focusedField()).toBe(copy.el());
+        copy.typedText('0');
+        copy.el().dispatchEvent(new KeyboardEvent('keyup', {bubbles: true}));
+        ed.check();
+        // The active step was the last one, so its cursor (the left end) counts.
+        expect(ed.ta.value).toBe('a=1\nb=2\n0b=2');
+    });
+});

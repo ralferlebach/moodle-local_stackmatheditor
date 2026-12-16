@@ -26,6 +26,14 @@
  *   nvda     a11y-nvda.spec.js with NVDA on Windows (a11y-nvda.yml)
  *   plugins  plugins/*.spec.js on a site with the optional plugins (plugins/seed-plugins.php)
  *
+ * The default profile runs in two disjoint parts on two CI jobs per Moodle branch (SME_SHARD=1/2,
+ * 2/2): one run of every spec on one site took 55 minutes on Moodle 4.5 in CI run 49596411975 and
+ * hit Playwright's global limit (interop.spec.js alone 14 minutes, behat_frozen_96.spec.js 5).
+ * SHARD_TWO names the specs of part 2, measured from that run to about half of the time each;
+ * part 1 is every other spec of the profile, so a new spec is always run. Each part is checked
+ * against its own specs (run-summary.js), and the union job of playwright.yml checks the reports of
+ * both parts together against the whole profile: every spec and every test once, none twice.
+ *
  * manifest.json lists, per profile, the title of every test of every spec of that profile. What a
  * profile collects depends on its browser (CDP-only cases are Chromium's) and on the CI site
  * contract (mod_adaptivequiz installed), so each profile is listed in an environment of its own,
@@ -57,6 +65,17 @@ const FIREFOX = ['smoke.spec.js', 'editor-rendering.spec.js', 'visible-value.spe
 /** The classic suites that run on STACK without the freetext input (#107, E6). */
 const LEGACY = ['smoke.spec.js', 'editor-rendering.spec.js', 'capture-flush.spec.js', 'visible-value.spec.js',
     'equiv.spec.js', 'unicode.spec.js', 'readonly-review.spec.js', 'subscripts.spec.js'];
+
+/**
+ * The specs of the second part of the default profile (minutes in CI run 49596411975, Moodle 4.5):
+ * interop 14.3, behat_frozen_96 5.2, freetext_lifecycle 3.6, settings 2.8, freetext_unwritten 2.3
+ * - 28 of 55 minutes.
+ */
+const SHARD_TWO = ['interop.spec.js', 'behat_frozen_96.spec.js', 'freetext_lifecycle.spec.js', 'settings.spec.js',
+    'freetext_unwritten.spec.js'];
+
+/** Profiles that run in parts, with the number of parts. */
+const SHARDED = {default: 2};
 
 const NAMES = ['default', 'firefox', 'legacy', 'xkb', 'nvda', 'plugins'];
 
@@ -117,6 +136,83 @@ function specs(name) {
         default:
             throw new Error(`Unknown Playwright profile "${name}" (known: ${NAMES.join(', ')})`);
     }
+}
+
+/**
+ * The part of a profile this run executes: SME_SHARD "i/n" for a sharded profile, else null.
+ *
+ * @param {string} name Profile name.
+ * @param {Object} env Environment.
+ * @returns {?{index: number, total: number}} Part, or null for the whole profile.
+ */
+function shard(name, env) {
+    const raw = String(env.SME_SHARD || '').trim();
+    if (raw === '') {
+        return null;
+    }
+    const m = raw.match(/^([1-9]\d*)\/([1-9]\d*)$/);
+    if (!m || !SHARDED[name] || Number(m[2]) !== SHARDED[name] || Number(m[1]) > Number(m[2])) {
+        throw new Error(`SME_SHARD "${raw}" is not a part of profile "${name}"`
+            + (SHARDED[name] ? ` (1/${SHARDED[name]} to ${SHARDED[name]}/${SHARDED[name]})` : ' (it runs whole)'));
+    }
+    return {index: Number(m[1]), total: Number(m[2])};
+}
+
+/**
+ * The spec files of one part of a profile (every spec of the profile without a part).
+ *
+ * @param {string} name Profile name.
+ * @param {?{index: number, total: number}} part Part, or null.
+ * @returns {string[]} Spec paths.
+ */
+function partSpecs(name, part) {
+    const all = specs(name);
+    if (!part) {
+        return all;
+    }
+    const two = all.filter((file) => SHARD_TWO.includes(file));
+    return part.index === 2 ? two : all.filter((file) => !two.includes(file));
+}
+
+/**
+ * The spec files this run executes: its profile, and of that its part (SME_SHARD).
+ *
+ * @param {Object} env Environment.
+ * @returns {string[]} Spec paths.
+ */
+function runSpecs(env) {
+    const name = current(env);
+    return partSpecs(name, shard(name, env));
+}
+
+/**
+ * Why the parts of the sharded profiles are not an exact partition of them, one line each: every
+ * spec of part 2 exists in its profile, and the parts together are the profile, with no spec twice.
+ *
+ * @returns {string[]} Problems (none when the parts are sound).
+ */
+function shardProblems() {
+    const lines = [];
+    Object.keys(SHARDED).forEach((name) => {
+        const all = specs(name);
+        if (name === 'default') {
+            SHARD_TWO.filter((file) => !all.includes(file))
+                .forEach((file) => lines.push(`${name}: part 2 names ${file}, which is not a spec of the profile`));
+        }
+        const parts = [];
+        for (let i = 1; i <= SHARDED[name]; i++) {
+            parts.push(partSpecs(name, {index: i, total: SHARDED[name]}));
+        }
+        const seen = parts.reduce((a, b) => a.concat(b), []);
+        all.filter((file) => !seen.includes(file)).forEach((file) => lines.push(`${name}: ${file} is in no part`));
+        seen.filter((file, i) => seen.indexOf(file) !== i).forEach((file) => lines.push(`${name}: ${file} is in two parts`));
+        parts.forEach((files, i) => {
+            if (!files.length) {
+                lines.push(`${name}: part ${i + 1} has no spec`);
+            }
+        });
+    });
+    return lines;
 }
 
 /**
@@ -265,16 +361,18 @@ function difference(want, have) {
  *
  * @param {string} name Profile name.
  * @param {string} [dir] Directory of the specs (this directory).
+ * @param {?{index: number, total: number}} [portion] Part of a sharded profile, or null for all.
  * @returns {RegExp[]} One expression per spec.
  */
-function testMatch(name, dir = __dirname) {
+function testMatch(name, dir = __dirname, portion = null) {
     const quote = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const root = dir.split(/[\\/]+/).filter((part) => part !== '').map(quote).join('[\\\\/]+');
-    return specs(name).map((file) => new RegExp('(^|[\\\\/])' + root + '[\\\\/]+'
+    return partSpecs(name, portion).map((file) => new RegExp('(^|[\\\\/])' + root + '[\\\\/]+'
         + file.split('/').map(quote).join('[\\\\/]+') + '$'));
 }
 
-module.exports = {NAMES, OWN_RUN, BROWSER, specs, current, testsOf, manifest, collectionEnv, difference, testMatch};
+module.exports = {NAMES, OWN_RUN, BROWSER, SHARD_TWO, SHARDED, specs, current, shard, partSpecs, runSpecs, shardProblems,
+    testsOf, manifest, collectionEnv, difference, testMatch};
 
 if (require.main === module) {
     const arg = process.argv[2];
@@ -282,7 +380,7 @@ if (require.main === module) {
         fs.writeFileSync(path.join(__dirname, 'manifest.json'), JSON.stringify(listAll(), null, 1) + '\n');
         process.stdout.write('manifest.json written\n');
     } else if (arg === '--check-manifest') {
-        const lines = difference(listAll(), manifest());
+        const lines = shardProblems().concat(difference(listAll(), manifest()));
         if (lines.length) {
             process.stderr.write(lines.join('\n') + '\nmanifest.json does not match the specs: check the '
                 + 'differences above, then node profiles.js --write-manifest\n');
@@ -291,6 +389,6 @@ if (require.main === module) {
             process.stdout.write('manifest.json matches the specs\n');
         }
     } else {
-        process.stdout.write(specs(current(process.env)).join('\n') + '\n');
+        process.stdout.write(runSpecs(process.env).join('\n') + '\n');
     }
 }

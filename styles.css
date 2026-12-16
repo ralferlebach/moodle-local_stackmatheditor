@@ -604,6 +604,12 @@
     white-space: nowrap;
 }
 
+/* #129: a chooser confirmation that changed nothing says so next to the editor. */
+.sme-structure-status {
+    font-size: 0.85rem;
+    margin-top: 0.25rem;
+}
+
 /*
  * A typed space is a multiplication boundary for STACK's space-sensitive "insert stars"
  * variants: "a b" must be distinguishable from "ab" on screen. No symbol is drawn -

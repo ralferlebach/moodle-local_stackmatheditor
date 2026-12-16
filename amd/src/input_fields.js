@@ -365,7 +365,9 @@ define([
             return !!value;
         }).map(function(value) {
             return '(' + value + ')';
-        }).join(' ' + OperatorMap.SYSTEM_JOIN + ' ');
+        // No spaces around the join (#131): STACK's algebraic input refuses them with insertstars 1
+        // or 2 as soon as a later row has an implied product; "(a)nounand(b)" means the same.
+        }).join(OperatorMap.SYSTEM_JOIN);
         var oldVal = $input.val();
 
         $input.val(maxima);

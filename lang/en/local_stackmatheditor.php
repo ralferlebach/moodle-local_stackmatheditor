@@ -383,6 +383,7 @@ $string['stacksemantics_missingwords'] = 'The toolbar offers buttons that write 
 $string['stacksubscripts_off'] = 'Indices: x_1 and x1 are different variables (STACK option consolidatesubscripts is off).';
 $string['stacksubscripts_on'] = 'Indices: STACK reads x_1 and x1 as the same variable (consolidatesubscripts). In the editor a number typed right after a variable becomes its index.';
 $string['stacksubscripts_on_singlechar'] = 'Indices: STACK reads x_1 as x1 (consolidatesubscripts), but with single-character variables a typed x1 as x·1. The editor therefore leaves typed numbers on the line.';
+$string['structure_target_gone'] = 'The structure or selection this chooser was opened on is no longer in this field. Nothing was changed; open the chooser again to insert a new structure at the cursor.';
 $string['structure_too_large'] = 'This structure is larger than the chooser offers here. Your choice inserts a new structure to the right of it; the existing one stays unchanged.';
 $string['subscripts_hint'] = 'In this answer STACK reads x_1 and x1 as the same variable. A number typed right after a variable becomes its index; Ctrl+Z right after that puts it back on the line.';
 $string['subscripts_hint_singlechar'] = 'In this answer STACK reads x_1 as x1, but a typed x1 as x·1 (single-character variables). Use the index button for an index.';

@@ -374,7 +374,7 @@
         "group": "absolute",
         "button": "\\pm",
         "latex": "x=\\pm 2",
-        "maxima": "(x=2) nounor (x=-2)",
+        "maxima": "(x=2)nounor(x=-2)",
         "packages": [],
         "cas": "accept",
         "browserSmoke": false
@@ -384,7 +384,7 @@
         "group": "absolute",
         "button": "\\mp",
         "latex": "2\\mp x",
-        "maxima": "(2-x) nounor (2+x)",
+        "maxima": "(2-x)nounor(2+x)",
         "packages": [],
         "cas": "accept",
         "browserSmoke": false

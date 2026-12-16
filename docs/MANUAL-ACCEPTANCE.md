@@ -65,6 +65,14 @@ and Firefox are already ticked in #72; Opera and Firefox Klar are still open the
 (`SME Visible Value Quiz` of the test seed), a student account. The automated browser test types
 characters with `insertText`, which proves the editor's path but not a physical key combination.
 
+**Owner decision of 15.12.2026:** rows a (Windows DE, AltGr+2/3 with the real OS's key events)
+and d, h, k (Android long press, IME, word commit, a fast `x^2` after Redo) are manual extra tests
+on a development or test site - not a job of the automatic CI pipeline, no new Windows workflow.
+Row b and c (Linux, German XKB) run automatically in the XKB profile of `playwright.yml` on every
+Chromium run; the simulations (Jest, `unicode.spec.js`, `android-input.spec.js`) are no device
+evidence and are never reported as one. A row that has not been done stays empty here; once the
+owner has accepted a done row, its one-off repetition is not required again.
+
 | # | Device and keyboard | Keys | Expected in the editor | Sent to STACK (raw, the request's `_ans1`) | STACK's validation | After Check and reload |
 |---|---|---|---|---|---|---|
 | a | Windows, German layout | `x`, AltGr+2; `x`, AltGr+3 | `x²`, `x³` as exponents | `x^2`, `x^3` | valid, shows x² / x³ | editor shows x² / x³, field `x^2` / `x^3` |

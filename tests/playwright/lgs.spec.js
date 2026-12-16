@@ -438,6 +438,63 @@ test.describe('#127 LGS in textarea and equiv inputs', () => {
         }
     });
 
+    test('#131 algebraic: a ± pair with an implied product - no spaces at the join; valid, stored, reloaded, graded',
+        async() => {
+            // Slot 3: an algebraic input with insertstars 1, teacher answer (2*x=4) nounor (2*x=-4).
+            const input = page.locator('input[name$=":3_ans1"]');
+            const que = page.locator('.que:has(input[name$=":3_ans1"])');
+            const sent = '(2x=4)nounor(2x=-4)';
+            await freshAttempt(page, true);
+            await que.locator('.mq-editable-field').first().click();
+            await page.keyboard.type('2x=');
+            await que.locator('.sme-tb-btn').filter({hasText: /^±$/}).first().click();
+            await page.keyboard.type('4');
+            await expect(input).toHaveValue(sent);
+            const request = await check(page, 3, true);
+            expect(posted(request, '3:ans1')).toBe(sent);
+            const v = await validation(page, '3:ans1');
+            expect(v).not.toMatch(/spaces|Leerzeichen|missing|fehlen/i);
+            // Reloaded: the stored pair is shown as one ± again, and nothing is written over it.
+            await page.reload({waitUntil: 'domcontentloaded'});
+            await ready(page, true);
+            await expect(input).toHaveValue(sent);
+            const shown = await page.evaluate(() => {
+                const el = document.querySelector('.que:has(input[name$=":3_ans1"]) .mq-editable-field');
+                return window.MathQuill.getInterface(2)(el).latex();
+            });
+            expect(shown).toMatch(/\\pm/);
+            await finish(page);
+            const graded = attemptState().slots['3'];
+            expect(graded.vars.ans1).toBe(sent);
+            expect(graded.fraction).toBe(1);
+            runs.algebraic131 = {posted: sent, validation: v, shown, fraction: graded.fraction};
+        });
+
+    test('#131 algebraic control (editor off): the same answer typed is stored and graded alike; the spaced spelling is refused',
+        async() => {
+            const input = page.locator('input[name$=":3_ans1"]');
+            siteMode('0');
+            try {
+                await freshAttempt(page, false);
+                await input.fill('(2x=4) nounor (2x=-4)');
+                await check(page, 3, false);
+                const spaced = await validation(page, '3:ans1');
+                await input.fill('(2x=4)nounor(2x=-4)');
+                const request = await check(page, 3, false);
+                const joined = await validation(page, '3:ans1');
+                expect(posted(request, '3:ans1')).toBe('(2x=4)nounor(2x=-4)');
+                runs.algebraic131Control = {spaced, joined};
+                expect(spaced).toMatch(/spaces|Leerzeichen/i);
+                expect(joined).not.toMatch(/spaces|Leerzeichen/i);
+                await finish(page);
+                const graded = attemptState().slots['3'];
+                expect(graded.vars.ans1).toBe('(2x=4)nounor(2x=-4)');
+                expect(graded.fraction).toBe(1);
+            } finally {
+                siteMode('1');
+            }
+        });
+
     test('review: STACK\'s own read-only lines (#112), the stored answer unchanged', async() => {
         await freshAttempt(page, true);
         await focusRow(page, '1:ans1', 0);

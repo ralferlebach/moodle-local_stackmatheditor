@@ -45,8 +45,8 @@ character in the LaTeX) against the LaTeX the corresponding key or button writes
 | ≤ | U+2264 | `\le` | `a≤b` → `a<= b` |
 | ≥ | U+2265 | `\ge` | `a≥b` → `a>= b` |
 | ≠ | U+2260 | `\ne` | `a≠b` → `a# b` |
-| ± | U+00B1 | `\pm` | `x±1` → `(x+1) nounor (x-1)` |
-| ∓ | U+2213 | `\mp` | `x∓1` → `(x-1) nounor (x+1)` |
+| ± | U+00B1 | `\pm` | `x±1` → `(x+1)nounor(x-1)` |
+| ∓ | U+2213 | `\mp` | `x∓1` → `(x-1)nounor(x+1)` |
 | π | U+03C0 | `\pi` | `π` → `pi` |
 | ∞ | U+221E | `\infty` | `∞` → `inf` |
 | ∈ | U+2208 | `\in` | `a∈b` → `elementp(a,b)` |

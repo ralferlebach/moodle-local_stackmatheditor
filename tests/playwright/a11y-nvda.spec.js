@@ -275,6 +275,115 @@ test.describe('NVDA reads the editor', () => {
         await expect(chooser).toBeFocused();
     });
 
+    test('a JSXGraph board and the editor of its field: NVDA follows the focus, the keys move the point (#103 AK13)',
+        async({page, nvda}) => {
+            // The combined case of #103 AK13 with a screen reader: STACK's JSXGraph board whose point
+            // its author made focusable (JSXGraph's tabindex: 0 - STACK ships -1, see interop.spec.js
+            // and docs/INTEROP.md), the bound field with the editor next to it. NVDA has to say where
+            // the focus is on the board's point and in the editor; the arrow keys move the point,
+            // the field and the editor follow, and the editor never takes the focus from the board.
+            // What NVDA says about the point is JSXGraph's (its aria label); the transcript is kept
+            // either way, for the person signing the release off.
+            requireFixture(test, Number(env('SME_INTEROP_JSX_CMID', '0')) > 0, 'SME Interop JSXGraph Quiz');
+            const heard = [];
+            try {
+                await loginAs(page, 'sme_jsx_nvda', env('SME_USER_PASS'));
+                await open(page, `/mod/quiz/view.php?id=${env('SME_INTEROP_JSX_CMID')}`);
+                await page.getByRole('button',
+                    {name: /Attempt quiz|Continue your attempt|Continue the last attempt/}).click();
+                const start = page.getByRole('button', {name: /Start attempt/});
+                if (await start.count()) {
+                    await start.click();
+                }
+                await page.waitForSelector('.sme-mq-container', {timeout: 60000});
+                const handle = page.locator('#responseform iframe').first();
+                await handle.evaluate((el) => el.scrollIntoView({block: 'center', behavior: 'instant'}));
+                const frame = await (await handle.elementHandle()).contentFrame();
+                await frame.waitForFunction(() => window.JXG && Object.keys(window.JXG.boards).length > 0, null,
+                    {timeout: 30000});
+                // The author's part: the draggable point is made focusable, with a name.
+                await frame.evaluate(() => {
+                    const board = Object.values(window.JXG.boards)[0];
+                    const point = board.objectsList.find((o) => o.elType === 'point' && o.isDraggable);
+                    point.setAttribute({tabindex: 0});
+                });
+                const point = () => frame.evaluate(() => {
+                    const board = Object.values(window.JXG.boards)[0];
+                    const p = board.objectsList.find((o) => o.elType === 'point' && o.isDraggable);
+                    return {x: Math.round(p.X() * 1000) / 1000, y: Math.round(p.Y() * 1000) / 1000,
+                        focused: document.activeElement === p.rendNode, label: p.rendNode.getAttribute('aria-label')};
+                });
+                const field = page.locator('[name$=":1_bp"]');
+                const inEditor = () => page.evaluate(() => !!(document.activeElement
+                    && document.activeElement.closest('.sme-input-wrap')));
+
+                await nvda.navigateToWebContent();
+                await page.waitForTimeout(1000);
+
+                // 1. The focus on the board's point: NVDA says something, the editor is not involved.
+                await nvda.clearSpokenPhraseLog();
+                await frame.evaluate(() => {
+                    const board = Object.values(window.JXG.boards)[0];
+                    board.objectsList.find((o) => o.elType === 'point' && o.isDraggable).rendNode.focus();
+                });
+                await page.waitForTimeout(1500);
+                const atPoint = await point();
+                heard.push(`board point (aria-label ${JSON.stringify(atPoint.label)}): ${await spoken(nvda)}`);
+                expect(atPoint.focused, 'the board\'s point has the focus').toBe(true);
+
+                // 2. The arrow keys move the point. In browse mode NVDA keeps the arrow keys for its own
+                // cursor; a keyboard user on a board is in focus mode. Switch once if the point stayed.
+                const before = await point();
+                await nvda.press('ArrowRight');
+                await page.waitForTimeout(600);
+                if ((await point()).x === before.x) {
+                    await nvda.perform(nvda.keyboardCommands.toggleBetweenBrowseAndFocusMode, {capture: false});
+                    heard.push('switched to focus mode for the arrow keys');
+                    await frame.evaluate(() => {
+                        const board = Object.values(window.JXG.boards)[0];
+                        board.objectsList.find((o) => o.elType === 'point' && o.isDraggable).rendNode.focus();
+                    });
+                    await nvda.press('ArrowRight');
+                    await page.waitForTimeout(600);
+                }
+                await nvda.press('ArrowUp');
+                await page.waitForTimeout(800);
+                const moved = await point();
+                heard.push(`after the arrow keys: point ${JSON.stringify(moved)}, field ${await field.inputValue()}`);
+                expect(moved.x === before.x && moved.y === before.y, 'the arrow keys move the point').toBe(false);
+                expect(await field.inputValue(), 'the bound field follows the keys').toMatch(/^\[-?[\d.]+,-?[\d.]+\]$/);
+                expect(moved.focused, 'the focus stays on the board\'s point').toBe(true);
+                expect(await inEditor(), 'the editor did not take the focus').toBe(false);
+
+                // 3. Into the editor of a field: NVDA names it as an editable formula field.
+                const editorField = page.locator('.sme-input-wrap .mq-editable-field textarea').first();
+                await nvda.clearSpokenPhraseLog();
+                await editorField.focus();
+                await expect(editorField).toBeFocused();
+                await page.waitForTimeout(1500);
+                const atEditor = await spoken(nvda);
+                heard.push(`editor: ${atEditor}`);
+                expect(atEditor).toMatch(/edit|bearbeit/);
+                expect(atEditor).toMatch(/formula|formel|answer|antwort|math/);
+
+                // 4. Back to the board: the point takes the focus and keeps it; the native value of
+                // the field is still what the board wrote.
+                const written = await field.inputValue();
+                await nvda.clearSpokenPhraseLog();
+                await frame.evaluate(() => {
+                    const board = Object.values(window.JXG.boards)[0];
+                    board.objectsList.find((o) => o.elType === 'point' && o.isDraggable).rendNode.focus();
+                });
+                await page.waitForTimeout(1500);
+                heard.push(`back on the board: ${await spoken(nvda)}`);
+                expect((await point()).focused, 'the point has the focus again').toBe(true);
+                expect(await inEditor(), 'the editor did not take it back').toBe(false);
+                expect(await field.inputValue(), 'the native value is unchanged by the focus moves').toBe(written);
+            } finally {
+                archive('jsxgraph-board-and-editor', heard);
+            }
+        });
+
     test('the core flow is recorded for the person signing it off', async({page, nvda}) => {
         await listen(page, nvda);
 

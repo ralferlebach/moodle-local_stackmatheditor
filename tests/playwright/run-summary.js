@@ -89,7 +89,8 @@ function summarise(opts) {
     const problems = [];
     const failures = [];
     const profile = profiles.current(env);
-    out.push(`## ${opts.title || 'Playwright'} run (profile ${profile})`, '', `Site: \`${env.SME_BASE_URL || 'not set'}\``, '');
+    const part = profiles.shard(profile, env);
+    out.push(`## ${opts.title || 'Playwright'} run (profile ${profile}${part ? `, part ${part.index} of ${part.total}` : ''})`, '', `Site: \`${env.SME_BASE_URL || 'not set'}\``, '');
 
     if (opts.stale) {
         out.push(`The result file is not this run's: ${opts.stale}.`, '');
@@ -110,7 +111,9 @@ function summarise(opts) {
         // Every spec file of the profile has to contribute tests, and every test the manifest
         // lists for it has to be in the report - a test dropped inside a spec is as visible as a
         // spec that collected nothing. A test the manifest does not know fails too.
-        const expectedfiles = profiles.specs(profile);
+        // A part of a sharded profile (SME_SHARD) is checked against its own specs; the union job
+        // checks both parts' reports together against the whole profile (--merge).
+        const expectedfiles = profiles.runSpecs(env);
         expectedfiles.forEach((file) => {
             if (!all.some((spec) => (spec.file || '').replace(/\\/g, '/') === file && (spec.tests || []).length)) {
                 problems.push(`${file} collected no test`);
@@ -222,9 +225,70 @@ function staleness(file, env) {
     return written < started ? `written at ${written}, before this run started at ${started}` : null;
 }
 
-module.exports = {summarise, staleness};
+/**
+ * One report from the reports of the parts of a sharded profile (--merge): their suites, errors
+ * and totals together, and every test that more than one part ran.
+ *
+ * @param {Array<?Object>} reports Parsed reports, null for a part without a readable report.
+ * @returns {{report: Object, twice: string[]}} The union and the keys found in two or more parts.
+ */
+function mergeReports(reports) {
+    const report = {suites: [], errors: [], stats: {expected: 0, unexpected: 0, flaky: 0, skipped: 0}};
+    const owner = new Map();
+    const twice = [];
+    reports.forEach((part, index) => {
+        if (!part) {
+            return;
+        }
+        report.suites = report.suites.concat(part.suites || []);
+        report.errors = report.errors.concat(part.errors || []);
+        Object.keys(report.stats).forEach((key) => {
+            report.stats[key] += Number((part.stats || {})[key] || 0);
+        });
+        profiles.testsOf(part).forEach((tests, key) => {
+            if (owner.has(key) && owner.get(key) !== index && !twice.includes(key)) {
+                twice.push(key);
+            }
+            owner.set(key, index);
+        });
+    });
+    return {report, twice};
+}
 
-if (require.main === module) {
+module.exports = {summarise, staleness, mergeReports};
+
+if (require.main === module && process.argv[2] === '--merge') {
+    // node run-summary.js --merge <title> <part 1 report> <part 2 report> ...: the parts of a
+    // sharded profile together against the whole profile (SME_SHARD must not be set).
+    const files = process.argv.slice(4);
+    const env = Object.assign({}, process.env);
+    delete env.SME_SHARD;
+    const problems = [];
+    const reports = files.map((file, index) => {
+        try {
+            return JSON.parse(fs.readFileSync(file, 'utf8'));
+        } catch (e) {
+            problems.push(`part ${index + 1}: no readable report (${file}: ${e.message})`);
+            return null;
+        }
+    });
+    const merged = mergeReports(reports);
+    const result = summarise({
+        report: files.length ? merged.report : null,
+        env,
+        title: process.argv[3],
+        manifest: profiles.manifest(),
+    });
+    merged.twice.forEach((key) => problems.push(`ran in two parts: ${key}`));
+    const all = problems.concat(result.problems);
+    result.out.push(`### Parts: ${files.length} report(s)`, '');
+    problems.forEach((problem) => result.out.push(`* ${problem}`));
+    process.stdout.write(result.out.join('\n') + '\n');
+    if (all.length || result.failures.length) {
+        process.stderr.write(`Run summary (union): ${all.concat(result.failures).join('; ')}\n`);
+        process.exitCode = 1;
+    }
+} else if (require.main === module) {
     const results = process.env.SME_RESULTS_FILE || path.join(__dirname, 'test-results', 'results.json');
     let report = null;
     let broken = null;

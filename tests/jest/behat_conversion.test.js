@@ -117,20 +117,20 @@ describe('Behat: Pi notation (#31)', () => {
 
 describe('Behat: pm / ± expansion (#30)', () => {
     test('Prefix pm produces two nounor alternatives with unary plus stripped', () => {
-        expect(stackInput('x=\\pm 2')).toBe('(x=2) nounor (x=-2)');
+        expect(stackInput('x=\\pm 2')).toBe('(x=2)nounor(x=-2)');
         expect(stackInput('x=\\pm 2')).not.toContain('x=+2');
     });
 
     test('Infix pm retains both plus and minus signs', () => {
-        expect(stackInput('a\\pm b')).toBe('(a+b) nounor (a-b)');
+        expect(stackInput('a\\pm b')).toBe('(a+b)nounor(a-b)');
     });
 
     test('Coupled pm and mp give exactly two alternatives', () => {
-        expect(stackInput('x=a\\pm b\\mp c')).toBe('(x=a+b-c) nounor (x=a-b+c)');
+        expect(stackInput('x=a\\pm b\\mp c')).toBe('(x=a+b-c)nounor(x=a-b+c)');
     });
 
     test('Minus-plus is the mirror image of plus-minus, without a unary plus (#49)', () => {
-        expect(stackInput('x=\\mp 2')).toBe('(x=-2) nounor (x=2)');
+        expect(stackInput('x=\\mp 2')).toBe('(x=-2)nounor(x=2)');
         expect(stackInput('x=\\mp 2')).not.toContain('+');
     });
 
