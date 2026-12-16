@@ -8,6 +8,60 @@ Version numbers follow `version.php`: the release name (`1.4.0`) and the build
 (`YYYYMMDDNN`).
 
 
+1.4.0 (2026121506) - stable
+----------------------------
+
+Build 2026121506 is the round after the re-audit of build 2026121505 (16 December 2026, open:
+#71, #96, #103, #106, #132, and the new #135 and #136). It contains build 2026121505 (below). No
+database change; new language strings (version bump).
+
+### Input modes chosen by the author (#135, #136)
+
+* The configuration page of a question offers, per STACK input that allows it, "How the editor
+  treats this input" (`_inputModes` in the question's configuration). Off unless chosen; only
+  what the input allows (`stack_inputs::get_input_contracts()`); the runtime gets a mode only where
+  the question version shown in the attempt still allows it (`editor_injector::build_slot_input_modes()`,
+  `slotInputModes`, the same question usage rule as #126). Author contract: `docs/INPUT-MODES.md`.
+* #135 "Equation systems in lines" (textarea): a line of equations in their own brackets joined
+  by `and`/`nounand` - as STACK shows the author's nounand - is one state: one row with a brace and a
+  sub-row per equation, written back as one line `(e1)nounand(e2)`. Every other line stays one row
+  (`x>0 and x<3`, `x= and y=2`, `(x==1) and (y=2)`, `or`, parts without their own brackets);
+  nothing is written at load; "+" copies the whole state; an unfinished nounand state keeps its rows
+  after reload. `textarea_fields.splitTopLevelAnd()` keeps nounand alone for equiv.
+* #136 "Start of a calculation" (algebraic, syntax hint shown as value, ending with "="): the
+  student completes it; STACK gets "first member = result"; the unchanged start is sent as no answer
+  (allowempty: STACK's empty answer; otherwise blank); after a reload the whole calculation is shown
+  again, rebuilt from the template; anything else - a changed start, a further "=", "==", another
+  relation - is sent as typed. No global chain collapse: without the mode, and with the editor off,
+  nothing changes. New module `amd/src/chain_template.js`; the same rules in
+  `stack_inputs::chain_first_member()`.
+* Tests: `tests/jest/input_modes_135_136.test.js` (rules, every counter-example of the re-audit,
+  lifecycle), `tests/unit/input_modes_135_136_test.php`, `tests/unit/input_modes_135_136_cas_test.php`
+  (STACK and Maxima, fixtures `stack_systems_135.xml` and `stack_chain_136.xml`, their own PRTs),
+  `tests/playwright/input-modes.spec.js` (typing, Check, reload, grade, editor-off controls).
+
+### Coverage (#132, CI findings of Dev CI 49796200257)
+
+* PHP: the collector measured nothing in CI - `moodle-plugin-ci`, which starts PHPUnit as a child,
+  loaded it too and wrote its own empty data over PHPUnit's when it ended. It now measures only the
+  PHPUnit process, keeps the plugin's files only, records the process and never replaces existing
+  data; the report refuses data of another process and a run of none of the plugin's files.
+  Regression in `coverage_report_test.sh` (collector under a wrapper process; 46 cases).
+* Jest: `freetext_tiny_108.test.js` "SME switched off for the slot" failed in CI (an editor in the
+  switched-off slot). Cause: the page observer that `init()` started in the preceding test kept that
+  test's context and attached the formatted editor 50 ms after each later page change - on a slow
+  runner before the next test's check. The test of the message no longer starts the observer, and
+  the switched-off test waits past the observer's 50 ms, so a left-over observer fails every time.
+* MathQuill fork changes measured: `tools/mathquill_fork_lines.py` (946 lines of the shipped bundle
+  changed by the fork against its upstream base), `SME_MQ_COVERAGE=1` in the same Jest run,
+  `tests/jest/mathquill_fork_coverage.js`; in CI checked with the plugin's JavaScript as one scope
+  (85/85/80).
+* New tests for critical paths of the report: the student switch inherited from the quiz (positive
+  and negative), absent form fields keep the stored value, get_config's return contract and refusal,
+  the scope of a save, a restore without configuration rows (`critical_paths_132_test.php`).
+* The quick tunnel of the NVDA workflow asks a second public resolver and prints both answers for a
+  name that never resolved (run 49796468128: four tunnels whose names 1.1.1.1 did not know).
+
 1.4.0 (2026121505) - stable
 ----------------------------
 

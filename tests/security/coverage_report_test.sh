@@ -109,7 +109,9 @@ files = {
 if unrun:
     files[plugin + '/classes/unrun.php'] = {'lines': {'5': 1}, 'functions': {'x\\unrun->g': {
         '0': {'line_start': 5, 'line_end': 5, 'hit': 1, 'out': [1, 2], 'out_hit': [1, 1]}}}}
-json.dump({'tool': 'xdebug test', 'php': '8', 'plugin': plugin, 'files': files}, open(out, 'w'))
+json.dump({'tool': 'xdebug test', 'php': '8', 'plugin': plugin,
+           'process': {'script': '/srv/moodle/vendor/bin/phpunit', 'pid': 1, 'phpunit': '9.6'},
+           'files': files}, open(out, 'w'))
 PY
 }
 tool="$p/tools/coverage_report.php"
@@ -145,6 +147,12 @@ echo '{"files": {}}' > "$tmp/incomplete.json"
 expect 2 "raw data without its plugin and tool" php "$tool" "$tmp/incomplete.json"
 raw "$tmp/foreign.json" 1 1 "/srv/moodle/local/otherplugin"
 expect 2 "raw data of another plugin" php "$tool" "$tmp/foreign.json"
+python3 -I -c "import json,sys; d=json.load(open(sys.argv[1])); d['process']['script']='/ci/bin/moodle-plugin-ci'; json.dump(d,open(sys.argv[2],'w'))" "$tmp/all.json" "$tmp/wrapper.json"
+expect 2 "raw data of another process than PHPUnit (a wrapper)" php "$tool" "$tmp/wrapper.json"
+python3 -I -c "import json,sys; d=json.load(open(sys.argv[1])); del d['process']; json.dump(d,open(sys.argv[2],'w'))" "$tmp/all.json" "$tmp/noprocess.json"
+expect 2 "raw data that names no process" php "$tool" "$tmp/noprocess.json"
+python3 -I -c "import json,sys; d=json.load(open(sys.argv[1])); d['files']={}; json.dump(d,open(sys.argv[2],'w'))" "$tmp/all.json" "$tmp/norun.json"
+expect 2 "a PHPUnit process that ran none of the plugin's files (Dev CI 49796200257)" php "$tool" "$tmp/norun.json"
 expect 2 "an unknown option" php "$tool" "$tmp/all.json" --min-statements=85
 expect 2 "a threshold that is no number" php "$tool" "$tmp/all.json" --min-lines=high
 
@@ -160,6 +168,53 @@ cp "$p/tests/coverage.php" "$tmp/coverage.php.bak"
 sed -i "s/'run.php'/'run.php', 'gone.php'/" "$p/tests/coverage.php"
 expect 2 "a scope file that does not exist" php "$tool" "$tmp/all.json"
 cp "$tmp/coverage.php.bak" "$p/tests/coverage.php"
+
+# The collector itself (#132 D01, Dev CI 49796200257): its file in PHP's configuration, a wrapper
+# process (as moodle-plugin-ci) starts PHPUnit as a child with the same environment and ends after
+# it. Only the child (vendor/bin/phpunit) writes; the wrapper must not replace its data; a second
+# PHPUnit process with the same target does not either and ends with exit status 1.
+site="$tmp/site"
+mkdir -p "$site/local" "$site/vendor/bin" "$tmp/ini"
+cp -r "$p" "$site/local/stackmatheditor"
+cp "$root/tools/coverage_collect.php" "$site/local/stackmatheditor/tools/"
+printf 'zend_extension=xdebug.so\nxdebug.mode=coverage\nauto_prepend_file=%s\n' \
+    "$site/local/stackmatheditor/tools/coverage_collect.php" > "$tmp/ini/php.ini"
+cat > "$site/vendor/bin/phpunit" <<'PHP'
+<?php
+require __DIR__ . '/../../local/stackmatheditor/classes/a.php';
+\x\a::f(2);
+\x\a::f(0);
+PHP
+cat > "$site/wrapper.php" <<'PHP'
+<?php
+// Includes a file of the plugin itself, then runs PHPUnit as its child and ends after it.
+require __DIR__ . '/local/stackmatheditor/run.php';
+passthru(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/vendor/bin/phpunit'), $rc);
+usleep(200000);
+exit($rc);
+PHP
+collect() { PHPRC="$tmp/ini/php.ini" PHP_INI_SCAN_DIR= SME_COVERAGE_RAW="$tmp/collected.json" php "$@"; }
+expect 0 "collector: a wrapper with PHPUnit as its child" collect "$site/wrapper.php"
+expect 0 "collector: the child's data, not the wrapper's" php "$site/local/stackmatheditor/tools/coverage_report.php" \
+    "$tmp/collected.json" --json="$tmp/summary.json"
+check "collector: PHPUnit's script, classes/a.php run, run.php (wrapper only) not" \
+    "s['process']['script'].endswith('/vendor/bin/phpunit') and s['files']['classes/a.php']['run'] and s['files']['classes/a.php']['branches'] == [2, 2] and not s['files']['run.php']['run']"
+cp "$tmp/collected.json" "$tmp/collected.before"
+expect 1 "collector: a second PHPUnit process does not replace the data" collect "$site/vendor/bin/phpunit"
+if cmp -s "$tmp/collected.json" "$tmp/collected.before"; then
+    pass=$((pass + 1)); echo "ok    collector: the first process's data unchanged"
+else
+    fail=$((fail + 1)); echo "FAIL  collector: the first process's data unchanged"
+fi
+rm -f "$tmp/collected.json"
+php -r 'file_put_contents($argv[1], str_replace("passthru(", "if (false) passthru(", file_get_contents($argv[1])));' "$site/wrapper.php"
+expect 0 "collector: a wrapper without PHPUnit child" collect "$site/wrapper.php"
+if [ ! -e "$tmp/collected.json" ]; then
+    pass=$((pass + 1)); echo "ok    collector: no data from a process that is not PHPUnit"
+else
+    fail=$((fail + 1)); echo "FAIL  collector: no data from a process that is not PHPUnit"
+fi
+expect 2 "report: no data of the PHPUnit run" php "$tool" "$tmp/collected.json"
 
 # Before the upload (check-upload): the flag's own format, plugin paths, the published commit.
 sha=0123456789abcdef0123456789abcdef01234567

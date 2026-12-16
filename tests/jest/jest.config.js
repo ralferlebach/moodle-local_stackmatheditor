@@ -24,8 +24,15 @@
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+// SME_MQ_COVERAGE=1 (#132 AK01): the same run also instruments the shipped MathQuill bundle
+// (mq_coverage_setup.js) into a counter of its own, written to coverage-mathquill/raw/;
+// mathquill_fork_coverage.js reports the fork's changes from it. The plugin's report, minimum and
+// lcov are not affected.
+const fork = process.env.SME_MQ_COVERAGE === '1';
+
 module.exports = {
     rootDir: __dirname,
+    setupFilesAfterEnv: fork ? ['<rootDir>/mq_coverage_setup.js'] : [],
     testEnvironment: 'node',
     testMatch: ['<rootDir>/**/*.test.js'],
     testPathIgnorePatterns: ['/node_modules/'],

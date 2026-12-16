@@ -187,6 +187,7 @@ $string['btn_vector_popup'] = 'Vector: choose the dimension and orientation';
 $string['btn_xi'] = 'Xi (ξ)';
 $string['btn_zeta'] = 'Zeta (ζ)';
 $string['cannotresolveqbeid'] = 'The question bank entry could not be resolved.';
+$string['chain_hint'] = 'Write the result after the last "=". Only the first member and your result are sent; the unchanged start counts as no answer.';
 $string['config_saved'] = 'Toolbar configuration saved.';
 $string['configure'] = 'Configure MathQuill toolbar';
 $string['configure_adaptivequiz'] = 'MathQuill default settings for this adaptive quiz';
@@ -306,12 +307,23 @@ $string['implicitmode_explicit_single'] = 'insert explicit multiplication, assum
 $string['implicitmode_space_multi'] = 'separate by spaces, assume multi-character variables (2ab → 2 ab)';
 $string['implicitmode_space_single'] = 'separate by spaces, assume single-character variables (2ab → 2 a b)';
 $string['implicitmode_stack'] = 'leave untouched, let STACK handle it ("star options")';
+$string['inputmode'] = 'How the editor treats this input';
+$string['inputmode_chain'] = 'Start of a calculation: the student completes "{$a}"; STACK gets the first member = the result, the unchanged start counts as no answer';
+$string['inputmode_help'] = 'Off unless you choose a mode for this input.
+
+* **Equation systems in lines** (textarea inputs): a line whose parts are equations in brackets joined by "and" or "nounand", such as "(x+y=3) and (x-y=1)", is one state of an equation system. It is shown as one numbered row with a brace and one sub-row per equation, and written back as one line "(x+y=3)nounand(x-y=1)" - one entry of STACK\'s list. Every other line stays one row as it is, including a logical "and" of other relations such as "x>0 and x<3". Use this when the model answer and the syntax hint of the input hold such systems (one list entry per state).
+* **Start of a calculation** (algebraic inputs whose syntax hint is shown as the value): the syntax hint is the start of a calculation that ends with "=", such as "w = matrix([4],[2]) - matrix([2],[1]) =". The student writes the result behind it and sees the whole calculation. STACK gets the first member and the result, "w = matrix([2],[1])"; your PRT grades that as usual. If the start is submitted unchanged, STACK gets an empty answer (with STACK\'s "allow empty" option it is graded as empty, otherwise STACK asks for an answer). Anything else the student writes - a changed start, a further "=", another relation - goes to STACK as typed and is validated there.
+
+Without JavaScript, or with the editor switched off, the input is the plain STACK input.';
+$string['inputmode_none'] = 'Normal (no special treatment)';
+$string['inputmode_systems'] = 'Equation systems in lines: (e1) and (e2) as one state, written as (e1)nounand(e2)';
 $string['insertstars_unknown'] = 'Unknown STACK setting (value {$a})';
 $string['integral_integrand_missing'] = 'Incomplete integral: the integrand is missing.';
 $string['integral_limit_missing'] = 'Incomplete integral: enter both limits or none.';
 $string['integral_variable_composite'] = 'Integration with respect to a composite quantity (d f(x)) is not supported. Use a single variable such as dx or dt.';
 $string['integral_variable_missing'] = 'Incomplete integral: the integration variable (dx) is missing.';
 $string['lines_hint_equiv'] = 'Each row is one step of the reasoning. Rows joined by a brace form one equation system of that step.';
+$string['lines_hint_systems'] = 'Each row is one entry of the answer list. A row with a brace is one state of an equation system: one equation per sub-row.';
 $string['lines_hint_textarea'] = 'Each row is one entry of the answer list (one equation per row). A logical "and" goes inside a row.';
 $string['matrix_cell_empty'] = 'Incomplete matrix: every cell needs a value before the answer can be used.';
 $string['nested_structure_unparsed'] = 'This expression is nested too deeply to be converted. Please simplify it.';

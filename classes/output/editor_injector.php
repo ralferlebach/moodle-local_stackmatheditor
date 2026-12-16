@@ -88,6 +88,8 @@ class editor_injector {
         // STACK's index semantics of every input on the page, read from the shown question versions (#126).
         $rendered = self::resolve_rendered_questions($cmid);
         $slotsubscripts = self::build_slot_subscripts($rendered['slots']);
+        // The author's input modes (#135, #136), checked against the shown question versions.
+        $slotinputmodes = self::build_slot_input_modes($slotconfigs, $rendered['slots']);
 
         $instancevarmode = config_manager::get_instance_variable_mode();
 
@@ -130,6 +132,9 @@ class editor_injector {
             // The question usage the map belongs to: a field of another usage (a fragment a
             // consumer swapped in) has no known index rule there and is treated as "off" (#126).
             'subscriptsUsage'  => $rendered['usage'],
+            // Slot => input name => {mode: 'systems'} or {mode: 'chain', template: STACK's syntax
+            // hint} (#135, #136). An input that is not listed keeps its normal behaviour.
+            'slotInputModes'   => !empty($slotinputmodes) ? $slotinputmodes : new \stdClass(),
             'freetextEditor'   => $freetextdefault,
             // Options for the formatted free-text editor, or null where TinyMCE cannot serve it.
             'freetextTiny'     => self::resolve_freetext_tiny($freetextdefault, $slotfreetext),
@@ -425,6 +430,48 @@ class editor_injector {
                 if ($input['consolidate']) {
                     $result[(int) $slot][$name] = ['c' => 1, 's' => $input['insertstars']];
                 }
+            }
+        }
+        return $result;
+    }
+
+    /**
+     * The input modes the author chose, per slot and input (#135, #136).
+     *
+     * A mode counts only where the question version shown in the slot still allows it: a textarea
+     * for "systems", an algebraic input whose syntax hint is shown as its value and is the start of
+     * a calculation for "chain" - the template is that syntax hint, read from the same version.
+     * Anything else keeps the input's normal behaviour.
+     *
+     * @param mixed[] $slotconfigs Slot => effective config.
+     * @param int[] $slotquestions Slot => question id.
+     * @return array<mixed> Slot => input name => mode (and template).
+     */
+    public static function build_slot_input_modes(array $slotconfigs, array $slotquestions): array {
+        $wanted = [];
+        foreach ($slotconfigs as $slot => $cfg) {
+            $modes = definitions::clean_input_modes(is_array($cfg) ? ($cfg['_inputModes'] ?? null) : null);
+            if ($modes && isset($slotquestions[$slot])) {
+                $wanted[(int) $slot] = $modes;
+            }
+        }
+        if (!$wanted) {
+            return [];
+        }
+        $contracts = stack_inputs::get_input_contracts(array_values(array_intersect_key($slotquestions, $wanted)));
+        $result = [];
+        foreach ($wanted as $slot => $modes) {
+            $questionid = (int) $slotquestions[$slot];
+            foreach ($modes as $name => $mode) {
+                $contract = $contracts[$questionid][$name] ?? null;
+                if ($contract === null || !in_array($mode, $contract['modes'], true)) {
+                    continue;
+                }
+                $entry = ['mode' => $mode];
+                if ($mode === definitions::INPUT_MODE_CHAIN) {
+                    $entry['template'] = (string) $contract['template'];
+                }
+                $result[$slot][$name] = $entry;
             }
         }
         return $result;

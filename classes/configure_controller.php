@@ -309,6 +309,10 @@ class configure_controller {
             }
         }
 
+        // The input modes of this question (#135, #136): what its inputs allow, what is stored.
+        $contracts = $quizmode ? [] : (stack_inputs::get_input_contracts([$questionid])[$questionid] ?? []);
+        $inputmodes = definitions::clean_input_modes($own['_inputModes'] ?? null);
+
         $formdata = [
             'maxdimension'       => $own['_maxStructuredDimension'] ?? '',
             'freetexteditor'     => definitions::clean_freetext_editor($own['_freetextEditor'] ?? null) ?? '',
@@ -316,6 +320,9 @@ class configure_controller {
             'enabled'            => (int) $currentenabled,
             'allowstudenttoggle' => (int) $currentstudenttoggle,
         ];
+        foreach (array_keys($contracts) as $name) {
+            $formdata['inputmode_' . $name] = $inputmodes[$name] ?? '';
+        }
         $mform->set_data($formdata);
 
         // Process form.
@@ -357,6 +364,26 @@ class configure_controller {
                 unset($elements['_freetextEditor']);
             } else {
                 $elements['_freetextEditor'] = $freetexteditor;
+            }
+
+            // Input modes (#135, #136): only what an input of this question allows, only where chosen.
+            // On the quiz level there are none; a stored mode of an input the question no longer
+            // has, or no longer allows, is dropped with the next save of the question.
+            if (!$quizmode) {
+                $chosen = [];
+                foreach ($contracts as $name => $contract) {
+                    $field = 'inputmode_' . $name;
+                    $value = property_exists($data, $field) ? (string) $data->$field : ($inputmodes[$name] ?? '');
+                    if (in_array($value, $contract['modes'], true)) {
+                        $chosen[$name] = $value;
+                    }
+                }
+                $chosen = definitions::clean_input_modes($chosen);
+                if ($chosen) {
+                    $elements['_inputModes'] = $chosen;
+                } else {
+                    unset($elements['_inputModes']);
+                }
             }
 
             // Store activation only when it differs from inheritance; otherwise saving unrelated settings

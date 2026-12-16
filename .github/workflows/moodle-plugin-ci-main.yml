@@ -333,7 +333,18 @@ jobs:
       # over every source in amd/src (jest.config.js coverageThreshold).
       - name: Jest tests with coverage
         working-directory: tests/jest
+        # The same run also counts the shipped MathQuill bundle, apart from the plugin's figures
+        # (#132 AK01, tests/jest/mq_coverage_setup.js).
+        env:
+          SME_MQ_COVERAGE: '1'
         run: npm run coverage
+      # #132 AK01: the lines the MathQuill fork changed (tests/jest/mathquill_fork_changes.json),
+      # reported on their own and checked with the plugin's JavaScript as one scope, 85/85/80.
+      - name: MathQuill fork changes in the JavaScript scope
+        working-directory: tests/jest
+        run: >-
+          node mathquill_fork_coverage.js coverage-mathquill/raw --plugin-summary=coverage/coverage-summary.json
+          --json=coverage/mathquill-fork.json --min-statements=85 --min-lines=85 --min-branches=80
       # The commit the report was made on, checked before the upload (#132 D01).
       - name: Record the commit of the JavaScript coverage report
         working-directory: tests/jest
@@ -346,6 +357,7 @@ jobs:
             tests/jest/coverage/lcov.info
             tests/jest/coverage/coverage-summary.json
             tests/jest/coverage/commit.txt
+            tests/jest/coverage/mathquill-fork.json
           retention-days: 7
           if-no-files-found: error
 

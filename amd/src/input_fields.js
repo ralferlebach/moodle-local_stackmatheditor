@@ -35,7 +35,8 @@ define([
     'local_stackmatheditor/a11y',
     'local_stackmatheditor/editor_toggle',
     'local_stackmatheditor/subscripts',
-    'local_stackmatheditor/text_commit'
+    'local_stackmatheditor/text_commit',
+    'local_stackmatheditor/chain_template'
 ], function(
     $,
     tex2max,
@@ -47,7 +48,8 @@ define([
     A11y,
     Toggle,
     Subscripts,
-    TextCommit
+    TextCommit,
+    ChainTemplate
 ) {
     'use strict';
 
@@ -150,9 +152,10 @@ define([
      * @param {Object} convOpts Conversion options.
      * @param {Function} dbg Debug logger.
      * @param {boolean} [silent] Write without raising events (right before a submit).
+     * @param {Function} [finish] Turns the editor's Maxima into the input's value (#136).
      * @returns {string} The Maxima string that was written.
      */
-    function syncToInput(mqField, $input, convOpts, dbg, silent) {
+    function syncToInput(mqField, $input, convOpts, dbg, silent, finish) {
         var latex = mqField.latex();
         var maxima = '';
         var result;
@@ -164,6 +167,9 @@ define([
                 LocalValidation.show(mqField.el(), result.problems.concat(result.notices || []));
             } catch (e) {
                 maxima = latex;
+            }
+            if (finish) {
+                maxima = finish(maxima);
             }
         } else {
             LocalValidation.show(mqField.el(), []);
@@ -780,6 +786,64 @@ define([
     var subscriptHints = 0;
 
     /**
+     * The start of a calculation the author gives for one input (#136), or null.
+     *
+     * @param {Object} ctx Shared context.
+     * @param {string} slot Slot number as a string.
+     * @param {string} name Field name.
+     * @returns {?Object} ChainTemplate.parse() result, or null.
+     */
+    function chainOf(ctx, slot, name) {
+        var mode = inputModeOf(ctx, slot, name);
+        return mode && mode.mode === 'chain' ? ChainTemplate.parse(mode.template) : null;
+    }
+
+    /**
+     * Mark an editor with a template and tell the student how it is completed (#136).
+     *
+     * @param {jQuery} $container Editor container.
+     * @param {Object} ctx Shared context (strings).
+     * @param {?Object} chain The template, or null (then nothing happens).
+     */
+    function explainChain($container, ctx, chain) {
+        var text = ((ctx.defs && ctx.defs.strings) || {}).chain_hint || '';
+        var id;
+        if (!chain) {
+            return;
+        }
+        $container.attr('data-sme-chain', '1');
+        if (!text) {
+            return;
+        }
+        id = 'sme-chain-hint-' + (++subscriptHints);
+        $container.append($('<span>').addClass('sme-chain-hint small text-muted d-block').attr('id', id).text(text));
+        var described = ($container.attr('aria-describedby') || '').trim();
+        $container.attr('aria-describedby', (described ? described + ' ' : '') + id);
+    }
+
+    /**
+     * The author's mode for one input (#135, #136), or null.
+     *
+     * The map is the server's, for the question usage of the page (ctx.subscriptsUsage, #126).
+     *
+     * @param {Object} ctx Shared context.
+     * @param {string} slot Slot number as a string.
+     * @param {string} name Field name ("q5:1_ans1").
+     * @returns {?Object} {mode, template?} from slotInputModes, or null.
+     */
+    function inputModeOf(ctx, slot, name) {
+        var modes = (ctx.slotInputModes || {})[slot] || {};
+        var input = (/_([A-Za-z][A-Za-z0-9_]*)$/.exec(name) || [])[1];
+        var usage = (/^q(\d+):/.exec(name) || [])[1];
+        if (ctx.subscriptsUsage && usage && String(ctx.subscriptsUsage) !== usage) {
+            // A question of another usage (a fragment swapped in): its slot is not the one the map
+            // was read for.
+            return null;
+        }
+        return (input && Object.prototype.hasOwnProperty.call(modes, input)) ? modes[input] : null;
+    }
+
+    /**
      * Is the editor enabled for this slot?
      *
      * The slot map is the per-question answer; where it says nothing - an adaptive quiz has no
@@ -1162,7 +1226,7 @@ define([
                     try {
                         lastwritten = syncToInput(
                             mqField, $input,
-                            convOpts, ctx.dbg);
+                            convOpts, ctx.dbg, false, chainValue);
                     } finally {
                         syncingToInput = false;
                     }
@@ -1181,6 +1245,59 @@ define([
         // student changes the editor, the input already holds the answer - possibly written
         // differently from the editor's own serialisation - and nothing may write over it (#100).
         var shownLatex = '';
+
+        // The start of a calculation the author gives for this input (#136), or null.
+        var chain = chainOf(ctx, slot, name);
+        var chainMaxima = null;
+        explainChain($container, ctx, chain);
+
+        /**
+         * The editor's own Maxima of the template: the template drawn in a MathQuill field of its
+         * own and converted back like the student's content, so both are spelled alike.
+         *
+         * @returns {string} Maxima, or '' when the template cannot be drawn.
+         */
+        function templateMaxima() {
+            var probe;
+            var subs;
+            if (chainMaxima === null) {
+                chainMaxima = '';
+                try {
+                    subs = mqField.smeSubscripts || {};
+                    probe = ctx.MQ.MathField(document.createElement('span'));
+                    probe.latex(max2tex.convert(chain.text, {
+                        defs: ctx.defs,
+                        variableMode: varMode,
+                        consolidateSubscripts: !!subs.active,
+                        subscriptExclude: subs.exclude
+                    }));
+                    chainMaxima = tex2max.analyse(probe.latex(), convOpts).maxima || '';
+                } catch (e) {
+                    ctx.dbg('Chain template not drawable: ' + e.message);
+                }
+            }
+            return chainMaxima;
+        }
+
+        /**
+         * The input's value from the editor's Maxima (#136); unchanged without a template.
+         *
+         * @param {string} maxima The editor's Maxima.
+         * @returns {string} The value.
+         */
+        function chainValue(maxima) {
+            return chain ? ChainTemplate.toInput(maxima, chain, templateMaxima()) : maxima;
+        }
+
+        /**
+         * Show a value of the input in the editor - with a template, a stored "first = result" as the
+         * whole calculation again (#136).
+         *
+         * @param {string} value The input's value.
+         */
+        function prefillShown(value) {
+            prefill(mqField, chain ? ChainTemplate.toEditor(value, chain) : value, ctx.defs, varMode, ctx.dbg);
+        }
 
         /**
          * Remember the editor's content as the one read from the input.
@@ -1213,9 +1330,22 @@ define([
             }
             syncingToInput = true;
             try {
-                lastwritten = syncToInput(mqField, $input, convOpts, ctx.dbg, true);
+                lastwritten = syncToInput(mqField, $input, convOpts, ctx.dbg, true, chainValue);
             } finally {
                 syncingToInput = false;
+            }
+        }
+
+        /**
+         * Before a submit: the editor's state, and the template the student left as it was is no
+         * answer (#136). Only while the editor is shown - with it switched off the student
+         * submits the input as STACK shows it, and STACK validates that (#100).
+         */
+        function flushForSubmit() {
+            writeEditorState();
+            if (chain && !editorHidden() && !prefilling && ChainTemplate.isTemplate($input.val(), chain)) {
+                $input.val('');
+                lastwritten = '';
             }
         }
 
@@ -1260,7 +1390,7 @@ define([
             adopting = true;
             try {
                 if (current && current.trim()) {
-                    prefill(mqField, current, ctx.defs, varMode, ctx.dbg);
+                    prefillShown(current);
                 } else {
                     mqField.latex('');
                 }
@@ -1305,7 +1435,7 @@ define([
             adopting = true;
             try {
                 if (value && value.trim()) {
-                    prefill(mqField, value, ctx.defs, varMode, ctx.dbg);
+                    prefillShown(value);
                 } else {
                     mqField.latex('');
                 }
@@ -1359,7 +1489,7 @@ define([
                 lastwritten = current;
                 prefilling = true;
                 if (current && current.trim()) {
-                    prefill(mqField, current, ctx.defs, varMode, ctx.dbg);
+                    prefillShown(current);
                 } else {
                     mqField.latex('');
                 }
@@ -1378,7 +1508,7 @@ define([
         // while it is off (#100).
         // A typed integral sign starts the integral template where the toolbar offers it (#106).
         toolbar.bindTypedStructures(mqField, $tb);
-        Bridge.register(writeEditorState, $input[0]);
+        Bridge.register(flushForSubmit, $input[0]);
         Bridge.guardStaleValidation($input[0]);
 
         // Typeset toolbar (delayed for MathJax).
@@ -1421,8 +1551,7 @@ define([
                 // The value now, not the one at creation: a late external write wins.
                 var raw = currentValue($input[0]);
                 // Write the pre-filled LaTeX into the MathQuill field.
-                prefill(mqField, raw,
-                    ctx.defs, varMode, ctx.dbg);
+                prefillShown(raw);
                 markShown();
                 if ($input.val() !== raw) {
                     $input.val(raw);
@@ -1448,8 +1577,7 @@ define([
                     if (now && now.trim() && !mqField.latex().trim()) {
                         ctx.dbg('Pre-fill retry for: ' + now);
                         prefilling = true;
-                        prefill(mqField, now,
-                            ctx.defs, varMode, ctx.dbg);
+                        prefillShown(now);
                         markShown();
                         // Only undo what MathQuill's own edit events may have written meanwhile;
                         // the input keeps the value it held a moment ago.

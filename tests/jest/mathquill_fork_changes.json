@@ -1,0 +1,98 @@
+{
+ "what": "Lines of thirdparty/mathquill/mathquill.js that the fork changed or added (1-based, inclusive)",
+ "upstream": "mathquill/mathquill bb9974ab, built with the fork build (npm ci && make)",
+ "fork": "ralferlebach/mathquill f7a7ddceb62eaf22ef75b3a8dac054823caf27c4 (0.10.1-sme.9)",
+ "upstreamsha256": "fd2bafe820de3fefaf811d12c4e64b89404d84194cd0279700da6bd78a2d8fc3",
+ "bundlesha256": "f17375449245ac63e6d369d4c510edc98469095decce1d82af1191a549143e55",
+ "lines": 946,
+ "ranges": [
+  [
+   2537,
+   2596
+  ],
+  [
+   3053,
+   3072
+  ],
+  [
+   3126,
+   3130
+  ],
+  [
+   3141,
+   3142
+  ],
+  [
+   3245,
+   3246
+  ],
+  [
+   3276,
+   3283
+  ],
+  [
+   3299,
+   3300
+  ],
+  [
+   3351,
+   3398
+  ],
+  [
+   3438,
+   3440
+  ],
+  [
+   3473,
+   3475
+  ],
+  [
+   5866,
+   5876
+  ],
+  [
+   5885,
+   5886
+  ],
+  [
+   7577,
+   7581
+  ],
+  [
+   7585,
+   7586
+  ],
+  [
+   7588,
+   7589
+  ],
+  [
+   7851,
+   7852
+  ],
+  [
+   7854,
+   7854
+  ],
+  [
+   9650,
+   9751
+  ],
+  [
+   10220,
+   10221
+  ],
+  [
+   10224,
+   10224
+  ],
+  [
+   10227,
+   10227
+  ],
+  [
+   10367,
+   11028
+  ]
+ ]
+}

@@ -30,6 +30,14 @@
  * PHPUnit's --path-coverage ran out of memory on this plugin). Nothing is kept per test.
  * tools/coverage_report.php turns the data into the report, the figures and the checks.
  *
+ * Only the PHPUnit process is measured: the script PHP runs is named phpunit (vendor/bin/phpunit).
+ * Any other process that loads the file with the same environment does nothing - in CI the file is
+ * in PHP's configuration, so moodle-plugin-ci, which starts PHPUnit as a child process and ends
+ * after it, loads it too; it used to write its own data, without the plugin's files, over the
+ * child's (Dev CI 49796200257: all 30 files "not run"). The data names the process it measured,
+ * and an existing file is never replaced: a second PHPUnit process with the same target ends with
+ * exit status 1 instead.
+ *
  * Without SME_COVERAGE_RAW, or without Xdebug in coverage mode, the file does nothing: the
  * PHPUnit run is the same as without it.
  *
@@ -54,6 +62,11 @@ if (PHP_SAPI !== 'cli') {
     if ($out === false || $out === '') {
         return;
     }
+    // The PHPUnit process only (#132 D01); a wrapper or a child process of another tool is left alone.
+    $script = (string) ($_SERVER['SCRIPT_FILENAME'] ?? '');
+    if (basename($script) !== 'phpunit') {
+        return;
+    }
     if (!function_exists('xdebug_info') || !in_array('coverage', (array) xdebug_info('mode'), true)) {
         fwrite(STDERR, "coverage_collect: SME_COVERAGE_RAW is set, but Xdebug is not loaded in coverage mode.\n");
         exit(2);
@@ -61,11 +74,15 @@ if (PHP_SAPI !== 'cli') {
     $plugin = dirname(__DIR__);
     xdebug_set_filter(XDEBUG_FILTER_CODE_COVERAGE, XDEBUG_PATH_INCLUDE, [$plugin . DIRECTORY_SEPARATOR]);
     xdebug_start_code_coverage(XDEBUG_CC_UNUSED | XDEBUG_CC_DEAD_CODE | XDEBUG_CC_BRANCH_CHECK);
-    register_shutdown_function(function () use ($out, $plugin) {
+    register_shutdown_function(function () use ($out, $plugin, $script) {
         $data = xdebug_get_code_coverage();
         xdebug_stop_code_coverage(false);
         $files = [];
         foreach ($data as $file => $entry) {
+            // The plugin's files only, whatever else Xdebug reports.
+            if (strpos($file, $plugin . DIRECTORY_SEPARATOR) !== 0) {
+                continue;
+            }
             $functions = [];
             foreach ($entry['functions'] ?? [] as $name => $function) {
                 $branches = [];
@@ -87,10 +104,20 @@ if (PHP_SAPI !== 'cli') {
             'php' => PHP_VERSION,
             'plugin' => $plugin,
             'written' => gmdate('c'),
+            'process' => [
+                'script' => $script,
+                'pid' => getmypid(),
+                'phpunit' => class_exists('PHPUnit\\Runner\\Version', false) ? \PHPUnit\Runner\Version::id() : null,
+            ],
             'files' => $files,
         ];
-        if (file_put_contents($out, json_encode($raw)) === false) {
-            fwrite(STDERR, "coverage_collect: could not write $out\n");
+        // Never over another process's data: 'x' creates the file or fails.
+        $handle = @fopen($out, 'x');
+        if ($handle === false) {
+            fwrite(STDERR, "coverage_collect: $out exists or cannot be created; this process's data is not written\n");
+            exit(1);
         }
+        fwrite($handle, json_encode($raw));
+        fclose($handle);
     });
 })();

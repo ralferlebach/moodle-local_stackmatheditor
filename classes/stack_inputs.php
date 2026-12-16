@@ -310,7 +310,8 @@ class stack_inputs {
      * @param int $courseid Course id.
      * @param string $returnurl Return URL for the question editor.
      * @param mixed[] $requiredwords Words the enabled buttons need allowed (definitions::get_required_words()).
-     * @return array<mixed> Array with 'inputs' (name, value, label, missingwords) and 'editurl' (moodle_url|null).
+     * @return array<mixed> Array with 'inputs' (name, value, label, missingwords, subscripts, modes, template) and
+     *     'editurl' (moodle_url|null).
      */
     public static function get_semantics_summary(
         int $questionid,
@@ -320,6 +321,7 @@ class stack_inputs {
     ): array {
         $allowed = $requiredwords ? self::get_allowwords($questionid) : [];
         $subscripts = self::get_subscript_semantics([$questionid])[$questionid] ?? [];
+        $contracts = self::get_input_contracts([$questionid])[$questionid] ?? [];
         $inputs = [];
         foreach (self::get_insertstars($questionid) as $name => $value) {
             $inputs[] = [
@@ -329,6 +331,9 @@ class stack_inputs {
                 'missingwords' => array_values(array_diff($requiredwords, $allowed[$name] ?? [])),
                 // STACK's consolidatesubscripts, read-only (#126 AK03); null for types it does not apply to.
                 'subscripts' => isset($subscripts[$name]) ? self::get_subscripts_label($subscripts[$name]) : null,
+                // The input modes the author can choose here (#135, #136), and the chain template.
+                'modes' => $contracts[$name]['modes'] ?? [],
+                'template' => $contracts[$name]['template'] ?? null,
             ];
         }
 
@@ -336,5 +341,117 @@ class stack_inputs {
             'inputs'  => $inputs,
             'editurl' => self::get_edit_url($questionid, $courseid, $returnurl),
         ];
+    }
+
+    /**
+     * The input modes an author can choose for the inputs of some questions (#135, #136).
+     *
+     * - definitions::INPUT_MODE_SYSTEMS for a textarea input (STACK's list, one line per entry);
+     * - definitions::INPUT_MODE_CHAIN for an algebraic input whose syntax hint is shown as its
+     *   value and is the start of a calculation (chain_first_member()); the hint is the template.
+     *
+     * Read from the rows of the given question versions; one query for all of them.
+     *
+     * @param int[] $questionids Question ids (versions).
+     * @return array<int, array<string, array{type: string, modes: string[], template: ?string}>>
+     *     Question id => input name => what the input allows; inputs that allow no mode are left out.
+     */
+    public static function get_input_contracts(array $questionids): array {
+        global $DB;
+
+        $questionids = array_values(array_unique(array_filter(array_map('intval', $questionids))));
+        if (!$questionids || !$DB->get_manager()->table_exists('qtype_stack_inputs')) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($questionids, SQL_PARAMS_NAMED, 'cqid');
+        $records = $DB->get_records_select(
+            'qtype_stack_inputs',
+            "questionid {$insql}",
+            $params,
+            'questionid ASC, name ASC',
+            'id, questionid, name, type, syntaxhint, syntaxattribute'
+        );
+
+        $contracts = [];
+        foreach ($records as $record) {
+            $modes = [];
+            $template = null;
+            if ($record->type === 'textarea') {
+                $modes[] = definitions::INPUT_MODE_SYSTEMS;
+            } else if (
+                $record->type === 'algebraic' && (int) $record->syntaxattribute === 0
+                    && self::chain_first_member((string) $record->syntaxhint) !== null
+            ) {
+                $modes[] = definitions::INPUT_MODE_CHAIN;
+                $template = trim((string) $record->syntaxhint);
+            }
+            if ($modes) {
+                $contracts[(int) $record->questionid][$record->name] = [
+                    'type' => $record->type,
+                    'modes' => $modes,
+                    'template' => $template,
+                ];
+            }
+        }
+        return $contracts;
+    }
+
+    /**
+     * The first member of the start of a calculation, or null when the text is none (#136).
+     *
+     * A start of a calculation is a chain of equalities whose last member is still empty: "s =",
+     * "w = matrix([4],[2]) - matrix([2],[1]) =". Every "=" outside brackets is a plain equality
+     * (no "==", "<=", ">=", ":=", "~=", "#="), no member but the last is empty, and outside
+     * brackets there is no other relation ("<", ">", "#"), no logical word (and, or, not, nounand,
+     * nounor) and no string. The same rules as ChainTemplate.parse() in amd/src/chain_template.js.
+     *
+     * @param string $hint STACK's syntax hint of the input.
+     * @return string|null The first member ("w"), or null.
+     */
+    public static function chain_first_member(string $hint): ?string {
+        $text = trim($hint);
+        if ($text === '' || strpos($text, '"') !== false || strpos($text, "\n") !== false) {
+            return null;
+        }
+        $members = [];
+        $depth = 0;
+        $start = 0;
+        $length = strlen($text);
+        for ($i = 0; $i < $length; $i++) {
+            $ch = $text[$i];
+            if (in_array($ch, ['(', '[', '{'], true)) {
+                $depth++;
+            } else if (in_array($ch, [')', ']', '}'], true)) {
+                $depth--;
+                if ($depth < 0) {
+                    return null;
+                }
+            } else if ($depth === 0) {
+                if (in_array($ch, ['<', '>', '#', ':', '~'], true)) {
+                    return null;
+                }
+                if ($ch === '=') {
+                    if (($text[$i + 1] ?? '') === '=') {
+                        return null;
+                    }
+                    $members[] = substr($text, $start, $i - $start);
+                    $start = $i + 1;
+                }
+            }
+        }
+        if ($depth !== 0) {
+            return null;
+        }
+        $members[] = substr($text, $start);
+        if (count($members) < 2 || trim(end($members)) !== '') {
+            return null;
+        }
+        array_pop($members);
+        foreach ($members as $member) {
+            if (trim($member) === '' || preg_match('/(^|[^A-Za-z0-9_])(and|or|not|nounand|nounor)([^A-Za-z0-9_]|$)/', $member)) {
+                return null;
+            }
+        }
+        return trim($members[0]);
     }
 }

@@ -633,7 +633,17 @@ describe('freetext_fields: the mode switch', () => {
     });
 
     test('a lossy answer keeps the textarea and says why', async() => {
-        FT.init(page('# Heading'));
+        // init() takes the strings of the context; it would also start the page's observer, which is
+        // one per page and keeps this test's context for every later test of the file (Dev CI
+        // 49796200257: it attached the formatted editor in the "switched off" test once its 50 ms had
+        // passed). This test is about the message, so the observer is not started here.
+        const observer = window.MutationObserver;
+        window.MutationObserver = undefined;
+        try {
+            FT.init(page('# Heading'));
+        } finally {
+            window.MutationObserver = observer;
+        }
         await flush();
         expect(tiny.editors.length).toBe(0);
         expect(regionBar().hidden).toBe(false);
@@ -663,7 +673,10 @@ describe('freetext_fields: the mode switch', () => {
 
     test('SME switched off for the slot: no editor of any kind', async() => {
         page('x', {slotEnabled: {'1': false}});
-        await flush();
+        // Past the 50 ms after which the page's observer attaches again: switched off stays off then,
+        // too, and an observer left by an earlier test with another context shows here every time,
+        // not only on a slow runner.
+        await new Promise((resolve) => setTimeout(resolve, 80));
         expect(tiny.editors.length).toBe(0);
         expect(document.querySelector('.sme-ft-bar')).toBeNull();
         expect(ta().hidden).toBe(false);

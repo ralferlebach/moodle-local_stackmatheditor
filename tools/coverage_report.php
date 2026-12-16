@@ -215,6 +215,11 @@ $measured = rtrim((string) $data['plugin'], '/');
 if (!preg_match('~/local/stackmatheditor$~', $measured)) {
     sme_cov_fail(2, "the run measured $measured, not local/stackmatheditor");
 }
+// The data of the PHPUnit process (coverage_collect.php measures no other).
+$process = $data['process'] ?? null;
+if (!is_array($process) || basename((string) ($process['script'] ?? '')) !== 'phpunit') {
+    sme_cov_fail(2, "not the data of a PHPUnit process: $raw");
+}
 
 // The scope, as tests/coverage.php declares it for Moodle's PHPUnit configuration.
 $scope = sme_cov_scope($plugin);
@@ -229,6 +234,12 @@ foreach ($scope as $relative) {
         $files[$relative] = sme_cov_count(sme_cov_unrun($plugin . '/' . $relative), true);
         $files[$relative]['run'] = false;
     }
+}
+
+// A PHPUnit run of the plugin's tests that ran none of its files measured the wrong process or
+// nothing (Dev CI 49796200257); that is no coverage figure, but an error of the measurement.
+if (!array_filter($files, fn($f) => $f['run'])) {
+    sme_cov_fail(2, "the measured process ran none of the plugin's files ({$process['script']}): no coverage data");
 }
 
 $total = ['lines' => [0, 0], 'branches' => [0, 0], 'blocks' => [0, 0]];
@@ -282,6 +293,7 @@ if (isset($opts['text'])) {
 }
 if (isset($opts['json'])) {
     $json = ['tool' => $data['tool'], 'php' => $data['php'] ?? null, 'sha' => $opts['sha'] ?? null,
+        'process' => ['script' => $process['script'], 'phpunit' => $process['phpunit'] ?? null],
         'total' => $total, 'files' => $files];
     file_put_contents($opts['json'], json_encode($json, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 }

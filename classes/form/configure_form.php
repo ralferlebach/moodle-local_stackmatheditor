@@ -369,6 +369,26 @@ class configure_form extends \moodleform {
                         \html_writer::span(s($input['subscripts']), 'sme-stack-subscripts')
                     );
                 }
+                if (!empty($input['modes'])) {
+                    // The author's contract for this input (#135, #136): off unless chosen here.
+                    $options = ['' => get_string('inputmode_none', 'local_stackmatheditor')];
+                    foreach ($input['modes'] as $inputmode) {
+                        $options[$inputmode] = get_string(
+                            'inputmode_' . $inputmode,
+                            'local_stackmatheditor',
+                            s((string) ($input['template'] ?? ''))
+                        );
+                    }
+                    $mform->addElement(
+                        'select',
+                        'inputmode_' . $input['name'],
+                        get_string('inputmode', 'local_stackmatheditor'),
+                        $options,
+                        ['class' => 'sme-inputmode']
+                    );
+                    $mform->setType('inputmode_' . $input['name'], PARAM_ALPHA);
+                    $mform->addHelpButton('inputmode_' . $input['name'], 'inputmode', 'local_stackmatheditor');
+                }
                 if (!empty($input['missingwords'])) {
                     // Without these allowed words STACK answers every use of the button with
                     // "unknown function": the author has to add them in the question.

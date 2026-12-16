@@ -151,6 +151,12 @@
    "freetext_unwritten.spec.js :: #108: an edit the answer cannot hold is never lost > autosave sends the last saved answer and claims nothing; the plain-text switch asks, too",
    "freetext_unwritten.spec.js :: #108: an edit the answer cannot hold is never lost > two answers that cannot be written: one dialog names both questions"
   ],
+  "input-modes.spec.js": [
+   "input-modes.spec.js :: #135/#136 input modes > #135 control (editor off): the native \"and\" lines are stored as typed and graded alike",
+   "input-modes.spec.js :: #135/#136 input modes > #135 systems: [3] and [3, 3] rows, nothing written at load; typed, Check, reload, stored, graded",
+   "input-modes.spec.js :: #135/#136 input modes > #136 chain: the start shown, untouched it is no answer; completed it is \"first = result\"; reload; grade",
+   "input-modes.spec.js :: #135/#136 input modes > #136 control (editor off): the untouched start goes as STACK shows it, and STACK refuses it"
+  ],
   "interop.spec.js": [
    "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > GeoGebra angles in radians on two local boards; a question part removed and put back",
    "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > GeoGebra that cannot load (blocked geogebra.org): the editor still works and sends",

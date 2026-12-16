@@ -6,7 +6,8 @@
   "license": "GPL-3.0-or-later",
   "scripts": {
     "test": "jest",
-    "coverage": "SME_JS_COVERAGE=1 jest --coverage"
+    "coverage": "SME_JS_COVERAGE=1 jest --coverage",
+    "coverage:mathquill": "rm -rf coverage-mathquill && SME_MQ_COVERAGE=1 SME_JS_COVERAGE=1 jest --coverage && node mathquill_fork_coverage.js coverage-mathquill/raw --plugin-summary=coverage/coverage-summary.json --json=coverage-mathquill/fork-summary.json --min-statements=85 --min-lines=85 --min-branches=80"
   },
   "devDependencies": {
     "@babel/plugin-transform-modules-amd": "7.29.7",

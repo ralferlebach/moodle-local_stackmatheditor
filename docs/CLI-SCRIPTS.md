@@ -12,7 +12,7 @@ These scripts start with `if (PHP_SAPI !== 'cli') { http_response_code(403); exi
 
 | Script | Why Moodle's own check is not enough | In the release archive |
 |---|---|---|
-| `tools/coverage_collect.php` | does not load Moodle; loaded by PHP before PHPUnit (`auto_prepend_file`), acts only with `SME_COVERAGE_RAW` set (#132) | no (`export-ignore`) |
+| `tools/coverage_collect.php` | does not load Moodle; loaded by PHP before PHPUnit (`auto_prepend_file`), acts only with `SME_COVERAGE_RAW` set and only in the PHPUnit process (`vendor/bin/phpunit`), never over existing data (#132) | no (`export-ignore`) |
 | `tools/coverage_gate.php` | does not load Moodle | no (`export-ignore`) |
 | `tools/coverage_report.php` | does not load Moodle; reads the collector's data and the scope from `tests/coverage.php`, compiles unrun scope files under Xdebug in a separate process; `check-upload` reads one report and one commit file before the Coveralls upload (#132) | no (`export-ignore`) |
 | `tools/fix_phpdoc.php` | does not load Moodle; rewrites PHP files under a directory from argv | no |

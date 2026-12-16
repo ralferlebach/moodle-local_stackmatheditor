@@ -103,7 +103,7 @@ language** (1.5: 95 %, #133; 1.6: 99 %, #134 - not yet).
 | Language | In the scope | Left out, and why |
 |---|---|---|
 | PHP | `tests/coverage.php`: `classes/`, `backup/`, `cli/`, `configure.php`, `db/upgrade.php`, `lib.php`, `settings.php` - every executable runtime file | `version.php`, `db/access.php`, `db/events.php`, `db/hooks.php`, `db/services.php` (declarations: one array or constants, no branch); `lang/` (strings); `tests/`, `tools/`, `.github/` (development code); `thirdparty/` (the vendored MathQuill build, below) |
-| JavaScript | every `amd/src/*.js` (35 files, `tests/jest/coverage_scope.test.js` checks the list against the directory) | `amd/build/` (generated from `amd/src`, the same code), `thirdparty/mathquill` (below), `tests/` |
+| JavaScript | every `amd/src/*.js` (36 files, `tests/jest/coverage_scope.test.js` checks the list against the directory), and the lines of the shipped MathQuill bundle that the fork changed (below) | `amd/build/` (generated from `amd/src`, the same code), the upstream lines of `thirdparty/mathquill` (vendor code), `tests/` |
 
 A file of the scope that no test runs counts with nothing covered: PHP - `tools/coverage_report.php`
 compiles it under Xdebug in a process of its own (a class file returns before declaring
@@ -113,13 +113,28 @@ of every source at zero, so a module no test loads stays in the report at 0 %.
 
 The MathQuill fork (`thirdparty/mathquill`, 0.10.1-sme.9, fork commit f7a7ddce, built files with
 their SHA-256 in `thirdparty/readme_moodle.txt`) is shipped as its build. Its own changes - the
-matrix environments and the `insertMatrix`/vector API, `autoOperatorNamesOnlyWholeWord`, typed
+matrix environments and the `insertMatrix`/vector API, `matrixAtCursor`/`resizeMatrix`,
+`autoOperatorNamesOnlyWholeWord`, the typed space, the soft-keyboard paths (sme.4, sme.6), typed
 Unicode (sme.7, `docs/mathquill/mathquill-0002-...patch`), the typed times sign (sme.8, 0003) and
-the IME composition (sme.9, 0004) - are tested in the fork's Mocha suite (`test/unit/`) and, as
-the plugin uses them, in this repository's Jest and Playwright suites. They are not part of the
-figures here: instrumenting the minified bundle measures the bundle, not the fork's TypeScript.
-Their coverage is open until it is measured in the fork's own build (#132 AK01, a limit of this
-repository, the fork is not changed from here).
+the IME composition (sme.9, 0004) - are measured on the shipped bundle since build 2026121506
+(#132 AK01, re-audit of 2026121505):
+
+- `tools/mathquill_fork_lines.py` lists the lines of `thirdparty/mathquill/mathquill.js` that the
+  fork added or changed against its upstream base (mathquill/mathquill bb9974ab, built with the
+  fork's own `npm ci && make`): 946 lines in 22 ranges, `tests/jest/mathquill_fork_changes.json`,
+  with the SHA-256 of both builds (the fork build is byte for byte the shipped file).
+- A coverage run with `SME_MQ_COVERAGE=1` (`tests/jest/mq_coverage_setup.js`) instruments the
+  bundle where the tests read it, into a counter of its own: the plugin's figures, minimum and lcov
+  are not affected, and it is the same single Jest run.
+- `tests/jest/mathquill_fork_coverage.js` counts the statements and branches that start on a fork
+  line, and those lines, reports them on their own and together with the plugin's JavaScript, and
+  checks the sum (the JavaScript scope of AK01) against 85/85/80; it refuses a bundle that is not
+  the one of the inventory. `npm run coverage:mathquill` locally; in CI the JavaScript jobs of both
+  workflows (step "MathQuill fork changes in the JavaScript scope").
+
+Measured here is what this repository's tests run of the fork's changes. The fork's own Mocha
+suite (`test/unit/`, 848 cases on sme.9) tests the same changes in the fork and is not counted
+(it runs the fork's TypeScript build of its test page, not the shipped bundle).
 
 ### Measurement (#132 AK02)
 
@@ -138,6 +153,25 @@ why `configure.php` and the CLI scripts only read their input and call a class
 (`configure_controller`, `data_maintenance::repair_report()`), whose branches are measured.
 PHPUnit's own `--path-coverage` was not used: on this plugin it held 4 GB of memory and had run
 27 of 305 tests after 15 minutes (path counts grow exponentially with the branches of a function).
+
+The measured process (Dev CI 49796200257): in CI `coverage_collect.php` is in PHP's configuration,
+so every PHP process of the step loads it - also `moodle-plugin-ci`, which starts PHPUnit as a
+child process with the same environment and ends after it. Up to build 2026121505 that wrapper
+wrote its own data (none of the plugin's files) over the child's when it ended: all 30 files "not
+run", 0 %. The collector now measures only the PHPUnit process (the script PHP runs is
+`vendor/bin/phpunit`), keeps only the plugin's files, names the process in the data and never
+replaces an existing file (a second PHPUnit process ends with exit status 1); the report refuses
+data of another process and a run that ran none of the plugin's files (exit 2, not a low figure).
+`coverage_report_test.sh` runs the collector itself under a wrapper that starts PHPUnit as its
+child (the old collector fails five of its cases), and the whole run was repeated locally through
+`moodle-plugin-ci phpunit` with the collector in PHP's configuration, as in CI.
+
+Unrun files and the line count: a scope file no test runs is compiled on its own (above); for
+such a file Xdebug reports a few executable lines more or fewer than when the file runs (the
+statement of a declaration, the end of a method). The CI run of 2026121505 measured every file in
+that way - 2788 lines - and the local run of the same tree, where 27 files ran, 2785. The same
+unrun measurement on PHP 8.3 locally gives 2788 lines, file by file the CI figures of PHP 8.2: the
+difference is the measurement of unrun files, not the PHP version.
 
 Clover gate and Coveralls before #132 (#132 D01): the gate reported 78.56 % (2143/2728) and
 Coveralls 79.03 % (2299/2909) for the same run of build 2026121503. PHPUnit's Clover report has a
@@ -159,31 +193,59 @@ runs `coverage_report.php check-upload` for each report: the flag's own format (
 takes the PHP Clover report, `jest` the LCOV report), repository-relative paths of the plugin, and
 the commit the report was made on (the PHP figures' `sha`, `coverage/commit.txt` of the Jest run)
 equal to the published `GITHUB_SHA`. `workflow_checks_test.sh` requires that check before both
-uploads in both workflows. `tests/security/coverage_report_test.sh` (35 cases, plus the run's own
+uploads in both workflows. `tests/security/coverage_report_test.sh` (46 cases, plus the run's own
 data in CI) runs in the coverage cell with Xdebug: complete data, an arm not taken, lines or
 branches below the minimum, a scope file never loaded (measured at zero), missing, unparsable
-and foreign data, a scope file that does not exist, too many skipped tests, unknown options and
-non-numeric thresholds; for the upload a report of another commit, each report under the other
+and foreign data, data of another process than PHPUnit, data that names no process, a run that ran
+none of the plugin's files, a scope file that does not exist, too many skipped tests, unknown
+options and non-numeric thresholds; the collector under a wrapper process, a second PHPUnit
+process, a process that is not PHPUnit; for the upload a report of another commit, each report under the other
 flag, a flag that is none of the plugin's, an absolute path, a missing or malformed report, a
 missing commit file, a report without a recorded commit and no commit to publish. `tools/coverage_gate.php` (Clover floor, #123) and its test stay as they
 are; the workflows use `coverage_report.php`.
 
-### Figures (build 2026121505, local, Moodle 4.5.17, PHP 8.3.6, Xdebug 3.5.3)
+### Figures (build 2026121506, local, Moodle 4.5.17, PHP 8.3.6, Xdebug 3.5.3)
 
-| | Before (e414891, the same scope rule) | After |
+| | 2026121505 (local) | 2026121506 |
 |---|---|---|
-| PHP lines | 71.05 % (1966/2767) | 92.13 % (2566/2785) |
-| PHP branches | 65.27 % (784/1201) | 80.19 % (1085/1353) |
-| JavaScript statements | 86.49 % (5669/6554) | 90.14 % (5908/6554) |
-| JavaScript lines | 86.54 % (5640/6517) | 90.17 % (5877/6517) |
-| JavaScript branches | 78.59 % (3812/4850) | 82.08 % (3981/4850) |
+| PHP lines (statements) | 92.13 % (2566/2785) | 92.87 % (2700/2907) |
+| PHP branches | 80.19 % (1085/1353) | 81.57 % (1200/1471) |
+| JavaScript statements | 90.14 % (5908/6554) | 90.27 % (6073/6727) |
+| JavaScript lines | 90.17 % (5877/6517) | 90.31 % (6042/6690) |
+| JavaScript branches | 82.08 % (3981/4850) | 82.66 % (4187/5065) |
+| MathQuill fork changes alone (946 lines of the bundle) | not measured | statements 82.80 % (467/564), lines 83.10 % (433/521), branches 53.78 % (128/238) |
+| JavaScript with the fork changes (the AK01 scope) | - | statements 89.69 % (6540/7291), lines 89.79 % (6475/7211), branches 81.36 % (4315/5303) |
 
-Per file: `coverage-php.json`/`coverage-php.txt` and `coverage-summary.json` of the run. Known
-uncovered PHP code that no supported Moodle reaches: the paths for a `quiz_slots` table with a
-`questionbankentryid` column and for a configuration table with a `questionid` column
-(`quiz_helper::load_questions_direct()`, parts of `config_manager` and `data_maintenance`) - schemas
-before Moodle 4.x and before the plugin's 2026100801 upgrade. They are counted, not excluded; whether
-to keep or remove them is the owner's decision.
+The PHP figure is the same through `moodle-plugin-ci phpunit` with the collector in PHP's
+configuration, as in CI (2700/2907, 1200/1471; the data names `vendor/bin/phpunit` as the measured
+process). Per file: `coverage-php.json`/`coverage-php.txt` and `coverage-summary.json` of the run.
+
+The fork's changes on their own are below 85/80, above all in branches: the matrix editing inside a
+cell (deleting out of a cell, row and column operations), the parser's refusal of an unknown
+environment and several guards of the soft-keyboard paths are not run by this repository's tests;
+the fork's Mocha suite tests them in the fork. Counted together with the plugin's JavaScript - the
+scope AK01 names - the minimum holds. Whether the fork's changes must reach the minimum on their own
+(tests here, or the fork's suite measured in the fork) is the owner's decision.
+
+Critical paths of the 2026121505 report (re-audit), and where they stand:
+
+| Path | Status |
+|---|---|
+| `configure_controller`: student switch inherited from the quiz (line 308) | tested, positive and negative (`critical_paths_132_test`) |
+| `configure_controller`: an absent form field keeps the stored size and free-text editor (355, 362) | tested |
+| `configure_controller`: `configure_capability()` null (85) | not reachable: the controller refuses every module but quiz and adaptivequiz before (line 69, tested in `configure_controller_test::test_refuses_other_modules`), and both have a capability; kept as the last guard |
+| `configure_controller`: quiz-level `_enabled`/`_allowStudentToggle` read again (257, 298) | not reachable: `$config` already holds the quiz layer (`config_manager::get_config()` merges it), so the stored-value branch above always decides first; counted, kept |
+| `configure_controller`: question preview fails (192-196) | not reached by a test: needs a question type that throws while rendering; the boundary reports through `caught()` |
+| `quiz_helper`: unreadable `quiz_slots`, the `questionbankentryid` column (154-157, 182-186, 211-241, 435-492) | not reachable on supported Moodle: the column exists only before 4.x, and the failure paths need a database error; the scope rule ("nothing, never everything") is covered by the access tests of the supported path |
+| `config_manager`: the `questionid` layers (338-345, 481-508) | not reachable: no schema of this plugin has had that column; counted |
+| `config_manager::collapse_scope()` surplus rows (702-712) | not reachable while the unique index `cmid_qbeid_uix` exists (since 2026100801); used by the repair tool for older data |
+| `external/get_config.php` return description (130-138) | tested: the real result through core_external's own return check, and a refused outsider |
+| `external/get_subscripts.php` (120, 139) | 120: only without the attempt table of an installed module (adaptivequiz is required in the coverage cell); 139: a course module without context, not reachable through Moodle's API |
+| `privacy/provider.php` (126) | the SQL text of `get_users_in_context()`; the method runs in `privacy_provider_test` (users found), Xdebug attributes the statement to the line of its interpolation - an artefact of the line count, not an untested path |
+| restore: a second row for one scope (106-110), no restored rows (126) | 126 tested (`critical_paths_132_test`); 106-110 need a backup with two rows for one scope, which the unique index prevents since 2026100801 |
+
+Known uncovered PHP code that no supported Moodle reaches is counted, not excluded; whether to keep
+or remove it is the owner's decision.
 
 ## Static analysis (#121, #122)
 

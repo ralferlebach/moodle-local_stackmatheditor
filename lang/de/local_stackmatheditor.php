@@ -187,6 +187,7 @@ $string['btn_vector_popup'] = 'Vektor: Dimension und Ausrichtung wählen';
 $string['btn_xi'] = 'Xi (ξ)';
 $string['btn_zeta'] = 'Zeta (ζ)';
 $string['cannotresolveqbeid'] = 'Der Fragenbank-Eintrag konnte nicht aufgelöst werden.';
+$string['chain_hint'] = 'Schreibe das Ergebnis hinter das letzte „=“. Gesendet werden nur das erste Glied und dein Ergebnis; der unveränderte Anfang gilt als keine Antwort.';
 $string['config_saved'] = 'Toolbar-Konfiguration gespeichert.';
 $string['configure'] = 'MathQuill-Toolbar konfigurieren';
 $string['configure_adaptivequiz'] = 'MathQuill-Standardeinstellungen für diesen adaptiven Test';
@@ -306,12 +307,23 @@ $string['implicitmode_explicit_single'] = 'explizit ausführen, von Einzelzeiche
 $string['implicitmode_space_multi'] = 'Leerzeichentrennung, von Mehrzeichen-Variablen ausgehen (2ab → 2 ab)';
 $string['implicitmode_space_single'] = 'Leerzeichentrennung, von Einzelzeichen-Variablen ausgehen (2ab → 2 a b)';
 $string['implicitmode_stack'] = 'unbehandelt lassen, Behandlung durch STACK ("Sternchen-Optionen")';
+$string['inputmode'] = 'Wie der Editor diese Eingabe behandelt';
+$string['inputmode_chain'] = 'Rechenanfang: Studierende ergänzen „{$a}“; STACK erhält erstes Glied = Ergebnis, der unveränderte Anfang gilt als keine Antwort';
+$string['inputmode_help'] = 'Aus, solange hier keine Art gewählt ist.
+
+* **Gleichungssysteme in Zeilen** (Textarea-Eingaben): Eine Zeile aus geklammerten Gleichungen, verbunden mit „and“ oder „nounand“, etwa "(x+y=3) and (x-y=1)", ist ein Zustand eines Gleichungssystems. Sie wird als eine nummerierte Zeile mit Klammer und je einer Unterzeile pro Gleichung gezeigt und als eine Zeile "(x+y=3)nounand(x-y=1)" zurückgeschrieben – ein Eintrag von STACKs Liste. Jede andere Zeile bleibt eine Zeile wie sie ist, auch ein logisches „and“ anderer Relationen wie "x>0 and x<3". Gedacht für Fragen, deren Musterlösung und Syntaxhinweis solche Systeme enthalten (ein Listeneintrag je Zustand).
+* **Rechenanfang** (algebraische Eingaben, deren Syntaxhinweis als Wert erscheint): Der Syntaxhinweis ist der Anfang einer Rechnung, der mit „=“ endet, etwa "w = matrix([4],[2]) - matrix([2],[1]) =". Studierende schreiben das Ergebnis dahinter und sehen die ganze Rechnung. STACK erhält das erste Glied und das Ergebnis, "w = matrix([2],[1])"; der PRT bewertet das wie gewohnt. Wird der Anfang unverändert abgeschickt, erhält STACK eine leere Antwort (mit STACKs Option „leere Antwort erlauben“ wird sie als leer bewertet, sonst verlangt STACK eine Antwort). Alles andere – ein geänderter Anfang, ein weiteres „=“, eine andere Relation – geht so an STACK, wie es geschrieben ist, und wird dort geprüft.
+
+Ohne JavaScript oder mit ausgeschaltetem Editor ist die Eingabe das normale STACK-Feld.';
+$string['inputmode_none'] = 'Normal (keine besondere Behandlung)';
+$string['inputmode_systems'] = 'Gleichungssysteme in Zeilen: (e1) and (e2) als ein Zustand, geschrieben als (e1)nounand(e2)';
 $string['insertstars_unknown'] = 'Unbekannte STACK-Einstellung (Wert {$a})';
 $string['integral_integrand_missing'] = 'Unvollständiges Integral: Der Integrand fehlt.';
 $string['integral_limit_missing'] = 'Unvollständiges Integral: Bitte beide Grenzen angeben oder keine.';
 $string['integral_variable_composite'] = 'Integration nach einer zusammengesetzten Größe (d f(x)) wird nicht unterstützt. Bitte eine einzelne Variable wie dx oder dt verwenden.';
 $string['integral_variable_missing'] = 'Unvollständiges Integral: Die Integrationsvariable (dx) fehlt.';
 $string['lines_hint_equiv'] = 'Jede Zeile ist ein Umformungsschritt. Mit einer Klammer verbundene Zeilen bilden ein Gleichungssystem dieses Schritts.';
+$string['lines_hint_systems'] = 'Jede Zeile ist ein eigener Eintrag der Antwortliste. Eine Zeile mit Klammer ist ein Zustand eines Gleichungssystems: eine Gleichung pro Unterzeile.';
 $string['lines_hint_textarea'] = 'Jede Zeile ist ein eigener Eintrag der Antwortliste (eine Gleichung pro Zeile). Ein logisches „und“ steht innerhalb einer Zeile.';
 $string['matrix_cell_empty'] = 'Unvollständige Matrix: Jede Zelle braucht einen Wert, bevor die Antwort verwendet werden kann.';
 $string['nested_structure_unparsed'] = 'Dieser Ausdruck ist zu tief verschachtelt, um umgewandelt zu werden. Bitte vereinfachen.';

@@ -262,6 +262,27 @@ define([
     }
 
     /**
+     * The join word that starts at a position as a word of its own, or ''.
+     *
+     * @param {string} expr Expression.
+     * @param {number} i Position.
+     * @param {string[]} joins Join words, longest first where one ends another (nounand, and).
+     * @returns {string} The join, or ''.
+     */
+    function joinAt(expr, i, joins) {
+        var k;
+        var kw;
+        for (k = 0; k < joins.length; k++) {
+            kw = joins[k];
+            if (expr.substr(i, kw.length) === kw && isAndBoundaryChar(i > 0 ? expr.charAt(i - 1) : '')
+                    && isAndBoundaryChar(expr.charAt(i + kw.length))) {
+                return kw;
+            }
+        }
+        return '';
+    }
+
+    /**
      * Split a Maxima expression at the top-level system join (nounand).
      *
      * Only a join outside every bracket - round, square, curly - and outside a string counts: a
@@ -269,18 +290,18 @@ define([
      * (#127).
      *
      * @param {string} expr Source expression.
+     * @param {string[]} [words] The joins; nounand alone unless given (#135: and, nounand).
      * @returns {string[]} Split top-level parts (not trimmed of empty parts).
      */
-    function splitTopLevelAnd(expr) {
+    function splitTopLevelAnd(expr, words) {
         var parts = [];
         var depth = 0;
         var start = 0;
         var inString = false;
         var i;
         var ch;
-        var prev;
-        var next;
-        var kw = OperatorMap.SYSTEM_JOIN;
+        var joins = words || [OperatorMap.SYSTEM_JOIN];
+        var kw;
 
         for (i = 0; i < expr.length; i++) {
             ch = expr.charAt(i);
@@ -302,14 +323,11 @@ define([
                 depth = Math.max(0, depth - 1);
             }
 
-            if (depth === 0 && expr.substr(i, kw.length) === kw) {
-                prev = i > 0 ? expr.charAt(i - 1) : '';
-                next = i + kw.length < expr.length ? expr.charAt(i + kw.length) : '';
-                if (isAndBoundaryChar(prev) && isAndBoundaryChar(next)) {
-                    parts.push(expr.substring(start, i).trim());
-                    start = i + kw.length;
-                    i += kw.length - 1;
-                }
+            kw = depth === 0 ? joinAt(expr, i, joins) : '';
+            if (kw) {
+                parts.push(expr.substring(start, i).trim());
+                start = i + kw.length;
+                i += kw.length - 1;
             }
         }
 
@@ -383,13 +401,134 @@ define([
     }
 
     /**
+     * Is a text one complete equation: one "=" outside brackets with something on both sides,
+     * no other relation, no logical word, no string, balanced brackets? (#135)
+     *
+     * @param {string} text Candidate.
+     * @returns {boolean} True for an equation.
+     */
+    function isEquation(text) {
+        var depth = 0;
+        var at = -1;
+        var i;
+        var ch;
+        if (!text || text.indexOf('"') !== -1
+                || /(^|[^A-Za-z0-9_])(and|or|not|nounand|nounor)([^A-Za-z0-9_]|$)/.test(text)) {
+            return false;
+        }
+        for (i = 0; i < text.length; i++) {
+            ch = text.charAt(i);
+            if ('([{'.indexOf(ch) !== -1) {
+                depth++;
+            } else if (')]}'.indexOf(ch) !== -1) {
+                depth--;
+                if (depth < 0) {
+                    return false;
+                }
+            } else if (depth === 0 && '<>#:~'.indexOf(ch) !== -1) {
+                return false;
+            } else if (depth === 0 && ch === '=') {
+                if (at !== -1 || text.charAt(i + 1) === '=') {
+                    return false;
+                }
+                at = i;
+            }
+        }
+        return depth === 0 && at > 0 && !!text.slice(0, at).trim() && !!text.slice(at + 1).trim();
+    }
+
+    /**
+     * The equations of a line that is one state of an equation system, or null (#135).
+     *
+     * Only where the author chose the mode "systems" for the input. A state is a line whose
+     * top-level parts, joined by "and" or "nounand" (STACK shows the author's nounand as "and"),
+     * are each one equation in its own brackets: "(x+y=3) and (x-y=1)", "(x+y=3)nounand(x-y=1)".
+     * Everything else stays one row as it is: "x>0 and x<3", "x=1 or y=2", "(x==1) and (y=2)",
+     * "x= and y=2", "(x=1) and y=2", an "and" inside brackets or a string. A state joined with
+     * nounand alone (the spelling the editor writes) also keeps a row that is not finished yet.
+     *
+     * @param {string} line Stored line.
+     * @returns {?string[]} The equations (without their brackets), or null.
+     */
+    function systemParts(line) {
+        var parts;
+        var value = (line || '').trim();
+        if (!/(^|[^A-Za-z0-9_])(and|nounand)([^A-Za-z0-9_]|$)/.test(value)) {
+            return null;
+        }
+        parts = splitTopLevelAnd(value, ['and', OperatorMap.SYSTEM_JOIN]);
+        if (parts.length < 2) {
+            return null;
+        }
+        parts = parts.map(bracketed);
+        if (/(^|[^A-Za-z0-9_])and([^A-Za-z0-9_]|$)/.test(value)) {
+            // Joined with "and" - also how STACK shows the author's nounand: only equations.
+            return parts.every(isEquation) ? parts : null;
+        }
+        // Joined with nounand only - the editor's own spelling of a state, or the author's: its
+        // rows come back also when one is still unfinished ("(x=)nounand(y=2)"), so an unfinished
+        // state keeps its rows after Check and Reload, as an equiv step does (#127 AK03).
+        return parts.every(isRowOfState) ? parts : null;
+    }
+
+    /**
+     * May a text be one (possibly unfinished) row of a nounand state? Not empty, no string,
+     * balanced brackets, no logical word (that would be a state inside a row).
+     *
+     * @param {?string} text Candidate.
+     * @returns {boolean} True for a row.
+     */
+    function isRowOfState(text) {
+        var depth = 0;
+        var i;
+        if (!text || text.indexOf('"') !== -1
+                || /(^|[^A-Za-z0-9_])(and|or|not|nounand|nounor)([^A-Za-z0-9_]|$)/.test(text)) {
+            return false;
+        }
+        for (i = 0; i < text.length && depth >= 0; i++) {
+            if ('([{'.indexOf(text.charAt(i)) !== -1) {
+                depth++;
+            } else if (')]}'.indexOf(text.charAt(i)) !== -1) {
+                depth--;
+            }
+        }
+        return depth === 0;
+    }
+
+    /**
+     * The content of a part that is one pair of round brackets around everything, or null.
+     *
+     * @param {string} part Part of a line.
+     * @returns {?string} "x+y=3" for "(x+y=3)"; null for "x=1", "(x=1)+(y=2)", "(x=1".
+     */
+    function bracketed(part) {
+        var depth = 0;
+        var i;
+        if (part.charAt(0) !== '(' || part.charAt(part.length - 1) !== ')') {
+            return null;
+        }
+        for (i = 0; i < part.length; i++) {
+            if (part.charAt(i) === '(') {
+                depth++;
+            } else if (part.charAt(i) === ')') {
+                depth--;
+                if (depth === 0 && i < part.length - 1) {
+                    return null;
+                }
+            }
+        }
+        return depth === 0 ? part.slice(1, -1).trim() : null;
+    }
+
+    /**
      * Parse the initial textarea value into editor steps.
      *
      * @param {string} value Initial textarea value.
      * @param {string} inputType STACK input type.
+     * @param {boolean} [systems] The author's mode "systems" for this textarea input (#135).
      * @returns {string[][]} Parsed editor steps.
      */
-    function parseInitialSteps(value, inputType) {
+    function parseInitialSteps(value, inputType, systems) {
         // Leading/trailing blank lines are dropped (STACK trims the value as well); inner empty
         // lines are real lines of the answer and are kept.
         var raw = (value || '').trim();
@@ -406,9 +545,10 @@ define([
         // A textarea answer is STACK's list: every line one entry (textarea.class.php turns each
         // line into a list element). A line is shown as one row as it stands - a stored
         // conjunction stays one entry and is not split into rows that would be written back as
-        // separate entries (#127 AK01/AK02).
+        // separate entries (#127 AK01/AK02). With the author's mode "systems", a line that is one
+        // state of an equation system is that state's rows (#135).
         return lines.map(function(line) {
-            return [line];
+            return (systems && systemParts(line)) || [line];
         });
     }
 
@@ -453,12 +593,17 @@ define([
      *   student typed stays (#64). Empty sub-rows are left out: nothing is invented, and "()"
      *   would be refused.
      *
+     * - textarea with the author's mode "systems" (#135): a row with sub-rows is one state of an
+     *   equation system, one line "(e1)nounand(e2)" like an equiv step - one list element per
+     *   state. Empty sub-rows are left out as in equiv; with one equation left it is a plain line.
+     *
      * @param {string[][]} steps Maxima of every row's fields.
      * @param {string} inputType STACK input type.
+     * @param {boolean} [systems] The author's mode "systems" for this textarea input.
      * @returns {string[]} Lines of the textarea.
      */
-    function serialise(steps, inputType) {
-        if (inputType !== 'equiv') {
+    function serialise(steps, inputType, systems) {
+        if (inputType !== 'equiv' && !systems) {
             return steps.reduce(function(lines, parts) {
                 return lines.concat(parts.length ? parts : ['']);
             }, []);
@@ -680,11 +825,18 @@ define([
      * @param {jQuery} $wrap Editor wrapper.
      * @param {string} inputType STACK input type.
      * @param {Object} ctx Initialisation context (strings).
+     * @param {boolean} [systems] The author's mode "systems" (#135): a braced row is one state.
      * @returns {void}
      */
-    function explainLines($wrap, inputType, ctx) {
+    function explainLines($wrap, inputType, ctx, systems) {
         var strings = (ctx.defs && ctx.defs.strings) || {};
-        var text = strings[inputType === 'equiv' ? 'lines_hint_equiv' : 'lines_hint_textarea'] || '';
+        var key = 'lines_hint_textarea';
+        if (inputType === 'equiv') {
+            key = 'lines_hint_equiv';
+        } else if (systems) {
+            key = 'lines_hint_systems';
+        }
+        var text = strings[key] || '';
         var id;
         if (!text) {
             return;
@@ -777,6 +929,15 @@ define([
         this.config = ctx.slotConfigs[this.slot] || ctx.instanceDefaults;
         this.varMode = ctx.slotVarModes[this.slot] || ctx.instanceVarMode;
         this.inputType = $ta.attr('data-stack-input-type') || 'textarea';
+        // The author's mode "systems" for this textarea input (#135).
+        var input = (/_([A-Za-z][A-Za-z0-9_]*)$/.exec(name) || [])[1];
+        var usage = (/^q(\d+):/.exec(name) || [])[1];
+        var modes = (ctx.slotInputModes || {})[this.slot] || {};
+        // The map belongs to the usage of the page (#126): a swapped-in question of another usage keeps
+        // the normal behaviour.
+        this.systems = this.inputType === 'textarea' && !!input
+            && !(ctx.subscriptsUsage && usage && String(ctx.subscriptsUsage) !== usage)
+            && Object.prototype.hasOwnProperty.call(modes, input) && (modes[input] || {}).mode === 'systems';
         this.commaDecimal = ctx.isCommaDecimal($ta, ctx.localeComma);
 
         this.convOpts = {
@@ -894,7 +1055,7 @@ define([
 
         this.$wrap = $('<div>').addClass('sme-equiv-wrap');
         explainSubscripts(this.$wrap, this.subscripts, this.ctx);
-        explainLines(this.$wrap, this.inputType, this.ctx);
+        explainLines(this.$wrap, this.inputType, this.ctx, this.systems);
         this.rebindSubscripts();
         this.$tb = toolbar.build(function() {
             return self.activeField();
@@ -938,7 +1099,7 @@ define([
         // nobody sees any more (#101).
         this.loading = true;
         startValue = (typeof this.$ta[0].value === 'string' ? this.$ta[0].value : (this.$ta[0].defaultValue || '')).trim();
-        steps = parseInitialSteps(startValue, this.inputType);
+        steps = parseInitialSteps(startValue, this.inputType, this.systems);
         for (i = 0; i < steps.length; i++) {
             this.addStep(steps[i]);
         }
@@ -1095,7 +1256,7 @@ define([
      * @returns {void}
      */
     EquivEditor.prototype.rebuildFrom = function(value) {
-        var steps = parseInitialSteps(value, this.inputType);
+        var steps = parseInitialSteps(value, this.inputType, this.systems);
         var i;
 
         if (this.syncTimer) {
@@ -1682,7 +1843,7 @@ define([
                 }
                 return fieldData.maxima;
             });
-        }), this.inputType);
+        }), this.inputType, this.systems);
         var value = lines.join('\n');
         var oldVal = this.$ta.val();
         this.dirty = false;
@@ -1770,6 +1931,7 @@ define([
             attach(ctx);
             observe(ctx);
         },
-        attach: attach
+        attach: attach,
+        systemParts: systemParts
     };
 });

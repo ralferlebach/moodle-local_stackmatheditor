@@ -321,6 +321,9 @@ define([
             // STACK's consolidatesubscripts per slot and input (#126); missing = off.
             slotSubscripts: runtime.slotSubscripts || {},
             subscriptsUsage: runtime.subscriptsUsage || null,
+            // The author's input modes per slot and input (#135, #136); missing = normal. They belong to
+            // the same question usage as slotSubscripts.
+            slotInputModes: runtime.slotInputModes || {},
             initialFields: Subscripts.initialFields(document),
             // For a field swapped in later: the rule of the question its slot holds now (#126).
             fetchSubscripts: fetchSubscripts,

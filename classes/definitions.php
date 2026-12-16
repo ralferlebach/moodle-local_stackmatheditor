@@ -740,6 +740,8 @@ class definitions {
             'subscripts_hint_unknown',
             'lines_hint_textarea',
             'lines_hint_equiv',
+            'lines_hint_systems',
+            'chain_hint',
             'toggle_editor',
             'toggle_editor_off',
             'toggle_editor_on',
@@ -1043,6 +1045,46 @@ class definitions {
      * Free-text answers stay a plain textarea; formulas are inserted region by region (#107).
      */
     public const FREETEXT_EDITOR_TEXT = 'text';
+
+    /**
+     * An input mode (#135): lines of a STACK textarea answer that join parenthesised equations
+     * with "and" or "nounand" are one state of an equation system - one row with a sub-row per
+     * equation, written back as one line "(e1)nounand(e2)".
+     */
+    public const INPUT_MODE_SYSTEMS = 'systems';
+
+    /**
+     * An input mode (#136): the start of a calculation the author gives as the syntax hint of an
+     * algebraic input ("w = a - b =") is completed by the student; STACK gets "w = result", and the
+     * unchanged start is no answer.
+     */
+    public const INPUT_MODE_CHAIN = 'chain';
+
+    /**
+     * Read the stored input modes of a question (#135, #136): input name => mode.
+     *
+     * Only modes this build knows and names STACK can have; anything else is left out, which is
+     * the input's normal behaviour.
+     *
+     * @param mixed $value Stored value.
+     * @return array<string, string> Input name => INPUT_MODE_* constant.
+     */
+    public static function clean_input_modes($value): array {
+        $modes = [];
+        if (!is_array($value)) {
+            return $modes;
+        }
+        foreach ($value as $name => $mode) {
+            if (
+                is_string($name) && preg_match('/^[A-Za-z][A-Za-z0-9_]{0,31}$/', $name)
+                    && in_array($mode, [self::INPUT_MODE_SYSTEMS, self::INPUT_MODE_CHAIN], true)
+            ) {
+                $modes[$name] = $mode;
+            }
+        }
+        ksort($modes);
+        return $modes;
+    }
 
     /**
      * Read a stored free-text editor choice, or null when the level said nothing.

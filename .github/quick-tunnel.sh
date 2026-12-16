@@ -40,9 +40,23 @@
 
 set -u
 
-# Whether a public resolver knows the host name.
+# Whether a public resolver knows the host name: Cloudflare's or Google's (run 49796468128, 16
+# December 2026: four tunnels in a row whose names 1.1.1.1 did not know after 90 s each - the
+# tunnels themselves had registered; which resolver answered what is printed then, see below).
 resolved() {
-    nslookup "$1" 1.1.1.1 2>/dev/null | sed -n '/^Name:/,$p' | grep -qE 'Address(es)?:'
+    local server
+    for server in 1.1.1.1 8.8.8.8; do
+        nslookup "$1" "$server" 2>/dev/null | sed -n '/^Name:/,$p' | grep -qE 'Address(es)?:' && return 0
+    done
+    return 1
+}
+# What the public resolvers answer for the host name, for the log of a name that never resolved.
+answers() {
+    local server
+    for server in 1.1.1.1 8.8.8.8; do
+        echo "quick-tunnel: nslookup $1 $server:" >&2
+        nslookup "$1" "$server" 2>&1 | sed 's/^/    /' >&2
+    done
 }
 
 # Drop the runner's cached answers (Linux: systemd-resolved; Windows: the DNS client).
@@ -65,6 +79,7 @@ wait_for() {
     done
     if ! resolved "$host"; then
         echo "quick-tunnel: $host is not in public DNS after 90 s" >&2
+        answers "$host"
         return 2
     fi
     [ "${2:-}" = "flush" ] && flush
