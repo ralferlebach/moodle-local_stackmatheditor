@@ -34,9 +34,15 @@ last rather than first:
 * `moodle-plugin-ci-main.yml` - code gates across the support matrix, upgrade from the
   published build on PostgreSQL and MariaDB included; its job "CI complete" has to be green
 * `playwright.yml` - browser path, accessibility included (200 and 400 per cent zoom), started
-  with the default `moodle_branch: all`: one job for Moodle 4.5 and one for 5.3, both have to be
-  green. On 5.3 the dark colour mode exists, so its tests run there and may not skip
-* `a11y-nvda.yml` - the NVDA transcripts of this commit
+  with the defaults (`moodle_branch: all`, all browsers). Since build 2026121503 the Chromium
+  default profile runs in two parts per Moodle version; the green jobs the check requires, by
+  their exact names: `Playwright / MOODLE_405_STABLE / chromium / part 1 of 2` and `part 2 of 2`,
+  `Playwright default, both parts / MOODLE_405_STABLE`, the same three for `MOODLE_503_STABLE`,
+  `Playwright / MOODLE_405_STABLE / firefox`, `Playwright / MOODLE_503_STABLE / firefox`,
+  `Playwright / MOODLE_405_STABLE / chromium / legacy STACK` and `Playwright complete`. On 5.3 the
+  dark colour mode exists, so its tests run there and may not skip
+* `a11y-nvda.yml` - the NVDA transcripts of this commit; both jobs in one attempt (start it anew
+  or use "Re-run all jobs": after "Re-run failed jobs" the Windows job has no site)
 * `load-k6.yml` and `load-jmeter.yml` - performance smoke
 
 The check is `.github/required-runs.sh`: per workflow the newest run whose `head_sha` is exactly

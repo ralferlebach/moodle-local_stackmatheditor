@@ -159,16 +159,30 @@ specification: what the board writes, how it is graded and how it stays accessib
   are the same. Finding: JSXGraph as STACK 4.15 ships it gives points `tabindex -1`; a keyboard
   user reaches a point only when the author sets JSXGraph's `tabindex: 0` (the test does that, as
   an author would). That is STACK's and the author's default, with and without the editor.
-* Screen reader (#103 AK13, build 2026121503): `a11y-nvda.spec.js` runs the combined case under
-  NVDA on Windows (a11y-nvda.yml) - the board's point made focusable as above, NVDA's words on the
+* Screen reader (#103 AK13, builds 2026121503 and 2026121504): `a11y-nvda.spec.js` runs the
+  combined case under NVDA on Windows (a11y-nvda.yml) - the board's point, NVDA's words on the
   point and in the editor of a field of the same question, the arrow keys moving the point (focus
   mode where NVDA's browse mode keeps the arrows), the bound field following, the editor never
   taking the focus, and the native value unchanged by the focus moves; the transcript is kept
-  (`jsxgraph-board-and-editor`). What NVDA says on the point is JSXGraph's: STACK 4.15's boards
-  give a point no accessible name (`aria-label` is empty, checked in Chromium on 15.12.2026), so a
-  screen-reader user hears the element role at most. That is the upstream limit; the editor adds
-  no board accessibility of its own (no core or JSXGraph patch) and does not interfere. Whether the
-  contract of AK13 needs a sentence about the board's own announcement is the owner's decision.
+  (`jsxgraph-board-and-editor`). STACK 4.15's boards give a point no accessible name (`aria-label`
+  is empty, checked in Chromium on 15.12.2026), so without the author a screen-reader user hears
+  the element role at most. The author's part, which the test question now has (build 2026121504):
+  the point gets JSXGraph's own attributes `tabindex: 0` and `aria: {enabled: true, label: 'Punkt
+  P'}` (JSXGraph writes them as `tabindex` and `aria-label` on the point's SVG element) - in a real
+  question in the board code, for example `board.create('point', [1, 2], {name: 'P', tabindex: 0,
+  aria: {enabled: true, label: 'Punkt P'}})`. The test then requires that NVDA says "Punkt P" on
+  the point and again when the focus comes back from the editor, and that the bound field holds
+  exactly the moved point (`JSON.stringify([X(), Y()])`, STACK's `bind_point`, no rounding) and
+  differs from before. The editor adds no board accessibility of its own (no core, STACK or
+  JSXGraph patch) and does not interfere. Run 49712738369 (build 2026121503, attempts 1 and 3)
+  never reached this step on Windows: the board's frame imported STACK's scripts from
+  `http://127.0.0.1:8000`, the address under which the seed had compiled the questions (STACK
+  keeps compiled CASText with absolute `stack_cors_link()` addresses in `compiledcache`); the
+  Windows browser was refused (F-103-LOOPBACK). Since build 2026121504 the NVDA site job clears
+  that cache with STACK's `clearcascache.php --ccc` after moving the site to the tunnel, and the
+  case first requires both imports from the site's own address with HTTP 200. The same applies to
+  any real site whose address changes: STACK's compiled cache has to be cleared (an upstream
+  property, not the editor's).
 * Narrow touch screens (#103 AK13): on 390 px with touch, the editors next to the boards stay
   inside their place in the question (the question's own table with 360 px boards is wider than
   the screen with the editor off as well), add no horizontal scrolling, have accessible names,

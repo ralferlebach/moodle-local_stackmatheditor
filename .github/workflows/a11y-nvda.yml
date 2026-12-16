@@ -129,11 +129,28 @@ jobs:
           cfg=moodle/config.php
           sed -i "s#^\$CFG->wwwroot *=.*#\$CFG->wwwroot = '$url';\n\$CFG->sslproxy = true;#" "$cfg"
           grep -n "wwwroot\|sslproxy" "$cfg"
+          # STACK compiles a question's CASText once and keeps it in qtype_stack_options
+          # (compiledcache); a JSXGraph block's frame imports stackjsiframe.min.js and
+          # stackjsxgraph.min.js by the absolute address stack_cors_link() gave at compile time.
+          # The seed compiled them under 127.0.0.1, which the Windows runner cannot reach (run
+          # 49712738369, attempt 3: net::ERR_CONNECTION_REFUSED, F-103-LOOPBACK). STACK's own
+          # command clears that cache, so every question compiles again under the tunnel address.
+          php "$web/question/type/stack/cli/clearcascache.php" --ccc
           php moodle/admin/cli/purge_caches.php
 
           # The site answers through the tunnel with its new address, not only locally.
           bash plugin/.github/quick-tunnel.sh wait "$url" \
             || { echo "::error::the site does not answer HTTP 200 through $url"; tail -40 /tmp/moodle-server.log; exit 1; }
+          # The two scripts a board's frame imports answer through the tunnel as scripts.
+          for name in stackjsiframe.min.js stackjsxgraph.min.js; do
+            got=$(curl -s -o /dev/null --max-time 30 -w '%{http_code} %{content_type}' \
+              "$url/question/type/stack/corsscripts/cors.php?name=$name" || true)
+            echo "$name through the tunnel: $got"
+            case "$got" in
+              "200 text/javascript"*) ;;
+              *) echo "::error::$name does not come through $url as a script: $got"; exit 1 ;;
+            esac
+          done
 
           # The seed prints SME_BASE_URL too - the address the site had when it was seeded, which
           # is 127.0.0.1. In GITHUB_ENV the last assignment wins, so that line sent the Windows
@@ -180,6 +197,12 @@ jobs:
       - name: Server and tunnel logs
         if: ${{ always() }}
         run: |
+          # The scripts STACK's question frames load (JSXGraph, STACK-JS) and every answer that was
+          # not a success, over the whole run: run 49712738369 failed while the JSXGraph board of
+          # #103 did not start, and the last 80 lines no longer reached that test.
+          echo "== STACK frame scripts and answers >= 400"
+          grep -E 'corsscripts|\[[45][0-9][0-9]\]' /tmp/moodle-server.log | tail -150 || true
+          echo "== last lines"
           tail -80 /tmp/moodle-server.log || true
           tail -40 /tmp/cloudflared.log || true
 

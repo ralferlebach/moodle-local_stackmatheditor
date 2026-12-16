@@ -8,6 +8,68 @@ Version numbers follow `version.php`: the release name (`1.4.0`) and the build
 (`YYYYMMDDNN`).
 
 
+1.4.0 (2026121504) - stable
+----------------------------
+
+Build 2026121504 is the closing round of 16 December 2026 (re-audit of build 2026121503, open:
+#96, #103, #106, #71; #129 closed by the owner after NVDA run 49712738369). It contains build
+2026121503 (below). No change of the editor's own code; no database change.
+
+### CI and release (build 2026121504)
+
+* Release evidence (#96, F-96-SHARD-RELEASE): `.github/required-runs.sh` required the Chromium
+  jobs by their names before the default profile was split, so the green Playwright run
+  49712715922 of build 2026121503 failed it. It now requires, by exact name, both parts of the
+  Chromium default profile and the job that checks them together on each Moodle version, both
+  Firefox cells, the legacy STACK cell and the completion job (checked against the real run: the
+  old list fails it, the new one passes). `tests/security/required_runs_test.sh` uses those names,
+  takes the conclusion of every job into account (a red job is not a green one) and adds the
+  negative cases: each part and each union job missing and red, Firefox missing and red, legacy
+  missing and cancelled, a run for one branch, one browser or one variant, the names before the
+  split, no run on the commit, no completion job, NVDA's Windows job red (32 cases).
+* NVDA (#103, F-103-LOOPBACK): the JSXGraph board of run 49712738369 never started on Windows
+  because its frame imported `stackjsiframe.min.js` and `stackjsxgraph.min.js` from
+  `http://127.0.0.1:8000` (net::ERR_CONNECTION_REFUSED): STACK compiles a question's CASText once
+  and keeps the absolute address `stack_cors_link()` gave at that time (`compiledcache`), and the
+  seed compiled the questions before the site moved to the tunnel. The site job now clears that
+  cache with STACK's own command (`question/type/stack/cli/clearcascache.php --ccc`) after
+  changing `wwwroot`, then purges Moodle's caches, so every question compiles again under the
+  tunnel's address; it checks that both scripts come through the tunnel as `text/javascript`
+  with 200 before it hands the site over, and prints STACK's frame-script requests and every
+  answer of 400 or more from the whole server log. Reproduced and fixed locally (site moved from
+  127.0.0.1 to localhost: without the step the frame imports from 127.0.0.1, with it from the new
+  address and the case passes). No HTML rewrite, routing mock, CORS or CSP change, longer
+  timeout or change of the editor.
+
+### Tests (build 2026121504)
+
+* #103 AK13 (`a11y-nvda.spec.js`): before any NVDA step the case requires that the board's
+  frame imports STACK's two scripts from the address the browser uses for the site and that both
+  answer 200 as scripts. The board's point gets what a question's author gives it - a
+  tab stop and a name, both as JSXGraph attributes (`tabindex: 0`, `aria: {label: 'Punkt P'}`) -
+  and NVDA has to say that name on the point and again when the focus comes back; the bound field
+  has to hold exactly the moved point (`JSON.stringify([X(), Y()])`, STACK's `bind_point`) and
+  differ from before. A board that does not start - attempts 1 and 3 of run 49712738369 ended
+  there on Windows behind the tunnel - is reported with the frame's scripts as STACK asked for
+  them, what the frame loaded, and the browser's errors, failed requests and answers of 400 or
+  more.
+* Matrix chooser (`a11y-nvda.spec.js`, #129 D02, accepted after run 49712738369): besides the
+  dialog and the focus back on the button, the size NVDA said on opening ("1×1 Matrix") is now
+  required; the transcript is kept also when the case fails.
+
+### Documentation (build 2026121504)
+
+* `docs/MANUAL-ACCEPTANCE.md` 2a: an evidence form for the owner's device rows a, d, h and k
+  (device, OS, browser, keyboard, build and commit, keys, expected and seen editor and raw value,
+  validation, reload, Backspace/Enter, deviations, result, date and person).
+* `docs/RELEASE-CHECKLIST.md`: the exact job names the release check requires; NVDA is re-run
+  with all jobs.
+* `docs/INTEROP.md` (#103 AK13): the author's part for a board a screen reader can name
+  (JSXGraph's `tabindex` and `aria` attributes, with an example), what the NVDA case requires now,
+  and STACK's compiled cache as the cause of F-103-LOOPBACK. `tests/playwright/README.md`: the
+  same step for a local NVDA run against a site under a new address.
+
+
 1.4.0 (2026121503) - stable
 ----------------------------
 

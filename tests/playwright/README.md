@@ -109,6 +109,14 @@ npx playwright test --project=nvda
 
 `seed.php` is the same one the other specs use; run it in WSL and take the values it prints.
 
+The JSXGraph case (#103 AK13) needs `SME_INTEROP_JSX_CMID` too, and a board whose frame can
+reach the site: STACK compiles a question once and keeps the absolute address of its frame
+scripts from that moment. If Windows reaches the site under another address than the one it was
+seeded under (a tunnel, `localhost` instead of `127.0.0.1`), set `wwwroot` to that address and
+recompile with STACK's own command first -
+`php question/type/stack/cli/clearcascache.php --ccc`, then `php admin/cli/purge_caches.php` -
+as `a11y-nvda.yml` does. The case checks both imports before its first NVDA step.
+
 NVDA does not speak during an automated run - its output goes to the speech viewer, and from
 there into `transcripts/`, one file per flow with the commit and the time at the top. Those
 files are the sample the release checklist asks for.

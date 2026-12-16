@@ -91,19 +91,41 @@ The "sent" column is what this build writes for the characters (checked with the
 `tex2max` on 15.12.2026); a different raw value is a finding, the row's result is then "fail" with
 the value seen in the browser's network tab (the quiz's `processattempt.php` request).
 
-| Row | Device / OS / browser | Result | Date, by |
-|---|---|---|---|
-| a | | | |
-| b | | | |
-| c | | | |
-| d | | | |
-| e | | | |
-| f | | | |
-| g | | | |
-| h | | | |
-| i | | | |
-| j | | | |
-| k | | | |
+**Evidence per row (re-audit of 16.12.2026):** rows a, d, h and k are the owner's manual device
+evidence for #106 and are filled in here, one block per row; the other rows are optional
+(macOS, East Asian IMEs: by availability - a device that was not available is written down as
+such, never replaced by a simulation). Each block holds what was actually seen: the raw value of
+the `processattempt.php` request (browser network tab), STACK's validation text, the field and
+the editor after Check and after reload, and every deviation. Row g (Backspace, Enter) is checked
+on the same device right after a, d, h and k.
+
+| Field | a (Windows DE) | d (Android) | h (Android, subscripts) | k (Android, word commit) |
+|---|---|---|---|---|
+| Device, OS version | | | | |
+| Browser and version | | | | |
+| Keyboard / IME and version | | | | |
+| Build and commit (footer or `version.php`, SHA) | | | | |
+| Site and quiz | | | | |
+| Keys pressed | `x` AltGr+2; `x` AltGr+3 | `x`, long press `2` → `²`; long press → `½` | `x`,`1`,`+`,`y`,`1`,`2` in `SME Subscripts Quiz` (consolidation on) | `sin` by suggestion (one commit), `(x)`; Redo or reload, then `x^2` quickly |
+| Expected in the editor | x², x³ | x², ½ | x₁+y₁₂ | sin(x); x², nothing missing or doubled |
+| Seen in the editor | | | | |
+| Expected raw value (`_ans1` of the request) | `x^2`, `x^3` | `x^2`; `(1)/(2)` | `x_1+y_12` | `sin(x)`; `x^2` |
+| Seen raw value | | | | |
+| STACK's validation after Check | valid | valid | valid | valid |
+| After reload: field and editor | `x^2`/`x^3`, x²/x³ | as sent | `x_1+y_12`, x₁+y₁₂ | as sent |
+| Backspace and Enter afterwards (row g) | one character/structure; Enter as before | as a | as a | as a |
+| Deviations | | | | |
+| Result (pass / fail) | | | | |
+| Date, person | | | | |
+
+Rows b and c run in CI (XKB profile, both Moodle versions); rows e, f, i and j:
+
+| Row | Device / OS / browser / keyboard | Build, commit | Result, deviations | Date, by |
+|---|---|---|---|---|
+| e | | | | |
+| f | | | | |
+| i | | | | |
+| j | | | | |
 
 ## 3. Where the result goes
 

@@ -154,6 +154,9 @@ function focused(page) {
     });
 }
 
+/** The name the JSXGraph case gives its point, as a question's author would (#103 AK13). */
+const POINT_NAME = 'Punkt P';
+
 test.describe('NVDA reads the editor', () => {
     test('the editor announces itself as an editable field with a name', async({page, nvda}) => {
         await listen(page, nvda);
@@ -260,19 +263,25 @@ test.describe('NVDA reads the editor', () => {
         const chooser = page.locator('.sme-tb-btn[data-command="matrix"]').first();
         requireFixture(test, await chooser.count() > 0, 'the matrix chooser (seed --all-groups switches the group on)');
 
-        await focusOn(chooser);
-        await nvda.clearSpokenPhraseLog();
-        await nvda.press('Enter');
-        await page.waitForTimeout(1500);
+        try {
+            await focusOn(chooser);
+            await nvda.clearSpokenPhraseLog();
+            await nvda.press('Enter');
+            await page.waitForTimeout(1500);
 
-        const openLog = await spoken(nvda);
+            const openLog = await spoken(nvda);
 
-        await nvda.press('Escape');
-        await page.waitForTimeout(1000);
-        archive('matrix-chooser', await nvda.spokenPhraseLog());
+            await nvda.press('Escape');
+            await page.waitForTimeout(1000);
 
-        expect(openLog).toMatch(/dialog|grid|tabelle|raster|matrix/);
-        await expect(chooser).toBeFocused();
+            expect(openLog).toMatch(/dialog|grid|tabelle|raster|matrix/);
+            // The size of the cell the dialog opens on, as NVDA said it in run 49712738369
+            // ("1×1 Matrix", #129 D02, accepted 16.12.2026).
+            expect(openLog).toMatch(/1\s*(×|x|times|mal|by)\s*1\s*(matrix|matrize)/);
+            await expect(chooser).toBeFocused();
+        } finally {
+            archive('matrix-chooser', await nvda.spokenPhraseLog());
+        }
     });
 
     test('a JSXGraph board and the editor of its field: NVDA follows the focus, the keys move the point (#103 AK13)',
@@ -286,6 +295,22 @@ test.describe('NVDA reads the editor', () => {
             // either way, for the person signing the release off.
             requireFixture(test, Number(env('SME_INTEROP_JSX_CMID', '0')) > 0, 'SME Interop JSXGraph Quiz');
             const heard = [];
+            // What the browser itself reports while the board loads: errors of the page and of the
+            // board's frame, requests that failed, answers of 400 or more (a script the frame needs).
+            const browserSaid = [];
+            page.on('console', (m) => {
+                if (m.type() === 'error' || m.type() === 'warning') {
+                    browserSaid.push(`console ${m.type()}: ${m.text().slice(0, 300)}`);
+                }
+            });
+            page.on('pageerror', (err) => browserSaid.push(`page error: ${err.message.slice(0, 300)}`));
+            page.on('requestfailed', (r) => browserSaid.push(`request failed: ${r.url().slice(0, 160)}`
+                + ` ${r.failure() ? r.failure().errorText : ''}`));
+            page.on('response', (r) => {
+                if (r.status() >= 400) {
+                    browserSaid.push(`answer ${r.status()}: ${r.url().slice(0, 160)}`);
+                }
+            });
             try {
                 await loginAs(page, 'sme_jsx_nvda', env('SME_USER_PASS'));
                 await open(page, `/mod/quiz/view.php?id=${env('SME_INTEROP_JSX_CMID')}`);
@@ -298,20 +323,60 @@ test.describe('NVDA reads the editor', () => {
                 await page.waitForSelector('.sme-mq-container', {timeout: 60000});
                 const handle = page.locator('#responseform iframe').first();
                 await handle.evaluate((el) => el.scrollIntoView({block: 'center', behavior: 'instant'}));
+                // Before any NVDA step: the frame imports STACK's two scripts from the address this
+                // browser uses for the site, and they come as scripts. Run 49712738369 (attempt 3)
+                // found them under 127.0.0.1 - the address the questions were compiled under - which
+                // refused the Windows browser (F-103-LOOPBACK); the site job now recompiles them.
+                const site = new URL(env('SME_BASE_URL')).origin;
+                const imports = await handle.evaluate((el) => ((el.getAttribute('srcdoc') || '')
+                    .match(/from\s*'[^']+'/g) || []).map((x) => x.replace(/^from\s*'|'$/g, '')));
+                heard.push(`board frame imports: ${imports.join(', ')}`);
+                for (const name of ['stackjsiframe.min.js', 'stackjsxgraph.min.js']) {
+                    const url = imports.find((u) => u.includes(`name=${name}`));
+                    expect(url, `the board frame imports ${name}`).toBeTruthy();
+                    expect(new URL(url).origin, `${name} comes from the site's address`).toBe(site);
+                    const answer = await page.request.get(url);
+                    heard.push(`${name}: ${answer.status()} ${answer.headers()['content-type']}`);
+                    expect(answer.status(), `${name} answers`).toBe(200);
+                    expect(answer.headers()['content-type'], `${name} is a script`).toMatch(/javascript/);
+                }
                 const frame = await (await handle.elementHandle()).contentFrame();
-                await frame.waitForFunction(() => window.JXG && Object.keys(window.JXG.boards).length > 0, null,
-                    {timeout: 30000});
-                // The author's part: the draggable point is made focusable, with a name.
-                await frame.evaluate(() => {
+                try {
+                    await frame.waitForFunction(() => window.JXG && Object.keys(window.JXG.boards).length > 0, null,
+                        {timeout: 30000});
+                } catch (e) {
+                    // A board that does not start for another reason than its imports: say what its
+                    // frame asked for, loaded and failed on.
+                    const inside = await frame.evaluate(() => ({
+                        ready: document.readyState, jxg: typeof window.JXG,
+                        scripts: Array.from(document.scripts).map((x) => x.src || 'inline'),
+                        loaded: performance.getEntriesByType('resource').map((r) => `${r.name.slice(0, 160)} `
+                            + `${r.responseStatus || '?'} ${Math.round(r.duration)}ms`),
+                    })).catch((err) => ({unreadable: err.message}));
+                    // The frame as the page made it: which frame, and the scripts its srcdoc asks for.
+                    const made = await handle.evaluate((el) => ({
+                        id: el.id, title: el.title, sandbox: el.getAttribute('sandbox'),
+                        wants: ((el.getAttribute('srcdoc') || '').match(/(src|from)\s*=?\s*["'][^"']+["']/g) || [])
+                            .map((x) => x.slice(0, 160)).slice(0, 12)}));
+                    const report = JSON.stringify({frame: made, inside, browser: browserSaid.slice(-30)});
+                    heard.push(`board frame: ${report}`);
+                    throw new Error(`the JSXGraph board did not start: ${report}\n${e.message}`);
+                }
+                // The author's part, as the board code of a question would set it: the draggable
+                // point focusable (JSXGraph's tabindex: 0; STACK ships -1) and named for a screen
+                // reader (JSXGraph's aria attribute, which JSXGraph writes as aria-label).
+                await frame.evaluate((name) => {
                     const board = Object.values(window.JXG.boards)[0];
                     const point = board.objectsList.find((o) => o.elType === 'point' && o.isDraggable);
-                    point.setAttribute({tabindex: 0});
-                });
+                    point.setAttribute({tabindex: 0, aria: {enabled: true, label: name}});
+                    board.update();
+                }, POINT_NAME);
+                // The point's exact coordinates: STACK's bind_point writes JSON.stringify([X(), Y()]).
                 const point = () => frame.evaluate(() => {
                     const board = Object.values(window.JXG.boards)[0];
                     const p = board.objectsList.find((o) => o.elType === 'point' && o.isDraggable);
-                    return {x: Math.round(p.X() * 1000) / 1000, y: Math.round(p.Y() * 1000) / 1000,
-                        focused: document.activeElement === p.rendNode, label: p.rendNode.getAttribute('aria-label')};
+                    return {x: p.X(), y: p.Y(), focused: document.activeElement === p.rendNode,
+                        label: p.rendNode.getAttribute('aria-label')};
                 });
                 const field = page.locator('[name$=":1_bp"]');
                 const inEditor = () => page.evaluate(() => !!(document.activeElement
@@ -328,12 +393,17 @@ test.describe('NVDA reads the editor', () => {
                 });
                 await page.waitForTimeout(1500);
                 const atPoint = await point();
-                heard.push(`board point (aria-label ${JSON.stringify(atPoint.label)}): ${await spoken(nvda)}`);
+                const pointSaid = await spoken(nvda);
+                heard.push(`board point (aria-label ${JSON.stringify(atPoint.label)}): ${pointSaid}`);
                 expect(atPoint.focused, 'the board\'s point has the focus').toBe(true);
+                expect(atPoint.label).toBe(POINT_NAME);
+                // The name the author gave the point is what NVDA says on it.
+                expect(pointSaid).toMatch(new RegExp(POINT_NAME, 'i'));
 
                 // 2. The arrow keys move the point. In browse mode NVDA keeps the arrow keys for its own
                 // cursor; a keyboard user on a board is in focus mode. Switch once if the point stayed.
                 const before = await point();
+                const valueBefore = await field.inputValue();
                 await nvda.press('ArrowRight');
                 await page.waitForTimeout(600);
                 if ((await point()).x === before.x) {
@@ -351,7 +421,11 @@ test.describe('NVDA reads the editor', () => {
                 const moved = await point();
                 heard.push(`after the arrow keys: point ${JSON.stringify(moved)}, field ${await field.inputValue()}`);
                 expect(moved.x === before.x && moved.y === before.y, 'the arrow keys move the point').toBe(false);
-                expect(await field.inputValue(), 'the bound field follows the keys').toMatch(/^\[-?[\d.]+,-?[\d.]+\]$/);
+                // The bound field holds exactly the moved point (STACK's binding contract), not
+                // just some pair of numbers.
+                const valueAfter = await field.inputValue();
+                expect(valueAfter, 'the bound field holds the moved point').toBe(JSON.stringify([moved.x, moved.y]));
+                expect(valueAfter).not.toBe(valueBefore);
                 expect(moved.focused, 'the focus stays on the board\'s point').toBe(true);
                 expect(await inEditor(), 'the editor did not take the focus').toBe(false);
 
@@ -375,8 +449,10 @@ test.describe('NVDA reads the editor', () => {
                     board.objectsList.find((o) => o.elType === 'point' && o.isDraggable).rendNode.focus();
                 });
                 await page.waitForTimeout(1500);
-                heard.push(`back on the board: ${await spoken(nvda)}`);
+                const backSaid = await spoken(nvda);
+                heard.push(`back on the board: ${backSaid}`);
                 expect((await point()).focused, 'the point has the focus again').toBe(true);
+                expect(backSaid).toMatch(new RegExp(POINT_NAME, 'i'));
                 expect(await inEditor(), 'the editor did not take it back').toBe(false);
                 expect(await field.inputValue(), 'the native value is unchanged by the focus moves').toBe(written);
             } finally {
