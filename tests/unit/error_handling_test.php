@@ -32,7 +32,8 @@ final class error_handling_test extends \advanced_testcase {
     private const BOUNDARIES = [
         'lib.php' => 1,
         'classes/hook_callbacks.php' => 2,
-        'configure.php' => 1,
+        // The configuration page (#132: its code moved from configure.php to the controller).
+        'classes/configure_controller.php' => 1,
         // The optional TinyMCE adapter (#108): its failure costs the formatted editor only.
         'classes/output/editor_injector.php' => 1,
     ];

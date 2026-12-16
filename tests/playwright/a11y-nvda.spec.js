@@ -154,6 +154,32 @@ function focused(page) {
     });
 }
 
+/**
+ * Press a key through NVDA until a condition holds, at most four times; what NVDA said on the
+ * last press is the result. Each press is in the transcript.
+ *
+ * @param {import('@playwright/test').Page} page Playwright page.
+ * @param {Object} nvda The Guidepup NVDA instance.
+ * @param {Function} arrived Async check whether the focus has arrived.
+ * @param {string} key Key to press (Tab or Shift+Tab).
+ * @param {Array} heard Transcript lines.
+ * @returns {Promise<Object>} {said, presses}.
+ */
+async function tabUntil(page, nvda, arrived, key, heard) {
+    let said = '';
+    for (let presses = 1; presses <= 4; presses++) {
+        await nvda.clearSpokenPhraseLog();
+        await nvda.press(key);
+        await page.waitForTimeout(800);
+        said = await spoken(nvda);
+        heard.push(`${key} ${presses}: ${said}`);
+        if (await arrived()) {
+            return {said, presses};
+        }
+    }
+    return {said, presses: 0};
+}
+
 /** The name the JSXGraph case gives its point, as a question's author would (#103 AK13). */
 const POINT_NAME = 'Punkt P';
 
@@ -375,25 +401,34 @@ test.describe('NVDA reads the editor', () => {
                 const point = () => frame.evaluate(() => {
                     const board = Object.values(window.JXG.boards)[0];
                     const p = board.objectsList.find((o) => o.elType === 'point' && o.isDraggable);
-                    return {x: p.X(), y: p.Y(), focused: document.activeElement === p.rendNode,
+                    return {x: p.X(), y: p.Y(), focused: document.hasFocus() && document.activeElement === p.rendNode,
                         label: p.rendNode.getAttribute('aria-label')};
                 });
                 const field = page.locator('[name$=":1_bp"]');
                 const inEditor = () => page.evaluate(() => !!(document.activeElement
                     && document.activeElement.closest('.sme-input-wrap')));
 
+                await handle.evaluate((el) => {
+                    const stops = Array.from(document.querySelectorAll(
+                        'a[href], button, input, select, textarea, iframe, [tabindex]'))
+                        .filter((x) => x.tabIndex >= 0 && !x.disabled && x.type !== 'hidden'
+                            && x.getClientRects().length > 0);
+                    const next = stops[stops.indexOf(el) + 1];
+                    if (next) {
+                        next.setAttribute('data-sme-after-board', '1');
+                    }
+                });
                 await nvda.navigateToWebContent();
                 await page.waitForTimeout(1000);
 
-                // 1. The focus on the board's point: NVDA says something, the editor is not involved.
-                await nvda.clearSpokenPhraseLog();
-                await frame.evaluate(() => {
-                    const board = Object.values(window.JXG.boards)[0];
-                    board.objectsList.find((o) => o.elType === 'point' && o.isDraggable).rendNode.focus();
-                });
-                await page.waitForTimeout(1500);
-                const atPoint = await point();
-                const pointSaid = await spoken(nvda);
+                // 1. Onto the board's point with Tab, as a keyboard user gets there. Guidepup logs
+                // only what NVDA says during its own commands: a focus set by script is never in the
+                // log (run 49729286782: the point had the focus and its name, the log was empty).
+                // Every focus NVDA has to speak about is therefore reached through nvda.press.
+                await focusOn(handle);
+                const atPoint = await tabUntil(page, nvda, async() => (await point()).focused, 'Tab', heard);
+                const pointSaid = atPoint.said;
+                Object.assign(atPoint, await point());
                 heard.push(`board point (aria-label ${JSON.stringify(atPoint.label)}): ${pointSaid}`);
                 expect(atPoint.focused, 'the board\'s point has the focus').toBe(true);
                 expect(atPoint.label).toBe(POINT_NAME);
@@ -409,10 +444,6 @@ test.describe('NVDA reads the editor', () => {
                 if ((await point()).x === before.x) {
                     await nvda.perform(nvda.keyboardCommands.toggleBetweenBrowseAndFocusMode, {capture: false});
                     heard.push('switched to focus mode for the arrow keys');
-                    await frame.evaluate(() => {
-                        const board = Object.values(window.JXG.boards)[0];
-                        board.objectsList.find((o) => o.elType === 'point' && o.isDraggable).rendNode.focus();
-                    });
                     await nvda.press('ArrowRight');
                     await page.waitForTimeout(600);
                 }
@@ -429,12 +460,15 @@ test.describe('NVDA reads the editor', () => {
                 expect(moved.focused, 'the focus stays on the board\'s point').toBe(true);
                 expect(await inEditor(), 'the editor did not take the focus').toBe(false);
 
-                // 3. Into the editor of a field: NVDA names it as an editable formula field.
-                const editorField = page.locator('.sme-input-wrap .mq-editable-field textarea').first();
+                // 3. Into the editor of a field, with Tab from its toolbar's last button (as in the
+                // first case): NVDA names it as an editable formula field.
+                const wrap = page.locator('.sme-input-wrap').first();
+                const editorField = wrap.locator('.mq-editable-field textarea').first();
+                await focusOn(wrap.locator('.sme-tb-btn').last());
                 await nvda.clearSpokenPhraseLog();
-                await editorField.focus();
+                await nvda.press('Tab');
+                await page.waitForTimeout(1000);
                 await expect(editorField).toBeFocused();
-                await page.waitForTimeout(1500);
                 const atEditor = await spoken(nvda);
                 heard.push(`editor: ${atEditor}`);
                 expect(atEditor).toMatch(/edit|bearbeit/);
@@ -442,14 +476,11 @@ test.describe('NVDA reads the editor', () => {
 
                 // 4. Back to the board: the point takes the focus and keeps it; the native value of
                 // the field is still what the board wrote.
+                // Shift+Tab from the first stop after the board's frame, as a keyboard user goes back.
                 const written = await field.inputValue();
-                await nvda.clearSpokenPhraseLog();
-                await frame.evaluate(() => {
-                    const board = Object.values(window.JXG.boards)[0];
-                    board.objectsList.find((o) => o.elType === 'point' && o.isDraggable).rendNode.focus();
-                });
-                await page.waitForTimeout(1500);
-                const backSaid = await spoken(nvda);
+                await focusOn(page.locator('[data-sme-after-board]'));
+                const back = await tabUntil(page, nvda, async() => (await point()).focused, 'Shift+Tab', heard);
+                const backSaid = back.said;
                 heard.push(`back on the board: ${backSaid}`);
                 expect((await point()).focused, 'the point has the focus again').toBe(true);
                 expect(backSaid).toMatch(new RegExp(POINT_NAME, 'i'));

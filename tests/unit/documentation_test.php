@@ -297,7 +297,7 @@ final class documentation_test extends \advanced_testcase {
             $this->assertTrue(context_resolver::has_configuration_ui($modname), $modname);
         }
         // The configuration page decides its mode by the same method.
-        $configure = file_get_contents($CFG->dirroot . '/local/stackmatheditor/configure.php');
+        $configure = file_get_contents($CFG->dirroot . '/local/stackmatheditor/classes/configure_controller.php');
         $this->assertStringContainsString('context_resolver::supports_question_configuration($modname)', $configure);
     }
 

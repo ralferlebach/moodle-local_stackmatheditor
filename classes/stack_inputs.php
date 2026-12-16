@@ -149,9 +149,14 @@ class stack_inputs {
      * @return bool True only when STACK reports the option as set.
      */
     public static function consolidates_subscripts(string $type, string $name, string $options): bool {
+        global $CFG;
+
         if (trim($options) === '') {
             return false;
         }
+        // Loaded here as well (#132): a public method must not depend on its caller having loaded
+        // STACK's input factory - called on its own it ended in "Class stack_input_factory not found".
+        require_once($CFG->dirroot . '/question/type/stack/stack/input/factory.class.php');
         try {
             // As STACK's own form validation does: no teacher answer, no question options, not at runtime.
             $input = \stack_input_factory::make($type, $name, '', null, ['options' => $options], false);

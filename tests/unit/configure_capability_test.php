@@ -195,7 +195,8 @@ final class configure_capability_test extends \advanced_testcase {
     public function test_navigation_and_page_share_the_check(): void {
         global $CFG;
         $root = $CFG->dirroot . '/local/stackmatheditor/';
-        foreach (['lib.php', 'configure.php'] as $file) {
+        // The page's code is the controller since #132; configure.php only reads the request.
+        foreach (['lib.php', 'classes/configure_controller.php'] as $file) {
             $source = file_get_contents($root . $file);
             $this->assertStringContainsString('quiz_helper::configure_capability(', $source, $file);
             $this->assertStringNotContainsString('adaptivequiz:viewreport', $source, $file);

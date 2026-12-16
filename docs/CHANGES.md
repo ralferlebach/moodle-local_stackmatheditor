@@ -8,6 +8,65 @@ Version numbers follow `version.php`: the release name (`1.4.0`) and the build
 (`YYYYMMDDNN`).
 
 
+1.4.0 (2026121505) - stable
+----------------------------
+
+Build 2026121505 is the round after the re-audit of build 2026121504 (16 December 2026, open:
+#96, #103, #106, #132, #71). It contains build 2026121504 (below). No database change.
+
+### Coverage (#132)
+
+* Scope: every executable runtime file. PHP - `tests/coverage.php` now names `backup/`,
+  `classes/`, `cli/`, `configure.php`, `db/upgrade.php`, `lib.php` and `settings.php` (before:
+  `classes/` only); JavaScript - every `amd/src/*.js`. A file no test runs counts at zero.
+* Measurement with branches: PHP through Xdebug (`tools/coverage_collect.php`, loaded before
+  PHPUnit) and `tools/coverage_report.php` (scope from `tests/coverage.php`, lines and decision
+  arms per file, Clover with repository-relative paths, minimum, skipped tests); JavaScript
+  through Istanbul in `tests/jest/amd_loader.js` (`npm run coverage`), the ES-module sources
+  turned into AMD by Babel as in Moodle's build, `coverage_scope.test.js` keeping every source in
+  the report.
+* Figures (local, same scope rule): PHP lines 71.05 % -> 92.13 %, branches 65.27 % -> 80.19 %;
+  JavaScript statements 86.49 % -> 90.14 %, lines 86.54 % -> 90.17 %, branches 78.59 % -> 82.08 %.
+* CI: the dev PHPUnit coverage cell and the main coverage job run with Xdebug and fail below 85 %
+  lines or 80 % branches or with more than the one expected skip; the JavaScript jobs run
+  `npm run coverage` with the same minimum (`coverageThreshold`). Coveralls gets both, as flags
+  `phpunit-moodle45` and `jest` of one build; before the upload `coverage_report.php check-upload`
+  stops a report of another commit, under the other flag or malformed.
+  `tests/security/coverage_report_test.sh` (35 cases) runs in the coverage cell. The main coverage job installs mod_adaptivequiz and the CAS like the
+  PHPUnit matrix.
+* New tests (PHPUnit): the configuration page as a whole (`configure_controller_test`), the site
+  settings page, both output hooks, the settings navigation, the editor's runtime data per page
+  type, quiz_helper's access decisions, definitions, stack_inputs, the repair report, privacy,
+  the configure links injector, the subscripts service, the form's dependency notes, config_manager
+  and data_maintenance edges. Jest: the editor's bootstrap (`mathquill_init_132`), the configure
+  links (`configure_links_132`), the coverage scope, and the TinyMCE commands on the source as on
+  the build.
+
+### Code (build 2026121505)
+
+* `configure.php` reads the request and calls `local_stackmatheditor\configure_controller::handle()`,
+  which holds the page unchanged (access checks in the same order); the static checks of the page
+  read the controller now. `cli/repair_config.php` prints `data_maintenance::repair_report()`.
+* `stack_inputs::consolidates_subscripts()` loads STACK's input factory itself: called on its own
+  it ended in "Class stack_input_factory not found" (found by the new test).
+
+### NVDA (#103, build 2026121505)
+
+* Run 49729286782 (build 2026121504): the board started (both frame scripts 200 through the
+  tunnel - F-103-LOOPBACK fixed), the case failed at "Punkt P" with an empty log. Guidepup records
+  only what NVDA says during its own commands; the test had moved the focus by script. The point,
+  the editor and the way back are now reached with Tab and Shift+Tab through NVDA, as a keyboard
+  user does; the assertions are unchanged.
+
+### Documentation (build 2026121505)
+
+* `docs/TEST-ARCHITECTURE.md` coverage section (scope, tools, branch notion, figures, the
+  Clover/Coveralls difference: Coveralls counted 181 method lines), `docs/CLI-SCRIPTS.md`,
+  `docs/OPENSSF-PASSING.md` and the owner answers (`test_most`), `docs/RELEASE-CHECKLIST.md`,
+  `docs/MANUAL-ACCEPTANCE.md` (where the #106 device rows go), session 016 (development CI, not
+  main CI), session 017.
+
+
 1.4.0 (2026121504) - stable
 ----------------------------
 

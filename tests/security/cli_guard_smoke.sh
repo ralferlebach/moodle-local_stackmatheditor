@@ -48,7 +48,9 @@ done
 # The inventory (#110). Scripts that choose their config.php or run without Moodle: the plugin's
 # own guard has to refuse them. Kept in sync with docs/CLI-SCRIPTS.md.
 OWN_GUARD=(
+    tools/coverage_collect.php
     tools/coverage_gate.php
+    tools/coverage_report.php
     tools/fix_phpdoc.php
     tools/mustache_check.php
     tests/release/smoke.php

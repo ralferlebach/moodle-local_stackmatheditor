@@ -14,7 +14,8 @@ the full matrix (`moodle-plugin-ci-main.yml`):
 | PHPUnit across the declared Moodle / PHP / database matrix | main |
 | Behat, including the STACK CAS preflight | dev |
 | Jest, ESLint, AMD build freshness, stylelint | dev + main |
-| Coverage threshold, release artefact, stale files | main |
+| Coverage minimum (#132: 85 % lines/statements, 80 % branches, PHP and JavaScript each) | dev + main |
+| Release artefact, stale files | main |
 
 `ci-complete` fails if any of them does.
 
@@ -81,7 +82,7 @@ stays fail-closed:
   then publishes it with its SHA-256. The declared maturity is reported in the job summary and
   the release notes, not enforced.
 * `CI complete` in `moodle-plugin-ci-main.yml` depends directly on the matrix, Jest, the archive
-  contents, the coverage floor, stale files, upgrade and concurrency; `.github/ci-complete.sh
+  contents, the coverage job (PHP minimum 85/80, #132), stale files, upgrade and concurrency; `.github/ci-complete.sh
   --self-test` proves on every run that a failing job is red and that no formal gate is part of
   the graph.
 

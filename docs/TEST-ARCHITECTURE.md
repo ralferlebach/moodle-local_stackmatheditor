@@ -91,31 +91,99 @@ negative case for each rule. A profile that collects nothing - an XKB run withou
 is therefore red, never empty and green; the XKB run starts only on a site that was built and
 seeded.
 
-## Coverage (#123)
+## Coverage (#123, #132)
 
-PHPUnit coverage is measured where PHPUnit already runs, never in a suite of its own for the
-upload:
+Coverage is measured where the tests already run, in the same run, never in a suite of its own
+for the upload. Since build 2026121505 (#132) for both languages, with branches, over the whole
+own runtime code, with the 1.4 minimum: **85 % statements and lines, 80 % branches, per
+language** (1.5: 95 %, #133; 1.6: 99 %, #134 - not yet).
 
-| Branch | Where | Floor | Published |
-|---|---|---|---|
-| development (push, PR) | the PHPUnit cell 4.5 / PHP 8.2 / PostgreSQL (`coverage: pcov`) | 40 % | job "Coverage publication (Coveralls)" |
-| main (push, PR) | the `coverage` job (4.5 / 8.3 / PostgreSQL, CAS required) | 40 % | same job in the main workflow |
+### Scope (#132 AK01)
 
-`tools/coverage_gate.php coverage.xml 40 coverage-plugin.xml` validates the Clover report
-(root, project, statement counters - a malformed or empty report fails), counts this plugin's
-files only (not Moodle, STACK or `tests/`), fails below the floor and writes the plugin part as
-`coverage-plugin.xml` with repository-relative paths. That file is what goes to Coveralls
-(`coverallsapp/github-action` v2.3.8 by SHA, Clover, flag `phpunit-moodle45`, one report per
-workflow, so no parallel merge). The upload job is not part of "CI complete" - an outage of
-Coveralls is no test failure - but `fail-on-error` makes a failed upload a red job, never a green
-one. Badge: README, `main` branch. Local candidate run of build 2026120801 (Moodle 4.5.17, pcov): 73.12 %
-(1812/2478 statements in 21 files; CI run 48266155421: the same). `tests/security/coverage_gate_test.sh` (16 cases) covers the
-gate: above/below the floor, missing, unparsable and non-Clover reports, no plugin files, missing
-counters, missing floor.
+| Language | In the scope | Left out, and why |
+|---|---|---|
+| PHP | `tests/coverage.php`: `classes/`, `backup/`, `cli/`, `configure.php`, `db/upgrade.php`, `lib.php`, `settings.php` - every executable runtime file | `version.php`, `db/access.php`, `db/events.php`, `db/hooks.php`, `db/services.php` (declarations: one array or constants, no branch); `lang/` (strings); `tests/`, `tools/`, `.github/` (development code); `thirdparty/` (the vendored MathQuill build, below) |
+| JavaScript | every `amd/src/*.js` (35 files, `tests/jest/coverage_scope.test.js` checks the list against the directory) | `amd/build/` (generated from `amd/src`, the same code), `thirdparty/mathquill` (below), `tests/` |
 
-The repository is active on coveralls.io: the upload of dev CI run 48266155421 succeeded
-(Coveralls job 193018159, 73.12 % as in the local run). The workflows need no secret beyond the
-run's `GITHUB_TOKEN`.
+A file of the scope that no test runs counts with nothing covered: PHP - `tools/coverage_report.php`
+compiles it under Xdebug in a process of its own (a class file returns before declaring
+anything, a script becomes the body of a function nobody calls) and counts its lines and
+branches as not covered; JavaScript - `coverage_scope.test.js` registers the Istanbul counters
+of every source at zero, so a module no test loads stays in the report at 0 %.
+
+The MathQuill fork (`thirdparty/mathquill`, 0.10.1-sme.9, fork commit f7a7ddce, built files with
+their SHA-256 in `thirdparty/readme_moodle.txt`) is shipped as its build. Its own changes - the
+matrix environments and the `insertMatrix`/vector API, `autoOperatorNamesOnlyWholeWord`, typed
+Unicode (sme.7, `docs/mathquill/mathquill-0002-...patch`), the typed times sign (sme.8, 0003) and
+the IME composition (sme.9, 0004) - are tested in the fork's Mocha suite (`test/unit/`) and, as
+the plugin uses them, in this repository's Jest and Playwright suites. They are not part of the
+figures here: instrumenting the minified bundle measures the bundle, not the fork's TypeScript.
+Their coverage is open until it is measured in the fork's own build (#132 AK01, a limit of this
+repository, the fork is not changed from here).
+
+### Measurement (#132 AK02)
+
+| | PHP | JavaScript |
+|---|---|---|
+| Tool | Xdebug 3 (coverage mode, `XDEBUG_CC_BRANCH_CHECK`) via `tools/coverage_collect.php`, loaded before PHPUnit (`auto_prepend_file`, only with `SME_COVERAGE_RAW` set); report and checks `tools/coverage_report.php` | Istanbul (babel-plugin-istanbul 6.1.1, Jest 29) in `tests/jest/amd_loader.js` (`SME_JS_COVERAGE=1`, `npm run coverage`): every source is instrumented under its own path in `amd/src`; the five ES-module sources (`tiny_*.js`) are turned into AMD by Babel (`@babel/plugin-transform-modules-amd` 7.29.7, as Moodle's build), instrumented before that, on the original code |
+| Statements / lines | Xdebug's executable lines; for PHP the statement figure is the line figure (PHPUnit's Clover counts statements per line too) | Istanbul statements and lines |
+| Branches | the arms of every decision in functions and methods: each exit of an Xdebug basic block with more than one exit (if/else, `&&` `||` `?:` `??`, each `case`, loop entered or not, catch) | Istanbul branches (the same notion) |
+| Reports | `coverage-plugin.xml` (Clover, repository-relative paths, per file), `coverage-php.json` (per file: lines, branches, blocks, uncovered lines), `coverage-php.txt` | `coverage/coverage-final.json`, `lcov.info` (repository-relative), `cobertura-coverage.xml`, `coverage-summary.json` |
+| Minimum | `--min-lines=85 --min-branches=80`, at most one skipped test (`review_2026_10_08_test` skips where mod_adaptivequiz is installed) | `coverageThreshold` 85/85/80 in `jest.config.js` |
+
+Not measured as PHP branches: the top level of a file. Xdebug records no branch hits for the
+top level of an included file - `settings.php` runs line by line under the admin tree and Xdebug
+still reports none of its arms taken - so a file's top level counts with its lines only. That is
+why `configure.php` and the CLI scripts only read their input and call a class
+(`configure_controller`, `data_maintenance::repair_report()`), whose branches are measured.
+PHPUnit's own `--path-coverage` was not used: on this plugin it held 4 GB of memory and had run
+27 of 305 tests after 15 minutes (path counts grow exponentially with the branches of a function).
+
+Clover gate and Coveralls before #132 (#132 D01): the gate reported 78.56 % (2143/2728) and
+Coveralls 79.03 % (2299/2909) for the same run of build 2026121503. PHPUnit's Clover report has a
+`<line type="method">` entry for every method; Coveralls counts those as relevant lines, the gate
+counted statements only. `classes/` held 181 methods with a body (2909 - 2728 = 181), of which 156
+ran (2299 - 2143). The Clover report of `coverage_report.php` has statement lines only, so
+Coveralls now shows the line figure of the report.
+
+### Where it runs
+
+| Branch | Where | Published |
+|---|---|---|
+| development (push, PR) | PHP: the PHPUnit cell 4.5 / PHP 8.2 / PostgreSQL (`coverage: xdebug`, mod_adaptivequiz, CAS required); JavaScript: the JS/CSS job (`npm run coverage`) | job "Coverage publication (Coveralls)": flags `phpunit-moodle45` and `jest`, one build (parallel uploads, then closed) |
+| main (push, PR, by hand) | PHP: the `coverage` job (4.5 / 8.3 / PostgreSQL, mod_adaptivequiz, CAS); JavaScript: the `jest` job | the same in the main workflow |
+
+The upload job is not part of "CI complete" - an outage of Coveralls is no test failure - but
+`fail-on-error` makes a failed upload a red job, never a green one. Before the uploads the job
+runs `coverage_report.php check-upload` for each report: the flag's own format (`phpunit-moodle45`
+takes the PHP Clover report, `jest` the LCOV report), repository-relative paths of the plugin, and
+the commit the report was made on (the PHP figures' `sha`, `coverage/commit.txt` of the Jest run)
+equal to the published `GITHUB_SHA`. `workflow_checks_test.sh` requires that check before both
+uploads in both workflows. `tests/security/coverage_report_test.sh` (35 cases, plus the run's own
+data in CI) runs in the coverage cell with Xdebug: complete data, an arm not taken, lines or
+branches below the minimum, a scope file never loaded (measured at zero), missing, unparsable
+and foreign data, a scope file that does not exist, too many skipped tests, unknown options and
+non-numeric thresholds; for the upload a report of another commit, each report under the other
+flag, a flag that is none of the plugin's, an absolute path, a missing or malformed report, a
+missing commit file, a report without a recorded commit and no commit to publish. `tools/coverage_gate.php` (Clover floor, #123) and its test stay as they
+are; the workflows use `coverage_report.php`.
+
+### Figures (build 2026121505, local, Moodle 4.5.17, PHP 8.3.6, Xdebug 3.5.3)
+
+| | Before (e414891, the same scope rule) | After |
+|---|---|---|
+| PHP lines | 71.05 % (1966/2767) | 92.13 % (2566/2785) |
+| PHP branches | 65.27 % (784/1201) | 80.19 % (1085/1353) |
+| JavaScript statements | 86.49 % (5669/6554) | 90.14 % (5908/6554) |
+| JavaScript lines | 86.54 % (5640/6517) | 90.17 % (5877/6517) |
+| JavaScript branches | 78.59 % (3812/4850) | 82.08 % (3981/4850) |
+
+Per file: `coverage-php.json`/`coverage-php.txt` and `coverage-summary.json` of the run. Known
+uncovered PHP code that no supported Moodle reaches: the paths for a `quiz_slots` table with a
+`questionbankentryid` column and for a configuration table with a `questionid` column
+(`quiz_helper::load_questions_direct()`, parts of `config_manager` and `data_maintenance`) - schemas
+before Moodle 4.x and before the plugin's 2026100801 upgrade. They are counted, not excluded; whether
+to keep or remove them is the owner's decision.
 
 ## Static analysis (#121, #122)
 
@@ -181,7 +249,7 @@ No deprecation comes from the plugin's runtime code.
 | server-side compatibility stays in the PHPUnit/CI matrix | dev and main PHPUnit matrix (Moodle 4.5 - 5.3, PHP 8.2 - 8.4, pgsql and mariadb), unchanged |
 | release evidence knows the browser variants | `playwright.yml`: Chromium with every suite and Firefox with the cross-browser suites, Moodle 4.5 and 5.3 (R6); `release-evidence.yml` collects the measured items |
 | AdaptiveQuiz paths without a browser where possible | `backup_restore_adaptivequiz_test.php`, `configure_capability_test.php` with `SME_REQUIRE_ADAPTIVEQUIZ=1` on the 4.5 cell and the 5.3 pgsql cell (mod_adaptivequiz 2.6, question bank model; #111) |
-| no silent coverage loss | coverage floor `tools/coverage_gate.php` (#123); Jest 43 suites / 4135 tests; PHPUnit and Playwright counts in the evidence of each build |
+| no silent coverage loss | coverage minimum 85/85/80 per language over the whole runtime scope (#132, above); PHPUnit, Jest and Playwright counts in the evidence of each build |
 | upgrade and concurrency gates unchanged in strength | main CI jobs unchanged; locally run on build 2026120801 against the release archive (above) |
 
 The prohibitions of #96 (deleting tests, `@skip`/`@wip`, weakened assertions, removed production

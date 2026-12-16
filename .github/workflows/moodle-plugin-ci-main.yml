@@ -315,7 +315,8 @@ jobs:
   jest:
     name: "Jest (AMD conversion logic)"
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    # With coverage the run instruments every source it loads (#132): 2.5 minutes locally.
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -328,9 +329,25 @@ jobs:
       - name: Install Jest
         working-directory: tests/jest
         run: npm ci --no-audit --no-fund
-      - name: Jest tests
+      # The tests and their coverage in one run (#132): 85 % statements and lines, 80 % branches
+      # over every source in amd/src (jest.config.js coverageThreshold).
+      - name: Jest tests with coverage
         working-directory: tests/jest
-        run: npm test
+        run: npm run coverage
+      # The commit the report was made on, checked before the upload (#132 D01).
+      - name: Record the commit of the JavaScript coverage report
+        working-directory: tests/jest
+        run: printf '%s\n' "$GITHUB_SHA" > coverage/commit.txt
+      - name: Keep the JavaScript coverage report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-js-main
+          path: |
+            tests/jest/coverage/lcov.info
+            tests/jest/coverage/coverage-summary.json
+            tests/jest/coverage/commit.txt
+          retention-days: 7
+          if-no-files-found: error
 
   release-artefact:
     name: Release artefact contents
@@ -405,7 +422,9 @@ jobs:
   coverage:
     name: Coverage
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    # The whole PHPUnit suite with the CAS tests, under Xdebug (#132); about 2 minutes locally
+    # (dev CI 4.5 cell for comparison), the rest is installing Moodle, STACK and Maxima.
+    timeout-minutes: 25
     services:
       postgres:
         image: postgres:16
@@ -425,8 +444,8 @@ jobs:
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.3'
-          # pcov is enough for line coverage and far faster than xdebug.
-          coverage: pcov
+          # Xdebug: lines and branches (#132); pcov records no branches.
+          coverage: xdebug
           ini-values: max_input_vars=5000
       - name: Install Maxima and gnuplot (STACK CAS)
         run: |
@@ -445,40 +464,60 @@ jobs:
           moodle-plugin-ci add-plugin --branch "$DFEXPLICITVAILDATE_BRANCH" maths/moodle-qbehaviour_dfexplicitvaildate
           moodle-plugin-ci add-plugin --branch "$DFCBMEXPLICITVAILDATE_BRANCH" maths/moodle-qbehaviour_dfcbmexplicitvaildate
           moodle-plugin-ci add-plugin --branch "$IMPORTASVERSION_BRANCH" maths/moodle-qbank_importasversion
+          # The adaptive quiz paths are part of the measured code (#111, #132).
+          moodle-plugin-ci add-plugin --branch master vtos/moodle-mod_adaptivequiz
           moodle-plugin-ci install --plugin ./plugin --db-host=127.0.0.1
         env:
           DB: pgsql
           MOODLE_BRANCH: MOODLE_405_STABLE
+      # The same CAS as the PHPUnit matrix: the CAS tests run here too and their code counts (#132).
+      - name: Configure the STACK CAS for PHPUnit
+        run: |
+          PHPU_DATAROOT=$(php -r 'define("CLI_SCRIPT", true); define("ABORT_AFTER_CONFIG", true); require "moodle/config.php"; echo $CFG->phpunit_dataroot;')
+          cp "$PHPU_DATAROOT/stack/maxima_opt_auto" "$RUNNER_TEMP/maxima_opt_auto"
+          echo 'print(2+3)$ quit();' | timeout 60s "$RUNNER_TEMP/maxima_opt_auto" -eval '(cl-user::run)' | grep -qE '^5 *$'
+          moodle-plugin-ci add-config 'define("QTYPE_STACK_TEST_CONFIG_PLATFORM", "linux-optimised");'
+          moodle-plugin-ci add-config 'define("QTYPE_STACK_TEST_CONFIG_MAXIMAVERSION", "default");'
+          moodle-plugin-ci add-config 'define("QTYPE_STACK_TEST_CONFIG_MAXIMACOMMAND", "maxima");'
+          moodle-plugin-ci add-config "define(\"QTYPE_STACK_TEST_CONFIG_MAXIMACOMMANDOPT\", \"$RUNNER_TEMP/maxima_opt_auto -eval '(cl-user::run)'\");"
+          moodle-plugin-ci add-config 'define("QTYPE_STACK_TEST_CONFIG_MAXIMACOMMANDSERVER", "");'
+          moodle-plugin-ci add-config 'define("QTYPE_STACK_TEST_CONFIG_CASTIMEOUT", "300");'
+          moodle-plugin-ci add-config 'define("QTYPE_STACK_TEST_CONFIG_CASRESULTSCACHE", "none");'
+          moodle-plugin-ci add-config 'define("QTYPE_STACK_TEST_CONFIG_CASPREPARSE", "true");'
+          moodle-plugin-ci add-config 'define("QTYPE_STACK_TEST_CONFIG_MAXIMALIBRARIES", "");'
+          moodle-plugin-ci add-config 'define("QTYPE_STACK_TEST_CONFIG_PLOTCOMMAND", "");'
+          moodle-plugin-ci add-config 'define("QTYPE_STACK_TEST_CONFIG_CASDEBUGGING", "0");'
       - name: Run PHPUnit with coverage
         run: |
-          # Clover XML instead of --coverage-text: the text report covers the whole Moodle tree,
-          # which says nothing about this plugin. Clover gives per-file counters, so the gate can
-          # measure exactly this plugin. The report is written to $PWD/coverage.xml.
-          moodle-plugin-ci phpunit --coverage-clover --coverage-pcov
-      - name: Enforce the coverage floor for this plugin
-        run: php plugin/tools/coverage_gate.php coverage.xml "$COVERAGE_FLOOR" coverage-plugin.xml
+          # Xdebug's line and branch data of the plugin, written by tools/coverage_collect.php
+          # (loaded before PHPUnit) when the run ends (#132).
+          scan="$(php -r 'echo PHP_CONFIG_FILE_SCAN_DIR;')"
+          echo "auto_prepend_file=$PWD/moodle/local/stackmatheditor/tools/coverage_collect.php" | sudo tee "${scan}/99-sme-coverage.ini"
+          SME_COVERAGE_RAW="$PWD/coverage-raw.json" moodle-plugin-ci phpunit --log-junit
         env:
-          # Ratchet: measured 42.41 % (545/1285) on 2026-09-10 (Moodle 4.5, PHP 8.3, pcov).
-          # Raise it whenever new tests lift the figure; never lower it silently.
-          COVERAGE_FLOOR: '40'
-      - name: Upload the Clover report
-        if: ${{ always() }}
-        # A failed artifact upload must not fail a job whose checks passed: the finalize call
-        # has answered 403 on an otherwise green run (2026-09-14). The logs are a convenience,
-        # not a gate.
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coverage-clover
-          path: coverage.xml
-          retention-days: 7
-          if-no-files-found: ignore
-      # The plugin-only report the floor was measured on, for the publication job (#123).
+          SME_REQUIRE_CAS: '1'
+          SME_REQUIRE_ADAPTIVEQUIZ: '1'
+      # #123/#132: scope, lines and branches as in the development workflow; 85 % lines, 80 %
+      # branches, at most the one expected skip.
+      - name: PHP coverage (scope, lines, branches) for this plugin
+        run: |
+          php plugin/tools/coverage_report.php coverage-raw.json --clover=coverage-plugin.xml \
+            --json=coverage-php.json --text=coverage-php.txt \
+            --min-lines="$COVERAGE_MIN_LINES" --min-branches="$COVERAGE_MIN_BRANCHES" \
+            --junit=junit.xml --allowed-skips=1 --sha="$GITHUB_SHA"
+          bash plugin/tests/security/coverage_report_test.sh coverage-raw.json
+        env:
+          COVERAGE_MIN_LINES: '85'
+          COVERAGE_MIN_BRANCHES: '80'
+      # The plugin-only report the figures were measured on, for the publication job (#123).
       - name: Keep the plugin coverage report
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-plugin-main
-          path: coverage-plugin.xml
+          path: |
+            coverage-plugin.xml
+            coverage-php.json
+            coverage-php.txt
           retention-days: 7
           if-no-files-found: error
 
@@ -488,8 +527,8 @@ jobs:
     # external service is no test failure. It is not hidden either: a failed upload fails this
     # job (fail-on-error), visibly red as "Coverage publication", never a green upload.
     name: Coverage publication (Coveralls)
-    needs: [coverage]
-    if: ${{ needs.coverage.result == 'success' }}
+    needs: [coverage, jest]
+    if: ${{ needs.coverage.result == 'success' && needs.jest.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -499,20 +538,52 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - name: Fetch the plugin coverage report
+      - name: Fetch the PHP coverage report
         uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
         with:
           name: coverage-plugin-main
-      - name: Upload to Coveralls
+          path: coverage-php
+      - name: Fetch the JavaScript coverage report
+        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          name: coverage-js-main
+          path: coverage-js
+      # #132: PHP and JavaScript as separate flags of one Coveralls build.
+      # #132 D01: each report goes up under its own flag (PHP Clover: phpunit-moodle45, JavaScript
+      # LCOV: jest), with the plugin's repository-relative paths, made on the commit published here.
+      # A report of another commit, under the other flag or malformed stops the job before the upload.
+      - name: Check the reports against their flags and this commit
+        run: |
+          php tools/coverage_report.php check-upload --flag=phpunit-moodle45 --file=coverage-php/coverage-plugin.xml \
+            --commit=coverage-php/coverage-php.json --sha="$GITHUB_SHA"
+          php tools/coverage_report.php check-upload --flag=jest --file=coverage-js/lcov.info \
+            --commit=coverage-js/commit.txt --sha="$GITHUB_SHA"
+      - name: Upload PHP to Coveralls
         uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          file: coverage-plugin.xml
+          file: coverage-php/coverage-plugin.xml
           format: clover
           flag-name: phpunit-moodle45
+          parallel: true
           fail-on-error: true
           # Commit and branch come from the reporter's own GitHub Actions detection (GITHUB_SHA,
           # GITHUB_REF, GITHUB_HEAD_REF): no branch name is handed to the action as an input.
+      - name: Upload JavaScript to Coveralls
+        uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          file: coverage-js/lcov.info
+          format: lcov
+          flag-name: jest
+          parallel: true
+          fail-on-error: true
+      - name: Close the Coveralls build
+        uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          parallel-finished: true
+          fail-on-error: true
 
   stale-files:
     name: Stale files

@@ -375,10 +375,27 @@ jobs:
         if: ${{ always() }}
         working-directory: plugin/tests/jest
         run: npm ci --no-audit --no-fund
-      - name: Jest (tex2max / max2tex)
+      # One run: the tests and their coverage (#132) - every source in amd/src, 85 % statements and
+      # lines, 80 % branches (jest.config.js coverageThreshold); below that the step fails.
+      - name: Jest with coverage
         if: ${{ always() }}
         working-directory: plugin/tests/jest
-        run: npm test 2>&1 | tee ../../../ci-logs/jest.log
+        run: npm run coverage 2>&1 | tee ../../../ci-logs/jest.log
+      # The commit the report was made on, checked before the upload (#132 D01).
+      - name: Record the commit of the JavaScript coverage report
+        working-directory: plugin/tests/jest
+        run: printf '%s\n' "$GITHUB_SHA" > coverage/commit.txt
+      - name: Keep the JavaScript coverage report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-js-dev
+          path: |
+            plugin/tests/jest/coverage/lcov.info
+            plugin/tests/jest/coverage/coverage-summary.json
+            plugin/tests/jest/coverage/commit.txt
+          retention-days: 7
+          if-no-files-found: error
       - name: Collect error summary
         if: ${{ always() }}
         env:
@@ -426,8 +443,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # #123: this cell measures coverage in the same PHPUnit run - no second suite.
-          - { moodle: MOODLE_405_STABLE, php: '8.2', database: pgsql, coverage: 'pcov' }
+          # #123: this cell measures coverage in the same PHPUnit run - no second suite. Xdebug,
+          # not pcov: only Xdebug records branches (#132).
+          - { moodle: MOODLE_405_STABLE, php: '8.2', database: pgsql, coverage: 'xdebug' }
           - { moodle: MOODLE_500_STABLE, php: '8.3', database: mariadb }
           - { moodle: MOODLE_502_STABLE, php: '8.3', database: pgsql }
           # Moodle 5.3 needs PHP 8.3, PostgreSQL 17 or MariaDB 11.4.
@@ -509,9 +527,16 @@ jobs:
       - name: PHPUnit tests
         if: ${{ always() }}
         run: |
-          # The coverage cell writes Clover from this same run (#123).
+          # The coverage cell measures this same run (#123): tools/coverage_collect.php is loaded
+          # before PHPUnit (auto_prepend_file) and writes Xdebug's line and branch data of the
+          # plugin when the run ends (#132); coverage_report.php evaluates it below.
           if [ -n "$MATRIX_COVERAGE" ]; then
-            moodle-plugin-ci phpunit --fail-on-warning --testdox --coverage-clover --coverage-pcov 2>&1 | tee ci-logs/phpunit.log
+            plugindir="$PWD/moodle/local/stackmatheditor"
+            [ -d moodle/public ] && plugindir="$PWD/moodle/public/local/stackmatheditor"
+            scan="$(php -r 'echo PHP_CONFIG_FILE_SCAN_DIR;')"
+            echo "auto_prepend_file=${plugindir}/tools/coverage_collect.php" | sudo tee "${scan}/99-sme-coverage.ini"
+            SME_COVERAGE_RAW="$PWD/ci-logs/coverage-raw.json" \
+              moodle-plugin-ci phpunit --fail-on-warning --testdox --log-junit 2>&1 | tee ci-logs/phpunit.log
           else
             moodle-plugin-ci phpunit --fail-on-warning --testdox 2>&1 | tee ci-logs/phpunit.log
           fi
@@ -519,20 +544,34 @@ jobs:
           SME_REQUIRE_CAS: '1'
           SME_REQUIRE_ADAPTIVEQUIZ: ${{ (matrix.moodle == 'MOODLE_405_STABLE' || (matrix.moodle == 'MOODLE_503_STABLE' && matrix.database == 'pgsql')) && '1' || '' }}
           MATRIX_COVERAGE: ${{ matrix.coverage }}
-      # #123: the same floor and plugin filter as main; a missing or malformed report, no plugin
-      # file in it or a figure below the floor fails the cell. The plugin-only report (repository-
-      # relative paths) is what the Coveralls publication uploads.
-      - name: Coverage floor and plugin report
+      # #123/#132: the plugin's whole runtime scope (tests/coverage.php, a file no test ran counts
+      # at zero), lines and branches, 85 % lines and 80 % branches, at most the one expected skip
+      # (review_2026_10_08_test skips where mod_adaptivequiz is installed). Missing or malformed
+      # data, a scope file that cannot be measured or a figure below the minimum fails the cell.
+      # The Clover report (repository-relative paths) is what the Coveralls publication uploads.
+      - name: PHP coverage (scope, lines, branches) and plugin report
         if: ${{ matrix.coverage }}
-        run: php plugin/tools/coverage_gate.php coverage.xml "$COVERAGE_FLOOR" ci-logs/coverage-plugin.xml 2>&1 | tee ci-logs/coverage-gate.log; test "${PIPESTATUS[0]}" -eq 0
+        run: |
+          php plugin/tools/coverage_report.php ci-logs/coverage-raw.json \
+            --clover=ci-logs/coverage-plugin.xml --json=ci-logs/coverage-php.json --text=ci-logs/coverage-php.txt \
+            --min-lines="$COVERAGE_MIN_LINES" --min-branches="$COVERAGE_MIN_BRANCHES" \
+            --junit=junit.xml --allowed-skips=1 --sha="$GITHUB_SHA" 2>&1 | tee ci-logs/coverage-report.log
+          test "${PIPESTATUS[0]}" -eq 0
+          # The report's own checks (#132 D01), with Xdebug as here, and this run's data.
+          bash plugin/tests/security/coverage_report_test.sh ci-logs/coverage-raw.json 2>&1 | tee ci-logs/coverage-report-test.log
+          test "${PIPESTATUS[0]}" -eq 0
         env:
-          COVERAGE_FLOOR: '40'
+          COVERAGE_MIN_LINES: '85'
+          COVERAGE_MIN_BRANCHES: '80'
       - name: Keep the plugin coverage report
         if: ${{ matrix.coverage }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-plugin-dev
-          path: ci-logs/coverage-plugin.xml
+          path: |
+            ci-logs/coverage-plugin.xml
+            ci-logs/coverage-php.json
+            ci-logs/coverage-php.txt
           retention-days: 7
           if-no-files-found: error
       - name: Collect error summary
@@ -684,8 +723,8 @@ jobs:
     # external service is no test failure. It is not hidden either: a failed upload fails this
     # job (fail-on-error), visibly red as "Coverage publication", never a green upload.
     name: Coverage publication (Coveralls)
-    needs: [phpunit]
-    if: ${{ needs.phpunit.result == 'success' }}
+    needs: [phpunit, javascript]
+    if: ${{ needs.phpunit.result == 'success' && needs.javascript.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -695,20 +734,53 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - name: Fetch the plugin coverage report
+      - name: Fetch the PHP coverage report
         uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
         with:
           name: coverage-plugin-dev
-      - name: Upload to Coveralls
+          path: coverage-php
+      - name: Fetch the JavaScript coverage report
+        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          name: coverage-js-dev
+          path: coverage-js
+      # #132: PHP and JavaScript as separate flags of one Coveralls build (parallel uploads, then
+      # the build is closed), each report with repository-relative paths.
+      # #132 D01: each report goes up under its own flag (PHP Clover: phpunit-moodle45, JavaScript
+      # LCOV: jest), with the plugin's repository-relative paths, made on the commit published here.
+      # A report of another commit, under the other flag or malformed stops the job before the upload.
+      - name: Check the reports against their flags and this commit
+        run: |
+          php tools/coverage_report.php check-upload --flag=phpunit-moodle45 --file=coverage-php/coverage-plugin.xml \
+            --commit=coverage-php/coverage-php.json --sha="$GITHUB_SHA"
+          php tools/coverage_report.php check-upload --flag=jest --file=coverage-js/lcov.info \
+            --commit=coverage-js/commit.txt --sha="$GITHUB_SHA"
+      - name: Upload PHP to Coveralls
         uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          file: coverage-plugin.xml
+          file: coverage-php/coverage-plugin.xml
           format: clover
           flag-name: phpunit-moodle45
+          parallel: true
           fail-on-error: true
           # Commit and branch come from the reporter's own GitHub Actions detection (GITHUB_SHA,
           # GITHUB_REF, GITHUB_HEAD_REF): no branch name is handed to the action as an input.
+      - name: Upload JavaScript to Coveralls
+        uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          file: coverage-js/lcov.info
+          format: lcov
+          flag-name: jest
+          parallel: true
+          fail-on-error: true
+      - name: Close the Coveralls build
+        uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          parallel-finished: true
+          fail-on-error: true
 
   stale-files:
     name: Stale files

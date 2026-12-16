@@ -298,4 +298,66 @@ class data_maintenance {
         }
         return $out;
     }
+
+    /**
+     * The report, and with $execute the repair, of cli/repair_config.php - the script reads its
+     * options and prints these lines (#132: the logic is here, where it is tested).
+     *
+     * With neither $orphans nor $duplicates both repairs are selected.
+     *
+     * @param bool $orphans Rows of deleted course modules.
+     * @param bool $duplicates More than one row per (cmid, questionbankentryid).
+     * @param bool $execute Apply the repair; without it the run only reports.
+     * @return string[] Lines of the report, in order.
+     */
+    public static function repair_report(bool $orphans, bool $duplicates, bool $execute): array {
+        global $DB;
+
+        if (!$orphans && !$duplicates) {
+            $orphans = true;
+            $duplicates = true;
+        }
+        if (!$DB->get_manager()->table_exists(config_manager::TABLE)) {
+            return ['The configuration table does not exist - nothing to repair.'];
+        }
+
+        $lines = [];
+        if ($orphans) {
+            $rows = self::find_orphans();
+            $lines[] = 'Orphaned rows (module context gone): ' . count($rows);
+            foreach ($rows as $row) {
+                $lines[] = sprintf(
+                    '  id=%d cmid=%d qbeid=%s usermodified=%d',
+                    $row->id,
+                    $row->cmid,
+                    (int) $row->questionbankentryid === 0 ? 'default' : $row->questionbankentryid,
+                    $row->usermodified
+                );
+            }
+            if ($execute && $rows) {
+                $lines[] = '  deleted: ' . self::delete_orphans();
+            }
+        }
+
+        if ($duplicates) {
+            $scopes = self::find_duplicate_scopes();
+            $lines[] = 'Scopes with duplicate rows: ' . count($scopes);
+            foreach ($scopes as $scope) {
+                $lines[] = sprintf(
+                    '  cmid=%d qbeid=%s records=%d',
+                    $scope->cmid,
+                    $scope->questionbankentryid === 0 ? 'default' : $scope->questionbankentryid,
+                    $scope->records
+                );
+            }
+            if ($execute && $scopes) {
+                $lines[] = '  deleted: ' . self::repair_duplicates();
+            }
+        }
+
+        if (!$execute) {
+            $lines[] = 'Dry run - nothing changed. Run again with --execute to repair.';
+        }
+        return $lines;
+    }
 }

@@ -196,7 +196,7 @@ final class configure_page_test extends \advanced_testcase {
 
         // The configuration page passes the stored name to the navigation and the heading API, and
         // formats it itself only where it builds the heading text.
-        $source = file_get_contents($CFG->dirroot . '/local/stackmatheditor/configure.php');
+        $source = file_get_contents($CFG->dirroot . '/local/stackmatheditor/classes/configure_controller.php');
         $this->assertStringNotContainsString("format_string(\$activity->name", $source);
         $this->assertSame(3, preg_match_all('/\$PAGE->navbar->add\(\s*\$activity->name,/', $source));
         $this->assertDoesNotMatchRegularExpression(

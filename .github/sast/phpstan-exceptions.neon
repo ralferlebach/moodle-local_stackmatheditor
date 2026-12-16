@@ -10,17 +10,17 @@ parameters:
         -
             identifier: property.nonObject
             message: '#^Cannot access property \$(id|instance|modname|course) on stdClass\|false\.$#'
-            path: %env.PLUGIN_DIR%/configure.php
+            path: %env.PLUGIN_DIR%/classes/configure_controller.php
             count: 3
         -
             identifier: argument.type
             message: '#^Parameter \#3 \$cm of function require_login expects object\|null, stdClass\|false given\.$#'
-            path: %env.PLUGIN_DIR%/configure.php
+            path: %env.PLUGIN_DIR%/classes/configure_controller.php
             count: 1
         -
             identifier: argument.type
             message: '#core\\context, core\\context\\module\|false given\.$#'
-            path: %env.PLUGIN_DIR%/configure.php
+            path: %env.PLUGIN_DIR%/classes/configure_controller.php
             count: 5
         -
             identifier: property.nonObject

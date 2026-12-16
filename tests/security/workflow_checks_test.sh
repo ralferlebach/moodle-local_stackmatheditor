@@ -39,6 +39,24 @@ if grep -q $'\trun\t' /tmp/wfinventory.tsv; then
 else
     pass=$((pass + 1)); echo 'ok    inventory: no expression inside run'
 fi
+# #132 D01: every Coveralls upload of a report is preceded, in its job, by check-upload with the
+# same flag and file (a report of another commit or under the other flag never goes up).
+for wf in .github/workflows/moodle-plugin-ci-dev.yml .github/workflows/moodle-plugin-ci-main.yml; do
+    if python3 -I - "$wf" <<'PY'
+import re, sys
+text = open(sys.argv[1]).read()
+uploads = re.findall(r'coverallsapp/github-action@[^\n]*\n(?:[^\n]*\n){0,3}?\s+file: (\S+)\n\s+format: \S+\n\s+flag-name: (\S+)', text)
+ok = len(uploads) == 2 and {f for _, f in uploads} == {'phpunit-moodle45', 'jest'}
+for file, flag in uploads:
+    check = re.search(r'check-upload --flag=' + re.escape(flag) + r' --file=' + re.escape(file) + r'\s', text)
+    upload = text.find('file: ' + file)
+    ok = ok and check is not None and check.start() < upload
+sys.exit(0 if ok else 1)
+PY
+    then pass=$((pass + 1)); echo "ok    $wf: both Coveralls uploads checked for flag, file and commit"
+    else fail=$((fail + 1)); echo "FAIL  $wf: a Coveralls upload without check-upload of its flag and file"
+    fi
+done
 # The release ref validator.
 for ref in v1.4.0 refs/tags/v1.4.0 development 192f827de6ee65beb5fbc7beea3d35101b6c8cc4 feature/x-1.2; do
     expect 0 bash .github/tools/valid-ref.sh "$ref"

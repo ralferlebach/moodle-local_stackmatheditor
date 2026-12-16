@@ -97,7 +97,8 @@ evidence for #106 and are filled in here, one block per row; the other rows are 
 such, never replaced by a simulation). Each block holds what was actually seen: the raw value of
 the `processattempt.php` request (browser network tab), STACK's validation text, the field and
 the editor after Check and after reload, and every deviation. Row g (Backspace, Enter) is checked
-on the same device right after a, d, h and k.
+on the same device right after a, d, h and k. The "Expected" rows are the contract, filled in
+beforehand; only the "Seen" rows are evidence, and an empty "Seen" row is a check not done.
 
 | Field | a (Windows DE) | d (Android) | h (Android, subscripts) | k (Android, word commit) |
 |---|---|---|---|---|
@@ -111,9 +112,12 @@ on the same device right after a, d, h and k.
 | Seen in the editor | | | | |
 | Expected raw value (`_ans1` of the request) | `x^2`, `x^3` | `x^2`; `(1)/(2)` | `x_1+y_12` | `sin(x)`; `x^2` |
 | Seen raw value | | | | |
-| STACK's validation after Check | valid | valid | valid | valid |
-| After reload: field and editor | `x^2`/`x^3`, x²/x³ | as sent | `x_1+y_12`, x₁+y₁₂ | as sent |
-| Backspace and Enter afterwards (row g) | one character/structure; Enter as before | as a | as a | as a |
+| Expected: STACK's validation after Check | valid | valid | valid | valid |
+| Seen: STACK's validation after Check (its text) | | | | |
+| Expected after reload: field and editor | `x^2`/`x^3`, x²/x³ | as sent | `x_1+y_12`, x₁+y₁₂ | as sent |
+| Seen after reload: field and editor | | | | |
+| Expected: Backspace and Enter afterwards (row g) | one character/structure; Enter as before | as a | as a | as a |
+| Seen: Backspace and Enter afterwards | | | | |
 | Deviations | | | | |
 | Result (pass / fail) | | | | |
 | Date, person | | | | |
@@ -129,7 +133,9 @@ Rows b and c run in CI (XKB profile, both Moodle versions); rows e, f, i and j:
 
 ## 3. Where the result goes
 
-* Comment on #69 (section 1) and #72 (section 2) with the filled-in table.
+* Comment on #69 (section 1) and #72 (section 2) with the filled-in table; for the device rows of
+  section 2a (a, d, h, k and the others) on #106, once and together, with the evidence form
+  filled in (actual values as seen, not the expected ones copied).
 * Update the acceptance table of `docs/RESIDUAL-RISKS.md` (R1 for section 1, R3 for section 2):
   `done` with date and name.
 * Tick the matching items in the issue; close it when nothing is left.

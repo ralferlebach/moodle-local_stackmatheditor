@@ -73,7 +73,7 @@ channel); leave OSPS-QA-05.01 "Unmet" with the deviation text of docs/BINARY-INV
 | 33 | `build_floss_tools` | Met | Only FLOSS tools (grunt, terser, babel, the MathQuill fork's make/TypeScript build). |
 | 34 | `test` | Met | PHPUnit, Jest, Playwright, Behat in the repository; tests/README.md and docs/TEST-ARCHITECTURE.md say how to run them. |
 | 35 | `test_invocation` | Met | moodle-plugin-ci phpunit/behat (the Moodle standard), npx jest, npx playwright test. |
-| 36 | `test_most` | Met | PHPUnit line coverage 72 % (floor 40 %), contract fixture for every toolbar button, browser suites for the user paths (docs/TEST-ARCHITECTURE.md). |
+| 36 | `test_most` | Met | Coverage over the whole own runtime code (#132): PHP 92 % lines, 80 % branches; JavaScript 90 % statements, 82 % branches; minimum 85 % lines/statements and 80 % branches per language in CI; contract fixture for every toolbar button, browser suites for the user paths (docs/TEST-ARCHITECTURE.md). |
 | 37 | `test_continuous_integration` | Met | .github/workflows/moodle-plugin-ci-dev.yml and -main.yml on every push and PR. |
 | 38 | `test_policy` | Met | CONTRIBUTING.md item 2: new functionality comes with tests of it, a fixed bug with a failing-before test. |
 | 39 | `tests_are_added` | Met | docs/CHANGES.md 1.4.0: every issue of the release names its tests (e.g. #106 unicode_rest_106.test.js, #112 prefill_retry_112.test.js, #111 adaptivequiz.spec.js). |

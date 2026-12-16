@@ -96,10 +96,10 @@ final class review_2026_10_08_test extends \advanced_testcase {
     public function test_the_configuration_page_checks_the_entry_first(): void {
         global $CFG;
 
-        $source = file_get_contents($CFG->dirroot . '/local/stackmatheditor/configure.php');
+        $source = file_get_contents($CFG->dirroot . '/local/stackmatheditor/classes/configure_controller.php');
 
         $check = strpos($source, 'quiz_helper::require_configurable_question(');
-        $this->assertNotFalse($check, 'configure.php must resolve the question through the checked helper');
+        $this->assertNotFalse($check, 'the configuration page must resolve the question through the checked helper');
 
         // After the login gate, before anything is shown, evaluated or saved.
         $this->assertLessThan($check, strpos($source, 'require_login('));

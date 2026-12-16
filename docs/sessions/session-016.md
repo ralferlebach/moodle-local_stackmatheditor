@@ -11,7 +11,8 @@ logs of NVDA run 49712738369
 
 ## 1. CI of build 2026121503
 
-* Main CI 49712599440 and Playwright 49712715922 (10 of 10 jobs) green.
+* Development CI 49712599440 (dev workflow, not Main CI) and Playwright 49712715922 (10 of 10
+  jobs) green. Main CI had not run on 064fb69.
 * `.github/required-runs.sh` failed the green Playwright run: it still asked for the Chromium jobs
   by their names before the split (`Playwright / MOODLE_405_STABLE / chromium`). Checked with the
   public API against the run: the old list FAIL, the new list `playwright.yml: success`.

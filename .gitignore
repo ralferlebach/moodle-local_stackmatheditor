@@ -81,6 +81,7 @@ tests/load/*.jtl
 tests/load/k6-summary.json
 tests/load/.load-env
 coverage.xml
+tests/jest/coverage/
 
 # moodle-plugin-ci working directories (when run from the plugin checkout)
 /ci/

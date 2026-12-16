@@ -149,6 +149,12 @@ list of files, except the one rule about the PHP version.
 | `ImplementedParamTypeMismatch` | 1 | `classes/privacy/provider.php` | core_privacy documents `context` inside its namespace; Moodle means `\context` |
 | `ArgumentTypeCoercion` | 1 (5.3 only) | calls of `local_stackmatheditor_find_restore_key` | 5.x `navigation_node` alias seen as a subclass by the alias stub |
 
+Build 2026121505 (#132): the configuration page moved from `configure.php` into
+`classes/configure_controller.php`. Its findings moved with it, so the three PHPStan entries and
+the Psalm `UnresolvableInclude` scope name the class now. With the include that
+`stack_inputs::consolidates_subscripts()` needs on its own, there are 11 includes in the 7 files.
+The casts of the page's typed parameters were redundant (Psalm `RedundantCast`) and are gone.
+
 Until build 2026120801 the four docblock and comparison rules and `UnresolvableInclude` were
 suppressed for the whole plugin (re-audit 9 December 2026, finding 3); the comment on
 `UnresolvableInclude` named a pattern that did not exist.

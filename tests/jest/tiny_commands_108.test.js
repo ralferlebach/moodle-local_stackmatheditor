@@ -120,14 +120,19 @@ function editor(md) {
 
 const strings = {cannotopen: 'cannot {$a}', unavailable: 'unavailable', changed: 'changed'};
 
-describe('tiny_commands: a dialog result goes to the document it was opened for', () => {
+// The same contract on the built module Moodle loads and on its ES-module source (which the
+// coverage report counts, #132): a difference between the two is a stale build.
+describe.each([
+    ['built module', loadBuilt],
+    ['source', loadAmd],
+])('tiny_commands (%s): a dialog result goes to the document it was opened for', (kind, load) => {
     let d;
     let Commands;
 
     beforeEach(() => {
         document.body.innerHTML = '';
         d = dialog();
-        Commands = loadBuilt('tiny_commands', {
+        Commands = load('tiny_commands', {
             'core/str': {getStrings: () => Promise.resolve([])},
             'editor_tiny/options': {getPluginOptionName: (p, o) => p + ':' + o},
             'local_stackmatheditor/formula_dialog': d.module,
