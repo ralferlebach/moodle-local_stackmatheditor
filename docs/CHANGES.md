@@ -8,6 +8,27 @@ Version numbers follow `version.php`: the release name (`1.4.0`) and the build
 (`YYYYMMDDNN`).
 
 
+1.4.0 (2026121701) - stable
+----------------------------
+
+Build 2026121701 is build 2026121700 with its two CI findings repaired (Playwright run 50018848031,
+NVDA run 50018884596). No plugin code, no database change, no new strings.
+
+* Playwright (all profiles): every job stopped before its tests at `node profiles.js
+  --check-manifest` - the two new tests of `input-modes.spec.js` (F8-1, F9-1) were not in
+  `tests/playwright/manifest.json`. The manifest is written again (two entries added, nothing
+  else); the local gate now checks it as the workflow does.
+* NVDA (#103): the quick tunnel worked (the name was in DNS after 5 s) and NVDA ran for the first
+  time since the fix; 5 of 6 cases passed. The JSXGraph case (#103 AK13) did not reach the board's
+  point: it focused the `<iframe>` by script and let NVDA press Tab four times. In browse mode NVDA
+  moves from where its own cursor is, which a focus set by script on a frame need not move; in a
+  browser without NVDA one Tab from the frame reaches the point. The case now starts where a
+  keyboard user does - on the tab stop before the board (the question's "Flag question"), an
+  element of the page as in the editor's case - and Tabs from there; unchanged: four Tabs at most,
+  the point must have the focus, carry the author's name and be named by NVDA, the arrow keys move
+  it, the bound field holds it, the editor does not take the focus. A failure now says where the
+  focus is (page and frame) and what NVDA said on each Tab, in the log itself.
+
 1.4.0 (2026121700) - stable
 ----------------------------
 

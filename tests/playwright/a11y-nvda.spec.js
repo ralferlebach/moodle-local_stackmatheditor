@@ -401,36 +401,53 @@ test.describe('NVDA reads the editor', () => {
                 const point = () => frame.evaluate(() => {
                     const board = Object.values(window.JXG.boards)[0];
                     const p = board.objectsList.find((o) => o.elType === 'point' && o.isDraggable);
-                    return {x: p.X(), y: p.Y(), focused: document.hasFocus() && document.activeElement === p.rendNode,
-                        label: p.rendNode.getAttribute('aria-label')};
+                    const a = document.activeElement;
+                    return {x: p.X(), y: p.Y(), focused: document.hasFocus() && a === p.rendNode,
+                        label: p.rendNode.getAttribute('aria-label'),
+                        frameActive: a ? `${a.tagName.toLowerCase()}${a.id ? '#' + a.id : ''}` : null,
+                        frameHasFocus: document.hasFocus()};
                 });
                 const field = page.locator('[name$=":1_bp"]');
                 const inEditor = () => page.evaluate(() => !!(document.activeElement
                     && document.activeElement.closest('.sme-input-wrap')));
 
-                await handle.evaluate((el) => {
+                const stopBefore = await handle.evaluate((el) => {
                     const stops = Array.from(document.querySelectorAll(
                         'a[href], button, input, select, textarea, iframe, [tabindex]'))
                         .filter((x) => x.tabIndex >= 0 && !x.disabled && x.type !== 'hidden'
                             && x.getClientRects().length > 0);
-                    const next = stops[stops.indexOf(el) + 1];
-                    if (next) {
-                        next.setAttribute('data-sme-after-board', '1');
+                    const at = stops.indexOf(el);
+                    if (stops[at + 1]) {
+                        stops[at + 1].setAttribute('data-sme-after-board', '1');
                     }
+                    if (stops[at - 1]) {
+                        stops[at - 1].setAttribute('data-sme-before-board', '1');
+                    }
+                    return stops[at - 1] ? (stops[at - 1].textContent || stops[at - 1].tagName).trim().slice(0, 60) : null;
                 });
+                expect(stopBefore, 'a tab stop before the board').toBeTruthy();
                 await nvda.navigateToWebContent();
                 await page.waitForTimeout(1000);
 
-                // 1. Onto the board's point with Tab, as a keyboard user gets there. Guidepup logs
-                // only what NVDA says during its own commands: a focus set by script is never in the
-                // log (run 49729286782: the point had the focus and its name, the log was empty).
-                // Every focus NVDA has to speak about is therefore reached through nvda.press.
-                await focusOn(handle);
+                // 1. Onto the board's point with Tab, as a keyboard user gets there: from the tab stop
+                // before the board (the question's "Flag question") one Tab into the frame. Guidepup
+                // logs only what NVDA says during its own commands: a focus set by script is never in
+                // the log (run 49729286782: the point had the focus and its name, the log was empty).
+                // Every focus NVDA has to speak about is therefore reached through nvda.press. The
+                // start is an element of the page, as in the editor's case - not the <iframe> itself:
+                // run 50018884596 focused the frame by script, and NVDA's Tab did not reach the point
+                // in four presses (browse mode moves from where its own cursor is, which a focus set
+                // by script on a frame need not move).
+                await focusOn(page.locator('[data-sme-before-board]'));
+                heard.push(`start: the tab stop before the board (${JSON.stringify(stopBefore)})`);
                 const atPoint = await tabUntil(page, nvda, async() => (await point()).focused, 'Tab', heard);
                 const pointSaid = atPoint.said;
                 Object.assign(atPoint, await point());
                 heard.push(`board point (aria-label ${JSON.stringify(atPoint.label)}): ${pointSaid}`);
-                expect(atPoint.focused, 'the board\'s point has the focus').toBe(true);
+                // Where the focus is when it is not on the point, and what NVDA said on each Tab.
+                const where = `page: ${await focused(page)}; frame: ${atPoint.frameActive}`
+                    + ` (has focus: ${atPoint.frameHasFocus}); ${heard.slice(-6).join(' | ')}`;
+                expect(atPoint.focused, `the board's point has the focus (${where})`).toBe(true);
                 expect(atPoint.label).toBe(POINT_NAME);
                 // The name the author gave the point is what NVDA says on it.
                 expect(pointSaid).toMatch(new RegExp(POINT_NAME, 'i'));

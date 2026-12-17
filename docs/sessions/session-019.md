@@ -2,7 +2,7 @@
 
 **Branch:** `development` (working tree on 65f0c4f, nothing committed or pushed)
 **Date:** 2026-12-16/17
-**Plugin version:** 2026121700 (release 1.4.0); contains the interim build 2026121507
+**Plugin version:** 2026121701 (release 1.4.0); contains the interim build 2026121507 and build 2026121700
 **Predecessor:** build 2026121506 (committed by the owner as 65f0c4f, GitHub tree ddaa74f1, the 13
 executable modes missing on GitHub)
 **Order:** `SME_1.4_ReAudit_2026121506_Abschlussauftrag_2026-12-16.md` (NO-GO; P0: #135 F8-1/F8-2,
@@ -64,3 +64,15 @@ See the round's matrix (`SME_1.4_Abschlussmatrix-2026121700.md`).
   Playwright all/all; one NVDA run on the new SHA.
 * #106 device rows a, d, h, k (g in the same flow).
 * Decision: the rule of F8-1/F9-1 also without the modes (section 2).
+
+## 6. Build 2026121701 (17.12., CI of 2026121700)
+
+* Playwright run 50018848031: all jobs stopped at the manifest check - the two new tests of
+  `input-modes.spec.js` were not in `tests/playwright/manifest.json`. Written again; the local gate
+  has the check now (`pw-manifest`), so a new test without its manifest entry fails there first.
+* NVDA run 50018884596: tunnel fine (in DNS after 5 s), 5 of 6 cases passed. The JSXGraph case
+  started on the `<iframe>`, focused by script; four NVDA Tabs did not reach the point (locally,
+  without NVDA, one Tab from the frame or from the tab stop before it does). It now starts on the
+  tab stop before the board, an element of the page, as the editor's case does; its assertions are
+  unchanged, a failure names where the focus is and what NVDA said. Not verifiable here (no
+  Windows/NVDA): the next NVDA run decides.

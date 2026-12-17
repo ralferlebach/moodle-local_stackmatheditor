@@ -155,7 +155,9 @@
    "input-modes.spec.js :: #135/#136 input modes > #135 control (editor off): the native \"and\" lines are stored as typed and graded alike",
    "input-modes.spec.js :: #135/#136 input modes > #135 systems: [3] and [3, 3] rows, nothing written at load; typed, Check, reload, stored, graded",
    "input-modes.spec.js :: #135/#136 input modes > #136 chain: the start shown, untouched it is no answer; completed it is \"first = result\"; reload; grade",
-   "input-modes.spec.js :: #135/#136 input modes > #136 control (editor off): the untouched start goes as STACK shows it, and STACK refuses it"
+   "input-modes.spec.js :: #135/#136 input modes > #136 control (editor off): the untouched start goes as STACK shows it, and STACK refuses it",
+   "input-modes.spec.js :: #135/#136 input modes > F8-1 (re-audit 2026121506): a system row the editor cannot write yet keeps the system invalid; reload; corrected",
+   "input-modes.spec.js :: #135/#136 input modes > F9-1 (re-audit 2026121506): an unfinished result is invalid in STACK, never empty; reload; corrected it is graded"
   ],
   "interop.spec.js": [
    "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > GeoGebra angles in radians on two local boards; a question part removed and put back",
