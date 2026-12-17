@@ -2113,7 +2113,7 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
      */
     function matchDifferential(s, pos, allowBare) {
         var rest = s.substring(pos);
-        var m = rest.match(/^(?:\\[,;:!]|\s)*(\\mathrm\{d\}|\\text\{d\}|d)\s*/);
+        var m = rest.match(/^(?:\\[ ,;:!]|\s)*(\\mathrm\{d\}|\\text\{d\}|d)\s*/);
         var after;
         var v;
 
@@ -2199,7 +2199,7 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
                 }
             } else if (depth === 0 && /^\\int(?![a-zA-Z])/.test(s.substring(i))) {
                 nested++;
-            } else if (depth === 0 && /^(?:\\[,;:!]|\s)*\\(?:mathrm|text)\{d\}/.test(s.substring(i))) {
+            } else if (depth === 0 && /^(?:\\[ ,;:!]|\s)*\\(?:mathrm|text)\{d\}/.test(s.substring(i))) {
                 found = matchDifferential(s, i, false);
                 if (nested === 0) {
                     return found ? {differential: found, bodyEnd: i} : null;
@@ -2257,7 +2257,10 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
         limits = readIntegralLimits(s, start + 4);
         end = findIntegralEnd(s, limits.end);
         problem = integralProblem(end, limits);
-        body = end ? s.substring(limits.end, end.bodyEnd).trim() : '';
+        // A space typed around the integrand ("\int\ x\ dx", MathQuill's control space) or a thin
+        // space ("x\,dx") separates it from the integral sign and the differential and is no part
+        // of it (re-audit 2026121506 F9-1: the corrected integral must be a CAS expression).
+        body = end ? s.substring(limits.end, end.bodyEnd).replace(/^(?:\\[ ,;:!]|\s)+|(?:\\[ ,;:!]|\s)+$/g, '') : '';
         if (!problem && !body) {
             problem = 'integral_integrand_missing';
         }

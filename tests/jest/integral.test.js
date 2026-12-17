@@ -46,6 +46,12 @@ describe('TeX -> Maxima', () => {
         ['\\int \\theta\\,\\mathrm{d}\\theta', 'integrate(theta,theta)'],
         ['2\\int x\\,\\mathrm{d}x+1', '2*integrate(x,x)+1'],
         ['\\int_0^1\\int_0^2 xy\\,\\mathrm{d}y\\,\\mathrm{d}x', 'integrate(integrate(x*y,y,0,2),x,0,1)'],
+        // A space typed before the differential (MathQuill's control space) is no part of the
+        // integrand (re-audit 2026121506 F9-1): no backslash reaches STACK.
+        ['\\int x\\ dx', 'integrate(x,x)'],
+        ['\\int_{0}^{1}x^{2}\\ dx', 'integrate(x^2,x,0,1)'],
+        ['\\int\\ x\\ \\mathrm{d}x', 'integrate(x,x)'],
+        ['\\int x\\ \\ dx', 'integrate(x,x)'],
     ])('%s -> %s', (latex, expected) => {
         expect(toMaxima(latex)).toBe(expected);
     });

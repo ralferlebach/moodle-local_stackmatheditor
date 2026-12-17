@@ -8,6 +8,62 @@ Version numbers follow `version.php`: the release name (`1.4.0`) and the build
 (`YYYYMMDDNN`).
 
 
+1.4.0 (2026121700) - stable
+----------------------------
+
+Build 2026121700 is the round after the re-audit of build 2026121506 (16 December 2026, NO-GO, open:
+#71, #96, #103, #106, #132, #135, #136; P0: #135 F8, #136 F9, #132 fork gate). It contains build
+2026121507 (the NVDA tunnel, below). No database change, no new strings.
+
+### #135 F8 and #136 F9: nothing unfinished is dropped, emptied or misread
+
+* F8-1/F9-1: a content the converter cannot write yet - an empty matrix cell
+  (`matrix_cell_empty`), an integral without its variable (`integral_variable_missing`), a
+  derivative without its operand (`derivative_operand_missing`) - was left out of a system
+  (`x=1`, an unfinished matrix, `z=2` went to STACK as `(x=1)nounand(z=2)`) or turned a calculation
+  into an empty answer (with `allowempty` STACK's `EMPTYANSWER`). With the author's modes such a
+  row or result now goes to STACK as the editor's LaTeX, which STACK refuses as invalid (a
+  backslash is never allowed in an answer): Check, submit and finish see an invalid answer, never
+  an empty, shortened or earlier one. The editor names what is missing as before; a reload shows
+  the LaTeX as it was typed; corrected, the answer is written as usual. Only a row the student
+  emptied is left out, and only the unchanged start or an emptied editor is no answer.
+  `textarea_fields.js` (`heldLatex`, loading of held rows), `input_fields.js` (`chainValue`,
+  `prefillShown`), `chain_template.js` (`held`, `isHeld`). Without the modes nothing changes.
+* F9-1, the correction path: a space typed before the differential (`\int x\ dx`, MathQuill's
+  control space) or after the integral sign no longer ends up in the integrand - the converter wrote
+  `integrate(x\,x)`, which STACK refuses (`tex2max.js`, `tests/jest/integral.test.js`).
+* F8-2: brackets pair by type and a row has a validated structure. `(x=[1}) and (y=2)`,
+  `(x)nounand(y)`, `(x=1)nounand(y==2)`, `(x=1)nounand(y=2=3)` stay one row as written; a nounand
+  row is one plain `=` with either side possibly still empty (`(x=)nounand(y=2)` keeps its rows).
+  LaTeX the editor holds is read with its commands masked (`\left[0,1\right)`, `\\`, `\{`).
+* F9-2: `ChainTemplate.parse()` and `stack_inputs::chain_first_member()` pair brackets by type
+  (`w = [1} =`, `w = (a] =` are no templates) and both refuse CR and LF; `toInput('w=a-b=(1]', ...)`
+  sends the text as typed. Spellings of a template are compared without spaces except between two
+  names or numbers (`w = a b =` is not `w = ab =`; `s` is no start of `sx`).
+* Shared cases: `tests/fixtures/input_modes_contracts.json` (26 templates for JavaScript and PHP,
+  15 results, 25 system lines). New tests: Jest (fixtures, F8-1/F9-1 lifecycle with reload,
+  correction and the back and forth of an undo and redo), PHPUnit
+  (`test_chain_first_member_shared`, `test_held_latex_is_invalid_never_empty`: invalid for the
+  required and the optional input, no PRT, never `EMPTYANSWER`; the shortened system of build
+  2026121506 shown valid as the counter-example), Playwright (`input-modes.spec.js`: F9-1 and F8-1
+  through Check, stored step, reload, correction and grade).
+
+### #132: the fork gate fails closed
+
+* `tests/jest/mathquill_fork_coverage.js` instruments the bundle itself
+  (`tests/jest/mq_instrument.js`, shared with `mq_coverage_setup.js`) and accepts a report file only
+  with that instrumentation's hash, schema and maps and a counter for every statement, function and
+  branch arm. No files, a file without the bundle, empty or changed maps, a missing, negative or
+  non-numeric counter, another bundle or Istanbul version, an empty scope, an invalid plugin summary:
+  exit 2. 0 hits count as 0 % (they were 100 % for an empty scope).
+* The scope is every statement and branch a changed line belongs to (a non-blank character of it
+  that is no part of something nested), not only those starting on a changed line: bundle lines
+  5884-5886 now count with their `if` and both arms. Expected size from bundle and inventory
+  (`--print-expected`), compared with every run.
+* `--raw` writes the compact raw report of the scope; CI keeps it (`mathquill-fork-raw.json`) with
+  the figures and the comparison (`mathquill-fork.json`) in the JavaScript coverage artefact.
+* `tests/jest/mathquill_fork_gate_132.test.js`: 26 cases, positive and negative.
+
 1.4.0 (2026121507) - stable
 ----------------------------
 

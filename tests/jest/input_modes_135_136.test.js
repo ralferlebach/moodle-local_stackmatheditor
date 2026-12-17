@@ -516,3 +516,235 @@ describe('#135: a textarea input with the mode "systems"', () => {
         expect(rows().map((r) => fieldsOf(r).length)).toEqual([1]);
     });
 });
+
+describe('re-audit 2026121506: the cases JS and PHP decide alike (tests/fixtures/input_modes_contracts.json)', () => {
+    const cases = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'fixtures', 'input_modes_contracts.json'), 'utf8'));
+
+    test.each(cases.templates.map((c) => [c.text, c.first]))('ChainTemplate.parse(%j).first is %j (F9-2)', (text, first) => {
+        const parsed = Chain.parse(text);
+        expect(parsed ? parsed.first : null).toBe(first);
+    });
+
+    test.each(cases.results.map((c) => [c.maxima, c.value, c.template || 'w = a - b =', c.templateMaxima || 'w=a-b=']))(
+        'ChainTemplate.toInput(%j) is %j (F9-2)', (maxima, value, template, templateMaxima) => {
+            expect(Chain.toInput(maxima, Chain.parse(template), templateMaxima)).toBe(value);
+        });
+
+    test.each(cases.systems.map((c) => [c.line, c.rows]))('systemParts(%j) is %j (F8-2)', (line, rows) => {
+        expect(TextareaFields.systemParts(line)).toEqual(rows);
+    });
+
+    test('isTemplate keeps names apart: "w = a b =" is not "w=ab=" (F9-2)', () => {
+        const tpl = Chain.parse('w = a b =');
+        expect(Chain.isTemplate('w=a b=', tpl)).toBe(true);
+        expect(Chain.isTemplate('w  =  a   b  =', tpl)).toBe(true);
+        expect(Chain.isTemplate('w=ab=', tpl)).toBe(false);
+        expect(Chain.toEditor('w = c', tpl)).toBe('w = a b = c');
+        expect(Chain.toEditor('w = (1]', tpl)).toBe('w = (1]');
+    });
+
+    test('held: the LaTeX as it is, a backslash always there; isHeld only for such values (F9-1)', () => {
+        expect(Chain.held('w=a-b=\\int x')).toBe('w=a-b=\\int x');
+        expect(Chain.held('w=a-b=x')).toBe('w=a-b=x\\,');
+        expect(Chain.isHeld('w=a-b=\\int x')).toBe(true);
+        expect(Chain.isHeld('w = c')).toBe(false);
+        expect(Chain.isHeld('')).toBe(false);
+        expect(Chain.isHeld(null)).toBe(false);
+    });
+});
+
+// The structures the converter cannot write yet (tex2max problems), each after a valid start.
+const UNFINISHED = [
+    ['an empty matrix cell (matrix_cell_empty)', '\\begin{pmatrix}1&\\\\2&3\\end{pmatrix}', 'matrix_cell_empty'],
+    ['an integral without its variable (integral_variable_missing)', '\\int x', 'integral_variable_missing'],
+    ['a derivative without its operand (derivative_operand_missing)', '\\frac{d}{dx}', 'derivative_operand_missing'],
+];
+
+describe('re-audit 2026121506 F9-1: a chain the converter cannot write yet is invalid, never empty', () => {
+    const TEMPLATE = 'w = a - b =';
+    const CHAIN = {'1': {ans1: {mode: 'chain', template: TEMPLATE}}};
+
+    /**
+     * One algebraic input with the mode "chain".
+     *
+     * @param {string} value The input's value.
+     * @returns {Promise<Object>} {que, input}.
+     */
+    async function oneInput(value) {
+        const que = question('<input type="text" name="q1:1_ans1" id="q1:1_ans1" data-stack-input-type="algebraic" '
+            + `value="${value.replace(/"/g, '&quot;')}">`);
+        InputFields.attach(context(CHAIN));
+        await settle();
+        return {que, input: que.querySelector('input[name="q1:1_ans1"]')};
+    }
+
+    test.each(UNFINISHED)('%s: the input holds the LaTeX (STACK: invalid), the editor says what is missing',
+        async(label, tail, code) => {
+            const tex2max = loadAmd('tex2max');
+            const {que, input} = await oneInput(TEMPLATE);
+            fieldOf(que).latex('w=a-b=' + tail);
+            const shown = fieldOf(que).latex();
+            expect(tex2max.analyse(shown, {}).problems).toContain(code);
+            expect(input.value).toBe(shown);
+            expect(input.value).not.toBe('');
+            expect(input.value).toContain('\\');
+            submit();
+            expect(input.value).toBe(shown);
+        });
+
+    test.each(UNFINISHED)('%s: after a valid answer the invalid edit replaces it (no stale value), the correction is written',
+        async(label, tail) => {
+            const {que, input} = await oneInput(TEMPLATE);
+            fieldOf(que).latex('w=a-b=c');
+            expect(input.value).toBe('w = c');
+            fieldOf(que).latex('w=a-b=' + tail);
+            expect(input.value).toBe(fieldOf(que).latex());
+            fieldOf(que).latex('w=a-b=c+1');
+            submit();
+            expect(input.value).toBe('w = c+1');
+        });
+
+    test.each(UNFINISHED)('%s: a reload shows the held LaTeX; untouched it is sent again as it was', async(label, tail) => {
+        const first = await oneInput(TEMPLATE);
+        fieldOf(first.que).latex('w=a-b=' + tail);
+        submit();
+        const stored = first.input.value;
+        expect(stored).toContain('\\');
+
+        loadModules();
+        const again = await oneInput(stored);
+        expect(fieldOf(again.que).latex()).toBe(stored);
+        submit();
+        expect(again.input.value).toBe(stored);
+        fieldOf(again.que).latex('w=a-b=5');
+        submit();
+        expect(again.input.value).toBe('w = 5');
+    });
+
+    test('back and forth (what an undo and redo produce): every state is written, none is empty', async() => {
+        const {que, input} = await oneInput(TEMPLATE);
+        const states = ['w=a-b=c', 'w=a-b=\\int x', 'w=a-b=c', 'w=a-b=\\int x', 'w=a-b=\\int x\\ dx'];
+        const values = states.map((latex) => {
+            fieldOf(que).latex(latex);
+            return input.value;
+        });
+        expect(values[0]).toBe('w = c');
+        expect(values[1]).toContain('\\int');
+        expect(values[2]).toBe('w = c');
+        expect(values[3]).toContain('\\int');
+        expect(values[4]).toBe('w = integrate(x,x)');
+        expect(values.every((v) => v !== '')).toBe(true);
+    });
+
+    test('only the unchanged template and a deliberately emptied editor are no answer', async() => {
+        const untouched = await oneInput(TEMPLATE);
+        submit();
+        expect(untouched.input.value).toBe('');
+
+        loadModules();
+        const emptied = await oneInput(TEMPLATE);
+        fieldOf(emptied.que).latex('w=a-b=\\int x');
+        fieldOf(emptied.que).latex('');
+        submit();
+        expect(emptied.input.value).toBe('');
+    });
+
+    test('without the mode nothing changes: an unfinished structure is no CAS text, as before', async() => {
+        const que = question('<input type="text" name="q1:1_ans1" id="q1:1_ans1" data-stack-input-type="algebraic" value="">');
+        InputFields.attach(context({}));
+        await settle();
+        fieldOf(que).latex('w=\\int x');
+        expect(que.querySelector('input[name="q1:1_ans1"]').value).toBe('');
+    });
+});
+
+describe('re-audit 2026121506 F8-1: a row of a system the converter cannot write yet is invalid, never left out', () => {
+    const SYSTEMS = {'1': {ans1: {mode: 'systems'}}};
+
+    /**
+     * One textarea input with the mode "systems".
+     *
+     * @param {string} value The textarea's value.
+     * @param {Object} [modes] slotInputModes.
+     * @returns {Promise<Object>} {que, ta, rows}.
+     */
+    async function oneTextarea(value, modes) {
+        const que = question('<textarea name="q1:1_ans1" id="q1:1_ans1" data-stack-input-type="textarea"></textarea>');
+        const ta = que.querySelector('textarea');
+        ta.value = value;
+        TextareaFields.attach(context(modes === undefined ? SYSTEMS : modes));
+        await settle();
+        return {que, ta, rows: () => Array.from(que.querySelectorAll('.sme-equiv-row'))};
+    }
+
+    /**
+     * The MathQuill fields of a row.
+     *
+     * @param {HTMLElement} row Row.
+     * @returns {Object[]} Fields.
+     */
+    function fieldsOf(row) {
+        return Array.from(row.querySelectorAll('.mq-editable-field')).map((el) => window.MathQuill.getInterface(2)(el));
+    }
+
+    test.each(UNFINISHED)('%s in the middle row: the row stays in the line as LaTeX (STACK: invalid)', async(label, tail) => {
+        const {ta, rows} = await oneTextarea('(x=1)nounand(y=2)nounand(z=2)');
+        const middle = fieldsOf(rows()[0])[1];
+        middle.latex('y=' + tail);
+        submit();
+        expect(ta.value).toBe('(x=1)nounand(' + middle.latex() + ')nounand(z=2)');
+        expect(ta.value).toContain('\\');
+        expect(ta.value).not.toBe('(x=1)nounand(z=2)');
+    });
+
+    test.each(UNFINISHED)('%s: a reload keeps the three rows and the held LaTeX; untouched it is sent as it was',
+        async(label, tail) => {
+            const first = await oneTextarea('(x=1)nounand(y=2)nounand(z=2)');
+            fieldsOf(first.rows()[0])[1].latex('y=' + tail);
+            submit();
+            const stored = first.ta.value;
+
+            loadModules();
+            const again = await oneTextarea(stored);
+            expect(again.rows().map((r) => fieldsOf(r).length)).toEqual([3]);
+            expect(fieldsOf(again.rows()[0])[1].latex()).toBe(fieldsOf(first.rows()[0])[1].latex());
+            submit();
+            expect(again.ta.value).toBe(stored);
+            fieldsOf(again.rows()[0])[1].latex('y=5');
+            submit();
+            expect(again.ta.value).toBe('(x=1)nounand(y=5)nounand(z=2)');
+        });
+
+    test('the issue\'s case: x=1, an incomplete matrix, z=2 is not sent as the system of x=1 and z=2', async() => {
+        const {ta, rows} = await oneTextarea('(x=1)nounand(y=2)nounand(z=2)');
+        fieldsOf(rows()[0])[1].latex('y=\\begin{pmatrix}1&\\\\2&3\\end{pmatrix}');
+        submit();
+        expect(ta.value).not.toBe('(x=1)nounand(z=2)');
+        expect(ta.value.split('nounand')).toHaveLength(3);
+    });
+
+    test('a deliberately emptied row is left out (as specified, #135); an unfinished one is not', async() => {
+        const {ta, rows} = await oneTextarea('(x=1)nounand(y=2)nounand(z=2)');
+        fieldsOf(rows()[0])[1].latex('');
+        submit();
+        expect(ta.value).toBe('(x=1)nounand(z=2)');
+        fieldsOf(rows()[0])[1].latex('y=\\int x');
+        submit();
+        expect(ta.value).toContain('\\int');
+        expect(ta.value.split('nounand')).toHaveLength(3);
+    });
+
+    test('a plain line of the input the converter cannot write yet is held as well', async() => {
+        const {ta, rows} = await oneTextarea('x=1');
+        fieldsOf(rows()[0])[0].latex('x=\\int x');
+        submit();
+        expect(ta.value).toContain('\\int');
+    });
+
+    test('without the mode nothing changes: an unfinished row is no CAS text, as in #127', async() => {
+        const {ta, rows} = await oneTextarea('x=1\ny=2', {});
+        fieldsOf(rows()[1])[0].latex('y=\\int x');
+        submit();
+        expect(ta.value).toBe('x=1\n');
+    });
+});

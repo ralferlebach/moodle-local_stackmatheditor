@@ -14,20 +14,42 @@
 // along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
- * Coverage of the MathQuill fork's own changes in the shipped bundle (#132 AK01).
+ * Coverage of the MathQuill fork's own changes in the shipped bundle (#132 AK01), fail-closed.
  *
- *   node mathquill_fork_coverage.js <coverage-mathquill/raw> [--json=<file>] [--min-statements=N]
- *       [--min-lines=N] [--min-branches=N] [--plugin-summary=<coverage/coverage-summary.json>]
+ *   node mathquill_fork_coverage.js <coverage-mathquill/raw> [--json=<file>] [--raw=<file>]
+ *       [--min-statements=N] [--min-lines=N] [--min-branches=N]
+ *       [--plugin-summary=<coverage/coverage-summary.json>] [--inventory=<file>]
+ *   node mathquill_fork_coverage.js --print-expected=<file> [--inventory=<file>]
  *
  * Adds up the Istanbul counters of the bundle that a coverage run with SME_MQ_COVERAGE=1 wrote per
- * test file (mq_coverage_setup.js) and reads the inventory
- * mathquill_fork_changes.json (tools/mathquill_fork_lines.py: the lines the fork added or changed
- * against its upstream base). Counted are the statements and branches that start on such a line,
- * and those lines that hold a statement. The bundle must be the one of the inventory (SHA-256);
- * percentages are cut to two decimals, never rounded up. With --plugin-summary (the json-summary of
+ * test file (mq_coverage_setup.js) and reads the inventory mathquill_fork_changes.json
+ * (tools/mathquill_fork_lines.py: the lines the fork added or changed against its upstream base).
+ *
+ * Nothing is taken on trust (re-audit 2026121506, #132): the bundle must be the one of the
+ * inventory (SHA-256), and this script instruments it itself (mq_instrument.js, the instrumentation
+ * of the run). Every file of the run must hold the counters of exactly that instrumentation - the
+ * same hash, schema, statement, function and branch maps (spans included) - and a counter for each
+ * statement, function and branch arm, an integer of at least 0. A counter of 0 is a statement that
+ * did not run; a missing counter is no report. Anything else ends with exit 2: no files, a file
+ * without the bundle, empty or changed maps, a missing or negative counter, another bundle or
+ * Istanbul version, an empty scope.
+ *
+ * The scope is the source the fork changed. A statement belongs to it when a changed line holds a
+ * character of its own: inside its span, not white space, and not inside a statement or function
+ * nested in it ("if (a) return b;" - both the if and the return). So a statement that starts on an
+ * unchanged line counts when a changed line has a part of it that is no statement of its own
+ * (bundle lines 5884-5886: an "else if" whose comment and return the fork added). A branch belongs
+ * to it when a changed line holds a character of its own in the same way (nested branches and
+ * functions are theirs), and then with all its arms. A changed line that is a statement's own is a line of the scope, covered
+ * when one of its statements ran. The scope's size is the same for every run of the same bundle
+ * and inventory: --print-expected writes it (with the maps it comes from) without any run.
+ *
+ * Percentages are cut to two decimals, never rounded up. With --plugin-summary (the json-summary of
  * `npm run coverage`) it also prints the plugin's JavaScript and the fork's changes together - the
- * scope of #132 AK01 - and the minimums apply to that sum. Exit 1 below a given minimum, 2 for
- * missing or foreign data.
+ * scope of #132 AK01 - and the minimums apply to that sum; the fork has no minimum of its own.
+ * --json writes the figures and the comparison with the expected scope, --raw the compact raw
+ * report: every statement and branch of the scope with its span and counters. Exit 1 below a
+ * given minimum, 2 for missing, incomplete or foreign data.
  *
  * @copyright  2026 Ralf Erlebach
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
@@ -36,8 +58,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-
-const BUNDLE = path.resolve(__dirname, '..', '..', 'thirdparty', 'mathquill', 'mathquill.js');
+const {BUNDLE, instrument} = require('./mq_instrument');
 
 /**
  * End with a message.
@@ -50,11 +71,193 @@ function fail(code, message) {
     process.exit(code);
 }
 
+/**
+ * Compare two source positions.
+ *
+ * @param {Object} a {line, column}.
+ * @param {Object} b {line, column}.
+ * @returns {number} <0, 0, >0.
+ */
+function cmp(a, b) {
+    const col = (p) => (typeof p.column === 'number' ? p.column : Infinity);
+    return a.line !== b.line ? a.line - b.line : col(a) - col(b);
+}
+
+/**
+ * Is span x inside span y, and not y itself?
+ *
+ * @param {Object} x {start, end}.
+ * @param {Object} y {start, end}.
+ * @returns {boolean} True when strictly inside.
+ */
+function strictlyInside(x, y) {
+    return cmp(x.start, y.start) >= 0 && cmp(x.end, y.end) <= 0
+        && (cmp(x.start, y.start) !== 0 || cmp(x.end, y.end) !== 0);
+}
+
+/**
+ * The span of a branch: its decision and all its arms.
+ *
+ * @param {Object} branch Istanbul branch map entry.
+ * @returns {Object} {start, end}.
+ */
+function branchSpan(branch) {
+    const all = [branch.loc].concat(branch.locations || []).filter((loc) => loc && loc.start && loc.end);
+    return all.reduce((span, loc) => ({
+        start: cmp(loc.start, span.start) < 0 ? loc.start : span.start,
+        end: cmp(loc.end, span.end) > 0 ? loc.end : span.end,
+    }), {start: all[0].start, end: all[0].end});
+}
+
+/**
+ * The part of a line inside a span, as columns [from, to).
+ *
+ * @param {Object} span {start, end}.
+ * @param {number} line Line.
+ * @returns {number[]} [from, to).
+ */
+function onLine(span, line) {
+    const from = line === span.start.line ? span.start.column || 0 : 0;
+    const to = line === span.end.line && typeof span.end.column === 'number' ? span.end.column : Infinity;
+    return [from, to];
+}
+
+/**
+ * The changed lines each span owns: a line holds a character - not white space - inside the span
+ * and inside no other span nested in it.
+ *
+ * @param {Object[]} spans [{id, span}] - the candidates.
+ * @param {Object[]} nested [{span}] - what may be nested in them (the candidates themselves and
+ *     functions).
+ * @param {number[]} changed Changed lines, sorted.
+ * @param {string[]} text The bundle's lines (index 0 = line 1).
+ * @returns {Map<string, number[]>} id -> owned changed lines (only ids that own one).
+ */
+function owners(spans, nested, changed, text) {
+    const byLine = new Map();
+    const inSpan = (span) => {
+        const out = [];
+        let lo = 0;
+        let hi = changed.length;
+        while (lo < hi) {
+            const mid = (lo + hi) >> 1;
+            if (changed[mid] < span.start.line) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        for (let i = lo; i < changed.length && changed[i] <= span.end.line; i++) {
+            out.push(changed[i]);
+        }
+        return out;
+    };
+    nested.forEach((item) => inSpan(item.span).forEach((line) => {
+        if (!byLine.has(line)) {
+            byLine.set(line, []);
+        }
+        byLine.get(line).push(item.span);
+    }));
+    const owns = (span, line) => {
+        const chars = text[line - 1] || '';
+        const [from, to] = onLine(span, line);
+        const inner = (byLine.get(line) || []).filter((other) => strictlyInside(other, span)).map((other) => onLine(other, line));
+        for (let col = from; col < Math.min(to, chars.length); col++) {
+            if (/\S/.test(chars.charAt(col)) && !inner.some(([a, b]) => col >= a && col < b)) {
+                return true;
+            }
+        }
+        return false;
+    };
+    const owned = new Map();
+    spans.forEach(({id, span}) => {
+        const lines = inSpan(span).filter((line) => owns(span, line));
+        if (lines.length) {
+            owned.set(id, lines);
+        }
+    });
+    return owned;
+}
+
+/**
+ * The scope of the fork's changes in a file coverage of the bundle.
+ *
+ * @param {Object} coverage Istanbul file coverage (maps; counters optional).
+ * @param {number[]} changed Changed lines, sorted.
+ * @param {string[]} text The bundle's lines.
+ * @returns {Object} {statements: Map id->lines, branches: Map id->lines, lines: Map line->[statement ids]}.
+ */
+function scopeOf(coverage, changed, text) {
+    const fns = Object.values(coverage.fnMap).map((fn) => ({span: fn.loc}));
+    const statements = Object.entries(coverage.statementMap).map(([id, loc]) => ({id, span: loc}));
+    const branches = Object.entries(coverage.branchMap).map(([id, branch]) => ({id, span: branchSpan(branch)}));
+    const ownedStatements = owners(statements, statements.concat(fns), changed, text);
+    const ownedBranches = owners(branches, branches.concat(fns), changed, text);
+    const lines = new Map();
+    ownedStatements.forEach((owned, id) => owned.forEach((line) => {
+        if (!lines.has(line)) {
+            lines.set(line, []);
+        }
+        lines.get(line).push(id);
+    }));
+    return {statements: ownedStatements, branches: ownedBranches, lines: lines};
+}
+
+/**
+ * Check a file coverage of the bundle against the expected one: the same instrumentation and a
+ * counter for everything.
+ *
+ * @param {Object} file The file coverage of a report.
+ * @param {Object} expected The file coverage of this script's own instrumentation.
+ * @param {string} where Where it comes from, for the message.
+ */
+function checkFile(file, expected, where) {
+    if (!file || typeof file !== 'object') {
+        fail(2, `${where}: no counters of thirdparty/mathquill/mathquill.js`);
+    }
+    if (file.hash !== expected.hash || file._coverageSchema !== expected._coverageSchema) {
+        fail(2, `${where}: another instrumentation (hash ${file.hash}, schema ${file._coverageSchema}; `
+            + `expected ${expected.hash}, ${expected._coverageSchema}) - another bundle or Istanbul version`);
+    }
+    ['statementMap', 'fnMap', 'branchMap'].forEach((key) => {
+        if (!file[key] || typeof file[key] !== 'object' || !Object.keys(file[key]).length) {
+            fail(2, `${where}: ${key} missing or empty`);
+        }
+        if (JSON.stringify(file[key]) !== JSON.stringify(expected[key])) {
+            fail(2, `${where}: ${key} differs from the instrumentation of the bundle (changed spans or entries)`);
+        }
+    });
+    const count = (value) => Number.isInteger(value) && value >= 0;
+    [['s', 'statementMap'], ['f', 'fnMap']].forEach(([key, map]) => {
+        const counters = file[key];
+        if (!counters || typeof counters !== 'object') {
+            fail(2, `${where}: counters ${key} missing`);
+        }
+        const ids = Object.keys(expected[map]);
+        if (Object.keys(counters).length !== ids.length || ids.some((id) => !count(counters[id]))) {
+            fail(2, `${where}: counters ${key} incomplete or invalid (${Object.keys(counters).length} of ${ids.length})`);
+        }
+    });
+    if (!file.b || typeof file.b !== 'object') {
+        fail(2, `${where}: counters b missing`);
+    }
+    const ids = Object.keys(expected.branchMap);
+    if (Object.keys(file.b).length !== ids.length) {
+        fail(2, `${where}: counters b incomplete (${Object.keys(file.b).length} of ${ids.length})`);
+    }
+    ids.forEach((id) => {
+        const arms = file.b[id];
+        if (!Array.isArray(arms) || arms.length !== expected.branchMap[id].locations.length || !arms.every(count)) {
+            fail(2, `${where}: counters of branch ${id} incomplete or invalid`);
+        }
+    });
+}
+
 const args = process.argv.slice(2);
 const opts = {};
 let input = null;
 args.forEach((arg) => {
-    const m = /^--(json|min-statements|min-lines|min-branches|plugin-summary)=(.+)$/.exec(arg);
+    const m = /^--(json|raw|min-statements|min-lines|min-branches|plugin-summary|inventory|print-expected)=(.+)$/.exec(arg);
     if (m) {
         opts[m[1]] = m[2];
     } else if (!arg.startsWith('--') && input === null) {
@@ -63,99 +266,149 @@ args.forEach((arg) => {
         fail(2, `unexpected argument ${arg}`);
     }
 });
-if (!input) {
-    fail(2, 'usage: mathquill_fork_coverage.js <coverage-final.json> [options]');
-}
-let parts = [];
-try {
-    parts = fs.readdirSync(input).filter((name) => name.endsWith('.json'))
-        .map((name) => JSON.parse(fs.readFileSync(path.join(input, name), 'utf8')));
-} catch (e) {
-    fail(2, `not readable: ${input}`);
-}
-if (!parts.length) {
-    fail(2, `no counters in ${input} - run the coverage with SME_MQ_COVERAGE=1`);
-}
-// One instrumentation, one map: the counters of all test files add up.
-const data = {};
-parts.forEach((part) => Object.entries(part).forEach(([name, counters]) => {
-    if (!data[name]) {
-        data[name] = JSON.parse(JSON.stringify(counters));
-        return;
+['min-statements', 'min-lines', 'min-branches'].forEach((key) => {
+    if (opts[key] !== undefined && !(Number(opts[key]) >= 0 && Number(opts[key]) <= 100)) {
+        fail(2, `--${key} must be a percentage`);
     }
-    Object.keys(counters.s).forEach((id) => {
-        data[name].s[id] += counters.s[id];
-    });
-    Object.keys(counters.b).forEach((id) => {
-        counters.b[id].forEach((count, arm) => {
-            data[name].b[id][arm] += count;
-        });
-    });
-}));
-const inventory = JSON.parse(fs.readFileSync(path.join(__dirname, 'mathquill_fork_changes.json'), 'utf8'));
-const sha = crypto.createHash('sha256').update(fs.readFileSync(BUNDLE)).digest('hex');
+});
+if (!input && !opts['print-expected']) {
+    fail(2, 'usage: mathquill_fork_coverage.js <coverage-mathquill/raw> [options]');
+}
+
+let inventory;
+try {
+    inventory = JSON.parse(fs.readFileSync(opts.inventory || path.join(__dirname, 'mathquill_fork_changes.json'), 'utf8'));
+} catch (e) {
+    fail(2, `inventory not readable: ${opts.inventory || 'mathquill_fork_changes.json'}`);
+}
+if (!Array.isArray(inventory.ranges) || !inventory.ranges.length || typeof inventory.bundlesha256 !== 'string') {
+    fail(2, 'inventory without ranges or bundle SHA-256');
+}
+const source = fs.readFileSync(BUNDLE, 'utf8');
+const sha = crypto.createHash('sha256').update(source).digest('hex');
 if (sha !== inventory.bundlesha256) {
     fail(2, `the shipped bundle (${sha}) is not the one of the inventory (${inventory.bundlesha256})`);
 }
-const file = data[BUNDLE];
-if (!file) {
-    fail(2, 'no counters of thirdparty/mathquill/mathquill.js');
-}
-
-const own = new Set();
+const changedSet = new Set();
 inventory.ranges.forEach(([from, to]) => {
     for (let line = from; line <= to; line++) {
-        own.add(line);
+        changedSet.add(line);
     }
+});
+const changed = [...changedSet].sort((a, b) => a - b);
+const expected = instrument(source).coverage;
+const scope = scopeOf(expected, changed, source.split('\n'));
+const arms = [...scope.branches.keys()].reduce((n, id) => n + expected.branchMap[id].locations.length, 0);
+const expectedScope = {statements: scope.statements.size, lines: scope.lines.size, branches: arms};
+if (!expectedScope.statements || !expectedScope.lines || !expectedScope.branches) {
+    fail(2, `empty scope (${JSON.stringify(expectedScope)}): the inventory does not fit the bundle`);
+}
+
+if (opts['print-expected']) {
+    fs.writeFileSync(opts['print-expected'], JSON.stringify({
+        bundlesha256: sha,
+        scope: expectedScope,
+        coverage: expected,
+    }) + '\n');
+    process.stdout.write(`expected scope of the fork changes: ${JSON.stringify(expectedScope)}\n`);
+    process.exit(0);
+}
+
+let names = [];
+try {
+    names = fs.readdirSync(input).filter((name) => name.endsWith('.json')).sort();
+} catch (e) {
+    fail(2, `not readable: ${input}`);
+}
+if (!names.length) {
+    fail(2, `no counters in ${input} - run the coverage with SME_MQ_COVERAGE=1`);
+}
+// One instrumentation, one map: the counters of all test files add up - each file checked first.
+const total = {s: {}, b: {}};
+Object.keys(expected.statementMap).forEach((id) => {
+    total.s[id] = 0;
+});
+Object.keys(expected.branchMap).forEach((id) => {
+    total.b[id] = expected.branchMap[id].locations.map(() => 0);
+});
+names.forEach((name) => {
+    let part;
+    try {
+        part = JSON.parse(fs.readFileSync(path.join(input, name), 'utf8'));
+    } catch (e) {
+        fail(2, `${name}: not JSON`);
+    }
+    checkFile(part && part[BUNDLE], expected, name);
+    Object.keys(total.s).forEach((id) => {
+        total.s[id] += part[BUNDLE].s[id];
+    });
+    Object.keys(total.b).forEach((id) => {
+        part[BUNDLE].b[id].forEach((count, arm) => {
+            total.b[id][arm] += count;
+        });
+    });
 });
 
 const statements = [0, 0];
-const lines = new Map();
-Object.entries(file.statementMap).forEach(([id, loc]) => {
-    if (!own.has(loc.start.line)) {
-        return;
-    }
-    const hit = file.s[id] > 0;
+scope.statements.forEach((owned, id) => {
     statements[1]++;
-    statements[0] += hit ? 1 : 0;
-    lines.set(loc.start.line, (lines.get(loc.start.line) || false) || hit);
+    statements[0] += total.s[id] > 0 ? 1 : 0;
+});
+const linePair = [0, 0];
+const uncovered = [];
+[...scope.lines.keys()].sort((a, b) => a - b).forEach((line) => {
+    const hit = scope.lines.get(line).some((id) => total.s[id] > 0);
+    linePair[1]++;
+    linePair[0] += hit ? 1 : 0;
+    if (!hit) {
+        uncovered.push(line);
+    }
 });
 const branches = [0, 0];
-Object.entries(file.branchMap).forEach(([id, branch]) => {
-    if (!own.has(branch.loc.start.line)) {
-        return;
-    }
-    file.b[id].forEach((count) => {
-        branches[1]++;
-        branches[0] += count > 0 ? 1 : 0;
-    });
-});
-const linePair = [[...lines.values()].filter(Boolean).length, lines.size];
-const pct = (pair) => (pair[1] === 0 ? 100 : Math.floor(pair[0] / pair[1] * 10000) / 100);
-const uncovered = [...lines.entries()].filter(([, hit]) => !hit).map(([line]) => line).sort((a, b) => a - b);
+scope.branches.forEach((owned, id) => total.b[id].forEach((count) => {
+    branches[1]++;
+    branches[0] += count > 0 ? 1 : 0;
+}));
+const measured = {statements: statements[1], lines: linePair[1], branches: branches[1]};
+if (JSON.stringify(measured) !== JSON.stringify(expectedScope)) {
+    fail(2, `measured scope ${JSON.stringify(measured)} is not the expected ${JSON.stringify(expectedScope)}`);
+}
+const pct = (pair) => Math.floor(pair[0] / pair[1] * 10000) / 100;
 
 const result = {
     fork: inventory.fork,
     bundlesha256: sha,
+    istanbul: {hash: expected.hash, schema: expected._coverageSchema},
+    files: names.length,
     ownlines: inventory.lines,
+    expected: expectedScope,
+    measured: measured,
     statements: statements,
     lines: linePair,
     branches: branches,
     percent: {statements: pct(statements), lines: pct(linePair), branches: pct(branches)},
     uncoveredlines: uncovered,
 };
-process.stdout.write(`MathQuill fork changes (${inventory.lines} lines of the bundle): statements ${pct(statements).toFixed(2)}% `
-    + `(${statements[0]}/${statements[1]}), lines ${pct(linePair).toFixed(2)}% (${linePair[0]}/${linePair[1]}), `
-    + `branches ${pct(branches).toFixed(2)}% (${branches[0]}/${branches[1]})\n`);
+process.stdout.write(`MathQuill fork changes (${inventory.lines} lines of the bundle, ${names.length} report files): `
+    + `statements ${pct(statements).toFixed(2)}% (${statements[0]}/${statements[1]}), `
+    + `lines ${pct(linePair).toFixed(2)}% (${linePair[0]}/${linePair[1]}), `
+    + `branches ${pct(branches).toFixed(2)}% (${branches[0]}/${branches[1]}); scope as expected\n`);
 let checked = result.percent;
 if (opts['plugin-summary']) {
-    let total;
+    let plugin;
     try {
-        total = JSON.parse(fs.readFileSync(opts['plugin-summary'], 'utf8')).total;
+        plugin = JSON.parse(fs.readFileSync(opts['plugin-summary'], 'utf8')).total;
     } catch (e) {
         fail(2, `not readable: ${opts['plugin-summary']}`);
     }
-    const sum = (key, own) => [total[key].covered + own[0], total[key].total + own[1]];
+    ['statements', 'lines', 'branches'].forEach((key) => {
+        const t = plugin && plugin[key];
+        if (!t || !Number.isInteger(t.total) || !Number.isInteger(t.covered) || t.total <= 0 || t.covered < 0
+                || t.covered > t.total) {
+            fail(2, `${opts['plugin-summary']}: no valid total of ${key}`);
+        }
+    });
+    const sum = (key, own) => [plugin[key].covered + own[0], plugin[key].total + own[1]];
     result.combined = {statements: sum('statements', statements), lines: sum('lines', linePair),
         branches: sum('branches', branches)};
     result.combined.percent = {statements: pct(result.combined.statements), lines: pct(result.combined.lines),
@@ -168,6 +421,20 @@ if (opts['plugin-summary']) {
 }
 if (opts.json) {
     fs.writeFileSync(opts.json, JSON.stringify(result, null, 1) + '\n');
+}
+if (opts.raw) {
+    const span = (loc) => [loc.start.line, loc.start.column, loc.end.line, loc.end.column];
+    fs.writeFileSync(opts.raw, JSON.stringify({
+        bundle: 'thirdparty/mathquill/mathquill.js',
+        bundlesha256: sha,
+        istanbul: result.istanbul,
+        files: names,
+        statements: [...scope.statements.entries()].map(([id, owned]) => ({id: id, span: span(expected.statementMap[id]),
+            changed: owned, count: total.s[id]})),
+        branches: [...scope.branches.entries()].map(([id, owned]) => ({id: id, type: expected.branchMap[id].type,
+            span: span(expected.branchMap[id].loc), arms: expected.branchMap[id].locations.map(span),
+            changed: owned, counts: total.b[id]})),
+    }) + '\n');
 }
 const below = [['min-statements', 'statements'], ['min-lines', 'lines'], ['min-branches', 'branches']]
     .filter(([opt, key]) => opts[opt] !== undefined && checked[key] < Number(opts[opt]));

@@ -346,4 +346,126 @@ test.describe('#135/#136 input modes', () => {
             siteMode('1');
         }
     });
+
+    /**
+     * Write LaTeX into a MathQuill field through its own API (as MathQuill does for a typed
+     * command): the editor's edit handler, conversion and sync run as for typing.
+     *
+     * @param {import('@playwright/test').Locator} locator The .mq-editable-field.
+     * @param {string} latex LaTeX.
+     * @returns {Promise<string>} The field's LaTeX afterwards.
+     */
+    function setLatex(locator, latex) {
+        return locator.evaluate((el, value) => {
+            const mq = window.MathQuill.getInterface(2)(el);
+            mq.latex(value);
+            return mq.latex();
+        }, latex);
+    }
+
+    /**
+     * The LaTeX of a MathQuill field.
+     *
+     * @param {import('@playwright/test').Locator} locator The .mq-editable-field.
+     * @returns {Promise<string>} LaTeX.
+     */
+    function latexOf(locator) {
+        return locator.evaluate((el) => window.MathQuill.getInterface(2)(el).latex());
+    }
+
+    // STACK refuses a backslash in any answer (illegalcaschars).
+    const REFUSED = /not allowed|nicht (erlaubt|zulässig)/i;
+
+    test('F9-1 (re-audit 2026121506): an unfinished result is invalid in STACK, never empty; reload; corrected it is graded',
+        async() => {
+            await freshAttempt(page, true);
+            const run = {};
+            const ans1 = page.locator(`${lineOf('2:ans1')} .mq-editable-field`);
+            const ans2 = page.locator(`${lineOf('2:ans2')} .mq-editable-field`);
+            // ans1 (required): an integral without its variable after the start; ans2 (allowempty):
+            // a matrix with an empty cell after the start.
+            const start1 = await latexOf(ans1);
+            const start2 = await latexOf(ans2);
+            run.typed = {
+                ans1: await setLatex(ans1, start1 + '\\int x'),
+                ans2: await setLatex(ans2, start2 + '\\begin{pmatrix}2&\\\\1&3\\end{pmatrix}'),
+            };
+            await page.waitForTimeout(300);
+            run.local = await page.locator(`${lineOf('2:ans1')} ~ .sme-local-validation, ${lineOf('2:ans1')} .sme-local-validation`)
+                .allInnerTexts();
+            let request = await check(page, 2, true);
+            run.posted = {ans1: posted(request, '2:ans1'), ans2: posted(request, '2:ans2')};
+            expect(run.posted.ans1).toBe(run.typed.ans1);
+            expect(run.posted.ans2).toBe(run.typed.ans2);
+            expect(run.posted.ans2).not.toBe('');
+            run.validation = {ans1: await validation(page, '2:ans1'), ans2: await validation(page, '2:ans2')};
+            expect(run.validation.ans1).toMatch(REFUSED);
+            expect(run.validation.ans2).toMatch(REFUSED);
+            // Stored as sent; after the reload the editor shows it as typed, the input holds it.
+            let state = attemptState().slots['2'];
+            run.stored = {ans1: state.vars.ans1, ans2: state.vars.ans2};
+            expect(run.stored).toEqual(run.posted);
+            run.shownAfterReload = {ans1: await latexOf(ans1), ans2: await latexOf(ans2)};
+            expect(run.shownAfterReload).toEqual(run.typed);
+            await expect(page.locator(`input${field('2:ans2')}`)).toHaveValue(run.posted.ans2);
+
+            // Corrected: typed by keyboard in ans1 (the integral's variable), the matrix completed.
+            await setLatex(ans1, start1 + '10');
+            await ans1.click();
+            await page.keyboard.press('End');
+            await page.keyboard.press('Backspace');
+            await page.keyboard.type('0');
+            await setLatex(ans2, start2 + '\\begin{pmatrix}2\\\\1\\end{pmatrix}');
+            await page.waitForTimeout(300);
+            request = await check(page, 2, true);
+            run.corrected = {ans1: posted(request, '2:ans1'), ans2: posted(request, '2:ans2')};
+            expect(run.corrected).toEqual({ans1: 's = 10', ans2: 'w = matrix([2],[1])'});
+            await finish(page);
+            state = attemptState().slots['2'];
+            run.grade = state.fraction;
+            expect(run.grade).toBe(1);
+            runs.chainHeld = run;
+        });
+
+    test('F8-1 (re-audit 2026121506): a system row the editor cannot write yet keeps the system invalid; reload; corrected',
+        async() => {
+            await freshAttempt(page, true);
+            const run = {};
+            const row = (key, r, f) => rowsOf(page, key).nth(r).locator('.sme-equiv-mqwrap .mq-editable-field').nth(f);
+            run.typed = await setLatex(row('1:ans1', 0, 1), 'x-y=\\begin{pmatrix}1&\\\\2&3\\end{pmatrix}');
+            await page.waitForTimeout(400);
+            let request = await check(page, 1, true);
+            run.posted = posted(request, '1:ans1');
+            // Three rows in one line; the middle one as its LaTeX - not the shortened system.
+            expect(run.posted.split('nounand')).toHaveLength(3);
+            expect(run.posted).toContain('(' + run.typed + ')');
+            run.validation = await validation(page, '1:ans1');
+            expect(run.validation).toMatch(REFUSED);
+            expect(attemptState().slots['1'].vars.ans1).toBe(run.posted);
+            // After the reload: one state, three rows, the middle row as typed.
+            await expect(rowsOf(page, '1:ans1')).toHaveCount(1);
+            await expect(rowsOf(page, '1:ans1').nth(0).locator('.sme-equiv-mqwrap')).toHaveCount(3);
+            run.shownAfterReload = await latexOf(row('1:ans1', 0, 1));
+            expect(run.shownAfterReload).toBe(run.typed);
+
+            // Corrected by typing; the last rows as in the first test: graded.
+            await row('1:ans1', 0, 1).click();
+            await page.keyboard.press('Control+a');
+            await page.keyboard.type('x-y=0');
+            await row('1:ans1', 0, 2).click();
+            await page.keyboard.press('Control+a');
+            await page.keyboard.type('z=3');
+            await row('1:ans2', 1, 2).click();
+            await page.keyboard.press('Control+a');
+            await page.keyboard.type('z=3');
+            await page.waitForTimeout(400);
+            request = await check(page, 1, true);
+            run.corrected = posted(request, '1:ans1');
+            expect(run.corrected).toMatch(STATE1);
+            await finish(page);
+            run.grade = attemptState().slots['1'].fraction;
+            expect(run.grade).toBe(1);
+            runs.systemsHeld = run;
+        });
 });
+

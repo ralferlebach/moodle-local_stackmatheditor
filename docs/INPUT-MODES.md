@@ -41,12 +41,22 @@ STACK 4.15 shows such a syntax hint in the textarea with `and`, one state per li
   out (as in an equiv step); a state with one equation left is a plain line. A state the editor
   wrote with `nounand` keeps its rows after Check and reload even when a row is unfinished
   (`(x+y=3)nounand(z=)` - STACK then reports the unfinished row as invalid; nothing is invented).
+- **A row the editor cannot write yet is never left out** (re-audit 2026121506, F8-1): an empty
+  matrix cell, an integral without its variable, a derivative without its operand. The editor names
+  what is missing under the row and sends the row as its LaTeX in the line -
+  `(x=1)nounand(y=\begin{pmatrix}1&\\2&3\end{pmatrix})nounand(z=2)`. STACK refuses a backslash in
+  any answer, so the whole line is invalid: Check, submit and finish never grade a shortened system
+  (`(x=1)nounand(z=2)`) or an earlier answer. After a reload the row is shown as it was typed; once
+  it is complete, the line is written as usual. Only a row the student emptied is left out.
 
 **What stays one row as written:** every other line, among them `x>0 and x<3` and `(x>0) and (x<3)`
 (not equations), `x= and y=2` and `(x=) and (y=2)` (incomplete, with `and`), `(x==1) and (y=2)`,
 `x=1 or y=2`, `(x=1) and y=2` (a part without its own brackets), `(x=1) and (y=2) or (z=3)`, an `and`
-inside brackets or a string. A state joined with `nounand` alone (the editor's or the author's
-spelling) may hold any relation, since `nounand` says system explicitly.
+inside brackets or a string, brackets that do not pair by type (`(x=[1}) and (y=2)`). A state
+joined with `nounand` alone (the editor's or the author's spelling) also keeps a row that is not
+finished yet, but each row is one plain `=` with either side possibly still empty (`(x=)nounand(y=2)`,
+`(x=1)nounand(=2)`), or a row the editor holds as LaTeX: `(x)nounand(y)`, `(x=1)nounand(y==2)`,
+`(x=1)nounand(y=2=3)` and `(x=1)nounand(y<2)` stay one row as written (F8-2).
 
 **Not for:** equiv inputs (they have their own systems per step), algebraic inputs.
 
@@ -62,9 +72,12 @@ w = matrix([4],[2]) - matrix([2],[1]) =
 
 Allowed: a chain of plain equalities whose last member is empty. Not allowed (the mode is not
 offered, or not applied when the hint changed): no `=` at the end, an empty member before the last,
-`==`, `<=`, `>=`, `:=`, `#`, `<`, `>` outside brackets, `and`/`or`/`not`, a string, unbalanced
-brackets, more than one line. The same rules in PHP (`stack_inputs::chain_first_member()`) and in
-the browser (`amd/src/chain_template.js`).
+`==`, `<=`, `>=`, `:=`, `#`, `<`, `>` outside brackets, `and`/`or`/`not`, a string, brackets that do
+not close or do not pair by type (`w = [1} =`, `w = (a] =`), more than one line (LF or CR). The same
+rules in PHP (`stack_inputs::chain_first_member()`) and in the browser (`amd/src/chain_template.js`);
+the cases both are tested with are in `tests/fixtures/input_modes_contracts.json`. Spellings of the
+start are compared without spaces, except a space between two names or numbers: `w = a b =` (a
+product) is not `w = ab =`.
 
 **What the editor does:**
 
@@ -80,8 +93,15 @@ the browser (`amd/src/chain_template.js`).
   followed by the stored result. It is rebuilt from the template, never from steps the student did
   not write.
 - **Everything else goes to STACK as typed** and is validated there: a changed or partly deleted
-  start, a further `=` (`s = 3*4 - 2 = 10 =`), `==`, another relation, an unbalanced result.
-  Nothing a student wrote is dropped, and an unfinished edit is never turned into "no answer".
+  start, a further `=` (`s = 3*4 - 2 = 10 =`), `==`, another relation, an unbalanced result or one
+  whose brackets do not pair (`w=a-b=(1]`). Nothing a student wrote is dropped, and an unfinished
+  edit is never turned into "no answer".
+- **A result the editor cannot write yet is invalid, never empty** (re-audit 2026121506, F9-1): an
+  empty matrix cell, an integral without its variable, a derivative without its operand. The editor
+  names what is missing and sends the calculation as its LaTeX (`w=a-b=\int x`), which STACK refuses
+  as invalid - so with `allowempty` your PRT never grades it as `EMPTYANSWER`, and no earlier result
+  stays in the input. A reload shows it as it was typed; corrected, `first = result` is sent as
+  usual. Only the unchanged start and an editor the student emptied are no answer.
   Without the mode, `x=2=3`, `x=1==2`, `x==` and `x= =3` are sent as typed in every case.
 
 **Off / no JavaScript:** the input holds the syntax hint as STACK rendered it. Submitted unchanged,
@@ -89,12 +109,15 @@ STACK refuses the open chain (`s = 3*4 - 2 =` is invalid) - the plain STACK inpu
 
 ## Evidence
 
-- `tests/jest/input_modes_135_136.test.js` - the rules, every counter-example of the re-audit, the
-  lifecycle with the real modules (no write at load, submit, reload, Off, another usage).
+- `tests/jest/input_modes_135_136.test.js` - the rules, every counter-example of the re-audits, the
+  lifecycle with the real modules (no write at load, submit, reload, Off, another usage), the
+  structures the editor cannot write yet (F8-1, F9-1) and the shared cases of
+  `tests/fixtures/input_modes_contracts.json` (F8-2, F9-2).
 - `tests/unit/input_modes_135_136_test.php` - contracts, stored modes, the configuration page, the
   runtime map.
 - `tests/unit/input_modes_135_136_cas_test.php` - STACK and Maxima with the fixtures
   `tests/fixtures/stack_systems_135.xml` and `tests/fixtures/stack_chain_136.xml`: validation and the
-  fixtures' own PRTs, editor on and off.
+  fixtures' own PRTs, editor on and off; what the editor sends for a structure it cannot write yet is
+  invalid for a required and an optional (`allowempty`) input, never `EMPTYANSWER`, never graded.
 - `tests/playwright/input-modes.spec.js` - real typing, Check, request, stored step, reload, grade,
   and the editor-off controls.

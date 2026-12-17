@@ -35,8 +35,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 
-const BUNDLE = path.resolve(__dirname, '..', '..', 'thirdparty', 'mathquill', 'mathquill.js');
-const VARIABLE = '__smeMathQuillCoverage__';
+const {BUNDLE, VARIABLE, instrument} = require('./mq_instrument');
 const RAW = path.join(__dirname, 'coverage-mathquill', 'raw');
 // Jest shares the fs module between the test files of a worker and runs this file for each of
 // them: the original reader is kept once, never a reader this file already replaced.
@@ -54,11 +53,9 @@ function instrumented() {
     try {
         return read.call(fs, cache, 'utf8');
     } catch (e) {
-        const {createInstrumenter} = require(require.resolve('istanbul-lib-instrument', {paths: [__dirname]}));
         // The bundle's licence header stays its first lines (docs_package_smoke_125 reads it).
         const header = (/^\/\*\*[\s\S]*?\*\/\n/.exec(source) || [''])[0];
-        const code = header + createInstrumenter({coverageVariable: VARIABLE, esModules: false, compact: false})
-            .instrumentSync(source, BUNDLE);
+        const code = header + instrument(source).code;
         fs.writeFileSync(cache + '.' + process.pid, code);
         fs.renameSync(cache + '.' + process.pid, cache);
         return code;

@@ -152,24 +152,27 @@ define([
      * @param {Object} convOpts Conversion options.
      * @param {Function} dbg Debug logger.
      * @param {boolean} [silent] Write without raising events (right before a submit).
-     * @param {Function} [finish] Turns the editor's Maxima into the input's value (#136).
+     * @param {Function} [finish] Turns the editor's Maxima into the input's value (#136); gets
+     *     the Maxima, the LaTeX and the converter's problems.
      * @returns {string} The Maxima string that was written.
      */
     function syncToInput(mqField, $input, convOpts, dbg, silent, finish) {
         var latex = mqField.latex();
         var maxima = '';
         var result;
+        var problems = [];
         if (latex && latex.trim()) {
             try {
                 // An incomplete structure yields no CAS text and a local message.
                 result = tex2max.analyse(latex, convOpts);
                 maxima = result.maxima;
+                problems = result.problems;
                 LocalValidation.show(mqField.el(), result.problems.concat(result.notices || []));
             } catch (e) {
                 maxima = latex;
             }
             if (finish) {
-                maxima = finish(maxima);
+                maxima = finish(maxima, latex, problems);
             }
         } else {
             LocalValidation.show(mqField.el(), []);
@@ -1282,11 +1285,23 @@ define([
         /**
          * The input's value from the editor's Maxima (#136); unchanged without a template.
          *
+         * A content the converter cannot write yet (an empty matrix cell, an integral without its
+         * variable, a derivative without its operand) is no empty answer with a template: the
+         * input gets its LaTeX, which STACK refuses as invalid (F9-1).
+         *
          * @param {string} maxima The editor's Maxima.
+         * @param {string} [latex] The editor's LaTeX.
+         * @param {string[]} [problems] The converter's problems.
          * @returns {string} The value.
          */
-        function chainValue(maxima) {
-            return chain ? ChainTemplate.toInput(maxima, chain, templateMaxima()) : maxima;
+        function chainValue(maxima, latex, problems) {
+            if (!chain) {
+                return maxima;
+            }
+            if (problems && problems.length && latex && latex.trim()) {
+                return ChainTemplate.held(latex);
+            }
+            return ChainTemplate.toInput(maxima, chain, templateMaxima());
         }
 
         /**
@@ -1296,6 +1311,11 @@ define([
          * @param {string} value The input's value.
          */
         function prefillShown(value) {
+            if (chain && ChainTemplate.isHeld(value)) {
+                // What the editor held as LaTeX (F9-1) is shown as it was typed.
+                mqField.latex(value);
+                return;
+            }
             prefill(mqField, chain ? ChainTemplate.toEditor(value, chain) : value, ctx.defs, varMode, ctx.dbg);
         }
 

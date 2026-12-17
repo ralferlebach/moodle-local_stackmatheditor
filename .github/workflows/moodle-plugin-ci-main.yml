@@ -340,11 +340,16 @@ jobs:
         run: npm run coverage
       # #132 AK01: the lines the MathQuill fork changed (tests/jest/mathquill_fork_changes.json),
       # reported on their own and checked with the plugin's JavaScript as one scope, 85/85/80.
+      # Fail-closed (re-audit 2026121506): the report must be one of the bundle's own instrumentation
+      # with every counter; the scope is every statement and branch a changed line belongs to. The
+      # figures with the comparison (mathquill-fork.json) and the compact raw report of the scope
+      # (mathquill-fork-raw.json) are kept with the coverage report.
       - name: MathQuill fork changes in the JavaScript scope
         working-directory: tests/jest
         run: >-
           node mathquill_fork_coverage.js coverage-mathquill/raw --plugin-summary=coverage/coverage-summary.json
-          --json=coverage/mathquill-fork.json --min-statements=85 --min-lines=85 --min-branches=80
+          --json=coverage/mathquill-fork.json --raw=coverage/mathquill-fork-raw.json
+          --min-statements=85 --min-lines=85 --min-branches=80
       # The commit the report was made on, checked before the upload (#132 D01).
       - name: Record the commit of the JavaScript coverage report
         working-directory: tests/jest
@@ -358,6 +363,7 @@ jobs:
             tests/jest/coverage/coverage-summary.json
             tests/jest/coverage/commit.txt
             tests/jest/coverage/mathquill-fork.json
+            tests/jest/coverage/mathquill-fork-raw.json
           retention-days: 7
           if-no-files-found: error
 

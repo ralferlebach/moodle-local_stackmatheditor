@@ -80,6 +80,35 @@ final class input_modes_135_136_test extends \advanced_testcase {
     }
 
     /**
+     * The starts of a calculation JavaScript and PHP decide alike (re-audit 2026121506, F9-2):
+     * tests/fixtures/input_modes_contracts.json, also read by tests/jest/input_modes_135_136.test.js.
+     *
+     * @return array<string, array{0: string, 1: ?string}>
+     */
+    public static function shared_templates(): array {
+        global $CFG;
+        $file = $CFG->dirroot . '/local/stackmatheditor/tests/fixtures/input_modes_contracts.json';
+        $cases = [];
+        foreach (json_decode(file_get_contents($file), true)['templates'] as $case) {
+            $cases[json_encode($case['text'])] = [$case['text'], $case['first']];
+        }
+        return $cases;
+    }
+
+    /**
+     * chain_first_member() decides the shared cases as ChainTemplate.parse() does: brackets paired
+     * by type, CR and LF refused (F9-2).
+     *
+     * @dataProvider shared_templates
+     * @param string $hint Syntax hint.
+     * @param string|null $first Expected first member, or null.
+     * @return void
+     */
+    public function test_chain_first_member_shared(string $hint, ?string $first): void {
+        $this->assertSame($first, stack_inputs::chain_first_member($hint));
+    }
+
+    /**
      * A stored mode is kept only with a name STACK can have and a mode this build knows.
      *
      * @return void

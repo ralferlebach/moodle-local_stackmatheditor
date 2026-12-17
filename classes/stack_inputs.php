@@ -403,30 +403,32 @@ class stack_inputs {
      * "w = matrix([4],[2]) - matrix([2],[1]) =". Every "=" outside brackets is a plain equality
      * (no "==", "<=", ">=", ":=", "~=", "#="), no member but the last is empty, and outside
      * brackets there is no other relation ("<", ">", "#"), no logical word (and, or, not, nounand,
-     * nounor) and no string. The same rules as ChainTemplate.parse() in amd/src/chain_template.js.
+     * nounor) and no string; brackets pair by type ("[1}" and "(a]" are none) and there is no line
+     * break (CR or LF). The same rules as ChainTemplate.parse() in amd/src/chain_template.js; the
+     * cases both are tested with are in tests/fixtures/input_modes_contracts.json.
      *
      * @param string $hint STACK's syntax hint of the input.
      * @return string|null The first member ("w"), or null.
      */
     public static function chain_first_member(string $hint): ?string {
         $text = trim($hint);
-        if ($text === '' || strpos($text, '"') !== false || strpos($text, "\n") !== false) {
+        if ($text === '' || strpbrk($text, "\"\r\n") !== false) {
             return null;
         }
+        $closes = ['(' => ')', '[' => ']', '{' => '}'];
         $members = [];
-        $depth = 0;
+        $open = [];
         $start = 0;
         $length = strlen($text);
         for ($i = 0; $i < $length; $i++) {
             $ch = $text[$i];
-            if (in_array($ch, ['(', '[', '{'], true)) {
-                $depth++;
+            if (isset($closes[$ch])) {
+                $open[] = $closes[$ch];
             } else if (in_array($ch, [')', ']', '}'], true)) {
-                $depth--;
-                if ($depth < 0) {
+                if (array_pop($open) !== $ch) {
                     return null;
                 }
-            } else if ($depth === 0) {
+            } else if (!$open) {
                 if (in_array($ch, ['<', '>', '#', ':', '~'], true)) {
                     return null;
                 }
@@ -439,7 +441,7 @@ class stack_inputs {
                 }
             }
         }
-        if ($depth !== 0) {
+        if ($open) {
             return null;
         }
         $members[] = substr($text, $start);

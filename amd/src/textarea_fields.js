@@ -291,9 +291,11 @@ define([
      *
      * @param {string} expr Source expression.
      * @param {string[]} [words] The joins; nounand alone unless given (#135: and, nounand).
+     * @param {string} [scan] The text the brackets are read from, as long as expr (#135: masked()
+     *     of it, so that LaTeX the editor holds does not count as brackets); expr unless given.
      * @returns {string[]} Split top-level parts (not trimmed of empty parts).
      */
-    function splitTopLevelAnd(expr, words) {
+    function splitTopLevelAnd(expr, words, scan) {
         var parts = [];
         var depth = 0;
         var start = 0;
@@ -302,9 +304,10 @@ define([
         var ch;
         var joins = words || [OperatorMap.SYSTEM_JOIN];
         var kw;
+        var text = scan || expr;
 
         for (i = 0; i < expr.length; i++) {
-            ch = expr.charAt(i);
+            ch = text.charAt(i);
             if (inString) {
                 if (ch === '\\') {
                     i++;
@@ -323,7 +326,7 @@ define([
                 depth = Math.max(0, depth - 1);
             }
 
-            kw = depth === 0 ? joinAt(expr, i, joins) : '';
+            kw = depth === 0 && ch === expr.charAt(i) ? joinAt(expr, i, joins) : '';
             if (kw) {
                 parts.push(expr.substring(start, i).trim());
                 start = i + kw.length;
@@ -400,41 +403,144 @@ define([
         return parts.length ? parts : [''];
     }
 
+    /** The closing bracket of each opening one. */
+    var CLOSES = {'(': ')', '[': ']', '{': '}'};
+
+    /** A logical word as a word of its own. */
+    var LOGICAL = /(^|[^A-Za-z0-9_])(and|or|not|nounand|nounor)([^A-Za-z0-9_]|$)/;
+
+    /**
+     * Is a value LaTeX the editor holds for a row the converter cannot write yet (re-audit
+     * 2026121506, F8-1)? STACK never accepts a backslash in an answer, so no line STACK took is
+     * read as one.
+     *
+     * @param {?string} text Value.
+     * @returns {boolean} True for held LaTeX.
+     */
+    function isHeld(text) {
+        return typeof text === 'string' && text.indexOf('\\') !== -1;
+    }
+
+    /**
+     * A text with its LaTeX commands blanked, as long as the text: "\begin", "\\", "\{" and the
+     * delimiter after "\left" or "\right" ("\left[0,1\right)") are no brackets, relations or words
+     * of the line (F8-1/F8-2). A text without a backslash - every Maxima line - is unchanged.
+     *
+     * @param {string} text Text.
+     * @returns {string} The masked text.
+     */
+    function masked(text) {
+        var out = '';
+        var i = 0;
+        var j;
+        var name;
+        if (text.indexOf('\\') === -1) {
+            return text;
+        }
+        while (i < text.length) {
+            if (text.charAt(i) !== '\\') {
+                out += text.charAt(i);
+                i++;
+                continue;
+            }
+            j = i + 1;
+            while (j < text.length && /[A-Za-z]/.test(text.charAt(j))) {
+                j++;
+            }
+            if (j === i + 1) {
+                // "\\", "\{", "\,": the backslash and the one character after it.
+                j = Math.min(text.length, i + 2);
+            }
+            name = text.slice(i + 1, j);
+            if ((name === 'left' || name === 'right') && j < text.length) {
+                // The delimiter belongs to the command: one character, or "\{" / "\langle".
+                if (text.charAt(j) === '\\') {
+                    j++;
+                    while (j < text.length && /[A-Za-z]/.test(text.charAt(j))) {
+                        j++;
+                    }
+                    if (text.charAt(j - 1) === '\\') {
+                        j++;
+                    }
+                } else {
+                    j++;
+                }
+            }
+            out += new Array(j - i + 1).join(' ');
+            i = j;
+        }
+        return out;
+    }
+
+    /**
+     * The top level of a text: what is outside every bracket, with each bracketed part reduced to
+     * its pair of brackets ("x=[1,(2)]" -> "x=[]"). Brackets must pair by type ("(1]", "[1}" do
+     * not) and close (F8-2, F9-2).
+     *
+     * @param {string} text Text (masked() where LaTeX may occur).
+     * @returns {?string} The top level, or null for brackets that do not pair or close.
+     */
+    function topLevel(text) {
+        var open = [];
+        var out = '';
+        var i;
+        var ch;
+        for (i = 0; i < text.length; i++) {
+            ch = text.charAt(i);
+            if (CLOSES[ch]) {
+                if (!open.length) {
+                    out += ch;
+                }
+                open.push(CLOSES[ch]);
+            } else if (')]}'.indexOf(ch) !== -1) {
+                if (open.pop() !== ch) {
+                    return null;
+                }
+                if (!open.length) {
+                    out += ch;
+                }
+            } else if (!open.length) {
+                out += ch;
+            }
+        }
+        return open.length ? null : out;
+    }
+
+    /**
+     * The top-level relation of a text when it is one plain "=" ("x=1", "x=", "=2"), or null:
+     * no other relation ("==", "<", ">", "#", ":", "~"), no second "=", no logical word, no string,
+     * brackets paired by type (#135, F8-2).
+     *
+     * @param {string} text Candidate.
+     * @returns {?{left: string, right: string}} Both sides of the top level, or null.
+     */
+    function oneEquality(text) {
+        var top;
+        var at;
+        if (!text || text.indexOf('"') !== -1 || LOGICAL.test(masked(text))) {
+            return null;
+        }
+        top = topLevel(masked(text));
+        if (top === null || /[<>#:~]/.test(top)) {
+            return null;
+        }
+        at = top.indexOf('=');
+        if (at === -1 || top.indexOf('=', at + 1) !== -1) {
+            return null;
+        }
+        return {left: top.slice(0, at).trim(), right: top.slice(at + 1).trim()};
+    }
+
     /**
      * Is a text one complete equation: one "=" outside brackets with something on both sides,
-     * no other relation, no logical word, no string, balanced brackets? (#135)
+     * no other relation, no logical word, no string, brackets paired by type? (#135)
      *
      * @param {string} text Candidate.
      * @returns {boolean} True for an equation.
      */
     function isEquation(text) {
-        var depth = 0;
-        var at = -1;
-        var i;
-        var ch;
-        if (!text || text.indexOf('"') !== -1
-                || /(^|[^A-Za-z0-9_])(and|or|not|nounand|nounor)([^A-Za-z0-9_]|$)/.test(text)) {
-            return false;
-        }
-        for (i = 0; i < text.length; i++) {
-            ch = text.charAt(i);
-            if ('([{'.indexOf(ch) !== -1) {
-                depth++;
-            } else if (')]}'.indexOf(ch) !== -1) {
-                depth--;
-                if (depth < 0) {
-                    return false;
-                }
-            } else if (depth === 0 && '<>#:~'.indexOf(ch) !== -1) {
-                return false;
-            } else if (depth === 0 && ch === '=') {
-                if (at !== -1 || text.charAt(i + 1) === '=') {
-                    return false;
-                }
-                at = i;
-            }
-        }
-        return depth === 0 && at > 0 && !!text.slice(0, at).trim() && !!text.slice(at + 1).trim();
+        var sides = oneEquality(text);
+        return !!sides && !!sides.left && !!sides.right;
     }
 
     /**
@@ -444,8 +550,10 @@ define([
      * top-level parts, joined by "and" or "nounand" (STACK shows the author's nounand as "and"),
      * are each one equation in its own brackets: "(x+y=3) and (x-y=1)", "(x+y=3)nounand(x-y=1)".
      * Everything else stays one row as it is: "x>0 and x<3", "x=1 or y=2", "(x==1) and (y=2)",
-     * "x= and y=2", "(x=1) and y=2", an "and" inside brackets or a string. A state joined with
-     * nounand alone (the spelling the editor writes) also keeps a row that is not finished yet.
+     * "x= and y=2", "(x=1) and y=2", "(x=[1}) and (y=2)", "(x)nounand(y)", an "and" inside
+     * brackets or a string. A state joined with nounand alone (the spelling the editor writes)
+     * also keeps a row that is not finished yet ("(x=)nounand(y=2)") and a row the editor holds as
+     * LaTeX (F8-1).
      *
      * @param {string} line Stored line.
      * @returns {?string[]} The equations (without their brackets), or null.
@@ -453,15 +561,16 @@ define([
     function systemParts(line) {
         var parts;
         var value = (line || '').trim();
-        if (!/(^|[^A-Za-z0-9_])(and|nounand)([^A-Za-z0-9_]|$)/.test(value)) {
+        var scan = masked(value);
+        if (!/(^|[^A-Za-z0-9_])(and|nounand)([^A-Za-z0-9_]|$)/.test(scan) || topLevel(scan) === null) {
             return null;
         }
-        parts = splitTopLevelAnd(value, ['and', OperatorMap.SYSTEM_JOIN]);
+        parts = splitTopLevelAnd(value, ['and', OperatorMap.SYSTEM_JOIN], scan);
         if (parts.length < 2) {
             return null;
         }
         parts = parts.map(bracketed);
-        if (/(^|[^A-Za-z0-9_])and([^A-Za-z0-9_]|$)/.test(value)) {
+        if (/(^|[^A-Za-z0-9_])and([^A-Za-z0-9_]|$)/.test(scan)) {
             // Joined with "and" - also how STACK shows the author's nounand: only equations.
             return parts.every(isEquation) ? parts : null;
         }
@@ -472,52 +581,37 @@ define([
     }
 
     /**
-     * May a text be one (possibly unfinished) row of a nounand state? Not empty, no string,
-     * balanced brackets, no logical word (that would be a state inside a row).
+     * May a text be one (possibly unfinished) row of a nounand state? One plain "=" at its top
+     * level, either side may still be empty ("x=", "=2"); no other relation, no second "=", no
+     * logical word, no string, brackets paired by type (F8-2). A row the editor holds as LaTeX
+     * (F8-1) is one as long as its brackets pair.
      *
      * @param {?string} text Candidate.
      * @returns {boolean} True for a row.
      */
     function isRowOfState(text) {
-        var depth = 0;
-        var i;
-        if (!text || text.indexOf('"') !== -1
-                || /(^|[^A-Za-z0-9_])(and|or|not|nounand|nounor)([^A-Za-z0-9_]|$)/.test(text)) {
+        if (!text || text.indexOf('"') !== -1) {
             return false;
         }
-        for (i = 0; i < text.length && depth >= 0; i++) {
-            if ('([{'.indexOf(text.charAt(i)) !== -1) {
-                depth++;
-            } else if (')]}'.indexOf(text.charAt(i)) !== -1) {
-                depth--;
-            }
+        if (isHeld(text)) {
+            return !LOGICAL.test(masked(text)) && topLevel(masked(text)) !== null;
         }
-        return depth === 0;
+        return !!oneEquality(text);
     }
 
     /**
      * The content of a part that is one pair of round brackets around everything, or null.
      *
      * @param {string} part Part of a line.
-     * @returns {?string} "x+y=3" for "(x+y=3)"; null for "x=1", "(x=1)+(y=2)", "(x=1".
+     * @returns {?string} "x+y=3" for "(x+y=3)"; null for "x=1", "(x=1)+(y=2)", "(x=1", "(x=1]".
      */
     function bracketed(part) {
-        var depth = 0;
-        var i;
-        if (part.charAt(0) !== '(' || part.charAt(part.length - 1) !== ')') {
+        var scan = masked(part);
+        var top = topLevel(scan);
+        if (top !== '()' || scan.charAt(0) !== '(' || scan.charAt(scan.length - 1) !== ')') {
             return null;
         }
-        for (i = 0; i < part.length; i++) {
-            if (part.charAt(i) === '(') {
-                depth++;
-            } else if (part.charAt(i) === ')') {
-                depth--;
-                if (depth === 0 && i < part.length - 1) {
-                    return null;
-                }
-            }
-        }
-        return depth === 0 ? part.slice(1, -1).trim() : null;
+        return part.slice(1, -1).trim();
     }
 
     /**
@@ -761,6 +855,18 @@ define([
      */
     function isEmptyLatex(latex) {
         return !latex || !latex.trim();
+    }
+
+    /**
+     * The value of a row the converter cannot write yet (F8-1): its LaTeX, which STACK refuses as
+     * invalid. Every such structure is a LaTeX command, so the backslash is there; "\\," (a thin
+     * space) only in case. ChainTemplate.held() does the same for a single-line input (F9-1).
+     *
+     * @param {string} latex The row's LaTeX (not empty).
+     * @returns {string} The value.
+     */
+    function heldLatex(latex) {
+        return isHeld(latex) ? latex : latex + '\\,';
     }
 
     /**
@@ -1601,7 +1707,10 @@ define([
             fieldData.loadedLatex = value.loadedLatex === null ? null : mq.latex();
             fieldData.loadedMaxima = value.loadedLatex === null ? '' : value.loadedMaxima || '';
         } else {
-            if (value) {
+            if (value && self.systems && isHeld(value)) {
+                // A row the editor held as LaTeX (F8-1) is shown as it was typed.
+                mq.latex(value);
+            } else if (value) {
                 mq.latex(latexFromMaxima(displayForm(value, self.inputType), self.ctx.defs, self.varMode, self.subscripts));
             }
             // What the field was built from. A field nobody changed writes exactly this back, so
@@ -1836,10 +1945,20 @@ define([
         var lines = serialise(this.rows.map(function(step) {
             return step.fields.map(function(fieldData) {
                 var latex = fieldData.mq.latex();
+                var own;
                 if (latex === fieldData.loadedLatex) {
                     fieldData.maxima = fieldData.loadedMaxima;
                 } else {
-                    fieldData.maxima = maximaFromLatex(latex, self.convOpts, problems);
+                    own = [];
+                    fieldData.maxima = maximaFromLatex(latex, self.convOpts, own);
+                    Array.prototype.push.apply(problems, own);
+                    if (self.systems && !fieldData.maxima && !isEmptyLatex(latex)) {
+                        // With the author's mode "systems" a row the converter cannot write yet
+                        // (an empty matrix cell, an integral without its variable) is neither left
+                        // out nor empty: its LaTeX goes to STACK, which refuses it as invalid, so
+                        // no shortened system and no earlier answer is graded (F8-1).
+                        fieldData.maxima = heldLatex(latex);
+                    }
                 }
                 return fieldData.maxima;
             });

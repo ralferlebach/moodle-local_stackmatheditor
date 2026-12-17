@@ -295,4 +295,51 @@ final class input_modes_135_136_cas_test extends \qtype_stack_walkthrough_test_b
         $run = $this->both($file, ['ans1' => 'x=2=3', 'ans2' => 'w = matrix([2],[1])']);
         $this->assertSame('invalid', $run['validation']['ans1']['status']);
     }
+
+    /**
+     * Re-audit 2026121506 F8-1/F9-1: what the editor sends for a content the converter cannot write
+     * yet - its LaTeX - is invalid in STACK, for a required and for an optional (allowempty) input:
+     * never STACK's empty answer, never a shortened system, never graded.
+     *
+     * @return void
+     */
+    public function test_held_latex_is_invalid_never_empty(): void {
+        $tails = [
+            'matrix_cell_empty' => '\begin{pmatrix}1&\\\\2&3\end{pmatrix}',
+            'integral_variable_missing' => '\int x',
+            'derivative_operand_missing' => '\frac{d}{dx}',
+        ];
+        $file = 'stack_chain_136.xml';
+        foreach ($tails as $code => $tail) {
+            $held = [
+                'ans1' => 's=3\cdot 4-2=' . $tail,
+                'ans2' => 'w=\begin{pmatrix}4\\\\2\end{pmatrix}-\begin{pmatrix}2\\\\1\end{pmatrix}=' . $tail,
+            ];
+            $run = $this->both($file, $held);
+            foreach (['ans1', 'ans2'] as $name) {
+                $this->assertSame('invalid', $run['validation'][$name]['status'], "$code, $name");
+                $this->assertNotSame('EMPTYANSWER', $run['validation'][$name]['cas'], "$code, $name");
+            }
+            // Neither PRT grades: the optional input is no empty answer.
+            $this->assertSame('', $run['notes']['prt1'], $code);
+            $this->assertSame('', $run['notes']['prt2'], $code);
+            $this->assertEmpty($run['fraction'], $code);
+        }
+        // Corrected, the same inputs are graded as usual.
+        $run = $this->both($file, ['ans1' => 's = 10', 'ans2' => 'w = matrix([2],[1])']);
+        $this->assertEqualsWithDelta(1.0, $run['fraction'], 1e-9);
+
+        $file = 'stack_systems_135.xml';
+        $model2 = "(x+y+z=6)nounand(x-y=0)nounand(2*z=6)\n(x+y+z=6)nounand(x-y=0)nounand(z=3)";
+        // What build 2026121506 sent for a middle row it could not write: the shortened system,
+        // valid and graded - the counter-example of the re-audit.
+        $run = $this->both($file, ['ans1' => '(x+y+z=6)nounand(z=3)', 'ans2' => $model2]);
+        $this->assertSame('valid', $run['validation']['ans1']['status']);
+        $this->assertStringContainsString('prt1-F', $run['notes']['prt1']);
+        foreach ($tails as $code => $tail) {
+            $run = $this->both($file, ['ans1' => '(x+y+z=6)nounand(x-y=' . $tail . ')nounand(z=3)', 'ans2' => $model2]);
+            $this->assertSame('invalid', $run['validation']['ans1']['status'], $code);
+            $this->assertSame('', $run['notes']['prt1'], $code);
+        }
+    }
 }

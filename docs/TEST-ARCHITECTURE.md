@@ -126,11 +126,24 @@ the IME composition (sme.9, 0004) - are measured on the shipped bundle since bui
 - A coverage run with `SME_MQ_COVERAGE=1` (`tests/jest/mq_coverage_setup.js`) instruments the
   bundle where the tests read it, into a counter of its own: the plugin's figures, minimum and lcov
   are not affected, and it is the same single Jest run.
-- `tests/jest/mathquill_fork_coverage.js` counts the statements and branches that start on a fork
-  line, and those lines, reports them on their own and together with the plugin's JavaScript, and
-  checks the sum (the JavaScript scope of AK01) against 85/85/80; it refuses a bundle that is not
-  the one of the inventory. `npm run coverage:mathquill` locally; in CI the JavaScript jobs of both
-  workflows (step "MathQuill fork changes in the JavaScript scope").
+- `tests/jest/mathquill_fork_coverage.js` fails closed (re-audit 2026121506): it instruments the
+  bundle itself, the same way as the run (`tests/jest/mq_instrument.js`), and accepts a report file
+  only with that instrumentation's hash, schema and maps (spans included) and a counter for every
+  statement, function and branch arm (an integer of at least 0 - a counter of 0 is code that did not
+  run, a missing one is no report); no files, a file without the bundle, empty or changed maps,
+  another bundle, another Istanbul version, an empty scope or an invalid plugin summary end with
+  exit 2. The scope is every statement and branch a changed line belongs to: the line holds a
+  character of it (not white space) that is not part of a statement, branch or function nested in
+  it - so a statement or `if` that starts on an unchanged line counts when the fork changed a part
+  of it (bundle lines 5884-5886), and both `if (a)` and `return b` of `if (a) return b;`. Its size is
+  fixed by bundle and inventory (`--print-expected`) and compared with every run. It reports the
+  scope on its own and together with the plugin's JavaScript and checks the sum (the JavaScript
+  scope of AK01) against 85/85/80; the fork has no minimum of its own (owner, re-audit
+  2026121506). `--json` writes the figures with the comparison, `--raw` the compact raw report
+  (each statement and branch of the scope with span, changed lines and counters); in CI both are
+  part of the artefact `coverage-js-dev`/`coverage-js-main`. Its own tests:
+  `tests/jest/mathquill_fork_gate_132.test.js` (26 cases). `npm run coverage:mathquill` locally; in
+  CI the JavaScript jobs of both workflows (step "MathQuill fork changes in the JavaScript scope").
 
 Measured here is what this repository's tests run of the fork's changes. The fork's own Mocha
 suite (`test/unit/`, 848 cases on sme.9) tests the same changes in the fork and is not counted
@@ -204,28 +217,33 @@ flag, a flag that is none of the plugin's, an absolute path, a missing or malfor
 missing commit file, a report without a recorded commit and no commit to publish. `tools/coverage_gate.php` (Clover floor, #123) and its test stay as they
 are; the workflows use `coverage_report.php`.
 
-### Figures (build 2026121506, local, Moodle 4.5.17, PHP 8.3.6, Xdebug 3.5.3)
+### Figures (build 2026121700, local, Moodle 4.5.17, PHP 8.3.6, Xdebug 3.5.3)
 
-| | 2026121505 (local) | 2026121506 |
+| | 2026121506 | 2026121700 |
 |---|---|---|
-| PHP lines (statements) | 92.13 % (2566/2785) | 92.87 % (2700/2907) |
-| PHP branches | 80.19 % (1085/1353) | 81.57 % (1200/1471) |
-| JavaScript statements | 90.14 % (5908/6554) | 90.27 % (6073/6727) |
-| JavaScript lines | 90.17 % (5877/6517) | 90.31 % (6042/6690) |
-| JavaScript branches | 82.08 % (3981/4850) | 82.66 % (4187/5065) |
-| MathQuill fork changes alone (946 lines of the bundle) | not measured | statements 82.80 % (467/564), lines 83.10 % (433/521), branches 53.78 % (128/238) |
-| JavaScript with the fork changes (the AK01 scope) | - | statements 89.69 % (6540/7291), lines 89.79 % (6475/7211), branches 81.36 % (4315/5303) |
+| PHP lines (statements) | 92.87 % (2700/2907) | 92.87 % (2700/2907) |
+| PHP branches | 81.57 % (1200/1471) | 81.55 % (1198/1469) |
+| JavaScript statements | 90.27 % (6073/6727) | 90.37 % (6133/6786) |
+| JavaScript lines | 90.31 % (6042/6690) | 90.41 % (6102/6749) |
+| JavaScript branches | 82.66 % (4187/5065) | 82.85 % (4243/5121) |
+| MathQuill fork changes alone (946 lines of the bundle) | start-line scope: statements 82.80 % (467/564), lines 83.10 % (433/521), branches 53.78 % (128/238) | ownership scope: statements 82.71 % (469/567), lines 84.06 % (654/778), branches 53.71 % (130/242) |
+| JavaScript with the fork changes (the AK01 scope) | statements 89.69 % (6540/7291), lines 89.79 % (6475/7211), branches 81.36 % (4315/5303) | statements 89.78 % (6602/7353), lines 89.75 % (6756/7527), branches 81.54 % (4373/5363) |
 
-The PHP figure is the same through `moodle-plugin-ci phpunit` with the collector in PHP's
-configuration, as in CI (2700/2907, 1200/1471; the data names `vendor/bin/phpunit` as the measured
-process). Per file: `coverage-php.json`/`coverage-php.txt` and `coverage-summary.json` of the run.
+The fork rows of the two builds count different scopes: 2026121506 the statements and branches that
+start on a changed line, 2026121700 every statement and branch a changed line belongs to (above).
+On the same run data the gate of 2026121506 gives 82.80 / 83.10 / 53.78 %.
+
+For build 2026121506 the PHP figure was the same through `moodle-plugin-ci phpunit` with the
+collector in PHP's configuration, as in CI (2700/2907, 1200/1471; the data names `vendor/bin/phpunit`
+as the measured process). Per file: `coverage-php.json`/`coverage-php.txt` and
+`coverage-summary.json` of the run.
 
 The fork's changes on their own are below 85/80, above all in branches: the matrix editing inside a
 cell (deleting out of a cell, row and column operations), the parser's refusal of an unknown
 environment and several guards of the soft-keyboard paths are not run by this repository's tests;
 the fork's Mocha suite tests them in the fork. Counted together with the plugin's JavaScript - the
-scope AK01 names - the minimum holds. Whether the fork's changes must reach the minimum on their own
-(tests here, or the fork's suite measured in the fork) is the owner's decision.
+scope AK01 names - the minimum holds. The fork has no minimum of its own; it stays in the common
+denominator (owner, re-audit 2026121506).
 
 Critical paths of the 2026121505 report (re-audit), and where they stand:
 

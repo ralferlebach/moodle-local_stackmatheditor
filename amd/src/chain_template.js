@@ -35,7 +35,19 @@
  * - isTemplate(): the input still holds the template itself (STACK renders the syntax hint as the
  *   value of a blank answer); the submit then sends no answer.
  *
- * The same rules as stack_inputs::chain_first_member() on the server.
+ * - held(): a content the converter cannot write yet - an empty matrix cell, an integral without
+ *   its variable, a derivative without its operand - is neither "no answer" nor an earlier answer:
+ *   the input gets the editor's LaTeX of it, which STACK always refuses as invalid ("\" is not
+ *   allowed in an answer). Check, submit and finish see an invalid answer, never an empty one
+ *   (EMPTYANSWER) or a stale one; a reload shows the LaTeX as it was; once corrected, the result
+ *   is written as usual (re-audit 2026121506, F9-1).
+ *
+ * Brackets are paired by type: "(1]", "[1}" are no brackets of a template or a result (F9-2).
+ * Templates are compared without spaces only where a space separates no two names: "a b" and
+ * "ab" stay different (F9-2).
+ *
+ * The same rules as stack_inputs::chain_first_member() on the server; the cases they share are in
+ * tests/fixtures/input_modes_contracts.json.
  *
  * @module     local_stackmatheditor/chain_template
  * @copyright  2026 Ralf Erlebach
@@ -46,16 +58,20 @@ define([], function() {
 
     var WORDS = /(^|[^A-Za-z0-9_])(and|or|not|nounand|nounor)([^A-Za-z0-9_]|$)/;
 
+    /** The closing bracket of each opening one. */
+    var CLOSES = {'(': ')', '[': ']', '{': '}'};
+
     /**
      * Split a text at its top-level plain equalities.
      *
      * @param {string} text Maxima text.
-     * @returns {?string[]} The members (untrimmed), or null when the text has a string, unbalanced
-     *     brackets, or outside brackets another relation ("==", "<", ">", "#", ":", "~").
+     * @returns {?string[]} The members (untrimmed), or null when the text has a string, a line
+     *     break (CR or LF), brackets that do not pair by type ("(1]") or do not close, or outside
+     *     brackets another relation ("==", "<", ">", "#", ":", "~").
      */
     function members(text) {
         var parts = [];
-        var depth = 0;
+        var open = [];
         var start = 0;
         var i;
         var ch;
@@ -64,14 +80,13 @@ define([], function() {
         }
         for (i = 0; i < text.length; i++) {
             ch = text.charAt(i);
-            if ('([{'.indexOf(ch) !== -1) {
-                depth++;
+            if (CLOSES[ch]) {
+                open.push(CLOSES[ch]);
             } else if (')]}'.indexOf(ch) !== -1) {
-                depth--;
-                if (depth < 0) {
+                if (open.pop() !== ch) {
                     return null;
                 }
-            } else if (depth === 0) {
+            } else if (!open.length) {
                 if ('<>#:~'.indexOf(ch) !== -1) {
                     return null;
                 }
@@ -84,7 +99,7 @@ define([], function() {
                 }
             }
         }
-        if (depth !== 0) {
+        if (open.length) {
             return null;
         }
         parts.push(text.slice(start));
@@ -133,40 +148,94 @@ define([], function() {
     }
 
     /**
-     * A text without white space, for comparing what the author and STACK wrote.
+     * Is a character part of a name or a number? A space between two of them means something in
+     * STACK ("a b" is a product, "ab" one name; "2 .5" is no number).
      *
-     * @param {string} text Text.
-     * @returns {string} The text without white space.
+     * @param {string} ch Character ('' outside the text).
+     * @returns {boolean} True for a letter, digit, "_", "%" or ".".
      */
-    function squeeze(text) {
-        return text.replace(/\s+/g, '');
+    function isWordChar(ch) {
+        return !!ch && /[A-Za-z0-9_%.]/.test(ch);
     }
 
     /**
-     * Where a text continues after a prefix, comparing without white space.
+     * A text in the form two spellings of the same template share: white space dropped, except
+     * one space where it separates two names or numbers.
+     *
+     * @param {string} text Text.
+     * @returns {{text: string, ends: number[]}} The form, and for each of its characters the index
+     *     in text right after it.
+     */
+    function normal(text) {
+        var out = '';
+        var ends = [];
+        var i = 0;
+        var gap;
+        var ch;
+        while (i < text.length) {
+            ch = text.charAt(i);
+            if (/\s/.test(ch)) {
+                gap = i;
+                while (i < text.length && /\s/.test(text.charAt(i))) {
+                    i++;
+                }
+                if (out && i < text.length && isWordChar(out.charAt(out.length - 1)) && isWordChar(text.charAt(i))) {
+                    out += ' ';
+                    ends.push(gap + 1);
+                }
+                continue;
+            }
+            out += ch;
+            ends.push(i + 1);
+            i++;
+        }
+        return {text: out, ends: ends};
+    }
+
+    /**
+     * Where a text continues after a prefix, comparing in normal() form.
      *
      * @param {string} text Text.
      * @param {string} prefix Prefix.
-     * @returns {number} Index in text right after the prefix, or -1 when text does not start with it.
+     * @returns {number} Index in text right after the prefix, or -1 when text does not start with
+     *     it - also when the prefix would end inside a name ("s" is no prefix of "sx").
      */
     function after(text, prefix) {
-        var i = 0;
-        var j = 0;
-        while (j < prefix.length) {
-            if (/\s/.test(prefix.charAt(j))) {
-                j++;
-                continue;
-            }
-            while (i < text.length && /\s/.test(text.charAt(i))) {
-                i++;
-            }
-            if (i >= text.length || text.charAt(i) !== prefix.charAt(j)) {
-                return -1;
-            }
-            i++;
-            j++;
+        var t = normal(text);
+        var p = normal(prefix).text;
+        var next;
+        if (!p || t.text.slice(0, p.length) !== p) {
+            return -1;
         }
-        return i;
+        next = t.text.charAt(p.length);
+        if (isWordChar(p.charAt(p.length - 1)) && isWordChar(next)) {
+            return -1;
+        }
+        return t.ends[p.length - 1];
+    }
+
+    /**
+     * The input's value for a content the converter cannot write yet (F9-1): the editor's LaTeX,
+     * which STACK refuses as invalid - never "no answer" and never an earlier answer.
+     *
+     * @param {string} latex The editor's LaTeX (not empty).
+     * @returns {string} The value.
+     */
+    function held(latex) {
+        // Every structure the converter cannot write yet is a LaTeX command, so the backslash
+        // that makes STACK refuse the value is there; "\," (a thin space) only in case.
+        return latex.indexOf('\\') === -1 ? latex + '\\,' : latex;
+    }
+
+    /**
+     * Is a value of the input such LaTeX? STACK never accepts a backslash in an answer, so no
+     * answer STACK took is read as one.
+     *
+     * @param {?string} value The input's value.
+     * @returns {boolean} True for held LaTeX.
+     */
+    function isHeld(value) {
+        return typeof value === 'string' && value.indexOf('\\') !== -1;
     }
 
     /**
@@ -212,7 +281,7 @@ define([], function() {
             return value;
         }
         parts = members(value.trim());
-        if (!parts || parts.length !== 2 || squeeze(parts[0]) !== squeeze(template.first) || !isResult(parts[1])) {
+        if (!parts || parts.length !== 2 || normal(parts[0]).text !== normal(template.first).text || !isResult(parts[1])) {
             return value;
         }
         return template.text + ' ' + parts[1].trim();
@@ -226,7 +295,7 @@ define([], function() {
      * @returns {boolean} True for the unchanged template.
      */
     function isTemplate(value, template) {
-        return !!template && typeof value === 'string' && squeeze(value) === squeeze(template.text);
+        return !!template && typeof value === 'string' && normal(value).text === normal(template.text).text;
     }
 
     return {
@@ -234,6 +303,8 @@ define([], function() {
         toInput: toInput,
         toEditor: toEditor,
         isTemplate: isTemplate,
-        isResult: isResult
+        isResult: isResult,
+        held: held,
+        isHeld: isHeld
     };
 });
