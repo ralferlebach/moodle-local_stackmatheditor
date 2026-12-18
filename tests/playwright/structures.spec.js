@@ -114,6 +114,25 @@ async function expectHidden(page, slot, want, step) {
 }
 
 /**
+ * An unfinished structure (empty cells) is held (#137): the hidden input holds the editor's LaTeX,
+ * which STACK refuses as invalid - never empty (an empty answer), never the first vector alone,
+ * never zeros. Replaces the expectation of an empty value of builds up to 2026121701.
+ *
+ * @param {import('@playwright/test').Page} page Page.
+ * @param {number} slot Slot.
+ * @param {string} step What the step is.
+ * @param {number} [row] Row of a multi-line editor.
+ * @returns {Promise<void>}
+ */
+async function expectHeld(page, slot, step, row = 0) {
+    await expect.poll(async() => {
+        const value = await page.locator(field(slot)).inputValue();
+        const latex = await latexOf(page, slot, row);
+        return value !== '' && value.includes('\\') && value.includes(latex) ? 'held' : `value ${value}, LaTeX ${latex}`;
+    }, {message: `${step}: hidden input of slot ${slot}`, timeout: 5000}).toBe('held');
+}
+
+/**
  * The LaTeX of the (first) editor of a slot, read through MathQuill - reading only.
  *
  * @param {import('@playwright/test').Page} page Page.
@@ -294,8 +313,8 @@ test.describe('#128/#129/#130: vectors, matrices and copied lines in a real quiz
         await page.locator('.sme-vector-dimension[data-dimension="3"]').click();
         await expect(page.locator('.sme-vector-popup')).toHaveCount(0);
         expect(await structuresOf(page, 1)).toEqual([[3, 1]]);
-        // Unfinished: no value for STACK, the local message, no zeros.
-        await expectHidden(page, 1, '', 'empty vector inserted');
+        // Unfinished: held as LaTeX for STACK (invalid, #137), the local message, no zeros.
+        await expectHeld(page, 1, 'empty vector inserted');
         await expect(page.locator(`${que(1)} .sme-local-validation`)).toBeVisible();
         // The cursor is in the first cell.
         await typeCells(page, ['1', '2', '3'], 'ArrowDown');
@@ -344,8 +363,8 @@ test.describe('#128/#129/#130: vectors, matrices and copied lines in a real quiz
         await expect(page.locator('.sme-vector-dimension[data-dimension="3"]')).toHaveAttribute('aria-pressed', 'true');
         await page.locator('.sme-vector-dimension[data-dimension="3"]').click();
         expect(await structuresOf(page, 3)).toEqual([[3, 1], [3, 1]]);
-        // The second vector is empty: nothing for STACK yet, the first one is not sent alone.
-        await expectHidden(page, 3, '', 'second vector still empty');
+        // The second vector is empty: held as LaTeX (invalid, #137), the first one is not sent alone.
+        await expectHeld(page, 3, 'second vector still empty');
         await typeCells(page, ['4', '5', '6'], 'ArrowDown');
         await expectHidden(page, 3, 'matrix([1],[2],[3])+matrix([4],[5],[6])', 'both vectors filled');
         const sent = await check(page, 3);
@@ -389,7 +408,7 @@ test.describe('#128/#129/#130: vectors, matrices and copied lines in a real quiz
         await openChooser(page, 1, 'vector');
         await page.locator('.sme-vector-dimension[data-dimension="5"]').click();
         expect(await structuresOf(page, 1)).toEqual([[5, 1]]);
-        await expectHidden(page, 1, '', 'grown, two empty cells');
+        await expectHeld(page, 1, 'grown, two empty cells');
         await focusEnd(page, 1);
         await page.keyboard.press('ArrowLeft');
         await page.keyboard.press('ArrowUp');
@@ -490,7 +509,7 @@ test.describe('#128/#129/#130: vectors, matrices and copied lines in a real quiz
         await expect(page.locator('.sme-structured-popup-label')).toHaveText(/2\D+3/);
         await page.locator('.sme-matrix-grid-cell[data-row="3"][data-column="4"]').click();
         expect(await structuresOf(page, 4)).toEqual([[3, 4]]);
-        await expectHidden(page, 4, '', 'grown: empty cells');
+        await expectHeld(page, 4, 'grown: empty cells');
         expect(await latexOf(page, 4)).toMatch(/^\\begin\{bmatrix\}1&2&3&\\\\4&5&6&\\\\&&&\\end\{bmatrix\}$/);
         // D03: the six new cells filled with 7..12 before the matrix is cut down (cells in row
         // order: the 4th of row 1, the 4th of row 2, then row 3).
@@ -555,7 +574,7 @@ test.describe('#128/#129/#130: vectors, matrices and copied lines in a real quiz
         await expect(page.locator('.sme-structured-popup-label')).toHaveText(/2\D+2/);
         await page.locator('.sme-matrix-grid-cell[data-row="2"][data-column="3"]').click();
         expect(await structuresOf(page, 4)).toEqual([[2, 3]]);
-        await expectHidden(page, 4, '', 'grown inside the formula: two empty cells');
+        await expectHeld(page, 4, 'grown inside the formula: two empty cells');
         await cells.nth(2).click();
         await page.keyboard.press('End');
         await page.keyboard.type('7');
@@ -803,7 +822,7 @@ test.describe('#128: touch on a 380 px screen', () => {
             await expect(page.locator('.sme-vector-orientation[data-orientation="row"]')).toHaveAttribute('aria-pressed', 'true');
             await page.locator('.sme-vector-dimension[data-dimension="5"]').tap();
             expect(await structuresOf(page, 1)).toEqual([[1, 5]]);
-            await expectHidden(page, 1, '', 'touch: grown, two empty components');
+            await expectHeld(page, 1, 'touch: grown, two empty components');
             expect(await latexOf(page, 1)).toMatch(/^\\begin\{pmatrix\}1&2&3&&\\end\{pmatrix\}$/);
 
             if (browserName === 'chromium') {

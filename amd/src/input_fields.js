@@ -36,7 +36,8 @@ define([
     'local_stackmatheditor/editor_toggle',
     'local_stackmatheditor/subscripts',
     'local_stackmatheditor/text_commit',
-    'local_stackmatheditor/chain_template'
+    'local_stackmatheditor/chain_template',
+    'local_stackmatheditor/held_latex'
 ], function(
     $,
     tex2max,
@@ -49,7 +50,8 @@ define([
     Toggle,
     Subscripts,
     TextCommit,
-    ChainTemplate
+    ChainTemplate,
+    HeldLatex
 ) {
     'use strict';
 
@@ -152,8 +154,7 @@ define([
      * @param {Object} convOpts Conversion options.
      * @param {Function} dbg Debug logger.
      * @param {boolean} [silent] Write without raising events (right before a submit).
-     * @param {Function} [finish] Turns the editor's Maxima into the input's value (#136); gets
-     *     the Maxima, the LaTeX and the converter's problems.
+     * @param {Function} [finish] Turns the editor's Maxima into the input's value (#136).
      * @returns {string} The Maxima string that was written.
      */
     function syncToInput(mqField, $input, convOpts, dbg, silent, finish) {
@@ -171,8 +172,13 @@ define([
             } catch (e) {
                 maxima = latex;
             }
-            if (finish) {
-                maxima = finish(maxima, latex, problems);
+            if (problems.length) {
+                // What the converter cannot write yet goes to STACK as the editor's LaTeX, which
+                // STACK refuses as invalid: never an empty answer (EMPTYANSWER with allowempty),
+                // never an earlier one - with a start of a calculation (F9-1) or without (#137).
+                maxima = HeldLatex.held(latex);
+            } else if (finish) {
+                maxima = finish(maxima);
             }
         } else {
             LocalValidation.show(mqField.el(), []);
@@ -200,28 +206,30 @@ define([
      * @returns {boolean} True if a top-level relation exists.
      */
     function hasTopLevelRelation(expr) {
+        // Held LaTeX (#137): its commands are no relations or brackets of the line.
+        var scan = HeldLatex.masked(expr);
         var depth = 0;
         var i;
         var twochar;
-        for (i = 0; i < expr.length; i++) {
-            if (expr.charAt(i) === '(') {
+        for (i = 0; i < scan.length; i++) {
+            if (scan.charAt(i) === '(') {
                 depth++;
                 continue;
             }
-            if (expr.charAt(i) === ')') {
+            if (scan.charAt(i) === ')') {
                 depth = Math.max(0, depth - 1);
                 continue;
             }
             if (depth !== 0) {
                 continue;
             }
-            twochar = expr.slice(i, i + 2);
+            twochar = scan.slice(i, i + 2);
             if (twochar === '<=' || twochar === '>=' || twochar === '#=' ||
                     twochar === '~=') {
                 return true;
             }
-            if (expr.charAt(i) === '=' || expr.charAt(i) === '<' ||
-                    expr.charAt(i) === '>' || expr.charAt(i) === '#') {
+            if (scan.charAt(i) === '=' || scan.charAt(i) === '<' ||
+                    scan.charAt(i) === '>' || scan.charAt(i) === '#') {
                 return true;
             }
         }
@@ -243,17 +251,20 @@ define([
         var next;
         var part;
         var kw = OperatorMap.SYSTEM_JOIN;
+        // Brackets and joins are read from the masked text: in held LaTeX (#137) "\left(" or
+        // "\text{nounand}" are none. As long as expr; the same text for every Maxima value.
+        var scan = HeldLatex.masked(expr);
 
         for (i = 0; i < expr.length; i++) {
-            if (expr.charAt(i) === '(') {
+            if (scan.charAt(i) === '(') {
                 depth++;
                 continue;
             }
-            if (expr.charAt(i) === ')') {
+            if (scan.charAt(i) === ')') {
                 depth = Math.max(0, depth - 1);
                 continue;
             }
-            if (depth !== 0 || expr.slice(i, i + kw.length) !== kw) {
+            if (depth !== 0 || scan.slice(i, i + kw.length) !== kw) {
                 continue;
             }
             prev = i > 0 ? expr.charAt(i - 1) : '';
@@ -286,18 +297,20 @@ define([
      */
     function unwrapOuterParens(expr) {
         var text = (expr || '').trim();
+        // Held LaTeX (#137): "\left(" and "\right)" are no brackets of the line.
+        var scan = HeldLatex.masked(text);
         var depth = 0;
         var i;
 
-        if (!text || text.charAt(0) !== '(' ||
-                text.charAt(text.length - 1) !== ')') {
+        if (!text || scan.charAt(0) !== '(' ||
+                scan.charAt(text.length - 1) !== ')') {
             return text;
         }
 
         for (i = 0; i < text.length; i++) {
-            if (text.charAt(i) === '(') {
+            if (scan.charAt(i) === '(') {
                 depth++;
-            } else if (text.charAt(i) === ')') {
+            } else if (scan.charAt(i) === ')') {
                 depth--;
                 if (depth === 0 && i < text.length - 1) {
                     return text;
@@ -326,7 +339,8 @@ define([
             return null;
         }
         if (!parts.every(function(part) {
-            return hasTopLevelRelation(unwrapOuterParens(part));
+            // A row the editor held as LaTeX (#137) is a row of the system it was written in.
+            return HeldLatex.isHeld(part) || hasTopLevelRelation(unwrapOuterParens(part));
         })) {
             return null;
         }
@@ -352,7 +366,9 @@ define([
         try {
             result = tex2max.analyse(latex, convOpts);
             LocalValidation.show(mqField.el(), result.problems.concat(result.notices || []));
-            return result.maxima;
+            // A row the converter cannot write yet stays in the system as its LaTeX, which STACK
+            // refuses as invalid - no shortened system (#137 AK01).
+            return result.problems.length ? HeldLatex.held(latex) : result.maxima;
         } catch (e) {
             return latex;
         }
@@ -586,7 +602,12 @@ define([
 
         if (row.prefilling) {
             setTimeout(function() {
-                prefill(row.mqField, maximaPart, ctx.defs, varMode, ctx.dbg);
+                if (HeldLatex.isHeld(maximaPart)) {
+                    // A row the editor held as LaTeX (#137) is shown as it was typed.
+                    row.mqField.latex(HeldLatex.shown(maximaPart));
+                } else {
+                    prefill(row.mqField, maximaPart, ctx.defs, varMode, ctx.dbg);
+                }
                 setTimeout(function() {
                     row.prefilling = false;
                 }, 0);
@@ -1283,25 +1304,14 @@ define([
         }
 
         /**
-         * The input's value from the editor's Maxima (#136); unchanged without a template.
-         *
-         * A content the converter cannot write yet (an empty matrix cell, an integral without its
-         * variable, a derivative without its operand) is no empty answer with a template: the
-         * input gets its LaTeX, which STACK refuses as invalid (F9-1).
+         * The input's value from the editor's Maxima (#136); unchanged without a template. A
+         * content the converter cannot write yet never gets here: syncToInput() holds it (F9-1).
          *
          * @param {string} maxima The editor's Maxima.
-         * @param {string} [latex] The editor's LaTeX.
-         * @param {string[]} [problems] The converter's problems.
          * @returns {string} The value.
          */
-        function chainValue(maxima, latex, problems) {
-            if (!chain) {
-                return maxima;
-            }
-            if (problems && problems.length && latex && latex.trim()) {
-                return ChainTemplate.held(latex);
-            }
-            return ChainTemplate.toInput(maxima, chain, templateMaxima());
+        function chainValue(maxima) {
+            return chain ? ChainTemplate.toInput(maxima, chain, templateMaxima()) : maxima;
         }
 
         /**
@@ -1311,9 +1321,9 @@ define([
          * @param {string} value The input's value.
          */
         function prefillShown(value) {
-            if (chain && ChainTemplate.isHeld(value)) {
-                // What the editor held as LaTeX (F9-1) is shown as it was typed.
-                mqField.latex(value);
+            if (HeldLatex.isHeld(value)) {
+                // What the editor held as LaTeX (F9-1, #137) is shown as it was typed.
+                mqField.latex(HeldLatex.shown(value));
                 return;
             }
             prefill(mqField, chain ? ChainTemplate.toEditor(value, chain) : value, ctx.defs, varMode, ctx.dbg);

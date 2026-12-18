@@ -649,12 +649,17 @@ describe('re-audit 2026121506 F9-1: a chain the converter cannot write yet is in
         expect(emptied.input.value).toBe('');
     });
 
-    test('without the mode nothing changes: an unfinished structure is no CAS text, as before', async() => {
+    // #137 D01: this case expected the old behaviour without a mode ("w=\\int x" gave an empty
+    // value, and the test asserted before the editor wrote anything). Replaced by the integrity
+    // regression: without a mode the edit is held as well (the #137 tests below cover the rest).
+    test('without the mode as well (#137): an unfinished structure is held as LaTeX, never empty', async() => {
         const que = question('<input type="text" name="q1:1_ans1" id="q1:1_ans1" data-stack-input-type="algebraic" value="">');
         InputFields.attach(context({}));
         await settle();
         fieldOf(que).latex('w=\\int x');
-        expect(que.querySelector('input[name="q1:1_ans1"]').value).toBe('');
+        await settle(50);
+        expect(que.querySelector('input[name="q1:1_ans1"]').value).toBe(fieldOf(que).latex());
+        expect(que.querySelector('input[name="q1:1_ans1"]').value).toContain('\\int');
     });
 });
 
@@ -741,10 +746,13 @@ describe('re-audit 2026121506 F8-1: a row of a system the converter cannot write
         expect(ta.value).toContain('\\int');
     });
 
-    test('without the mode nothing changes: an unfinished row is no CAS text, as in #127', async() => {
+    // #137 D01: this case expected the old behaviour without a mode ("x=1" and an empty line).
+    // Replaced by the integrity regression: the unfinished row stays in the list as its LaTeX.
+    test('without the mode as well (#137): an unfinished row stays in the list as LaTeX, never an empty line', async() => {
         const {ta, rows} = await oneTextarea('x=1\ny=2', {});
         fieldsOf(rows()[1])[0].latex('y=\\int x');
         submit();
-        expect(ta.value).toBe('x=1\n');
+        expect(ta.value).toBe('x=1\n' + fieldsOf(rows()[1])[0].latex());
+        expect(ta.value).toContain('\\int');
     });
 });

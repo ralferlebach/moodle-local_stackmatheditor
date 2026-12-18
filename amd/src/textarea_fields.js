@@ -34,7 +34,8 @@ define([
     'local_stackmatheditor/a11y',
     'local_stackmatheditor/editor_toggle',
     'local_stackmatheditor/subscripts',
-    'local_stackmatheditor/text_commit'
+    'local_stackmatheditor/text_commit',
+    'local_stackmatheditor/held_latex'
 ], function(
     $,
     tex2max,
@@ -46,7 +47,8 @@ define([
     A11y,
     Toggle,
     Subscripts,
-    TextCommit
+    TextCommit,
+    HeldLatex
 ) {
     'use strict';
 
@@ -393,7 +395,8 @@ define([
         if (!value) {
             return [''];
         }
-        parts = splitTopLevelAnd(value);
+        // LaTeX the editor held in a sub-row (#137) has no brackets of the line.
+        parts = splitTopLevelAnd(value, undefined, masked(value));
         if (parts.length < 2) {
             return [value];
         }
@@ -409,68 +412,9 @@ define([
     /** A logical word as a word of its own. */
     var LOGICAL = /(^|[^A-Za-z0-9_])(and|or|not|nounand|nounor)([^A-Za-z0-9_]|$)/;
 
-    /**
-     * Is a value LaTeX the editor holds for a row the converter cannot write yet (re-audit
-     * 2026121506, F8-1)? STACK never accepts a backslash in an answer, so no line STACK took is
-     * read as one.
-     *
-     * @param {?string} text Value.
-     * @returns {boolean} True for held LaTeX.
-     */
-    function isHeld(text) {
-        return typeof text === 'string' && text.indexOf('\\') !== -1;
-    }
-
-    /**
-     * A text with its LaTeX commands blanked, as long as the text: "\begin", "\\", "\{" and the
-     * delimiter after "\left" or "\right" ("\left[0,1\right)") are no brackets, relations or words
-     * of the line (F8-1/F8-2). A text without a backslash - every Maxima line - is unchanged.
-     *
-     * @param {string} text Text.
-     * @returns {string} The masked text.
-     */
-    function masked(text) {
-        var out = '';
-        var i = 0;
-        var j;
-        var name;
-        if (text.indexOf('\\') === -1) {
-            return text;
-        }
-        while (i < text.length) {
-            if (text.charAt(i) !== '\\') {
-                out += text.charAt(i);
-                i++;
-                continue;
-            }
-            j = i + 1;
-            while (j < text.length && /[A-Za-z]/.test(text.charAt(j))) {
-                j++;
-            }
-            if (j === i + 1) {
-                // "\\", "\{", "\,": the backslash and the one character after it.
-                j = Math.min(text.length, i + 2);
-            }
-            name = text.slice(i + 1, j);
-            if ((name === 'left' || name === 'right') && j < text.length) {
-                // The delimiter belongs to the command: one character, or "\{" / "\langle".
-                if (text.charAt(j) === '\\') {
-                    j++;
-                    while (j < text.length && /[A-Za-z]/.test(text.charAt(j))) {
-                        j++;
-                    }
-                    if (text.charAt(j - 1) === '\\') {
-                        j++;
-                    }
-                } else {
-                    j++;
-                }
-            }
-            out += new Array(j - i + 1).join(' ');
-            i = j;
-        }
-        return out;
-    }
+    /** Held LaTeX (F8-1, #137): see held_latex.js. */
+    var isHeld = HeldLatex.isHeld;
+    var masked = HeldLatex.masked;
 
     /**
      * The top level of a text: what is outside every bracket, with each bracketed part reduced to
@@ -581,22 +525,50 @@ define([
     }
 
     /**
+     * In a state of several rows (the author's mode "systems"), hold every edited row that is not
+     * a row of a state - "y", "y=2=3", "y<2", "y=1 or y=2" - as its LaTeX (#135 AK03): the editor
+     * writes only what systemParts() reads back as the same rows, and STACK refuses the state as
+     * invalid until each row is one equation. A row nobody edited keeps its stored text.
+     *
+     * @param {Object[]} fields The state's fields.
+     * @param {string[]} parts Their values (changed in place).
+     * @param {string[]} problems Problem codes (one is added for a held row).
+     */
+    function holdNonRows(fields, parts, problems) {
+        var filled = parts.filter(function(part) {
+            return !!(part && part.trim());
+        });
+        if (filled.length < 2) {
+            return;
+        }
+        parts.forEach(function(part, i) {
+            if (part && part.trim() && fields[i].changed && !isRowOfState(part)) {
+                parts[i] = heldLatex(fields[i].mq.latex());
+                fields[i].maxima = parts[i];
+                problems.push('system_row_not_equation');
+            }
+        });
+    }
+
+    /**
      * May a text be one (possibly unfinished) row of a nounand state? One plain "=" at its top
      * level, either side may still be empty ("x=", "=2"); no other relation, no second "=", no
      * logical word, no string, brackets paired by type (F8-2). A row the editor holds as LaTeX
-     * (F8-1) is one as long as its brackets pair.
+     * (F8-1, #135 AK03) is one as long as its brackets pair, whatever it holds.
      *
      * @param {?string} text Candidate.
      * @returns {boolean} True for a row.
      */
     function isRowOfState(text) {
-        if (!text || text.indexOf('"') !== -1) {
+        if (!text) {
             return false;
         }
         if (isHeld(text)) {
-            return !LOGICAL.test(masked(text)) && topLevel(masked(text)) !== null;
+            // The editor's own held row: whatever it holds ("y=1 or y=2", a quote), it is one row
+            // as long as its brackets pair - it lies inside the row's own brackets (#135 AK03).
+            return topLevel(masked(text)) !== null;
         }
-        return !!oneEquality(text);
+        return text.indexOf('"') === -1 && !!oneEquality(text);
     }
 
     /**
@@ -857,17 +829,8 @@ define([
         return !latex || !latex.trim();
     }
 
-    /**
-     * The value of a row the converter cannot write yet (F8-1): its LaTeX, which STACK refuses as
-     * invalid. Every such structure is a LaTeX command, so the backslash is there; "\\," (a thin
-     * space) only in case. ChainTemplate.held() does the same for a single-line input (F9-1).
-     *
-     * @param {string} latex The row's LaTeX (not empty).
-     * @returns {string} The value.
-     */
-    function heldLatex(latex) {
-        return isHeld(latex) ? latex : latex + '\\,';
-    }
+    /** The value of a row the editor cannot write as CAS text (F8-1, #137): held_latex.js. */
+    var heldLatex = HeldLatex.held;
 
     /**
      * Convert a MathQuill LaTeX string to Maxima.
@@ -1707,9 +1670,9 @@ define([
             fieldData.loadedLatex = value.loadedLatex === null ? null : mq.latex();
             fieldData.loadedMaxima = value.loadedLatex === null ? '' : value.loadedMaxima || '';
         } else {
-            if (value && self.systems && isHeld(value)) {
-                // A row the editor held as LaTeX (F8-1) is shown as it was typed.
-                mq.latex(value);
+            if (value && isHeld(value)) {
+                // A row the editor held as LaTeX (F8-1, #137) is shown as it was typed.
+                mq.latex(HeldLatex.shown(value));
             } else if (value) {
                 mq.latex(latexFromMaxima(displayForm(value, self.inputType), self.ctx.defs, self.varMode, self.subscripts));
             }
@@ -1943,25 +1906,30 @@ define([
         }
         var problems = [];
         var lines = serialise(this.rows.map(function(step) {
-            return step.fields.map(function(fieldData) {
+            var parts = step.fields.map(function(fieldData) {
                 var latex = fieldData.mq.latex();
                 var own;
-                if (latex === fieldData.loadedLatex) {
+                fieldData.changed = latex !== fieldData.loadedLatex;
+                if (!fieldData.changed) {
                     fieldData.maxima = fieldData.loadedMaxima;
                 } else {
                     own = [];
                     fieldData.maxima = maximaFromLatex(latex, self.convOpts, own);
                     Array.prototype.push.apply(problems, own);
-                    if (self.systems && !fieldData.maxima && !isEmptyLatex(latex)) {
-                        // With the author's mode "systems" a row the converter cannot write yet
-                        // (an empty matrix cell, an integral without its variable) is neither left
-                        // out nor empty: its LaTeX goes to STACK, which refuses it as invalid, so
-                        // no shortened system and no earlier answer is graded (F8-1).
+                    if (!fieldData.maxima && !isEmptyLatex(latex)) {
+                        // A row or sub-row the converter cannot write yet (an empty matrix cell,
+                        // an integral without its variable) is neither left out nor an empty line:
+                        // its LaTeX goes to STACK, which refuses it as invalid, so no shortened
+                        // answer and no earlier answer is graded - in every textarea (F8-1, #137).
                         fieldData.maxima = heldLatex(latex);
                     }
                 }
                 return fieldData.maxima;
             });
+            if (self.systems) {
+                holdNonRows(step.fields, parts, problems);
+            }
+            return parts;
         }), this.inputType, this.systems);
         var value = lines.join('\n');
         var oldVal = this.$ta.val();

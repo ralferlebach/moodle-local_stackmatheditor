@@ -103,7 +103,7 @@ language** (1.5: 95 %, #133; 1.6: 99 %, #134 - not yet).
 | Language | In the scope | Left out, and why |
 |---|---|---|
 | PHP | `tests/coverage.php`: `classes/`, `backup/`, `cli/`, `configure.php`, `db/upgrade.php`, `lib.php`, `settings.php` - every executable runtime file | `version.php`, `db/access.php`, `db/events.php`, `db/hooks.php`, `db/services.php` (declarations: one array or constants, no branch); `lang/` (strings); `tests/`, `tools/`, `.github/` (development code); `thirdparty/` (the vendored MathQuill build, below) |
-| JavaScript | every `amd/src/*.js` (36 files, `tests/jest/coverage_scope.test.js` checks the list against the directory), and the lines of the shipped MathQuill bundle that the fork changed (below) | `amd/build/` (generated from `amd/src`, the same code), the upstream lines of `thirdparty/mathquill` (vendor code), `tests/` |
+| JavaScript | every `amd/src/*.js` (37 files, `tests/jest/coverage_scope.test.js` checks the list against the directory), and the lines of the shipped MathQuill bundle that the fork changed (below) | `amd/build/` (generated from `amd/src`, the same code), the upstream lines of `thirdparty/mathquill` (vendor code), `tests/` |
 
 A file of the scope that no test runs counts with nothing covered: PHP - `tools/coverage_report.php`
 compiles it under Xdebug in a process of its own (a class file returns before declaring
@@ -135,14 +135,22 @@ the IME composition (sme.9, 0004) - are measured on the shipped bundle since bui
   exit 2. The scope is every statement and branch a changed line belongs to: the line holds a
   character of it (not white space) that is not part of a statement, branch or function nested in
   it - so a statement or `if` that starts on an unchanged line counts when the fork changed a part
-  of it (bundle lines 5884-5886), and both `if (a)` and `return b` of `if (a) return b;`. Its size is
-  fixed by bundle and inventory (`--print-expected`) and compared with every run. It reports the
+  of it (bundle lines 5884-5886), and both `if (a)` and `return b` of `if (a) return b;`. Lines are
+  counted as Istanbul counts them (re-audit 2026121701): the start line of each statement of the
+  scope, covered when one of the scope's statements starting there ran - a comment or a brace the
+  fork changed is no line of code; the changed lines the statements own (comments and braces
+  included) are kept as a diagnostic (`ownedlines` in `--json`), not gated. The inventory's ranges
+  must be pairs of whole line numbers inside the bundle, in order, not overlapping, adding up to its
+  line count. The scope's size follows from bundle and inventory (`--print-expected`) and is pinned in
+  `tests/jest/mathquill_fork_scope.json` (567 statements, 524 lines, 242 branch arms): a scope that
+  differs - a shortened inventory, a changed counting, another bundle - ends with exit 2 until the
+  pin is changed on purpose. It reports the
   scope on its own and together with the plugin's JavaScript and checks the sum (the JavaScript
   scope of AK01) against 85/85/80; the fork has no minimum of its own (owner, re-audit
   2026121506). `--json` writes the figures with the comparison, `--raw` the compact raw report
   (each statement and branch of the scope with span, changed lines and counters); in CI both are
   part of the artefact `coverage-js-dev`/`coverage-js-main`. Its own tests:
-  `tests/jest/mathquill_fork_gate_132.test.js` (26 cases). `npm run coverage:mathquill` locally; in
+  `tests/jest/mathquill_fork_gate_132.test.js` (42 cases). `npm run coverage:mathquill` locally; in
   CI the JavaScript jobs of both workflows (step "MathQuill fork changes in the JavaScript scope").
 
 Measured here is what this repository's tests run of the fork's changes. The fork's own Mocha
@@ -217,21 +225,25 @@ flag, a flag that is none of the plugin's, an absolute path, a missing or malfor
 missing commit file, a report without a recorded commit and no commit to publish. `tools/coverage_gate.php` (Clover floor, #123) and its test stay as they
 are; the workflows use `coverage_report.php`.
 
-### Figures (build 2026121700, local, Moodle 4.5.17, PHP 8.3.6, Xdebug 3.5.3)
+### Figures (build 2026121800, local, Moodle 4.5.17, PHP 8.3.6, Xdebug 3.5.3)
 
-| | 2026121506 | 2026121700 |
+| | 2026121700 | 2026121800 |
 |---|---|---|
 | PHP lines (statements) | 92.87 % (2700/2907) | 92.87 % (2700/2907) |
-| PHP branches | 81.57 % (1200/1471) | 81.55 % (1198/1469) |
-| JavaScript statements | 90.27 % (6073/6727) | 90.37 % (6133/6786) |
-| JavaScript lines | 90.31 % (6042/6690) | 90.41 % (6102/6749) |
-| JavaScript branches | 82.66 % (4187/5065) | 82.85 % (4243/5121) |
-| MathQuill fork changes alone (946 lines of the bundle) | start-line scope: statements 82.80 % (467/564), lines 83.10 % (433/521), branches 53.78 % (128/238) | ownership scope: statements 82.71 % (469/567), lines 84.06 % (654/778), branches 53.71 % (130/242) |
-| JavaScript with the fork changes (the AK01 scope) | statements 89.69 % (6540/7291), lines 89.79 % (6475/7211), branches 81.36 % (4315/5303) | statements 89.78 % (6602/7353), lines 89.75 % (6756/7527), branches 81.54 % (4373/5363) |
+| PHP branches | 81.55 % (1198/1469) | 81.55 % (1198/1469) |
+| JavaScript statements | 90.37 % (6133/6786) | 90.51 % (6173/6820) |
+| JavaScript lines | 90.41 % (6102/6749) | 90.54 % (6142/6783) |
+| JavaScript branches | 82.85 % (4243/5121) | 83.12 % (4276/5144) |
+| MathQuill fork changes alone (946 lines of the bundle) | statements 82.71 % (469/567), owned lines 84.06 % (654/778), branches 53.71 % (130/242) | statements 82.71 % (469/567), lines 83.01 % (435/524), branches 53.71 % (130/242) |
+| JavaScript with the fork changes (the AK01 scope) | statements 89.78 % (6602/7353), lines 89.75 % (6756/7527), branches 81.54 % (4373/5363) | statements 89.91 % (6642/7387), lines 90.00 % (6577/7307), branches 81.80 % (4406/5386) |
 
-The fork rows of the two builds count different scopes: 2026121506 the statements and branches that
-start on a changed line, 2026121700 every statement and branch a changed line belongs to (above).
-On the same run data the gate of 2026121506 gives 82.80 / 83.10 / 53.78 %.
+The fork's lines are counted differently from build 2026121800 on (re-audit 2026121701): the start
+lines of the scope's statements (524), as Istanbul counts lines, instead of every changed line a
+statement owns (778, comments and braces included). On the same raw counters of this build the old
+counting gives 654/778 = 84.06 % for the fork and 6796/7561 = 89.88 % with the plugin's lines; the
+new one 435/524 = 83.01 % and 6577/7307 = 90.00 %. On the raw counters of build 2026121700:
+435/524 = 83.01 % and 6537/7273 = 89.88 % (new) against 654/778 and 6756/7527 (old). Statements and
+branches are counted as before (ownership scope).
 
 For build 2026121506 the PHP figure was the same through `moodle-plugin-ci phpunit` with the
 collector in PHP's configuration, as in CI (2700/2907, 1200/1471; the data names `vendor/bin/phpunit`

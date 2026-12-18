@@ -400,6 +400,7 @@ $string['structure_too_large'] = 'This structure is larger than the chooser offe
 $string['subscripts_hint'] = 'In this answer STACK reads x_1 and x1 as the same variable. A number typed right after a variable becomes its index; Ctrl+Z right after that puts it back on the line.';
 $string['subscripts_hint_singlechar'] = 'In this answer STACK reads x_1 as x1, but a typed x1 as x·1 (single-character variables). Use the index button for an index.';
 $string['subscripts_hint_unknown'] = 'The index rule of this answer is not known on this page (a question loaded later). Digits stay as typed; x1 and x_1 are not changed.';
+$string['system_row_not_equation'] = 'Incomplete equation system: each row of the state needs exactly one equation (one =). Until then the answer is not valid.';
 $string['tiny_cannotopen'] = 'This formula cannot be opened in the formula editor without changing it ({$a}). It stays as it is.';
 $string['tiny_changed'] = 'The answer changed while the formula editor was open. The formula was not applied.';
 $string['tiny_formula'] = 'Formula';

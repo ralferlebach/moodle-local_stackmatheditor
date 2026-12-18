@@ -400,6 +400,7 @@ $string['structure_too_large'] = 'Diese Struktur ist größer, als die Auswahl h
 $string['subscripts_hint'] = 'In dieser Antwort liest STACK x_1 und x1 als dieselbe Variable. Eine direkt nach einer Variablen getippte Zahl wird zu ihrem Index; Strg+Z direkt danach stellt sie zurück auf die Grundlinie.';
 $string['subscripts_hint_singlechar'] = 'In dieser Antwort liest STACK x_1 als x1, ein getipptes x1 aber als x·1 (einbuchstabige Variablen). Für einen Index die Index-Schaltfläche verwenden.';
 $string['subscripts_hint_unknown'] = 'Die Index-Regel dieser Antwort ist auf dieser Seite nicht bekannt (nachträglich geladene Frage). Ziffern bleiben wie getippt; x1 und x_1 werden nicht verändert.';
+$string['system_row_not_equation'] = 'Unvollständiges Gleichungssystem: Jede Zeile des Zustands braucht genau eine Gleichung (ein =). Bis dahin ist die Antwort nicht gültig.';
 $string['tiny_cannotopen'] = 'Diese Formel kann nicht im Formeleditor geöffnet werden, ohne sie zu verändern ({$a}). Sie bleibt, wie sie ist.';
 $string['tiny_changed'] = 'Die Antwort wurde geändert, während der Formeleditor offen war. Die Formel wurde nicht übernommen.';
 $string['tiny_formula'] = 'Formel';

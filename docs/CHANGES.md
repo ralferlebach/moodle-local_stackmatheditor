@@ -8,6 +8,60 @@ Version numbers follow `version.php`: the release name (`1.4.0`) and the build
 (`YYYYMMDDNN`).
 
 
+1.4.0 (2026121800) - stable
+----------------------------
+
+Build 2026121800 is the round after the re-audits of builds 2026121700 and 2026121701 (17 December
+2026, NO-GO; open: #71, #96, #103, #106, #132, #135, #136 and the new #137, owner: "Ja, innerhalb
+von 1.4 fixen!"). One new language string (`system_row_not_equation`), no database change.
+
+### #137: an unfinished edit is never an empty, shortened or earlier answer - in every input
+
+* What the converter cannot write as CAS text yet (an empty matrix cell, an integral without its
+  variable, a derivative without its operand, every structure `tex2max` reports) now goes to STACK as
+  the editor's LaTeX without any mode as well: the single-line algebraic input, the rows of its
+  relation system, the plain textarea and the sub-rows of an equiv step. STACK refuses a backslash in
+  every answer, so the answer is invalid - required or optional: no `EMPTYANSWER`, no shortened
+  system, no stale value, no PRT. Before: an empty value, an empty line, or the row left out. A
+  reload, a saved draft and Check show the edit as typed, rows and sub-rows included.
+* New `amd/src/held_latex.js` (`isHeld`, `held`, `shown`, `masked`), used by `input_fields.js`,
+  `textarea_fields.js` and `chain_template.js`; the readers of stored values (equiv steps, the
+  relation system, the systems mode) read held LaTeX with its commands, `\text{...}` arguments and
+  quotes masked.
+* An inserted but still empty vector or matrix (toolbar, #128) is such an edit as well: it is held
+  as its LaTeX, no longer written as an empty value. The six steps of `structures.spec.js` that
+  expected the empty value now check the held value (`expectHeld`: the editor's LaTeX, with a
+  backslash, never empty, never the first vector alone, no zeros).
+* Tests: the two Jest cases that expected the old behaviour are replaced by integrity regressions;
+  `tests/jest/integrity_135_137.test.js` (41 cases); `test_held_latex_in_normal_paths_137` (CAS);
+  `tests/playwright/integrity-137.spec.js` with the new quiz "SME Integrity Quiz"
+  (`SME_INTEGRITY_CMID`; `tests/fixtures/stack_textarea_137.xml`).
+
+### #135 AK03: a state the editor wrote comes back as the same rows
+
+* In the mode "systems" a row of a multi-row state that is not one equation yet (`y`, `y=2=3`,
+  `y<2`, `y=1 or y=2`) is held as LaTeX too (`y\,` where the row has no backslash) and named under
+  the row (`system_row_not_equation`): the editor writes only what `systemParts()` reads back as the
+  same rows. A held row is a row whatever it holds (`y=\int \text{and}`). Check, draft, reload, copy
+  (#130), correction keep the three rows; only an emptied row is left out; unedited lines and the
+  author's conjunctions are read as before.
+
+### #136 AK04: draft and undo/redo
+
+* A saved draft (Finish attempt -> summary -> Return to attempt) keeps the held calculation, checked
+  in the browser. MathQuill has no history; the editor's only undo is the index rule's Ctrl+Z (#126);
+  Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z on a held edit change nothing.
+
+### #132: lines as Istanbul counts them, a validated inventory, a pinned scope
+
+* The fork gate counts lines as the start lines of the scope's statements (524), not every changed
+  line a statement owns (778, kept as the diagnostic `ownedlines`); statements and branches keep the
+  ownership scope. On the same raw counters of build 2026121700: fork lines 435/524 = 83.01 % (was
+  654/778 = 84.06 %), combined 6537/7273 = 89.88 % (was 6756/7527 = 89.75 %).
+* The inventory's ranges are validated (whole numbers, inside the bundle, in order, not overlapping,
+  adding up to its count); the scope is pinned in `tests/jest/mathquill_fork_scope.json`
+  (567 / 524 / 242) - a smaller or larger scope fails. 42 gate tests (16 new).
+
 1.4.0 (2026121701) - stable
 ----------------------------
 

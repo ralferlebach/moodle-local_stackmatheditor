@@ -48,6 +48,14 @@ STACK 4.15 shows such a syntax hint in the textarea with `and`, one state per li
   any answer, so the whole line is invalid: Check, submit and finish never grade a shortened system
   (`(x=1)nounand(z=2)`) or an earlier answer. After a reload the row is shown as it was typed; once
   it is complete, the line is written as usual. Only a row the student emptied is left out.
+- **The editor writes only states it reads back as the same rows** (re-audit 2026121701, #135
+  AK03). In a state of two or more rows, a row the student edited into something that is not one
+  equation yet - `y` (the equality deleted), `y=2=3`, `y<2`, `y=1 or y=2` - is sent as its LaTeX as
+  well (`(x=1)nounand(y\,)nounand(z=2)`; the thin space `\,` only where the row has no backslash of
+  its own) and named under the row ("each row of the state needs exactly one equation"). STACK
+  refuses the state as invalid; after Check, a saved draft or a reload the state has its three rows,
+  the row shows `y` as typed, and a copy (#130) copies all three. Lines nobody edited are read as
+  before, and an author's or older line like `(x)nounand(y)` still stays one row (see below).
 
 **What stays one row as written:** every other line, among them `x>0 and x<3` and `(x>0) and (x<3)`
 (not equations), `x= and y=2` and `(x=) and (y=2)` (incomplete, with `and`), `(x==1) and (y=2)`,
@@ -107,6 +115,37 @@ product) is not `w = ab =`.
 **Off / no JavaScript:** the input holds the syntax hint as STACK rendered it. Submitted unchanged,
 STACK refuses the open chain (`s = 3*4 - 2 =` is invalid) - the plain STACK input, unchanged (#100).
 
+## Unfinished edits in every input (#137)
+
+The rule of F8-1 and F9-1 holds without any mode as well (owner, 17 December 2026: "Ja, innerhalb von
+1.4 fixen!"). Whatever the converter cannot write as CAS text yet - an empty matrix cell
+(`matrix_cell_empty`), an integral without its variable (`integral_variable_missing`), a derivative
+without its operand (`derivative_operand_missing`) and the other structures `tex2max` reports - goes to
+STACK as the editor's LaTeX (`amd/src/held_latex.js`):
+
+| Input | What the editor sends for `w=\int x` | Before (build 2026121701) |
+|---|---|---|
+| algebraic, single line | `w=\int x` (STACK: invalid) | empty - with `allowempty` STACK's `EMPTYANSWER` |
+| algebraic with a relation system (rows) | `(x+y=3)nounand(x-y=\int x)` | the row left out: `(x+y=3)` |
+| textarea | the line as LaTeX in the list | an empty line |
+| equiv, sub-row of a step | `(2x=4)nounand(x-y=\int x)` | the sub-row left out |
+| any of them, a vector or matrix just inserted (empty cells, #128) | `\begin{pmatrix}\\\\\end{pmatrix}` | empty |
+
+STACK refuses a backslash in every answer, so the answer is invalid - required or optional: never
+STACK's empty answer, never a shortened answer, never the earlier valid value, no PRT and no CAS
+evaluation of it. The editor shows what is missing (as before); Check, a saved draft and a reload show
+the edit as typed, rows and sub-rows included; once complete it is written as usual. An editor the
+student emptied is still no answer (`allowempty`: `EMPTYANSWER`), an emptied row or sub-row is left out
+as before; valid input, untouched syntax hints, the editor switched off (the native input then shows
+the held value as it is) and the modes are unchanged. Undo/redo: MathQuill keeps no history; the
+editor's only undo is the index rule's Ctrl+Z right after an index (#126), which changes the field
+and is written like any edit. Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z on a held edit change nothing - checked
+in the browser (#136 AK04, #137 AK02); there is no undo/redo beyond that to keep.
+
+Not changed (outside #137): a row of the single-line relation system that is complete but no
+relation (`y`) is written as before, `(x+y=3)nounand(y)`; it is read back as one row holding the
+whole line (no data lost). The strict rule of the mode "systems" above is not applied there.
+
 ## Evidence
 
 - `tests/jest/input_modes_135_136.test.js` - the rules, every counter-example of the re-audits, the
@@ -120,4 +159,11 @@ STACK refuses the open chain (`s = 3*4 - 2 =` is invalid) - the plain STACK inpu
   fixtures' own PRTs, editor on and off; what the editor sends for a structure it cannot write yet is
   invalid for a required and an optional (`allowempty`) input, never `EMPTYANSWER`, never graded.
 - `tests/playwright/input-modes.spec.js` - real typing, Check, request, stored step, reload, grade,
-  and the editor-off controls.
+  and the editor-off controls; the round trip of a row typed into `y` (Check, draft, reload,
+  correction, #135 AK03) and the keyboard's undo/redo with a draft (#136 AK04).
+- #137: `tests/jest/integrity_135_137.test.js` (every normal input, valid -> unfinished -> corrected /
+  emptied, reload; the #135 AK03 round trip; `held_latex`), `tests/unit/input_modes_135_136_cas_test.php`
+  (`test_held_latex_in_normal_paths_137`: textarea line and equiv sub-row invalid, the old shortened
+  values valid), `tests/playwright/integrity-137.spec.js` (algebraic required and allowempty, plain
+  textarea, equiv sub-rows: Check, request, STACK's refusal, stored step, draft, reload, undo/redo,
+  correction, grade; the emptied optional input as `EMPTYANSWER`).

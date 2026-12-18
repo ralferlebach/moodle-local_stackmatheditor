@@ -159,6 +159,24 @@ async function check(page, slot, on) {
 }
 
 /**
+ * Save the page as a draft, the way Moodle does without Check: "Finish attempt ..." submits the
+ * form (the responses are saved as a step), the summary page, "Return to attempt".
+ *
+ * @param {import('@playwright/test').Page} page Page on the attempt.
+ * @returns {Promise<import('@playwright/test').Request>} The saving POST.
+ */
+async function saveDraft(page) {
+    const requested = page.waitForRequest((r) => r.method() === 'POST' && /processattempt\.php/.test(r.url()), {timeout: 60000});
+    await page.locator('#mod_quiz-next-nav').click();
+    const request = await requested;
+    await page.waitForURL(/summary\.php/, {timeout: 90000});
+    await page.getByRole('button', {name: /Return to attempt/}).click();
+    await page.waitForURL(/attempt\.php/, {timeout: 90000});
+    await ready(page, true);
+    return request;
+}
+
+/**
  * STACK's validation text of an input after Check.
  *
  * @param {import('@playwright/test').Page} page Page.
@@ -467,5 +485,89 @@ test.describe('#135/#136 input modes', () => {
             expect(run.grade).toBe(1);
             runs.systemsHeld = run;
         });
+
+    test('#135 AK03 (re-audit 2026121701): a row typed into "y" keeps the three rows - Check, reload, draft, correction',
+        async() => {
+            await freshAttempt(page, true);
+            const run = {};
+            const row = (f) => rowsOf(page, '1:ans1').nth(0).locator('.sme-equiv-mqwrap .mq-editable-field').nth(f);
+            // The student deletes the equality of the middle row while editing: "y" is left.
+            await row(1).click();
+            await page.keyboard.press('Control+a');
+            await page.keyboard.type('y');
+            await page.waitForTimeout(400);
+            let request = await check(page, 1, true);
+            run.posted = posted(request, '1:ans1');
+            const parts = run.posted.split('nounand');
+            expect(parts).toHaveLength(3);
+            expect(parts[1]).toContain('\\');
+            run.validation = await validation(page, '1:ans1');
+            expect(run.validation).toMatch(REFUSED);
+            expect(attemptState().slots['1'].vars.ans1).toBe(run.posted);
+            await expect(rowsOf(page, '1:ans1')).toHaveCount(1);
+            await expect(rowsOf(page, '1:ans1').nth(0).locator('.sme-equiv-mqwrap')).toHaveCount(3);
+            run.shownAfterCheck = await latexOf(row(1));
+            expect(run.shownAfterCheck).toBe('y');
+
+            // Further on, then a draft (no Check): "y=2=3", still not one equation.
+            await row(1).click();
+            await page.keyboard.press('End');
+            await page.keyboard.type('=2=3');
+            await page.waitForTimeout(400);
+            request = await saveDraft(page);
+            run.draft = posted(request, '1:ans1');
+            expect(run.draft.split('nounand')).toHaveLength(3);
+            expect(attemptState().slots['1'].vars.ans1).toBe(run.draft);
+            await page.reload({waitUntil: 'domcontentloaded'});
+            await ready(page, true);
+            await expect(rowsOf(page, '1:ans1').nth(0).locator('.sme-equiv-mqwrap')).toHaveCount(3);
+            run.shownAfterReload = await latexOf(row(1));
+            expect(run.shownAfterReload).toBe('y=2=3');
+
+            // Corrected: the state of the first test, graded.
+            await row(1).click();
+            await page.keyboard.press('Control+a');
+            await page.keyboard.type('x-y=0');
+            await row(2).click();
+            await page.keyboard.press('Control+a');
+            await page.keyboard.type('z=3');
+            await rowsOf(page, '1:ans2').nth(1).locator('.sme-equiv-mqwrap').nth(2).click();
+            await page.keyboard.press('Control+a');
+            await page.keyboard.type('z=3');
+            await page.waitForTimeout(400);
+            request = await check(page, 1, true);
+            run.corrected = posted(request, '1:ans1');
+            expect(run.corrected).toMatch(STATE1);
+            await finish(page);
+            run.grade = attemptState().slots['1'].fraction;
+            expect(run.grade).toBe(1);
+            runs.systemsRoundTrip = run;
+        });
+
+    test('#136 AK04 (re-audit 2026121701): the keyboard\'s undo/redo and a draft keep the held calculation', async() => {
+        await freshAttempt(page, true);
+        const run = {};
+        const ans1 = page.locator(`${lineOf('2:ans1')} .mq-editable-field`);
+        const start = await latexOf(ans1);
+        run.typed = await setLatex(ans1, start + '\\int x');
+        await page.waitForTimeout(300);
+        // MathQuill keeps no history and the editor's only undo (the index rule's Ctrl+Z right
+        // after an index) is not in play: the keys change nothing, the input keeps the held value.
+        await ans1.click();
+        for (const keys of ['Control+z', 'Control+y', 'Control+Shift+z']) {
+            await page.keyboard.press(keys);
+        }
+        await page.waitForTimeout(300);
+        run.afterUndoRedo = {shown: await latexOf(ans1), value: await page.locator(`input${field('2:ans1')}`).inputValue()};
+        expect(run.afterUndoRedo).toEqual({shown: run.typed, value: run.typed});
+        const request = await saveDraft(page);
+        run.draft = posted(request, '2:ans1');
+        expect(run.draft).toBe(run.typed);
+        run.stored = attemptState().slots['2'].vars.ans1;
+        expect(run.stored).toBe(run.typed);
+        run.shownAfterDraft = await latexOf(ans1);
+        expect(run.shownAfterDraft).toBe(run.typed);
+        runs.chainDraftUndo = run;
+    });
 });
 

@@ -78,7 +78,7 @@ final class input_modes_135_136_cas_test extends \qtype_stack_walkthrough_test_b
         set_config('casresultscache', 'db', 'qtype_stack');
         \stack_utils::clear_config_cache();
         self::reset_stack_connection_settings();
-        foreach (['stack_systems_135.xml', 'stack_chain_136.xml'] as $file) {
+        foreach (['stack_systems_135.xml', 'stack_chain_136.xml', 'stack_textarea_137.xml', 'stack_equiv_lgs_127.xml'] as $file) {
             $this->questionids[$file] = $this->import_fixture($file);
         }
     }
@@ -152,7 +152,7 @@ final class input_modes_135_136_cas_test extends \qtype_stack_walkthrough_test_b
         $this->finish();
         $qa = $this->quba->get_question_attempt($this->slot);
         $notes = [];
-        foreach (['prt1', 'prt2'] as $prt) {
+        foreach (array_keys($question->prts) as $prt) {
             $result = $question->get_prt_result($prt, $response, true);
             $notes[$prt] = $result->is_evaluated() ? implode(' | ', $result->get_answernotes()) : '';
         }
@@ -340,6 +340,47 @@ final class input_modes_135_136_cas_test extends \qtype_stack_walkthrough_test_b
             $run = $this->both($file, ['ans1' => '(x+y+z=6)nounand(x-y=' . $tail . ')nounand(z=3)', 'ans2' => $model2]);
             $this->assertSame('invalid', $run['validation']['ans1']['status'], $code);
             $this->assertSame('', $run['notes']['prt1'], $code);
+        }
+    }
+
+    /**
+     * #137: without any input mode, what the editor sends for a row or sub-row it cannot write yet
+     * is invalid in STACK as well - a plain textarea line and an equiv sub-row; the line left out
+     * or emptied (what build 2026121701 sent) is valid and graded, the counter-example.
+     *
+     * @return void
+     */
+    public function test_held_latex_in_normal_paths_137(): void {
+        $tails = [
+            'matrix_cell_empty' => '\begin{pmatrix}1&\\\\2&3\end{pmatrix}',
+            'integral_variable_missing' => '\int x',
+            'derivative_operand_missing' => '\frac{d}{dx}',
+        ];
+        $textarea = 'stack_textarea_137.xml';
+        $run = $this->both($textarea, ['ans1' => "x=1\ny=2"]);
+        $this->assertSame('valid', $run['validation']['ans1']['status']);
+        $this->assertEqualsWithDelta(1.0, $run['fraction'], 1e-9);
+        // Build 2026121701: "x=1" and an empty line - valid, graded wrong.
+        $run = $this->both($textarea, ['ans1' => "x=1\n"]);
+        $this->assertNotSame('invalid', $run['validation']['ans1']['status']);
+        foreach ($tails as $code => $tail) {
+            $run = $this->both($textarea, ['ans1' => "x=1\ny=" . $tail]);
+            $this->assertSame('invalid', $run['validation']['ans1']['status'], $code);
+            $this->assertSame('', $run['notes']['prt1'], $code);
+            $this->assertEmpty($run['fraction'], $code);
+        }
+
+        $equiv = 'stack_equiv_lgs_127.xml';
+        $chain = "(x+y=3)nounand(x-y=1)\n(2*x=4)nounand(x-y=1)\n(x=2)nounand(y=1)";
+        $run = $this->both($equiv, ['ans1' => $chain]);
+        $this->assertNotSame('invalid', $run['validation']['ans1']['status']);
+        $this->assertEqualsWithDelta(1.0, $run['fraction'], 1e-9);
+        foreach ($tails as $code => $tail) {
+            $held = "(x+y=3)nounand(x-y=1)\n(2*x=4)nounand(x-y=" . $tail . ")\n(x=2)nounand(y=1)";
+            $run = $this->both($equiv, ['ans1' => $held]);
+            $this->assertSame('invalid', $run['validation']['ans1']['status'], $code);
+            $this->assertSame('', $run['notes']['prt1'], $code);
+            $this->assertEmpty($run['fraction'], $code);
         }
     }
 }

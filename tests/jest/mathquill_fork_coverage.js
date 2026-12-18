@@ -18,7 +18,7 @@
  *
  *   node mathquill_fork_coverage.js <coverage-mathquill/raw> [--json=<file>] [--raw=<file>]
  *       [--min-statements=N] [--min-lines=N] [--min-branches=N]
- *       [--plugin-summary=<coverage/coverage-summary.json>] [--inventory=<file>]
+ *       [--plugin-summary=<coverage/coverage-summary.json>] [--inventory=<file>] [--scope=<file>]
  *   node mathquill_fork_coverage.js --print-expected=<file> [--inventory=<file>]
  *
  * Adds up the Istanbul counters of the bundle that a coverage run with SME_MQ_COVERAGE=1 wrote per
@@ -40,9 +40,15 @@
  * unchanged line counts when a changed line has a part of it that is no statement of its own
  * (bundle lines 5884-5886: an "else if" whose comment and return the fork added). A branch belongs
  * to it when a changed line holds a character of its own in the same way (nested branches and
- * functions are theirs), and then with all its arms. A changed line that is a statement's own is a line of the scope, covered
- * when one of its statements ran. The scope's size is the same for every run of the same bundle
- * and inventory: --print-expected writes it (with the maps it comes from) without any run.
+ * functions are theirs), and then with all its arms. Lines are counted as Istanbul counts them:
+ * the start line of each statement of the scope, covered when one of the scope's statements
+ * starting there ran (re-audit 2026121701; the changed lines the statements own - comments and
+ * braces included - are reported as a diagnostic, "ownedlines", not gated). The inventory's ranges
+ * must be pairs of whole line numbers inside the bundle, in order, not overlapping, and add up to
+ * its line count. The scope's size follows from bundle and inventory (--print-expected writes it
+ * with the maps it comes from, without any run) and is pinned in mathquill_fork_scope.json
+ * (--scope=<file> for another): a scope that differs - smaller or larger - ends with exit 2 until
+ * the pin is changed on purpose.
  *
  * Percentages are cut to two decimals, never rounded up. With --plugin-summary (the json-summary of
  * `npm run coverage`) it also prints the plugin's JavaScript and the fork's changes together - the
@@ -193,14 +199,25 @@ function scopeOf(coverage, changed, text) {
     const branches = Object.entries(coverage.branchMap).map(([id, branch]) => ({id, span: branchSpan(branch)}));
     const ownedStatements = owners(statements, statements.concat(fns), changed, text);
     const ownedBranches = owners(branches, branches.concat(fns), changed, text);
+    // Lines as Istanbul counts them: the start line of each statement of the scope, covered when
+    // one of the scope's statements starting there ran (re-audit 2026121701: a comment or a brace
+    // the fork changed is no line of code). The changed lines a statement owns stay a diagnostic.
     const lines = new Map();
-    ownedStatements.forEach((owned, id) => owned.forEach((line) => {
-        if (!lines.has(line)) {
-            lines.set(line, []);
+    const owned = new Map();
+    ownedStatements.forEach((ownLines, id) => {
+        const start = coverage.statementMap[id].start.line;
+        if (!lines.has(start)) {
+            lines.set(start, []);
         }
-        lines.get(line).push(id);
-    }));
-    return {statements: ownedStatements, branches: ownedBranches, lines: lines};
+        lines.get(start).push(id);
+        ownLines.forEach((line) => {
+            if (!owned.has(line)) {
+                owned.set(line, []);
+            }
+            owned.get(line).push(id);
+        });
+    });
+    return {statements: ownedStatements, branches: ownedBranches, lines: lines, owned: owned};
 }
 
 /**
@@ -257,7 +274,7 @@ const args = process.argv.slice(2);
 const opts = {};
 let input = null;
 args.forEach((arg) => {
-    const m = /^--(json|raw|min-statements|min-lines|min-branches|plugin-summary|inventory|print-expected)=(.+)$/.exec(arg);
+    const m = /^--(json|raw|min-statements|min-lines|min-branches|plugin-summary|inventory|scope|print-expected)=(.+)$/.exec(arg);
     if (m) {
         opts[m[1]] = m[2];
     } else if (!arg.startsWith('--') && input === null) {
@@ -289,13 +306,34 @@ const sha = crypto.createHash('sha256').update(source).digest('hex');
 if (sha !== inventory.bundlesha256) {
     fail(2, `the shipped bundle (${sha}) is not the one of the inventory (${inventory.bundlesha256})`);
 }
-const changedSet = new Set();
+// The inventory's ranges (re-audit 2026121701): pairs of whole line numbers inside the bundle, in
+// order, none overlapping another, and as many lines as the inventory says.
+const bundleLines = source.split('\n').length;
+let last = 0;
+let count = 0;
+inventory.ranges.forEach((range, i) => {
+    const [from, to] = Array.isArray(range) ? range : [];
+    if (!Array.isArray(range) || range.length !== 2 || !Number.isInteger(from) || !Number.isInteger(to)) {
+        fail(2, `inventory range ${i}: not a pair of whole line numbers (${JSON.stringify(range)})`);
+    }
+    if (from < 1 || to < from || to > bundleLines) {
+        fail(2, `inventory range ${i}: [${from}, ${to}] is not inside the bundle's ${bundleLines} lines`);
+    }
+    if (from <= last) {
+        fail(2, `inventory range ${i}: [${from}, ${to}] overlaps or comes before the range ending at ${last}`);
+    }
+    last = to;
+    count += to - from + 1;
+});
+if (!Number.isInteger(inventory.lines) || count !== inventory.lines) {
+    fail(2, `the inventory's ranges hold ${count} lines, it names ${inventory.lines}`);
+}
+const changed = [];
 inventory.ranges.forEach(([from, to]) => {
     for (let line = from; line <= to; line++) {
-        changedSet.add(line);
+        changed.push(line);
     }
 });
-const changed = [...changedSet].sort((a, b) => a - b);
 const expected = instrument(source).coverage;
 const scope = scopeOf(expected, changed, source.split('\n'));
 const arms = [...scope.branches.keys()].reduce((n, id) => n + expected.branchMap[id].locations.length, 0);
@@ -304,10 +342,27 @@ if (!expectedScope.statements || !expectedScope.lines || !expectedScope.branches
     fail(2, `empty scope (${JSON.stringify(expectedScope)}): the inventory does not fit the bundle`);
 }
 
+if (!opts['print-expected']) {
+    // The scope is pinned (mathquill_fork_scope.json): a smaller one - a shortened inventory, a
+    // changed counting - is not taken from the run, it fails until the pin is changed on purpose.
+    const scopeFile = opts.scope || path.join(__dirname, 'mathquill_fork_scope.json');
+    let pinned;
+    try {
+        pinned = JSON.parse(fs.readFileSync(scopeFile, 'utf8'));
+    } catch (e) {
+        fail(2, `pinned scope not readable: ${scopeFile}`);
+    }
+    if (pinned.bundlesha256 !== sha || JSON.stringify(pinned.scope) !== JSON.stringify(expectedScope)) {
+        fail(2, `scope ${JSON.stringify(expectedScope)} of bundle ${sha} is not the pinned `
+            + `${JSON.stringify(pinned.scope)} of bundle ${pinned.bundlesha256} (${scopeFile})`);
+    }
+}
+
 if (opts['print-expected']) {
     fs.writeFileSync(opts['print-expected'], JSON.stringify({
         bundlesha256: sha,
         scope: expectedScope,
+        ownedlines: scope.owned.size,
         coverage: expected,
     }) + '\n');
     process.stdout.write(`expected scope of the fork changes: ${JSON.stringify(expectedScope)}\n`);
@@ -388,6 +443,16 @@ const result = {
     branches: branches,
     percent: {statements: pct(statements), lines: pct(linePair), branches: pct(branches)},
     uncoveredlines: uncovered,
+    // Diagnostic, not gated: every changed line a statement of the scope owns (comments and braces
+    // included), covered when one of its statements ran.
+    ownedlines: (() => {
+        const pair = [0, 0];
+        scope.owned.forEach((ids) => {
+            pair[1]++;
+            pair[0] += ids.some((id) => total.s[id] > 0) ? 1 : 0;
+        });
+        return pair;
+    })(),
 };
 process.stdout.write(`MathQuill fork changes (${inventory.lines} lines of the bundle, ${names.length} report files): `
     + `statements ${pct(statements).toFixed(2)}% (${statements[0]}/${statements[1]}), `

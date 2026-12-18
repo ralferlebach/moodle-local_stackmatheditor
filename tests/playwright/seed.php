@@ -240,6 +240,8 @@ $users['sme_lgs_student'] = 'student';
 // Issues #135/#136: the author's input modes (systems, chain), editor on and switched off.
 $users['sme_modes_student'] = 'student';
 $users['sme_modes_off'] = 'student';
+// Issue #137: the normal paths without a mode, in their own quiz.
+$users['sme_integrity_student'] = 'student';
 // Issues #128/#129/#130: vectors and matrices built and changed with the toolbar, copied lines.
 $users['sme_struct_student'] = 'student';
 $users['sme_struct_touch'] = 'student';
@@ -506,6 +508,17 @@ if ($modescm) {
         '_inputModes' => ['ans1' => 'chain', 'ans2' => 'chain'],
     ]);
 }
+// Issue #137: the same kinds of input without any input mode - the editor's normal paths. Slot 1: two
+// algebraic inputs, required and allowempty (tests/fixtures/stack_chain_136.xml, no mode here); slot 2:
+// a plain textarea (tests/fixtures/stack_textarea_137.xml); slot 3: an equivalence chain whose steps
+// are equation systems (tests/fixtures/stack_equiv_lgs_127.xml).
+$integritycm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Integrity Quiz',
+    ['stack_chain_136.xml', 'stack_textarea_137.xml', 'stack_equiv_lgs_127.xml']
+);
 // Issues #128/#129/#130: a column vector, a row vector, a sum of two vectors, a matrix, a vector as a
 // list and two matrices in a textarea (tests/fixtures/structures_128_130/), each graded
 // against its teacher answer. The matrix group is on for the quiz.
@@ -739,6 +752,7 @@ $exports = [
     'SME_SUBSCRIPTS_CMID' => $subscriptscm,
     'SME_LGS_CMID' => $lgscm,
     'SME_MODES_CMID' => $modescm,
+    'SME_INTEGRITY_CMID' => $integritycm,
     'SME_STRUCT_CMID' => $structurescm,
     'SME_FROZEN_CMID' => $frozencm,
     'SME_FROZEN_QBE' => $frozenqbe,

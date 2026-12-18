@@ -53,7 +53,7 @@
  * @copyright  2026 Ralf Erlebach
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-define([], function() {
+define(['local_stackmatheditor/held_latex'], function(HeldLatex) {
     'use strict';
 
     var WORDS = /(^|[^A-Za-z0-9_])(and|or|not|nounand|nounor)([^A-Za-z0-9_]|$)/;
@@ -214,29 +214,9 @@ define([], function() {
         return t.ends[p.length - 1];
     }
 
-    /**
-     * The input's value for a content the converter cannot write yet (F9-1): the editor's LaTeX,
-     * which STACK refuses as invalid - never "no answer" and never an earlier answer.
-     *
-     * @param {string} latex The editor's LaTeX (not empty).
-     * @returns {string} The value.
-     */
-    function held(latex) {
-        // Every structure the converter cannot write yet is a LaTeX command, so the backslash
-        // that makes STACK refuse the value is there; "\," (a thin space) only in case.
-        return latex.indexOf('\\') === -1 ? latex + '\\,' : latex;
-    }
-
-    /**
-     * Is a value of the input such LaTeX? STACK never accepts a backslash in an answer, so no
-     * answer STACK took is read as one.
-     *
-     * @param {?string} value The input's value.
-     * @returns {boolean} True for held LaTeX.
-     */
-    function isHeld(value) {
-        return typeof value === 'string' && value.indexOf('\\') !== -1;
-    }
+    /** What the input gets for a content the converter cannot write yet (F9-1): held_latex.js. */
+    var held = HeldLatex.held;
+    var isHeld = HeldLatex.isHeld;
 
     /**
      * The value for the input from the editor's Maxima.
