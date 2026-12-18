@@ -3,6 +3,8 @@ moodle-local_stackmatheditor
 
 [![Moodle Plugin CI](https://github.com/ralferlebach/moodle-local_stackmatheditor/actions/workflows/moodle-plugin-ci-main.yml/badge.svg?branch=main)](https://github.com/ralferlebach/moodle-local_stackmatheditor/actions/workflows/moodle-plugin-ci-main.yml?query=branch%3Amain)
 [![MDL Shield](https://img.shields.io/endpoint?url=https%3A%2F%2Fmdlshield.com%2Fapi%2Fbadge%2Flocal_stackmatheditor)](https://mdlshield.com/plugins/local_stackmatheditor)
+[![Coverage Status](https://coveralls.io/repos/github/ralferlebach/moodle-local_stackmatheditor/badge.svg?branch=main)](https://coveralls.io/github/ralferlebach/moodle-local_stackmatheditor?branch=main)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17699/badge)](https://www.bestpractices.dev/projects/17699)
 
 STACK Math Editor replaces the plain text answer inputs of **STACK** questions with a visual
 **MathQuill** formula editor and a configurable toolbar. Students write mathematics as they would
@@ -15,9 +17,20 @@ Requirements
 
 This plugin requires Moodle 4.5+ and PHP 8.2+. The CI covers Moodle 4.5 to 5.3 with PHP 8.2 to 8.4.
 
-It also requires **qtype_stack** (STACK 4.13 or later) together with the plugins STACK depends on:
+It also requires **qtype_stack** together with the plugins STACK depends on:
 qbehaviour_adaptivemultipart, qbehaviour_dfexplicitvaildate, qbehaviour_dfcbmexplicitvaildate and
 qbank_importasversion. STACK needs a working Maxima installation (Maxima 5.46 or later).
+
+Which STACK version:
+
+* `version.php` declares STACK build 2024010400 as the minimum for installation; that number has
+  not been raised.
+* Tested: STACK 4.15.0 on Moodle 4.5 and 5.3 (every suite), and STACK 4.12.0 on Moodle 4.5 for
+  the editor on the classic inputs (`tests/release/legacy`, the `legacy` cell of the browser CI). Older STACK
+  versions are not tested.
+* Formulas in free-text answers (#107, #108) need STACK 4.13.0 or later: STACK's `freetext`
+  input exists from 4.13.0 on. On an older STACK there is no such input and the rest of the
+  editor works as before.
 
 No activity module is required. The editor attaches itself wherever Moodle's question engine
 renders an editable STACK input - see *Where the editor runs* below.
@@ -46,6 +59,11 @@ question which toolbar groups are offered.
   answer travels with it.
 * Works with touch, pen and soft keyboards, and the toolbar follows the width of the editor.
 * Stays in step with scripts that write into the STACK input, such as JSXGraph sliders.
+* Formulas in STACK free-text answers: a formula bar writes AsciiMath regions into the text, and,
+  where Moodle's TinyMCE is the student's editor, the answer can be written in Moodle's own text
+  editor with bold, italic, lists and formula objects (the TinyMCE part is built into this
+  plugin). STACK still stores, previews and grades the same Markdown text
+  (docs/FREETEXT-FORMULAS.md). An official STACK editor hook is planned for 2.0.
 
 
 Installation
@@ -55,6 +73,11 @@ Install the plugin like any other plugin to folder
 /local/stackmatheditor
 
 See https://docs.moodle.org/en/Installing_plugins for details on installing Moodle plugins.
+
+This is the only component to install: the formatted free-text editor (#108) uses Moodle's own
+TinyMCE and this plugin's built-in TinyMCE modules - there is no separate TinyMCE plugin. A site that
+installed the experimental tiny_stackmatheditor of build 2026120800 can uninstall it (Site
+administration > Plugins > Plugins overview); nothing depends on it.
 
 
 Usage & Settings
@@ -95,6 +118,11 @@ There, you find these settings:
 * **Draw lists as points** – whether a stored list such as `[2,3]` is shown as `P(2|3)` again.
 * **Additional page types** – further activities that render STACK questions through the question
   engine.
+
+"Editor for free-text answers" (site, quiz and question; empty inherits) chooses how students edit
+STACK free-text answers: "Formatted" (Moodle's text editor with formula objects, where TinyMCE is
+enabled and the student's editor, and the answer can be shown without a change) or
+"Plain text with formula buttons".
 
 There is no setting for implicit multiplication. STACK decides that per input, and the
 configuration page shows its current value read-only with a link into the question.
@@ -186,7 +214,7 @@ renders an editable `qtype_stack` input, the editor attaches itself to it.
 | Quiz attempt | yes | yes |
 | Quiz review, where the answer is still editable | yes | yes |
 | Question preview | yes | yes |
-| Adaptive Quiz (`mod_adaptivequiz`) | yes | per activity - one setting for all its questions |
+| Adaptive Quiz (`mod_adaptivequiz`; tested: its master branch (3.0.0dev) on Moodle 4.5, release 2.6.0 on Moodle 5.3) | yes | per activity - one setting for all its questions |
 | CAPQuiz (`mod_capquiz`) | yes | site defaults |
 | Embedded questions (`filter_embedquestion`), including Page, Book and Lesson content | yes | site defaults |
 | StudentQuiz (`mod_studentquiz`) | yes, where STACK is an allowed question type | site defaults |
@@ -202,6 +230,11 @@ the value stays as it is shown.
 Questions that arrive after page load — CAPQuiz and StudentQuiz replace them over AJAX — are
 picked up as well, and never twice: an input that already carries an editor is skipped.
 
+Only algebraic and units inputs (one line) and equiv and textarea inputs (several lines) get an
+editor; the explicit STACK input type decides, not the field name. GeoGebra, JSXGraph, Parsons,
+reveal, adapt, STACK-JS and every other STACK input type keep their own widgets and data - see
+[docs/INTEROP.md](docs/INTEROP.md) for the rule, the tests and their limits.
+
 
 ### Implicit multiplication
 
@@ -214,10 +247,25 @@ Function names (sqrt, sin, log, …), constants and Greek letter names are never
 ### Conversion rules worth knowing
 
 * **Roots** always become `sqrt(...)` and never touch neighbouring symbols.
-* **Plus/minus** becomes a solution set: `x = ±2` → `(x=2) nounor (x=-2)`; `∓` is the mirror image;
+* **Plus/minus** becomes a solution set: `x = ±2` → `(x=2)nounor(x=-2)` (no spaces around the join since 1.4.0 build 2026121503, #131: STACK refuses them with insertstars 1 or 2 next to an implied product); `∓` is the mirror image;
   several signs are coupled (exactly two alternatives).
 * **Equation systems** join their rows with `nounand`. STACK assesses each part of a `nounor` /
   `nounand` structure separately.
+* **Lines of a textarea input are a list** (#127). STACK makes every line of a textarea input one
+  element of a list, and a question such as an LGS question reads that list (one equation or one
+  matrix per element). The editor therefore writes one line per row and never joins rows: two
+  equations are two lines, made with Enter or the row "+" ("Add line below"). A line stored as
+  `(e1) nounand (e2)` (written by earlier versions) is shown as one row `(e1) ∧ (e2)` and, while
+  that row is not edited, saved back exactly as stored. A new line starts as a copy of the line
+  it comes from (#130): Enter copies the line it was pressed in (right below it), the row "+" of a
+  textarea copies its row as the next line, the "Add line" button at the bottom copies the active
+  line to the end. Matrices and vectors are copied with every cell, also empty ones; an
+  unfinished copy stays unfinished. For an empty line, empty the copy (Ctrl+A, Backspace); a
+  further Backspace in an empty line removes it. In an equivalence-reasoning input a row
+  is one step, and a system in a step is joined without spaces, `(e1)nounand(e2)`: with spaces
+  STACK refuses the step as "Illegal spaces" as soon as a later part has an implied product
+  (`3x_2`), the same verdict it gives to that text typed without the editor. The editor says which
+  of the two rules (list or steps) applies to the input.
 * **Logic buttons** write `and` / `or` / `not` / `implies` – STACK judges the statement as a whole.
   `⇐` becomes a swapped implication, `⇔` the conjunction of both implications.
 * **Set theory** uses STACK's functions: `x ∈ A ∪ B` → `elementp(x,union(A,B))`; ⊆ → `subsetp`,
@@ -243,14 +291,59 @@ Function names (sqrt, sin, log, …), constants and Greek letter names are never
 * **Greek letters** use STACK's own convention, the letter's name (`\alpha` ↔ `alpha`); variant
   glyphs map to their letter; the uppercase buttons that look like Latin letters write the Latin
   letter (STACK does not distinguish them either).
+* **Typed mathematical characters** mean what their key or button means: `1+3·x` is `1+3*x`,
+  `x²` is `x^2`, `x¹²` one exponent, `x₁₂` one index, `½` a fraction, `−` a minus, fullwidth IME
+  forms are their ASCII characters. A character without such a meaning (`≈`, `°`, primes, `ℯ`,
+  arrows, …) is not guessed: it reaches STACK unchanged and the editor says why. `×` is the
+  cross product only where the question offers the vector group. Inventory:
+  [docs/UNICODE.md](docs/UNICODE.md).
+* **Matrices and vectors** can be chosen up to 20 × 20 (site, quiz and question setting, default
+  5); a structure larger than the setting allows is not cut down by the chooser.
+* **The vector chooser** (#128): choose the orientation first (column or row; the pad and the
+  label turn at once, nothing is inserted yet), then the dimension - one click or tap on a
+  dimension inserts the vector, also on the dimension that is already highlighted, so the same
+  vector can be inserted several times in one expression. Enter on a dimension does the same, a
+  tap on the pad takes the tapped cell, a drag on the pad chooses orientation and length at once.
+  A vector has at least two components.
+* **Insert or change** (#129): with the cursor in a cell of a matrix or vector - or the whole
+  structure selected (Shift+arrow) - its chooser opens on its size and orientation and changes
+  that structure: confirming the same size changes nothing, growing adds empty cells at the end,
+  shrinking removes only what no longer fits (after asking when filled cells would go), and
+  switching a vector between row and column turns it with all its components. Outside a
+  structure, or with a selection of several things, the chooser inserts a new structure (after a
+  selection, not over it). A structure larger than the chooser offers gets a new one to its
+  right, with a note. With the vector format "lists" a row and a column vector are the same list
+  `[a,b,c]`: STACK receives no orientation, and a stored list is shown in the editor's way of
+  showing lists.
+* **Indices follow STACK's `consolidatesubscripts`** (#126). STACK decides per input whether
+  `x1` and `x_1` are the same variable (input option `consolidatesubscripts`); the editor reads
+  that option from the question version on the page and never sets it. With the option on, a
+  digit typed right after a variable becomes its index (`x` `1` → x₁, sent as `x_1`), and a
+  stored `x1` is drawn as x₁ without being rewritten; Ctrl+Z puts the digit back on the line,
+  and function names (`f1(x)`), units and known words keep their digits. With the option off
+  or missing, `x1` stays on the line and `x_1` is an index, as STACK reads them. The
+  configuration page shows the option per input (read-only), and the editor tells screen-reader
+  users which rule applies. Where the input also uses single-character variables (insert stars
+  2, 5 or 7), STACK reads a typed `x1` as `x*1`; there the editor leaves typed digits on the line
+  and says so. A letter, `(`, `_`, `.` or `'` right after a fresh index puts its digits back on the
+  line (`x1y`, `a1b2`, `f1(x)` stay as typed - STACK's own reading); an operator continues after
+  the index. Text an input method or a soft keyboard commits follows the same rules (once per
+  commit; pasted text is left as it is). The rule is bound to the attempt the page was rendered
+  for. An input the page did not render (a question fragment replaced later) first has no
+  automatic index; the editor then asks the attempt's question usage what that slot holds now
+  (web service `local_stackmatheditor_get_subscripts`, for the attempt's owner or a reviewer) and
+  applies that rule. Where it gets no answer (another user's attempt, a page without a quiz
+  attempt) the input stays without automatic index, with a hint that the rule is unknown there.
+  The optional toolbar group
+  *Variable decorations* (off by default) has an index button xₙ.
 
 ### Pitfalls
 
 * **A button that is not there** is usually a group that is switched off, a Maxima function that
   has not been named in the settings, or a package the question does not load. The configuration
   page says which of the three it is.
-* **Empty lines** can be edited in the multi-line editor, but STACK itself drops them when an
-  answer is saved; after a reload they are gone.
+* **Empty lines** can be edited in the multi-line editor (empty a copied line to get one), but
+  STACK itself drops them when an answer is saved; after a reload they are gone.
 * A plain logical `or` is never turned back into `±` – only STACK's `nounor` is.
 * Answers saved by versions before 1.2 with `and` between system rows or `or` between ±
   alternatives are displayed as logical `∧` / `∨` and keep that meaning when edited.
@@ -402,7 +495,7 @@ duplicate configuration of one quiz or question to the one in use.
 Third-party libraries
 ---------------------
 
-MathQuill 0.10.1-sme.6 (https://mathquill.com), Mozilla Public License 2.0 – see
+MathQuill 0.10.1-sme.9 (https://mathquill.com), Mozilla Public License 2.0 – see
 `thirdpartylibs.xml`. This is a build of the fork
 https://github.com/ralferlebach/mathquill, which adds editable matrix and vector
 environments and keeps soft-keyboard input on Android; `thirdparty/readme_moodle.txt` records the

@@ -52,7 +52,7 @@ if ($hassiteconfig) {
         'local_stackmatheditor/usepercentpi',
         get_string('setting_usepercentpi', 'local_stackmatheditor'),
         get_string('setting_usepercentpi_desc', 'local_stackmatheditor'),
-        0
+        '0'
     ));
 
     // How a one-row or one-column matrix is written to Maxima.
@@ -78,12 +78,29 @@ if ($hassiteconfig) {
 
     // Largest structure the matrix and vector choosers offer. Only has an effect where
     // one of those groups is active; the value is kept either way.
-    $settings->add(new admin_setting_configtext(
+    // Validated against the same range as the configuration form (#113).
+    $settings->add(new \local_stackmatheditor\admin_setting_max_dimension(
         'local_stackmatheditor/maxstructureddimension',
         get_string('setting_maxstructureddimension', 'local_stackmatheditor'),
         get_string('setting_maxstructureddimension_desc', 'local_stackmatheditor'),
-        \local_stackmatheditor\definitions::DEFAULT_STRUCTURED_DIMENSION,
+        (string) \local_stackmatheditor\definitions::DEFAULT_STRUCTURED_DIMENSION,
         PARAM_INT
+    ));
+
+    // Editor for STACK free-text answers (#108). "formatted" uses Moodle's TinyMCE (with this plugin's
+    // own TinyMCE component); where TinyMCE is not available, the plain textarea with formula regions
+    // (#107) is used.
+    $settings->add(new admin_setting_configselect(
+        'local_stackmatheditor/freetexteditor',
+        get_string('setting_freetexteditor', 'local_stackmatheditor'),
+        get_string('setting_freetexteditor_desc', 'local_stackmatheditor'),
+        \local_stackmatheditor\definitions::FREETEXT_EDITOR_FORMATTED,
+        [
+            \local_stackmatheditor\definitions::FREETEXT_EDITOR_FORMATTED =>
+                get_string('setting_freetexteditor_formatted', 'local_stackmatheditor'),
+            \local_stackmatheditor\definitions::FREETEXT_EDITOR_TEXT =>
+                get_string('setting_freetexteditor_text', 'local_stackmatheditor'),
+        ]
     ));
 
     // May students switch the editor off while answering? Subordinate to the activation
@@ -92,7 +109,7 @@ if ($hassiteconfig) {
         'local_stackmatheditor/allowstudenttoggle',
         get_string('setting_allowstudenttoggle', 'local_stackmatheditor'),
         get_string('setting_allowstudenttoggle_desc', 'local_stackmatheditor'),
-        1
+        '1'
     ));
 
     // CAS function names for the differential operators. Empty means the operator is not
@@ -132,7 +149,7 @@ if ($hassiteconfig) {
         'local_stackmatheditor/pointnotation',
         get_string('setting_pointnotation', 'local_stackmatheditor'),
         get_string('setting_pointnotation_desc', 'local_stackmatheditor'),
-        0
+        '0'
     ));
 
     // Default element groups multiselect.

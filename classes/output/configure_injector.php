@@ -84,7 +84,7 @@ class configure_injector {
      * @param string $returnurl      Return URL after save.
      * @param string $linktext       Link text for question-level links.
      * @param string $quizlinktext   Link text for quiz-level nav option.
-     * @return array Data array for the AMD module, or empty array if not applicable.
+     * @return array<mixed> Data array for the AMD module, or empty array if not applicable.
      */
     private static function build_link_data(
         int $cmid,
@@ -119,7 +119,7 @@ class configure_injector {
      * @param string $configureurl Base configure URL.
      * @param string $returnurl    Return URL after save.
      * @param string $linktext     Link text for configure anchors.
-     * @return array Data array for the AMD module, or empty array if no STACK slots found.
+     * @return array<mixed> Data array for the AMD module, or empty array if no STACK slots found.
      */
     private static function build_attempt_data(
         int $cmid,
@@ -169,7 +169,7 @@ class configure_injector {
      * @param string $returnurl     Return URL after save.
      * @param string $linktext      Link text for question-level anchors.
      * @param string $quizlinktext  Label for the quiz navigation selector option.
-     * @return array Data array for the AMD module, or empty array if no STACK questions found.
+     * @return array<mixed> Data array for the AMD module, or empty array if no STACK questions found.
      */
     private static function build_edit_data(
         int $cmid,

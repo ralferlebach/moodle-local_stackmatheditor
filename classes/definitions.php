@@ -95,7 +95,7 @@ class definitions {
      * through Moodle's get_string() so they are delivered in the current user
      * language. Pure mathematical symbols used as button faces stay as literals.
      *
-     * @return array Associative array keyed by group identifier.
+     * @return array<mixed> Associative array keyed by group identifier.
      */
     public static function get_element_groups(): array {
         $p = 'local_stackmatheditor';
@@ -115,7 +115,7 @@ class definitions {
                         'tooltip' => get_string('btn_cdot', $p)],
                     ['display' => '÷', 'cmd'   => '\\div',
                         'tooltip' => get_string('btn_div', $p)],
-                    ['label'        => '\\frac{a}{b}', 'write' => '\\frac{}{}',
+                    ['label'        => '\\frac{a}{b}', 'write' => '\\frac{}{}', 'left' => 2,
                         'display_html'  => '<sup>a</sup>&#x2044;<sub>b</sub>',
                         'tooltip'       => get_string('btn_fraction', $p)],
                     ['display' => '%', 'write' => '\\%',
@@ -128,12 +128,25 @@ class definitions {
                 'label'           => get_string('group_power_root', $p),
                 'default_enabled' => true,
                 'elements'        => [
-                    ['display' => "x\u{207F}", 'write' => '^{}',
+                    ['display' => "x\u{207F}", 'write' => '^{}', 'left' => 1,
                         'tooltip' => get_string('btn_power', $p)],
-                    ['display' => "\u{221A}", 'write' => '\\sqrt{}',
+                    ['display' => "\u{221A}", 'write' => '\\sqrt{}', 'left' => 1,
                         'tooltip' => get_string('btn_sqrt', $p)],
-                    ['display' => "ⁿ\u{221A}", 'write' => '\\nthroot{}{}',
+                    ['display' => "ⁿ\u{221A}", 'write' => '\\nthroot{}{}', 'left' => 2,
                         'tooltip' => get_string('btn_nthroot', $p)],
+                ],
+            ],
+
+            // 2b. Variable decorations (#126): an index on a variable. Its own group, off by default;
+            // vector arrows stay with the vectors. Whether a typed digit becomes an index is STACK's
+            // consolidatesubscripts option of the input, not this group: switching the group off
+            // removes the button and nothing else.
+            'variable_decorations' => [
+                'label'           => get_string('group_variable_decorations', $p),
+                'default_enabled' => false,
+                'elements'        => [
+                    ['display' => "x\u{2099}", 'write' => '_{}', 'left' => 1,
+                        'tooltip' => get_string('btn_subscript', $p)],
                 ],
             ],
 
@@ -160,8 +173,8 @@ class definitions {
                         'tooltip' => get_string('btn_equal', $p)],
                     ['display' => '≠', 'cmd'   => '\\neq',
                         'tooltip' => get_string('btn_neq', $p)],
-                    ['display' => '≈', 'cmd'   => '\\approx',
-                        'tooltip' => get_string('btn_approx', $p)],
+                    // No approximately-equal sign: Maxima has no such operator, and STACK
+                    // rejects every answer that contains one (#96). It is not offered.
                     ['display' => '<', 'write' => '<',
                         'tooltip' => get_string('btn_less', $p)],
                     ['display' => '>', 'write' => '>',
@@ -303,7 +316,7 @@ class definitions {
                     ['type' => 'stack_core', 'package' => 'geometry.mac'],
                 ],
                 'elements'        => array_merge(self::get_geometry_elements($p), [
-                    ['label'   => '\\overline{AB}', 'write' => '\\overline{}',
+                    ['label'   => '\\overline{AB}', 'write' => '\\overline{}', 'left' => 1,
                         'display' => 'AB̅',
                         'tooltip' => get_string('btn_overline', $p)],
                     // The degree sign, the bare angle symbol and the perpendicular sign have no
@@ -479,7 +492,7 @@ class definitions {
     /**
      * Return the default enabled state for each group.
      *
-     * @return array Group key => bool.
+     * @return array<mixed> Group key => bool.
      */
     public static function get_default_config(): array {
         $defaults = [];
@@ -492,7 +505,7 @@ class definitions {
     /**
      * Return all known function names for tex2max/max2tex conversion.
      *
-     * @return array List of function name strings.
+     * @return array<mixed> List of function name strings.
      */
     public static function get_functions(): array {
         return [
@@ -508,7 +521,7 @@ class definitions {
     /**
      * Return all known Maxima constant names.
      *
-     * @return array List of constant strings.
+     * @return array<mixed> List of constant strings.
      */
     public static function get_constants(): array {
         return ['pi', 'inf', 'minf', 'true', 'false'];
@@ -517,7 +530,7 @@ class definitions {
     /**
      * Return operator symbols used in tex2max conversion.
      *
-     * @return array List of operator strings.
+     * @return array<mixed> List of operator strings.
      */
     public static function get_operators(): array {
         return ['*', '/', '+', '-'];
@@ -526,7 +539,7 @@ class definitions {
     /**
      * Return comparison operator LaTeX commands.
      *
-     * @return array List of LaTeX comparison strings.
+     * @return array<mixed> List of LaTeX comparison strings.
      */
     public static function get_comparison(): array {
         return ['=', '\\neq', '\\leq', '\\geq', '<', '>', '\\approx'];
@@ -535,7 +548,7 @@ class definitions {
     /**
      * Return Greek letter names used for variable detection.
      *
-     * @return array List of Greek letter name strings.
+     * @return array<mixed> List of Greek letter name strings.
      */
     public static function get_greek(): array {
         return [
@@ -554,7 +567,7 @@ class definitions {
     /**
      * Return SI and common unit abbreviations for the units input type.
      *
-     * @return array List of unit abbreviation strings.
+     * @return array<mixed> List of unit abbreviation strings.
      */
     public static function get_units(): array {
         return [
@@ -578,7 +591,7 @@ class definitions {
     /**
      * Return display symbols for units (maps abbreviation to Unicode symbol).
      *
-     * @return array Unit abbreviation => display symbol string.
+     * @return array<mixed> Unit abbreviation => display symbol string.
      */
     public static function get_unit_symbols(): array {
         return [
@@ -612,7 +625,7 @@ class definitions {
     /**
      * Return function names for LaTeX-to-Maxima detection.
      *
-     * @return array List of function name strings.
+     * @return array<mixed> List of function name strings.
      */
     public static function get_function_names(): array {
         return [
@@ -633,7 +646,7 @@ class definitions {
     /**
      * Return reserved Maxima keywords.
      *
-     * @return array List of reserved word strings.
+     * @return array<mixed> List of reserved word strings.
      */
     public static function get_reserved_words(): array {
         return [
@@ -649,7 +662,7 @@ class definitions {
     /**
      * Return names treated as percent-prefixed constants in Maxima.
      *
-     * @return array List of percent-constant strings (including % prefix).
+     * @return array<mixed> List of percent-constant strings (including % prefix).
      */
     public static function get_percent_constants(): array {
         return ['%pi', '%e', '%i', '%phi', '%gamma'];
@@ -658,16 +671,77 @@ class definitions {
     /**
      * Language strings the editor needs synchronously (accessible names of its controls).
      *
-     * @return array Map string key => text in the current language.
+     * @return array<mixed> Map string key => text in the current language.
      */
     public static function get_js_strings(): array {
         $keys = [
             'aria_add_line',
+            'aria_add_line_below',
             'aria_add_row',
             'aria_formula_input',
             'aria_remove_row',
             'aria_remove_step',
+            'freetext_apply',
+            'freetext_aslatex',
+            'freetext_cancel',
+            'freetext_cannotopen',
+            'freetext_changed',
+            'freetext_cutsregion',
+            'freetext_edit',
+            'freetext_formatted_toolbar',
+            'freetext_held_notstorable',
+            'freetext_held_toolong',
+            'freetext_insert',
+            'freetext_insert_block',
+            'freetext_inserted',
+            'freetext_kept_changed',
+            'freetext_kept_conflict',
+            'freetext_kept_external',
+            'freetext_kept_failed',
+            'freetext_kept_lossy',
+            'freetext_mode_formatted',
+            'freetext_mode_text',
+            'freetext_notregion',
+            'freetext_notstorable',
+            'freetext_notstorable_nocopy',
+            'freetext_panel',
+            'freetext_proceeded_notstorable',
+            'freetext_proceeded_toolong',
+            'freetext_reason_notstorable',
+            'freetext_reason_toolong',
+            'freetext_removed',
+            'freetext_restored',
+            'freetext_restored_aid',
+            'freetext_restored_notstorable',
+            'freetext_restored_toolong',
+            'freetext_switch_held_notstorable',
+            'freetext_switch_held_toolong',
+            'freetext_toolbar',
+            'freetext_toolong',
+            'freetext_toolong_nocopy',
+            'freetext_unsaved',
+            'freetext_unsupported',
+            'freetext_updated',
+            'hold_dialog_back',
+            'hold_dialog_continue',
+            'hold_dialog_empty',
+            'hold_dialog_intro',
+            'hold_dialog_nocopy',
+            'hold_dialog_question',
+            'hold_dialog_question_unnamed',
+            'hold_dialog_saved',
+            'hold_dialog_switch',
+            'hold_dialog_title',
             'resize_confirm',
+            'structure_target_gone',
+            'structure_too_large',
+            'subscripts_hint',
+            'subscripts_hint_singlechar',
+            'subscripts_hint_unknown',
+            'lines_hint_textarea',
+            'lines_hint_equiv',
+            'lines_hint_systems',
+            'chain_hint',
             'toggle_editor',
             'toggle_editor_off',
             'toggle_editor_on',
@@ -687,13 +761,14 @@ class definitions {
      * has named one - without that, the double bar would become abs(), a different function.
      *
      * @param string $p Plugin component name for get_string().
-     * @return array Toolbar elements.
+     * @return array<mixed> Toolbar elements.
      */
     private static function get_vector_elements(string $p): array {
         $elements = [
             [
                 'label'   => '\\vec{v}',
                 'write'   => '\\vec{}',
+                'left'    => 1,
                 'display' => 'v⃗',
                 'tooltip' => get_string('btn_vec', $p),
             ],
@@ -707,7 +782,9 @@ class definitions {
         if (self::get_norm_function() !== '') {
             $elements[] = [
                 'display' => '‖v‖',
-                'write'   => '\\left\\|\\right\\|',
+                // MathQuill parses the double bar only as \lVert ... \rVert; \left\| is dropped
+                // without a trace, and the button would write nothing.
+                'write'   => '\\left\\lVert \\right\\rVert ',
                 'left'    => 1,
                 'tooltip' => get_string('btn_norm', $p),
             ];
@@ -725,7 +802,7 @@ class definitions {
      * STACK type, and this plugin does not invent one.
      *
      * @param string $p Plugin component name for get_string().
-     * @return array Toolbar elements.
+     * @return array<mixed> Toolbar elements.
      */
     private static function get_geometry_elements(string $p): array {
         $separator = self::get_coordinate_separator();
@@ -762,7 +839,7 @@ class definitions {
                 'display' => '|AB|',
                 'semantic' => 'segmentlength',
                 'write'   => '\\left|\\overline{}\\right|',
-                'left'    => 1,
+                'left'    => 2,
                 'tooltip' => get_string('btn_segment_length', $p),
             ],
         ];
@@ -796,7 +873,7 @@ class definitions {
      * name.
      *
      * @param string $p Plugin component name for get_string().
-     * @return array Toolbar elements, possibly empty.
+     * @return array<mixed> Toolbar elements, possibly empty.
      */
     private static function get_differential_operator_elements(string $p): array {
         $operators = [
@@ -847,7 +924,7 @@ class definitions {
      *
      * An empty value means the operator is not available on this site.
      *
-     * @return array Semantic id => Maxima function name.
+     * @return array<mixed> Semantic id => Maxima function name.
      */
     public static function get_differential_operators(): array {
         $operators = [];
@@ -866,7 +943,7 @@ class definitions {
      * The catalogue behind the contract test: a visible button has to have a mapping, and the
      * mapping is the template - not the label, which is why no language strings are in here.
      *
-     * @return array List of buttons with group, display, kind, template and semantic id.
+     * @return array<mixed> List of buttons with group, display, kind, template and semantic id.
      */
     public static function export_button_catalogue(): array {
         $catalogue = [];
@@ -905,6 +982,43 @@ class definitions {
     }
 
     /**
+     * CAS words the enabled buttons write that STACK accepts from a student only when allowed.
+     *
+     * STACK rejects a function name it does not know in a student answer unless the input lists
+     * it under "Allowed words". The geometry functions, the norm and the differential operators
+     * are such names: a question that offers their buttons without allowing them gets an
+     * "unknown function" message for every answer that uses one (#96).
+     *
+     * @param mixed[] $config Configuration: group key => enabled.
+     * @return array<mixed> Sorted list of words.
+     */
+    public static function get_required_words(array $config): array {
+        $diffops = self::get_differential_operators();
+        $words = [];
+
+        foreach (self::export_button_catalogue() as $button) {
+            if (empty($config[$button['group']])) {
+                continue;
+            }
+            $semantic = $button['semantic'];
+            $segment = $button['group'] === 'geometry' && $button['template'] === '\\overline{}';
+            if ($segment || in_array($semantic, ['distance', 'segmentlength'], true)) {
+                $words[] = 'Distance';
+            } else if ($semantic === 'angle') {
+                $words[] = 'Angle';
+            } else if (strpos($button['template'], '\\lVert') !== false) {
+                $words[] = self::get_norm_function();
+            } else if (($diffops[$semantic] ?? '') !== '') {
+                $words[] = $diffops[$semantic];
+            }
+        }
+
+        $words = array_values(array_unique(array_filter($words, static fn($word): bool => (string) $word !== '')));
+        sort($words);
+        return $words;
+    }
+
+    /**
      * Smallest value the dimension setting accepts.
      */
     public const MIN_STRUCTURED_DIMENSION = 2;
@@ -920,6 +1034,83 @@ class definitions {
      * The value the plugin has always used, so an upgrade changes nothing.
      */
     public const DEFAULT_STRUCTURED_DIMENSION = 5;
+
+    /**
+     * Free-text answers are edited in the formatted editor (#108): bold, italic, lists and
+     * formula objects, written back to STACK as Markdown with AsciiMath formulas.
+     */
+    public const FREETEXT_EDITOR_FORMATTED = 'formatted';
+
+    /**
+     * Free-text answers stay a plain textarea; formulas are inserted region by region (#107).
+     */
+    public const FREETEXT_EDITOR_TEXT = 'text';
+
+    /**
+     * An input mode (#135): lines of a STACK textarea answer that join parenthesised equations
+     * with "and" or "nounand" are one state of an equation system - one row with a sub-row per
+     * equation, written back as one line "(e1)nounand(e2)".
+     */
+    public const INPUT_MODE_SYSTEMS = 'systems';
+
+    /**
+     * An input mode (#136): the start of a calculation the author gives as the syntax hint of an
+     * algebraic input ("w = a - b =") is completed by the student; STACK gets "w = result", and the
+     * unchanged start is no answer.
+     */
+    public const INPUT_MODE_CHAIN = 'chain';
+
+    /**
+     * Read the stored input modes of a question (#135, #136): input name => mode.
+     *
+     * Only modes this build knows and names STACK can have; anything else is left out, which is
+     * the input's normal behaviour.
+     *
+     * @param mixed $value Stored value.
+     * @return array<string, string> Input name => INPUT_MODE_* constant.
+     */
+    public static function clean_input_modes($value): array {
+        $modes = [];
+        if (!is_array($value)) {
+            return $modes;
+        }
+        foreach ($value as $name => $mode) {
+            if (
+                is_string($name) && preg_match('/^[A-Za-z][A-Za-z0-9_]{0,31}$/', $name)
+                    && in_array($mode, [self::INPUT_MODE_SYSTEMS, self::INPUT_MODE_CHAIN], true)
+            ) {
+                $modes[$name] = $mode;
+            }
+        }
+        ksort($modes);
+        return $modes;
+    }
+
+    /**
+     * Read a stored free-text editor choice, or null when the level said nothing.
+     *
+     * @param mixed $value Stored value.
+     * @return string|null One of the FREETEXT_EDITOR_* constants, or null.
+     */
+    public static function clean_freetext_editor($value): ?string {
+        if ($value === self::FREETEXT_EDITOR_FORMATTED || $value === self::FREETEXT_EDITOR_TEXT) {
+            return $value;
+        }
+        return null;
+    }
+
+    /**
+     * Site default for the free-text editor.
+     *
+     * A site that never saved the setting gets the formatted editor - where the optional
+     * TinyMCE adapter is not installed, the runtime falls back to the plain textarea anyway.
+     *
+     * @return string One of the FREETEXT_EDITOR_* constants.
+     */
+    public static function get_instance_freetext_editor(): string {
+        return self::clean_freetext_editor(get_config('local_stackmatheditor', 'freetexteditor'))
+            ?? self::FREETEXT_EDITOR_FORMATTED;
+    }
 
     /**
      * Read a stored dimension, or null when there is none.
@@ -982,6 +1173,19 @@ class definitions {
     }
 
     /**
+     * The limits of the matrix and vector choosers, for the browser.
+     *
+     * @return array<mixed> min, max and default size.
+     */
+    public static function get_structured_dimension_contract(): array {
+        return [
+            'min' => self::MIN_STRUCTURED_DIMENSION,
+            'max' => self::MAX_STRUCTURED_DIMENSION,
+            'default' => self::DEFAULT_STRUCTURED_DIMENSION,
+        ];
+    }
+
+    /**
      * The site-wide maximum.
      *
      * @return int Dimension between MIN_STRUCTURED_DIMENSION and MAX_STRUCTURED_DIMENSION.
@@ -999,7 +1203,7 @@ class definitions {
      *
      * The dimension setting has no meaning without them, which is why the form disables it.
      *
-     * @param array $config Group key => enabled.
+     * @param mixed[] $config Group key => enabled.
      * @return bool True when the matrix or the vector group is on.
      */
     public static function has_structured_groups(array $config): bool {
@@ -1012,7 +1216,7 @@ class definitions {
      * The popup runs in JavaScript and cannot call get_string(), so the strings travel with the
      * definitions export.
      *
-     * @return array Map of label keys to translated strings.
+     * @return array<mixed> Map of label keys to translated strings.
      */
     public static function get_popup_strings(): array {
         $p = 'local_stackmatheditor';
@@ -1073,7 +1277,7 @@ class definitions {
      *
      * Called by mathjax_injector to pass definitions to JavaScript modules.
      *
-     * @return array Nested data structure suitable for json_encode().
+     * @return array<mixed> Nested data structure suitable for json_encode().
      */
     public static function export_for_js(): array {
         return [
@@ -1098,6 +1302,9 @@ class definitions {
                 'pointnotation'
             ),
             'normFunction'     => self::get_norm_function(),
+            // The one dimension contract of the matrix and vector choosers (#113): the client
+            // takes its limits from here instead of keeping constants of its own.
+            'structuredDimension' => self::get_structured_dimension_contract(),
             // Accessible names of the editor's own controls, needed synchronously on page load.
             'strings'          => self::get_js_strings(),
         ];
@@ -1109,7 +1316,7 @@ class definitions {
      * Used to populate the multi-select on the admin settings page and the
      * configure form, giving teachers a preview of what each group contains.
      *
-     * @return array Group key => label string (with examples appended).
+     * @return array<mixed> Group key => label string (with examples appended).
      */
     public static function get_group_labels_with_examples(): array {
         $groups = self::get_element_groups();
@@ -1137,7 +1344,7 @@ class definitions {
     /**
      * Return only the default enabled state for each group.
      *
-     * @return array Group key => bool.
+     * @return array<mixed> Group key => bool.
      */
     public static function get_default_enabled(): array {
         $result = [];

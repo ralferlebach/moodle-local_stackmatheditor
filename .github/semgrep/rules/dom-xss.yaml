@@ -1,0 +1,114 @@
+# DOM-XSS rules for the first-party AMD sources (#122 AK04). amd/src is the scanned source;
+# amd/build is its grunt output, kept consistent by the AMD build-freshness check of the
+# javascript job. The vendored MathQuill build is inventoried separately (run-semgrep.sh vendor).
+# The plugin uses no React/JSX, so no React rules apply (checked by the scan inventory).
+rules:
+  - id: sme-dom-xss-html-sink
+    message: >-
+      A computed value is written as HTML. Build the elements (createElement, $('<tag>')) and put
+      text in with .text() / textContent; a constant markup string is fine.
+    severity: ERROR
+    languages: [javascript]
+    metadata:
+      category: security
+      cwe: ['CWE-79: Improper Neutralization of Input During Web Page Generation']
+    patterns:
+      - pattern-either:
+          - pattern: $EL.innerHTML = $V
+          - pattern: $EL.outerHTML = $V
+          - pattern: $EL.innerHTML += $V
+          - pattern: $EL.insertAdjacentHTML($POS, $V)
+          - pattern: document.write($V)
+          - pattern: document.writeln($V)
+          - pattern: $EL.html($V)
+      # A constant string: a quoted literal, or a template literal without a substitution.
+      - metavariable-pattern:
+          metavariable: $V
+          patterns:
+            - pattern-not: '"..."'
+            - pattern-not-regex: ^`[^`$]*`$
+
+  - id: sme-dom-xss-jquery-string-insert
+    message: >-
+      jQuery parses a string that looks like markup as HTML: a string built from values must not
+      go into $(), .append(), .prepend(), .before(), .after(), .replaceWith() or .wrap(). Insert a
+      text node or an element instead.
+    severity: ERROR
+    languages: [javascript]
+    metadata:
+      category: security
+      cwe: ['CWE-79: Improper Neutralization of Input During Web Page Generation']
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: $EL.$INSERT($A + $B)
+              - pattern: '$EL.$INSERT(`...${$X}...`)'
+          - metavariable-regex:
+              metavariable: $INSERT
+              regex: ^(append|prepend|before|after|replaceWith|wrap|wrapAll|wrapInner|insertBefore|insertAfter|html)$
+      # $() / jQuery() parse a string as HTML only when it starts with "<"; a selector built
+      # from values is a selector.
+      - patterns:
+          - pattern-either:
+              - pattern: $($S)
+              - pattern: jQuery($S)
+          - metavariable-regex:
+              metavariable: $S
+              regex: ^\s*['"`]\s*<[\s\S]*(\+|\$\{)
+
+  - id: sme-dom-xss-url-taint
+    mode: taint
+    message: >-
+      A value from the page URL, the referrer, a form field or a message event reaches a URL or
+      HTML sink. Validate it against an allow-list (same origin, http/https) or encode it for its
+      context.
+    severity: ERROR
+    languages: [javascript]
+    metadata:
+      category: security
+      cwe: ['CWE-79: Improper Neutralization of Input During Web Page Generation',
+            'CWE-601: URL Redirection to Untrusted Site']
+    pattern-sources:
+      # The attacker-controlled parts of the page URL (location.href itself is also the
+      # assignment target of the redirect sink below, so it is covered by hash/search/URL).
+      - pattern: location.hash
+      - pattern: location.search
+      - pattern: window.location.hash
+      - pattern: window.location.search
+      - pattern: document.URL
+      - pattern: document.documentURI
+      - pattern: document.referrer
+      - pattern: document.cookie
+      - pattern: window.name
+      - patterns:
+          - pattern-either:
+              - pattern-inside: $W.addEventListener('message', function($EVT) { ... }, ...)
+              - pattern-inside: '$W.addEventListener("message", ($EVT) => { ... }, ...)'
+              - pattern-inside: $W.on('message', function($EVT) { ... })
+          - pattern: $EVT.data
+      - pattern: $EL.val()
+      - pattern: $EL.value
+    pattern-sanitizers:
+      - pattern: encodeURIComponent(...)
+      - pattern: parseInt(...)
+      - pattern: Number(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $EL.attr($ATTR, $V)
+              - pattern: $EL.prop($ATTR, $V)
+              - pattern: $EL.setAttribute($ATTR, $V)
+          - metavariable-regex:
+              metavariable: $ATTR
+              regex: ^['"](href|src|action|formaction|srcdoc|data)['"]$
+          - focus-metavariable: $V
+      - pattern: location.href = $V
+      - pattern: window.location.href = $V
+      - pattern: window.location = $V
+      - pattern: location.assign($V)
+      - pattern: location.replace($V)
+      - pattern: window.open($V, ...)
+      - pattern: $EL.href = $V
+      - pattern: $EL.src = $V
+      - pattern: $EL.innerHTML = $V
+      - pattern: $EL.html($V)

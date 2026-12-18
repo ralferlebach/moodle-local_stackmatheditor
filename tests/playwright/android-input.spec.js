@@ -129,7 +129,7 @@ for (const engine of ['blink', 'blink229', 'gecko', 'ime']) {
     test(`single-line editor accepts the first characters (${engine})`, async({page}) => {
         // blink229: a keydown with key "Unidentified" and keyCode 229 precedes every character.
         // The upstream guard against Chrome's Ctrl-Shift-U entry used to drop that character;
-        // MathQuill 0.10.1-sme.6 ignores only the Unicode entry itself (#72).
+        // Since MathQuill 0.10.1-sme.6 only the Unicode entry itself is ignored (#72).
         await attempt(page);
         const scope = '.que:nth-of-type(1) .sme-input-wrap';
         await page.evaluate((s) => {

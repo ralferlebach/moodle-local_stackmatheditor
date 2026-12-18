@@ -151,11 +151,12 @@ describe('logic vs. structure: and/or against nounand/nounor', () => {
 
     test('an equation system joins its rows with nounand', () => {
         expect(toMaxima('\\begin{cases}a+2b=5\\\\2a+6b=-2\\end{cases}'))
-            .toBe('(a+2*b=5) nounand (2*a+6*b=-2)');
+            .toBe('(a+2*b=5)nounand(2*a+6*b=-2)');
     });
 
     test('a nounand system is rendered as cases, a logical and is not', () => {
         expect(toTex('(a+2*b=5) nounand (2*a+6*b=-2)')).toContain('\\begin{cases}');
+        expect(toTex('(a+2*b=5)nounand(2*a+6*b=-2)')).toContain('\\begin{cases}');
         expect(toTex('(x>0) and (x<5)')).toBe('(x>0) \\land (x<5)');
     });
 });

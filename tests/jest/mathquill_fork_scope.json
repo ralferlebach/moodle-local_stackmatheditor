@@ -1,0 +1,9 @@
+{
+    "about": "The scope of the MathQuill fork's changes in the shipped bundle (#132), pinned: mathquill_fork_coverage.js fails when bundle, inventory (mathquill_fork_changes.json) or counting give another scope. Statements and branches a changed line belongs to; lines are the start lines of those statements (as Istanbul counts lines). Change it only on purpose, with the numbers of node mathquill_fork_coverage.js --print-expected=<file>.",
+    "bundlesha256": "f17375449245ac63e6d369d4c510edc98469095decce1d82af1191a549143e55",
+    "scope": {
+        "statements": 567,
+        "lines": 524,
+        "branches": 242
+    }
+}

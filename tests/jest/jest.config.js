@@ -24,9 +24,29 @@
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+// SME_MQ_COVERAGE=1 (#132 AK01): the same run also instruments the shipped MathQuill bundle
+// (mq_coverage_setup.js) into a counter of its own, written to coverage-mathquill/raw/;
+// mathquill_fork_coverage.js reports the fork's changes from it. The plugin's report, minimum and
+// lcov are not affected.
+const fork = process.env.SME_MQ_COVERAGE === '1';
+
 module.exports = {
     rootDir: __dirname,
+    setupFilesAfterEnv: fork ? ['<rootDir>/mq_coverage_setup.js'] : [],
     testEnvironment: 'node',
     testMatch: ['<rootDir>/**/*.test.js'],
     testPathIgnorePatterns: ['/node_modules/'],
+    // `npm run coverage` (SME_JS_COVERAGE=1): amd_loader.js instruments every source it loads,
+    // coverage_scope.test.js adds the sources no test loads with nothing covered (#132 AK02).
+    // Jest's own instrumentation would add this directory's helpers (amd_loader.js); they are
+    // test code, not part of the scope.
+    coveragePathIgnorePatterns: ['/node_modules/', '<rootDir>/'],
+    coverageDirectory: '<rootDir>/coverage',
+    // lcov with repository-relative paths (amd/src/...), as the coverage service expects them.
+    coverageReporters: ['json', 'json-summary', ['lcov', {projectRoot: require('path').resolve(__dirname, '..', '..')}],
+        'cobertura', 'text', 'text-summary'],
+    // #132: the 1.4 minimum for the plugin's JavaScript; a run below it fails.
+    coverageThreshold: {
+        global: {statements: 85, lines: 85, branches: 80},
+    },
 };

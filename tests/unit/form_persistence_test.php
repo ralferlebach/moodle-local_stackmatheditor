@@ -151,7 +151,7 @@ final class form_persistence_test extends \advanced_testcase {
     public function test_the_page_asks_the_level_itself(): void {
         global $CFG;
 
-        $source = file_get_contents($CFG->dirroot . '/local/stackmatheditor/configure.php');
+        $source = file_get_contents($CFG->dirroot . '/local/stackmatheditor/classes/configure_controller.php');
 
         $this->assertStringContainsString('config_manager::get_own_config(', $source);
         foreach (['_enabled', '_allowStudentToggle', '_maxStructuredDimension'] as $key) {

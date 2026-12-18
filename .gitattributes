@@ -51,6 +51,7 @@ makefile   text eol=lf
 /.editorconfig          export-ignore
 /.gitignore             export-ignore
 /.moodle-plugin-ci.yml  export-ignore
+/.semgrepignore         export-ignore
 /.eslintrc              export-ignore
 /.eslintignore          export-ignore
 /.stylelintrc           export-ignore
@@ -64,6 +65,10 @@ makefile   text eol=lf
 # The change log ships: the README links to it, and a site administrator reading the plugin's
 # README after installing it should find the history there too.
 /docs/CHANGES.md        -export-ignore
+# The README links these two user documents (interop rules, Unicode inventory); they ship so that
+# the links work in the installed package as well (#71, #125 D01: tests/jest/docs_package_smoke_125).
+/docs/INTEROP.md        -export-ignore
+/docs/UNICODE.md        -export-ignore
 
 # Developer tooling.
 /tools                  export-ignore
@@ -75,6 +80,7 @@ makefile   text eol=lf
 /tests/upgrade          export-ignore
 /tests/concurrency      export-ignore
 /tests/release          export-ignore
+/tests/security         export-ignore
 /tests/a11y-nvda        export-ignore
 /tests/jest             export-ignore
 

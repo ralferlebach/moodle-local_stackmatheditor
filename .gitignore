@@ -54,6 +54,8 @@ temp/
 # Dependencies
 /vendor/
 node_modules/
+# The CI-only SAST tools, installed from .github/sast/composer.lock (#121).
+/.github/sast/vendor/
 
 # Frontend build artifacts
 /dist/
@@ -70,6 +72,8 @@ node_modules/
 # Test harness artefacts (the harnesses themselves are versioned)
 tests/playwright/playwright-report/
 tests/playwright/test-results/
+tests/playwright/playwright-report-xkb/
+tests/playwright/test-results-xkb/
 tests/playwright/blob-report/
 tests/load/apache-jmeter-*/
 tests/load/jmeter-report/
@@ -77,6 +81,7 @@ tests/load/*.jtl
 tests/load/k6-summary.json
 tests/load/.load-env
 coverage.xml
+tests/jest/coverage/
 
 # moodle-plugin-ci working directories (when run from the plugin checkout)
 /ci/
@@ -94,3 +99,4 @@ tests/playwright/transcripts/
 # Python byte code of the load-test helper
 __pycache__/
 *.py[cod]
+tests/jest/coverage-mathquill/

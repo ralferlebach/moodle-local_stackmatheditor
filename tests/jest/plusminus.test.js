@@ -44,13 +44,13 @@ const FIXTURES = [
 
 describe('tex2max: expansion semantics (explicit_single)', () => {
     test.each([
-        ['x=\\pm 2', '(x=2) nounor (x=-2)'],
-        ['x=\\pm 2\\sqrt{\\pi}', '(x=2*sqrt(pi)) nounor (x=-2*sqrt(pi))'],
-        ['x=a\\left(\\pm b+c\\right)', '(x=a*(b+c)) nounor (x=a*(-b+c))'],
-        ['x=a\\pm b', '(x=a+b) nounor (x=a-b)'],
-        ['x=a\\pm b\\mp c', '(x=a+b-c) nounor (x=a-b+c)'],
-        ['x=-a\\pm b', '(x=-a+b) nounor (x=-a-b)'],
-        ['\\sqrt{a\\pm b}', '(sqrt(a+b)) nounor (sqrt(a-b))'],
+        ['x=\\pm 2', '(x=2)nounor(x=-2)'],
+        ['x=\\pm 2\\sqrt{\\pi}', '(x=2*sqrt(pi))nounor(x=-2*sqrt(pi))'],
+        ['x=a\\left(\\pm b+c\\right)', '(x=a*(b+c))nounor(x=a*(-b+c))'],
+        ['x=a\\pm b', '(x=a+b)nounor(x=a-b)'],
+        ['x=a\\pm b\\mp c', '(x=a+b-c)nounor(x=a-b+c)'],
+        ['x=-a\\pm b', '(x=-a+b)nounor(x=-a-b)'],
+        ['\\sqrt{a\\pm b}', '(sqrt(a+b))nounor(sqrt(a-b))'],
     ])('%s -> %s', (latex, expected) => {
         expect(toMaxima(latex)).toBe(expected);
     });
@@ -91,14 +91,20 @@ describe('max2tex: collapsing alternatives', () => {
         ['(x=2) nounor (x=-2)', 'x=\\pm 2'],
         ['(x=a+b-c) nounor (x=a-b+c)', 'x=a\\pm b\\mp c'],
         ['(x=-2) nounor (x=2)', 'x=\\mp 2'],
+        // #131: what the editor writes since build 2026121503 reads the same as the stored spelling.
+        ['(x=2)nounor(x=-2)', 'x=\\pm 2'],
+        ['(x=a+b-c)nounor(x=a-b+c)', 'x=a\\pm b\\mp c'],
+        ['(x=-2)nounor(x=2)', 'x=\\mp 2'],
     ])('%s -> %s', (maxima, expected) => {
         expect(toTex(maxima)).toBe(expected);
     });
 
     test.each([
         ['(x=1) nounor (x=2)'],
+        ['(x=1)nounor(x=2)'],
         ['(x>0) or (x<0)'],
         ['(a) nounor (b) nounor (c)'],
+        ['(a)nounor(b)nounor(c)'],
         // A logical "or" (∨ button) is a statement, never a solution set.
         ['(x=2) or (x=-2)'],
         ['x=2 or x=-2'],
@@ -122,13 +128,13 @@ describe('max2tex renders pi exactly once (found while testing #30)', () => {
 
 describe('#49: ∓ is the mirror image of ±', () => {
     test.each([
-        ['x=\\pm 2\\sqrt{\\pi}', '(x=2*sqrt(pi)) nounor (x=-2*sqrt(pi))'],
-        ['x=\\mp 2\\sqrt{\\pi}', '(x=-2*sqrt(pi)) nounor (x=2*sqrt(pi))'],
-        ['\\pm a', '(a) nounor (-a)'],
-        ['\\mp a', '(-a) nounor (a)'],
-        ['x=\\mp a', '(x=-a) nounor (x=a)'],
-        ['x=\\left(\\mp a\\right)', '(x=(-a)) nounor (x=(a))'],
-        ['x=a\\mp b\\pm c', '(x=a-b+c) nounor (x=a+b-c)'],
+        ['x=\\pm 2\\sqrt{\\pi}', '(x=2*sqrt(pi))nounor(x=-2*sqrt(pi))'],
+        ['x=\\mp 2\\sqrt{\\pi}', '(x=-2*sqrt(pi))nounor(x=2*sqrt(pi))'],
+        ['\\pm a', '(a)nounor(-a)'],
+        ['\\mp a', '(-a)nounor(a)'],
+        ['x=\\mp a', '(x=-a)nounor(x=a)'],
+        ['x=\\left(\\mp a\\right)', '(x=(-a))nounor(x=(a))'],
+        ['x=a\\mp b\\pm c', '(x=a-b+c)nounor(x=a+b-c)'],
     ])('%s -> %s', (latex, expected) => {
         expect(toMaxima(latex)).toBe(expected);
     });
@@ -153,5 +159,7 @@ describe('#49: ∓ is the mirror image of ±', () => {
     test('max2tex reads both orientations', () => {
         expect(toTex('(x=a) nounor (x=-a)')).toBe('x=\\pm a');
         expect(toTex('(x=-a) nounor (x=a)')).toBe('x=\\mp a');
+        expect(toTex('(x=a)nounor(x=-a)')).toBe('x=\\pm a');
+        expect(toTex('(x=-a)nounor(x=a)')).toBe('x=\\mp a');
     });
 });

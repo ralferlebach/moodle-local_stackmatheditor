@@ -37,6 +37,26 @@ require_once($CFG->libdir . '/testing/generator/lib.php');
 require_once($CFG->dirroot . '/mod/quiz/locallib.php');
 require_once($CFG->dirroot . '/question/format/xml/format.php');
 require_once($CFG->libdir . '/questionlib.php');
+require_once($CFG->dirroot . '/question/type/stack/stack/input/factory.class.php');
+
+// The hand-over (CI-03): --json=FILE writes what the tests need as one JSON object to FILE, apart
+// from every diagnosis on stdout and stderr (STACK and Moodle print there while questions are
+// imported). tests/playwright/seed-env.php validates it; nothing of this script's output is
+// sourced. --strict ends the seed with exit 1 when a quiz that this STACK can offer could not be
+// built - a quiz needing an input type this STACK does not have is not applicable instead (the
+// legacy STACK 4.12 has no free-text input), named in SME_SEED_NA_TYPES, and its id stays 0.
+$seedjson = null;
+$seedstrict = false;
+foreach (array_slice($argv ?? [], 1) as $seedarg) {
+    if (strpos($seedarg, '--json=') === 0) {
+        $seedjson = substr($seedarg, strlen('--json='));
+    } else if ($seedarg === '--strict') {
+        $seedstrict = true;
+    }
+}
+$seedavailabletypes = array_keys(stack_input_factory::get_available_types());
+$seedna = [];
+$seedfailed = [];
 
 $pluginmanager = core_plugin_manager::instance();
 foreach (['local_stackmatheditor', 'qtype_stack'] as $component) {
@@ -70,7 +90,7 @@ if (!$casok) {
     exit(1);
 }
 
-$students = (int) (getenv('SME_STUDENTS') ?: 20);
+$students = (int) (getenv('SME_STUDENTS') ?: 30);
 $password = 'Test!2345';
 $gen = new testing_data_generator();
 
@@ -87,7 +107,7 @@ function local_stackmatheditor_seed_import(string $file, stdClass $category, std
     global $DB;
     $xml = file_get_contents(__DIR__ . '/../fixtures/' . $file);
     $xml = preg_replace('~<name>\s*<text>[^<]*</text>~', '<name><text>' . $name . '</text>', $xml, 1);
-    $tmp = make_request_directory() . '/' . $file;
+    $tmp = make_request_directory() . '/' . basename($file);
     file_put_contents($tmp, $xml);
     $format = new qformat_xml();
     $format->setCategory($category);
@@ -127,9 +147,25 @@ function local_stackmatheditor_seed_optional_quiz(
     string $name,
     array $fixtures
 ): int {
+    global $seedavailabletypes, $seedna, $seedfailed;
+    // A fixture with an input type this STACK does not offer: not applicable here, not a failure.
+    $missing = [];
+    foreach ($fixtures as $fixture) {
+        $xml = (string) file_get_contents(__DIR__ . '/../fixtures/' . $fixture);
+        preg_match_all('~<input>.*?<type>\s*([a-z]+)\s*</type>~s', $xml, $types);
+        $missing = array_merge($missing, array_diff($types[1], $seedavailabletypes));
+    }
+    if ($missing) {
+        $missing = array_values(array_unique($missing));
+        $seedna = array_values(array_unique(array_merge($seedna, $missing)));
+        fwrite(STDERR, "N/A: '{$name}' needs the input type(s) " . implode(', ', $missing)
+            . " that this STACK does not offer.\n");
+        return 0;
+    }
     try {
         return local_stackmatheditor_seed_quiz($gen, $course, $category, $name, $fixtures);
     } catch (Throwable $e) {
+        $seedfailed[] = $name;
         fwrite(STDERR, "WARNING: could not seed '{$name}' from " . implode(', ', $fixtures)
             . ': ' . $e->getMessage() . "\n");
         return 0;
@@ -194,6 +230,38 @@ $users = ['sme_teacher' => 'editingteacher'];
 for ($i = 1; $i <= $students; $i++) {
     $users[sprintf('sme_student%02d', $i)] = 'student';
 }
+// Issue #108: one student with Moodle's text editor, one who chose plain text as their editor.
+$users['sme_tiny_student'] = 'student';
+$users['sme_tiny_plain'] = 'student';
+// Issue #126: own accounts, so that the index cases start from their own attempts.
+$users['sme_subscripts_student'] = 'student';
+$users['sme_subscripts_toolbar'] = 'student';
+$users['sme_lgs_student'] = 'student';
+// Issues #135/#136: the author's input modes (systems, chain), editor on and switched off.
+$users['sme_modes_student'] = 'student';
+$users['sme_modes_off'] = 'student';
+// Issue #137: the normal paths without a mode, in their own quiz.
+$users['sme_integrity_student'] = 'student';
+// Issues #128/#129/#130: vectors and matrices built and changed with the toolbar, copied lines.
+$users['sme_struct_student'] = 'student';
+$users['sme_struct_touch'] = 'student';
+$users['sme_struct_off'] = 'student';
+$users['sme_copy_student'] = 'student';
+$users['sme_equiv_touch'] = 'student';
+// Issues #107/#108: STACK's extractors, Try again, Redo and the input-method simulation.
+$users['sme_extract_text'] = 'student';
+$users['sme_extract_tiny'] = 'student';
+$users['sme_extract_off'] = 'student';
+// Issue #103 AK12/AK13: JSXGraph under a CSP that refuses frames, and with keyboard and touch.
+$users['sme_jsx_csp'] = 'student';
+$users['sme_jsx_keys'] = 'student';
+// Issue #103 AK13 with NVDA (a11y-nvda.spec.js): the board and the editor with a screen reader.
+$users['sme_jsx_nvda'] = 'student';
+// Issue #106: the XKB run (real German layout) with an account no other spec uses, so its attempt
+// starts from nothing but the seed (unicode.spec.js had shared sme_student25 with it).
+$users['sme_xkb_student'] = 'student';
+// Issue #96: the frozen Behat scenarios (their "student1").
+$users['sme_frozen_student'] = 'student';
 foreach ($users as $username => $role) {
     $user = $DB->get_record('user', ['username' => $username]);
     if (!$user) {
@@ -201,6 +269,12 @@ foreach ($users as $username => $role) {
             'firstname' => $username, 'lastname' => 'SME']);
     }
     $gen->enrol_user($user->id, $course->id, $role);
+    // Their own editor preference (Preferences > Editor preferences); only the second one has one.
+    if ($username === 'sme_tiny_plain') {
+        set_user_preference('htmleditor', 'textarea', $user->id);
+    } else if ($username === 'sme_tiny_student') {
+        unset_user_preference('htmleditor', $user->id);
+    }
 }
 
 $settingscm = local_stackmatheditor_seed_quiz(
@@ -210,6 +284,16 @@ $settingscm = local_stackmatheditor_seed_quiz(
     'SME Settings Quiz',
     ['stack_algebraic.xml', 'stack_algebraic.xml']
 );
+// Option --reset removes every quiz- and question-level configuration of the settings quiz, so each
+// browser test starts from the admin settings alone. It needs nothing but the settings quiz, so it
+// ends here: settings.spec.js and editor-rendering.spec.js call it before each case, and running the
+// rest of the seed - the other quizzes and the CAS warm-up of all their questions - every time cost
+// about 37 s per call on a warm Moodle 5.3 and more on a CI runner (#105).
+if (in_array('--reset', $argv ?? [], true)) {
+    $DB->delete_records('local_stackmatheditor', ['cmid' => $settingscm]);
+    echo "reset cmid {$settingscm}\n";
+    exit(0);
+}
 $loadcm = local_stackmatheditor_seed_quiz(
     $gen,
     $course,
@@ -242,6 +326,301 @@ $unitscm = local_stackmatheditor_seed_optional_quiz(
     ['stack_units.xml', 'stack_algebraic.xml']
 );
 
+// An equivalence-reasoning input (#23): Enter copies the current step, a system is copied as a
+// whole. Its own quiz, for the same reason as the units quiz.
+$equivcm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Equiv Quiz',
+    ['stack_equiv.xml']
+);
+
+// Issue #107: a STACK free-text input with an [[ascii]] block whose lastexpr extractor fills a hidden
+// algebraic input; the PRT grades that input. Formula regions are written into the free text.
+$freetextcm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Freetext Quiz',
+    ['stack_freetext.xml']
+);
+// The #107 suite tests the plain textarea with formula regions, so its quiz asks for that editor
+// (written on every run: a test could have changed it).
+if ($freetextcm) {
+    \local_stackmatheditor\config_manager::save_quiz_default($freetextcm, ['_freetextEditor' => 'text']);
+}
+
+// Issue #108: the same free-text question in Moodle's text editor (the quiz says nothing, so the site
+// default "formatted" applies), next to an algebraic input with the ordinary SME field - the widget
+// mix of one page.
+$freetexttinycm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Freetext Tiny Quiz',
+    ['stack_freetext.xml', 'stack_algebraic.xml']
+);
+if ($freetexttinycm) {
+    $DB->delete_records('local_stackmatheditor', ['cmid' => $freetexttinycm]);
+}
+
+// Issues #107/#108: two free-text answers and an algebraic input on one page - several slots of the
+// same kind, both editor modes, lifecycle (lock, removal, external change) per slot.
+$freetextmulticm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Freetext Multi Quiz',
+    ['stack_freetext.xml', 'stack_freetext.xml', 'stack_algebraic.xml']
+);
+if ($freetextmulticm) {
+    $DB->delete_records('local_stackmatheditor', ['cmid' => $freetextmulticm]);
+}
+
+// Issues #107/#108: four of STACK's extractors (lastexpr, lastregexremainder, lastregexmatch,
+// laststringremainderwhitespace) fill hidden algebraic inputs from a Markdown answer with formula
+// regions; four PRTs grade them. Two such questions on one page (several slots), interactive
+// behaviour with three tries (Try again) and "Redo question" (a new question in the same slot).
+// One quiz for each editor mode: plain textarea with the bar, Moodle's text editor.
+foreach (['SME Freetext Extract Quiz' => 'text', 'SME Freetext Extract Tiny Quiz' => null] as $extractname => $mode) {
+    $extractcm = local_stackmatheditor_seed_optional_quiz(
+        $gen,
+        $course,
+        $category,
+        $extractname,
+        ['stack_freetext_extract.xml', 'stack_freetext_extract.xml']
+    );
+    if ($extractcm) {
+        $extractquiz = $DB->get_record('course_modules', ['id' => $extractcm], 'instance', MUST_EXIST)->instance;
+        $DB->update_record('quiz', (object) ['id' => $extractquiz, 'preferredbehaviour' => 'interactive',
+            'canredoquestions' => 1]);
+        $DB->delete_records('local_stackmatheditor', ['cmid' => $extractcm]);
+        if ($mode) {
+            \local_stackmatheditor\config_manager::save_quiz_default($extractcm, ['_freetextEditor' => $mode]);
+        }
+    }
+    if ($mode) {
+        $freetextextractcm = $extractcm;
+    } else {
+        $freetextextracttinycm = $extractcm;
+    }
+}
+
+// Issues #100 / #101: what the student sees is what is submitted. Two algebraic inputs (several
+// inputs stay independent), a STACK equiv input with a prescribed first line (firstline,
+// mustverify) for the four-line chain 1+2*3^3, 1+2*27, 1+54, 55, and a textarea input.
+$visiblecm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Visible Value Quiz',
+    ['stack_algebraic.xml', 'stack_algebraic.xml', 'stack_equiv_chain.xml', 'stack_textarea.xml']
+);
+
+// Issue #113: the matrix and vector choosers up to the largest size. Two algebraic questions with
+// the matrix group on; the first question allows 15, the second 20 (the quiz default says 11, so
+// both question values are the ones inherited over it). Written on every run, so a test that
+// changed them starts from the same place.
+$dimensioncm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Dimension Quiz',
+    ['stack_algebraic.xml', 'stack_algebraic.xml']
+);
+if ($dimensioncm) {
+    $dimensionentries = $DB->get_fieldset_sql(
+        "SELECT qr.questionbankentryid
+           FROM {quiz_slots} qs
+           JOIN {question_references} qr ON qr.itemid = qs.id
+                AND qr.component = 'mod_quiz' AND qr.questionarea = 'slot'
+          WHERE qs.quizid = :quizid
+       ORDER BY qs.slot",
+        ['quizid' => get_coursemodule_from_id('quiz', $dimensioncm)->instance]
+    );
+    \local_stackmatheditor\config_manager::save_quiz_default($dimensioncm, [
+        'matrix_operators' => 1,
+        '_maxStructuredDimension' => 11,
+    ]);
+    // The question of the first slot, for the preview cases of #111.
+    $dimensionq1 = (int) $DB->get_field_sql(
+        "SELECT qv.questionid
+           FROM {question_versions} qv
+          WHERE qv.questionbankentryid = :qbeid
+       ORDER BY qv.version DESC",
+        ['qbeid' => (int) $dimensionentries[0]],
+        IGNORE_MULTIPLE
+    );
+    foreach ([15, 20] as $i => $size) {
+        \local_stackmatheditor\config_manager::save_config($dimensioncm, (int) $dimensionentries[$i], [
+            'matrix_operators' => 1,
+            '_maxStructuredDimension' => $size,
+        ]);
+    }
+}
+
+// Issue #126: one question with three inputs - consolidatesubscripts on (algebraic, textarea) and
+// off (algebraic). Two quizzes: the toolbar group "variable decorations" off (its default) and on.
+// The group decides about the index button only; the semantics come from STACK's option.
+$subscriptscm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Subscripts Quiz',
+    ['stack_subscripts.xml']
+);
+// Issue #127: LGS-01 a) (textarea answers are STACK lists; tests/fixtures/stack_lgs_127.xml) in slot 1, an
+// equation system per step of an equivalence chain in slot 2. Issue #131: an algebraic input with
+// insertstars 1 whose answer is a ± pair with an implied product, in slot 3.
+$lgscm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME LGS Quiz',
+    ['stack_lgs_127.xml', 'stack_equiv_lgs_127.xml', 'stack_algebraic_joins_131.xml']
+);
+// Issues #135/#136: the author's input modes. Slot 1: two textarea inputs whose syntax hint holds
+// states of an equation system (tests/fixtures/stack_systems_135.xml), mode "systems"; slot 2: two
+// algebraic inputs whose syntax hint is the start of a calculation, required and allowempty
+// (tests/fixtures/stack_chain_136.xml), mode "chain". Written on every run.
+$modescm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Input Modes Quiz',
+    ['stack_systems_135.xml', 'stack_chain_136.xml']
+);
+if ($modescm) {
+    $modesentries = $DB->get_fieldset_sql(
+        "SELECT qr.questionbankentryid
+           FROM {quiz_slots} qs
+           JOIN {question_references} qr ON qr.itemid = qs.id
+                AND qr.component = 'mod_quiz' AND qr.questionarea = 'slot'
+          WHERE qs.quizid = :quizid
+       ORDER BY qs.slot",
+        ['quizid' => get_coursemodule_from_id('quiz', $modescm)->instance]
+    );
+    \local_stackmatheditor\config_manager::save_config($modescm, (int) $modesentries[0], [
+        '_inputModes' => ['ans1' => 'systems', 'ans2' => 'systems'],
+    ]);
+    \local_stackmatheditor\config_manager::save_config($modescm, (int) $modesentries[1], [
+        '_inputModes' => ['ans1' => 'chain', 'ans2' => 'chain'],
+    ]);
+}
+// Issue #137: the same kinds of input without any input mode - the editor's normal paths. Slot 1: two
+// algebraic inputs, required and allowempty (tests/fixtures/stack_chain_136.xml, no mode here); slot 2:
+// a plain textarea (tests/fixtures/stack_textarea_137.xml); slot 3: an equivalence chain whose steps
+// are equation systems (tests/fixtures/stack_equiv_lgs_127.xml).
+$integritycm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Integrity Quiz',
+    ['stack_chain_136.xml', 'stack_textarea_137.xml', 'stack_equiv_lgs_127.xml']
+);
+// Issues #128/#129/#130: a column vector, a row vector, a sum of two vectors, a matrix, a vector as a
+// list and two matrices in a textarea (tests/fixtures/structures_128_130/), each graded
+// against its teacher answer. The matrix group is on for the quiz.
+$structurescm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Structures Quiz',
+    array_map(
+        fn($n) => 'structures_128_130/' . $n . '.xml',
+        ['1_column_vector', '2_row_vector', '3_two_vectors', '4_matrix_resize', '5_vector_list', '6_matrix_lines']
+    )
+);
+if ($structurescm) {
+    \local_stackmatheditor\config_manager::save_quiz_default($structurescm, [
+        'matrix_operators' => 1,
+        '_maxStructuredDimension' => 6,
+    ]);
+}
+$subscriptstoolbarcm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Subscripts Toolbar Quiz',
+    ['stack_subscripts.xml']
+);
+// The index button: on for the toolbar quiz, explicitly off for the other one. Several suites switch
+// every group on site-wide (a11y, toolbar layout); the subscripts quiz must not depend on that.
+if ($subscriptscm) {
+    \local_stackmatheditor\config_manager::save_quiz_default($subscriptscm, ['variable_decorations' => 0]);
+}
+if ($subscriptstoolbarcm) {
+    \local_stackmatheditor\config_manager::save_quiz_default($subscriptstoolbarcm, ['variable_decorations' => 1]);
+}
+
+// Issues #102 - #104: STACK's own widgets next to the editor. The fixtures in tests/fixtures/interop
+// are STACK's documented sample questions (GPL, from qtype_stack's samplequestions) plus a question
+// with one input of every STACK type. Each quiz puts an algebraic editor field on the same page.
+$interoptypescm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Interop Types Quiz',
+    ['interop/stack_mixed_types.xml']
+);
+$interopjsxcm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Interop JSXGraph Quiz',
+    ['interop/stack_jsxgraph_bindings.xml']
+);
+$interopggbcm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Interop GeoGebra Quiz',
+    ['interop/stack_geogebra_watch.xml', 'interop/stack_geogebra_input.xml', 'stack_algebraic.xml']
+);
+// Issue #103 AK05: STACK's bind_list_of with a mixed list (point, slider, point) next to an editor.
+// AK06 (slot 3): starts_moved, define_group and an untouched point.
+$interopjsxlistcm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Interop JSXGraph List Quiz',
+    ['interop/stack_jsxgraph_mixed_list.xml', 'stack_algebraic.xml', 'interop/stack_jsxgraph_starts_moved.xml']
+);
+// Issue #102 AK04/AK06: an angle in radians from a local applet (no geogebra.org material), and a second
+// board on the same page, next to an algebraic input with the editor.
+$interopggbanglecm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Interop GeoGebra Angle Quiz',
+    ['interop/stack_geogebra_angle.xml', 'interop/stack_geogebra_angle.xml', 'stack_algebraic.xml']
+);
+$interopgoodiescm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Interop Goodies Quiz',
+    [
+        'interop/stack_parsons_proof.xml',
+        'interop/stack_parsons_grid.xml',
+        'interop/stack_reveal.xml',
+        'interop/stack_adapt.xml',
+        'interop/stack_stackjs.xml',
+        'stack_algebraic.xml',
+        'interop/stack_freetext_ascii.xml',
+        'interop/stack_adapt_delay.xml',
+    ]
+);
+// The interop suites test STACK's free-text input as STACK renders it, next to the other widgets
+// (#104); the free-text answer in Moodle's text editor has its own suite (#108, freetext_tiny).
+// So both interop quizzes ask for the plain textarea (written on every run).
+foreach ([$interoptypescm, $interopgoodiescm] as $smeinteropcm) {
+    if ($smeinteropcm) {
+        \local_stackmatheditor\config_manager::save_quiz_default($smeinteropcm, ['_freetextEditor' => 'text']);
+    }
+}
+
 // Warm STACK's CAS result cache: instantiate every question once now. Otherwise the first
 // attempts of all simulated students start at the same moment, each instantiating ten STACK
 // questions with a fresh Maxima process, and the herd runs into the CAS timeout on a small CI
@@ -268,6 +647,26 @@ fwrite(STDERR, sprintf(
     count(array_unique($questionids)),
     microtime(true) - $started
 ));
+
+// Issue #96: the removed Behat features' own browser scenarios, executed from the frozen feature
+// files (behat_frozen_96.spec.js). Their "Math Quiz" had one algebraic question; so has this one.
+$frozencm = local_stackmatheditor_seed_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Frozen Behat Quiz',
+    ['stack_algebraic.xml']
+);
+$frozenqbe = (int) $DB->get_field_sql(
+    "SELECT qr.questionbankentryid
+       FROM {quiz_slots} qs
+       JOIN {question_references} qr ON qr.itemid = qs.id
+            AND qr.component = 'mod_quiz' AND qr.questionarea = 'slot'
+      WHERE qs.quizid = :quizid AND qs.slot = 1",
+    ['quizid' => get_coursemodule_from_id('quiz', $frozencm, 0, false, MUST_EXIST)->instance]
+);
+// Each run starts from the site setting alone (a question disabled by an earlier run is not).
+$DB->delete_records('local_stackmatheditor', ['cmid' => $frozencm]);
 
 // Question bank entry ids of the settings quiz, in slot order (question-level configuration).
 $qbeids = $DB->get_fieldset_sql(
@@ -303,6 +702,12 @@ if (class_exists('\\theme_boost\\colour_mode')) {
     set_config('enablecolourmodes', 1, 'theme_boost');
 }
 
+// Issue #108: the free-text editor's site default, as shipped (a test may have changed it).
+set_config('freetexteditor', \local_stackmatheditor\definitions::FREETEXT_EDITOR_FORMATTED, 'local_stackmatheditor');
+// The pi notation as shipped: a run that was stopped in the middle of conversion-browser.spec.js
+// cannot hand it back, and every later suite would see %pi.
+set_config('usepercentpi', 0, 'local_stackmatheditor');
+
 // Option --all-groups switches every toolbar group on site-wide. A fresh site offers the default
 // selection only, and a run that has to hear the matrix chooser (NVDA, #69) needs it on the page.
 if (in_array('--all-groups', $argv ?? [], true)) {
@@ -316,14 +721,7 @@ if (in_array('--all-groups', $argv ?? [], true)) {
     set_config('allowstudenttoggle', 1, 'local_stackmatheditor');
 }
 
-// Option --reset removes every quiz- and question-level configuration of the settings quiz, so each
-// browser test starts from the admin settings alone.
-if (in_array('--reset', $argv ?? [], true)) {
-    $DB->delete_records('local_stackmatheditor', ['cmid' => $settingscm]);
-    echo "reset cmid {$settingscm}\n";
-    exit(0);
-}
-
+require_once($CFG->libdir . '/editorlib.php');
 $exports = [
     'SME_BASE_URL' => $CFG->wwwroot,
     'SME_SETTINGS_QBE1' => $qbeids[0] ?? 0,
@@ -333,9 +731,45 @@ $exports = [
     'SME_LOAD_CMID' => $loadcm,
     'SME_JSXGRAPH_CMID' => $jsxgraphcm,
     'SME_UNITS_CMID' => $unitscm,
+    'SME_EQUIV_CMID' => $equivcm,
+    'SME_FREETEXT_CMID' => $freetextcm,
+    'SME_FREETEXT_TINY_CMID' => $freetexttinycm,
+    'SME_FREETEXT_MULTI_CMID' => $freetextmulticm,
+    'SME_FREETEXT_EXTRACT_CMID' => $freetextextractcm,
+    'SME_FREETEXT_EXTRACT_TINY_CMID' => $freetextextracttinycm,
+    // Moodle's TinyMCE enabled on the site (#108): the formatted editor needs it, nothing else -
+    // the TinyMCE component is part of this plugin.
+    'SME_TINY_ENABLED' => array_key_exists('tiny', editors_get_enabled()) ? 1 : 0,
+    'SME_VISIBLE_CMID' => $visiblecm,
+    'SME_DIMENSION_CMID' => $dimensioncm,
+    'SME_DIMENSION_Q1_ID' => $dimensionq1 ?? 0,
+    'SME_INTEROP_TYPES_CMID' => $interoptypescm,
+    'SME_INTEROP_JSX_CMID' => $interopjsxcm,
+    'SME_INTEROP_GGB_CMID' => $interopggbcm,
+    'SME_INTEROP_GGB_ANGLE_CMID' => $interopggbanglecm,
+    'SME_INTEROP_JSX_LIST_CMID' => $interopjsxlistcm,
+    'SME_INTEROP_GOODIES_CMID' => $interopgoodiescm,
+    'SME_SUBSCRIPTS_CMID' => $subscriptscm,
+    'SME_LGS_CMID' => $lgscm,
+    'SME_MODES_CMID' => $modescm,
+    'SME_INTEGRITY_CMID' => $integritycm,
+    'SME_STRUCT_CMID' => $structurescm,
+    'SME_FROZEN_CMID' => $frozencm,
+    'SME_FROZEN_QBE' => $frozenqbe,
+    'SME_SUBSCRIPTS_TOOLBAR_CMID' => $subscriptstoolbarcm,
     'SME_USER_PASS' => $password,
     'SME_STUDENTS' => $students,
 ];
+$exports['SME_SEED_NA_TYPES'] = implode(',', $seedna);
 foreach ($exports as $key => $value) {
     echo "export {$key}='{$value}'\n";
+}
+if ($seedjson !== null) {
+    // Written last and whole: a seed that ended early leaves no hand-over for the next step.
+    file_put_contents($seedjson . '.tmp', json_encode($exports, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+    rename($seedjson . '.tmp', $seedjson);
+}
+if ($seedstrict && $seedfailed) {
+    fwrite(STDERR, 'Seed failed (--strict): ' . implode('; ', $seedfailed) . "\n");
+    exit(1);
 }

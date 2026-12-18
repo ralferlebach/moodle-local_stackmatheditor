@@ -1,0 +1,161 @@
+# Moodle SQL rules for local_stackmatheditor (#122 AK02). Semgrep CE analyses one function at a
+# time: these rules catch what reaches a Moodle SQL API within a function, they do not claim
+# interprocedural completeness (Psalm's taint analysis, #121, follows calls).
+#
+# Safe and NOT reported: Moodle table names in braces ({quiz}, {" . self::TABLE . "}), string
+# literals and class constants, the SQL fragment of get_in_or_equal() and of $DB->sql_*(), values
+# bound through named (:name) or positional (?) placeholders - the parameter array is never a sink.
+rules:
+  - id: sme-moodle-sql-taint
+    mode: taint
+    message: >-
+      Request, web-service or stored data reaches the SQL text of $DB->$METHOD(). Bind it with a
+      placeholder (:name or ?) and pass it in the parameter array, or use get_in_or_equal().
+    severity: ERROR
+    languages: [php]
+    metadata:
+      category: security
+      cwe: ['CWE-89: Improper Neutralization of Special Elements used in an SQL Command']
+      owasp: ['A03:2021 - Injection']
+      references: ['https://moodledev.io/docs/apis/core/dml']
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: optional_param($NAME, $DEFAULT, $TYPE)
+              - pattern: required_param($NAME, $TYPE)
+              - pattern: optional_param_array($NAME, $DEFAULT, $TYPE)
+              - pattern: required_param_array($NAME, $TYPE)
+          # Numeric types are cast by Moodle and cannot carry SQL. PARAM_RAW, PARAM_TEXT,
+          # PARAM_ALPHANUMEXT and the rest stay sources.
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(?!PARAM_(INT|BOOL|FLOAT)$)
+      - pattern: $_GET
+      - pattern: $_POST
+      - pattern: $_REQUEST
+      - pattern: $_COOKIE
+      # The result of these calls is the source, not their arguments (exact).
+      - exact: true
+        pattern-either:
+          - pattern: self::validate_parameters(...)
+          - pattern: static::validate_parameters(...)
+          - pattern: external_api::validate_parameters(...)
+          - pattern: \core_external\external_api::validate_parameters(...)
+      # Stored data is user content too (second-order injection).
+      - exact: true
+        patterns:
+          - pattern: $DB->$GET(...)
+          - metavariable-regex:
+              metavariable: $GET
+              regex: ^(get_record|get_records|get_field|get_fieldset|get_records_menu|get_record_sql|get_records_sql|get_field_sql|get_fieldset_sql|get_records_select|get_record_select|get_field_select)$
+    pattern-sanitizers:
+      - pattern: (int) $X
+      - pattern: (float) $X
+      - pattern: (bool) $X
+      - pattern: intval(...)
+      - pattern: floatval(...)
+      - pattern: clean_param($X, PARAM_INT)
+      - pattern: count(...)
+      - pattern: $DB->get_in_or_equal(...)
+      - pattern: $DB->sql_like(...)
+      - pattern: $DB->sql_equal(...)
+      - pattern: $DB->sql_compare_text(...)
+      - pattern: $DB->sql_order_by_text(...)
+      - pattern: $DB->sql_concat(...)
+      - pattern: $DB->sql_cast_char2int(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $DB->$METHOD($SQL, ...)
+          - metavariable-regex:
+              metavariable: $METHOD
+              regex: ^(get_records_sql|get_record_sql|get_recordset_sql|get_field_sql|get_fieldset_sql|get_records_sql_menu|count_records_sql|record_exists_sql|execute)$
+          - focus-metavariable: $SQL
+      - patterns:
+          - pattern: $DB->$METHOD($TABLE, $SELECT, ...)
+          - metavariable-regex:
+              metavariable: $METHOD
+              regex: ^(get_records_select|get_record_select|get_recordset_select|count_records_select|record_exists_select|delete_records_select|get_records_select_menu|get_fieldset_select_unused)$
+          - focus-metavariable: $SELECT
+      - patterns:
+          - pattern-either:
+              - pattern: $DB->get_field_select($TABLE, $RETURN, $SELECT, ...)
+              - pattern: $DB->get_fieldset_select($TABLE, $RETURN, $SELECT, ...)
+          - focus-metavariable: $SELECT
+      - patterns:
+          - pattern: $DB->set_field_select($TABLE, $FIELD, $VALUE, $SELECT, ...)
+          - focus-metavariable: $SELECT
+
+  - id: sme-moodle-sql-unbound-value
+    message: >-
+      A variable is built into the SQL text of $DB->$METHOD() instead of being bound. Only table
+      names, constants, get_in_or_equal() and $DB->sql_*() fragments belong in the SQL text;
+      values go into the parameter array.
+    severity: ERROR
+    languages: [php]
+    metadata:
+      category: security
+      cwe: ['CWE-89: Improper Neutralization of Special Elements used in an SQL Command']
+      references: ['https://moodledev.io/docs/apis/core/dml']
+    patterns:
+      - pattern-either:
+          - pattern: $DB->$METHOD("...$V...", ...)
+          - pattern: $DB->$METHOD("...{$V}...", ...)
+          - pattern: $DB->$METHOD(<... $A . $V ...>, ...)
+          # Built in a variable first: reported at the call.
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $SQL = "...$V...";
+                      ...
+                  - pattern-inside: |
+                      $SQL = <... $A . $V ...>;
+                      ...
+                  - pattern-inside: |
+                      $SQL .= <... $V ...>;
+                      ...
+              - pattern: $DB->$METHOD($SQL, ...)
+      - metavariable-regex:
+          metavariable: $METHOD
+          regex: ^(get_records_sql|get_record_sql|get_recordset_sql|get_field_sql|get_fieldset_sql|get_records_sql_menu|count_records_sql|record_exists_sql|execute)$
+      # A variable, an array element or a property - not a literal, a constant or a call.
+      - metavariable-regex:
+          metavariable: $V
+          regex: ^\$\w+((\[[^\]]*\])|(->\w+))*$
+      # A Moodle table name: the variable stands between "{" and "}" ({" . $table . "}).
+      - pattern-not: $DB->$METHOD(<... "=~/\{\s*$/" . $V . "=~/^\s*\}/" ...>, ...)
+      - pattern-not-inside: |
+          $SQL = <... "=~/\{\s*$/" . $V . "=~/^\s*\}/" ...>;
+          ...
+      # A variable that holds a literal or a class constant is a constant.
+      - pattern-not-inside: |
+          $V = "...";
+          ...
+      - pattern-not-inside: |
+          $V = $C::$K;
+          ...
+      # Fragments Moodle builds for exactly this purpose.
+      - pattern-not-inside: |
+          [$V, ...] = $DB->get_in_or_equal(...);
+          ...
+      - pattern-not-inside: |
+          list($V, $P) = $DB->get_in_or_equal(...);
+          ...
+      - pattern-not-inside: |
+          $V = $DB->sql_like(...);
+          ...
+      - pattern-not-inside: |
+          $V = $DB->sql_equal(...);
+          ...
+      - pattern-not-inside: |
+          $V = $DB->sql_compare_text(...);
+          ...
+      - pattern-not-inside: |
+          $V = $DB->sql_concat(...);
+          ...
+      - pattern-not-inside: |
+          $V = $DB->sql_order_by_text(...);
+          ...
+      - pattern-not-inside: |
+          $V = $DB->sql_cast_char2int(...);
+          ...

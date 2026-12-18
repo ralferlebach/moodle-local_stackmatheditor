@@ -37,7 +37,19 @@ define(['local_stackmatheditor/structured_input'], function(Model) {
      *
      * @type {?Object}
      */
+    /**
+     * The smallest vector the choosers make: one component is a number, not a vector; the
+     * dimension buttons start at 2 and the pad does too (#113, #128 AK04).
+     */
+    var MIN_VECTOR = 2;
+
     var openPopup = null;
+
+    /**
+     * The click swallower of the last gesture (swallowFollowingClick()). Kept on the document, not
+     * in this module: whatever copy of the module opens the next popup ends it.
+     */
+    var SWALLOW_KEY = 'smeFollowingClick';
 
     /**
      * Strings the popup shows, replaced by the caller with the language pack values
@@ -94,6 +106,48 @@ define(['local_stackmatheditor/structured_input'], function(Model) {
                 popup.owner.focus();
             }
         }
+    }
+
+    /**
+     * Keep the click that follows a pointer release from reaching what lies under the popup.
+     *
+     * A tap or a drag confirms on release and the popup closes at once; the browser then sends
+     * the release's click to the element now at that point - a toolbar button, the editor. That
+     * click is the same gesture, not a second action (#128 AK04): it is swallowed, once, if it
+     * comes within a moment and outside the popup.
+     *
+     * @param {HTMLElement} element The popup that is closing.
+     */
+    function swallowFollowingClick(element) {
+        var until = Date.now() + 500;
+        clearFollowingClick();
+        var pending = {};
+        pending.handler = function(e) {
+            clearFollowingClick();
+            if (e.type === 'click' && Date.now() <= until && !element.contains(e.target)) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+        };
+        // Any new press is a new action: its click is not swallowed.
+        document.addEventListener('click', pending.handler, true);
+        document.addEventListener('pointerdown', pending.handler, true);
+        pending.timer = setTimeout(clearFollowingClick, 500);
+        document[SWALLOW_KEY] = pending;
+    }
+
+    /**
+     * Stop swallowing (a new popup, a new press, or the moment is over).
+     */
+    function clearFollowingClick() {
+        var pending = document[SWALLOW_KEY];
+        if (!pending) {
+            return;
+        }
+        document.removeEventListener('click', pending.handler, true);
+        document.removeEventListener('pointerdown', pending.handler, true);
+        clearTimeout(pending.timer);
+        document[SWALLOW_KEY] = null;
     }
 
     /**
@@ -160,6 +214,7 @@ define(['local_stackmatheditor/structured_input'], function(Model) {
      * @returns {HTMLElement} The popup element.
      */
     function openMatrixGrid(owner, onChoose, current, max) {
+        clearFollowingClick();
         var size = Model.clampDimension(max);
         var element = document.createElement('div');
         var grid = document.createElement('div');
@@ -179,6 +234,8 @@ define(['local_stackmatheditor/structured_input'], function(Model) {
         element.setAttribute('aria-label', strings.matrixTitle);
 
         grid.className = 'sme-matrix-grid';
+        // The cells shrink with the grid so that the largest grid still fits a phone (#113).
+        grid.style.setProperty('--sme-grid-size', String(size));
         grid.setAttribute('role', 'grid');
         grid.setAttribute('aria-label', strings.matrixTitle);
 
@@ -204,11 +261,22 @@ define(['local_stackmatheditor/structured_input'], function(Model) {
             label.textContent = format(strings.size, rows, columns);
         }
 
+        var lastPointer = null;
+
         /**
          * Highlight on hover, unless a drag is in charge of the selection.
+         *
+         * Only a pointer that really moves: the grid opens under the pointer that clicked the
+         * button, and the browser reports the cell now under it - that report must not undo the
+         * starting size of an existing structure or a choice made with the keyboard (#129).
+         *
+         * @param {MouseEvent} e Mouse event.
          */
-        function hoverHandler() {
-            if (!dragging) {
+        function hoverHandler(e) {
+            var at = e.clientX + ',' + e.clientY;
+            var moved = lastPointer !== null && lastPointer !== at;
+            lastPointer = at;
+            if (!dragging && moved) {
                 highlight(Number(this.dataset.row), Number(this.dataset.column));
             }
         }
@@ -235,7 +303,7 @@ define(['local_stackmatheditor/structured_input'], function(Model) {
                 cell.dataset.column = c;
                 cell.tabIndex = -1;
                 cell.setAttribute('aria-label', format(strings.size, r, c));
-                cell.addEventListener('mouseenter', hoverHandler);
+                cell.addEventListener('mousemove', hoverHandler);
                 cell.addEventListener('focus', function() {
                     highlight(Number(this.dataset.row), Number(this.dataset.column));
                 });
@@ -349,6 +417,7 @@ define(['local_stackmatheditor/structured_input'], function(Model) {
             if (cellat) {
                 highlight(Number(cellat.dataset.row), Number(cellat.dataset.column));
             }
+            swallowFollowingClick(element);
             confirm();
         });
 
@@ -391,6 +460,7 @@ define(['local_stackmatheditor/structured_input'], function(Model) {
      * @returns {HTMLElement} The popup element.
      */
     function openVectorChooser(owner, onChoose, current, max) {
+        clearFollowingClick();
         var element = document.createElement('div');
         var dimensionRow = document.createElement('div');
         var orientationRow = document.createElement('div');
@@ -443,10 +513,17 @@ define(['local_stackmatheditor/structured_input'], function(Model) {
             );
         }
 
+        var confirmed = false;
+
         /**
-         * Confirm the current choice.
+         * Confirm the current choice - once: a click that follows the pointer up, or Enter on a
+         * button that has just been clicked, is no second choice (#128 AK04).
          */
         function confirm() {
+            if (confirmed) {
+                return;
+            }
+            confirmed = true;
             var model = Model.createVector(state.dimension, state.orientation);
             close(false);
             onChoose(model);
@@ -458,10 +535,14 @@ define(['local_stackmatheditor/structured_input'], function(Model) {
             dimensionButton.className = 'sme-vector-dimension';
             dimensionButton.dataset.dimension = d;
             dimensionButton.textContent = String(d);
+            // A dimension is the choice itself: one click or tap confirms it, also on the
+            // dimension that is already selected - the orientation is chosen before (#128 AK02).
             dimensionButton.addEventListener('click', function(e) {
                 e.preventDefault();
                 state.dimension = Number(this.dataset.dimension);
                 refresh();
+                paint();
+                confirm();
             });
             dimensionButtons.push(dimensionButton);
             dimensionRow.appendChild(dimensionButton);
@@ -476,20 +557,32 @@ define(['local_stackmatheditor/structured_input'], function(Model) {
             button.className = 'sme-vector-orientation';
             button.dataset.orientation = option.orientation;
             button.textContent = option.text;
+            // The orientation changes the preview only - pad, highlight, label and buttons at
+            // once - and inserts nothing (#128 AK03).
             button.addEventListener('click', function(e) {
                 e.preventDefault();
                 state.orientation = this.dataset.orientation;
                 refresh();
+                paint();
             });
             orientationButtons.push(button);
             orientationRow.appendChild(button);
         });
 
         element.addEventListener('keydown', function(e) {
-            if (e.key === 'Enter') {
-                e.preventDefault();
-                confirm();
+            if (e.key !== 'Enter') {
+                return;
             }
+            e.preventDefault();
+            // Enter on a button does what a click on it does - a dimension confirms itself, an
+            // orientation only changes the preview; Enter anywhere else confirms what is shown
+            // (#128 AK02).
+            var button = e.target && e.target.closest ? e.target.closest('button') : null;
+            if (button && element.contains(button)) {
+                button.click();
+                return;
+            }
+            confirm();
         });
 
         /**
@@ -505,6 +598,7 @@ define(['local_stackmatheditor/structured_input'], function(Model) {
         var i;
 
         pad.className = 'sme-vector-pad';
+        pad.style.setProperty('--sme-grid-size', String(limit));
         pad.setAttribute('aria-hidden', 'true');
 
         for (i = 1; i <= limit; i++) {
@@ -533,34 +627,63 @@ define(['local_stackmatheditor/structured_input'], function(Model) {
          * Read a gesture and turn it into a dimension and an orientation.
          *
          * @param {Event} e Pointer event.
+         * @param {boolean} final True when the pointer has been released.
          */
-        function applyGesture(e) {
+        function applyGesture(e, final) {
             var dx = e.clientX - origin.x;
             var dy = e.clientY - origin.y;
             var axis = Model.dominantAxis(dx, dy, 8);
-            var step = origin.step;
 
-            if (axis) {
+            if (!axis) {
+                // No drag (yet): a tap chooses the cell it landed on, never "one cell" because
+                // the pointer did not travel (#128 AK04).
+                if (final && origin.tapped) {
+                    state.dimension = Math.max(MIN_VECTOR, Math.min(limit, origin.tapped));
+                }
+            } else {
+                // Along the pad as it is shown, the drag continues from the cell it started on;
+                // across it, the pad turns and the count starts at its first cell.
+                var from = axis === origin.start.orientation && origin.tapped ? origin.tapped - 1 : 0;
                 state.orientation = axis;
+                state.dimension = Math.max(MIN_VECTOR, Model.dimensionFromDistance(
+                    Math.abs(axis === 'row' ? dx : dy) + from * origin.step,
+                    origin.step,
+                    limit
+                ));
             }
-
-            state.dimension = Model.dimensionFromDistance(
-                state.orientation === 'row' ? dx : dy,
-                step,
-                limit
-            );
 
             refresh();
             paint();
         }
 
-        pad.addEventListener('pointerdown', function(e) {
+        /**
+         * One cell of the pad and its gap, measured on the pad as it is laid out (row or column,
+         * responsive size, scrolled popup) - not the width of the pad divided by the cells.
+         *
+         * @returns {number} Pixels per cell.
+         */
+        function padStep() {
+            if (padcells.length > 1) {
+                var a = padcells[0].getBoundingClientRect();
+                var b = padcells[1].getBoundingClientRect();
+                var measured = Math.max(Math.abs(b.left - a.left), Math.abs(b.top - a.top));
+                if (measured > 0) {
+                    return measured;
+                }
+            }
             var box = pad.getBoundingClientRect();
+            return Math.max(1, Math.round(Math.max(box.width, box.height) / limit));
+        }
+
+        pad.addEventListener('pointerdown', function(e) {
+            var cell = e.target && e.target.closest ? e.target.closest('.sme-vector-pad-cell') : null;
             e.preventDefault();
             origin = {
                 x: e.clientX,
                 y: e.clientY,
-                step: Math.max(1, Math.round(box.width / limit))
+                step: padStep(),
+                tapped: cell ? Number(cell.dataset.index) : null,
+                start: {dimension: state.dimension, orientation: state.orientation}
             };
             if (typeof pad.setPointerCapture === 'function' && e.pointerId !== undefined) {
                 try {
@@ -578,20 +701,25 @@ define(['local_stackmatheditor/structured_input'], function(Model) {
                 return;
             }
             e.preventDefault();
-            applyGesture(e);
+            applyGesture(e, false);
         });
 
         pad.addEventListener('pointerup', function(e) {
             if (!origin) {
                 return;
             }
-            applyGesture(e);
+            applyGesture(e, true);
             origin = null;
+            swallowFollowingClick(element);
             confirm();
         });
 
         pad.addEventListener('pointercancel', function() {
             // Back to where the gesture started: a cancelled drag is not a choice.
+            if (origin) {
+                state.dimension = origin.start.dimension;
+                state.orientation = origin.start.orientation;
+            }
             origin = null;
             refresh();
             paint();

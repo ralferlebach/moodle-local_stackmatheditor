@@ -24,7 +24,7 @@ use local_stackmatheditor\definitions;
  * Operates in two modes depending on $customdata['mode']:
  *   'question' – configure a single STACK question (cmid + qbeid)
  *                (mod_quiz only)
- *   'quiz'     – configure activity-level defaults  (cmid only, qbeid IS NULL)
+ *   'quiz'     – configure activity-level defaults  (cmid only, qbeid = 0)
  *                (mod_quiz and mod_adaptivequiz)
  *
  * The 'modname' customdata value distinguishes the parent activity:
@@ -42,6 +42,22 @@ use local_stackmatheditor\definitions;
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class configure_form extends \moodleform {
+    /**
+     * The question version as it goes into the page.
+     *
+     * A version is a number; anything else that reaches this field - a mock, a string from a
+     * later API - is escaped, never written into the HTML as it is (#97).
+     *
+     * @param mixed $version Version from the question record.
+     * @return string Safe text.
+     */
+    public static function version_label($version): string {
+        if (is_int($version) || (is_string($version) && preg_match('/^\d+$/', $version))) {
+            return (string) (int) $version;
+        }
+        return s((string) $version);
+    }
+
     /**
      * Build the form elements.
      *
@@ -78,7 +94,7 @@ class configure_form extends \moodleform {
             'static',
             'activityname',
             $activitylabelstr,
-            format_string($activity->name)
+            format_string((string) ($activity->name ?? ''), true, ['context' => $customdata['activitycontext'] ?? null])
         );
 
         if ($mode === 'question' && $questionrecord) {
@@ -86,9 +102,9 @@ class configure_form extends \moodleform {
                 'static',
                 'questionname',
                 get_string('question'),
-                format_string($questionrecord->name)
+                format_string($questionrecord->name, true, ['context' => $customdata['questioncontext'] ?? null])
                     . ' <span class="text-muted">(v'
-                    . $questionrecord->version . ')</span>'
+                    . self::version_label($questionrecord->version ?? '') . ')</span>'
             );
 
             if (!empty($previewhtml)) {
@@ -236,6 +252,7 @@ class configure_form extends \moodleform {
         );
         $mform->setExpanded('toolbarsection', true);
 
+        /** @var \MoodleQuickForm_select $select */
         $select = $mform->addElement(
             'select',
             'groups',
@@ -261,6 +278,23 @@ class configure_form extends \moodleform {
         );
         $mform->setType('maxdimension', PARAM_RAW_TRIMMED);
         $mform->addHelpButton('maxdimension', 'setting_maxstructureddimension', 'local_stackmatheditor');
+
+        // Editor for free-text answers (#108). Empty inherits from the level above.
+        $mform->addElement(
+            'select',
+            'freetexteditor',
+            get_string('setting_freetexteditor', 'local_stackmatheditor'),
+            [
+                '' => get_string('setting_freetexteditor_inherit', 'local_stackmatheditor'),
+                \local_stackmatheditor\definitions::FREETEXT_EDITOR_FORMATTED =>
+                    get_string('setting_freetexteditor_formatted', 'local_stackmatheditor'),
+                \local_stackmatheditor\definitions::FREETEXT_EDITOR_TEXT =>
+                    get_string('setting_freetexteditor_text', 'local_stackmatheditor'),
+            ],
+            ['id' => 'id_sme_freetexteditor']
+        );
+        $mform->setType('freetexteditor', PARAM_ALPHA);
+        $mform->addHelpButton('freetexteditor', 'setting_freetexteditor', 'local_stackmatheditor');
 
         // Groups whose CAS packages this question does not load. The choice can still be
         // made and saved: the author configures the group now and loads the package afterwards.
@@ -326,6 +360,52 @@ class configure_form extends \moodleform {
                     s($input['name']),
                     \html_writer::span(s($input['label']))
                 );
+                if (($input['subscripts'] ?? null) !== null) {
+                    // STACK's consolidatesubscripts, shown like insert stars: read-only, edited in STACK (#126 AK03).
+                    $mform->addElement(
+                        'static',
+                        'stacksubscripts' . $index,
+                        '',
+                        \html_writer::span(s($input['subscripts']), 'sme-stack-subscripts')
+                    );
+                }
+                if (!empty($input['modes'])) {
+                    // The author's contract for this input (#135, #136): off unless chosen here.
+                    $options = ['' => get_string('inputmode_none', 'local_stackmatheditor')];
+                    foreach ($input['modes'] as $inputmode) {
+                        $options[$inputmode] = get_string(
+                            'inputmode_' . $inputmode,
+                            'local_stackmatheditor',
+                            s((string) ($input['template'] ?? ''))
+                        );
+                    }
+                    $mform->addElement(
+                        'select',
+                        'inputmode_' . $input['name'],
+                        get_string('inputmode', 'local_stackmatheditor'),
+                        $options,
+                        ['class' => 'sme-inputmode']
+                    );
+                    $mform->setType('inputmode_' . $input['name'], PARAM_ALPHA);
+                    $mform->addHelpButton('inputmode_' . $input['name'], 'inputmode', 'local_stackmatheditor');
+                }
+                if (!empty($input['missingwords'])) {
+                    // Without these allowed words STACK answers every use of the button with
+                    // "unknown function": the author has to add them in the question.
+                    $mform->addElement(
+                        'static',
+                        'stackmissingwords' . $index,
+                        '',
+                        \html_writer::div(
+                            get_string(
+                                'stacksemantics_missingwords',
+                                'local_stackmatheditor',
+                                s(implode(', ', $input['missingwords']))
+                            ),
+                            'alert alert-warning mb-0 sme-missing-words'
+                        )
+                    );
+                }
             }
 
             $mform->addElement(
@@ -374,9 +454,9 @@ class configure_form extends \moodleform {
     /**
      * Refuse a dimension the plugin cannot honour.
      *
-     * @param array $data Submitted data.
-     * @param array $files Submitted files.
-     * @return array Errors by element name.
+     * @param mixed[] $data Submitted data.
+     * @param mixed[] $files Submitted files.
+     * @return array<mixed> Errors by element name.
      */
     public function validation($data, $files) {
         $errors = parent::validation($data, $files);

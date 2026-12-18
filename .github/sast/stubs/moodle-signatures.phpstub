@@ -1,0 +1,35 @@
+<?php
+// Moodle signatures for Psalm (#121), where Moodle's own documentation is too loose or wrong.
+// Only the corrected signatures are here; everything else comes from Moodle itself.
+namespace {
+// With MUST_EXIST (2) these calls return the record or throw, they never return false. Moodle
+// documents the return as "stdClass|false" without the condition.
+
+/**
+ * @return ($strictness is 2 ? stdClass : stdClass|false)
+ */
+function get_coursemodule_from_id($modulename, $cmid, $courseid = 0, $sectionnum = false, $strictness = IGNORE_MISSING) {}
+
+/**
+ * Moodle's index constructor: XMLDB_INDEX_UNIQUE / XMLDB_INDEX_NOTUNIQUE are true / false,
+ * documented there as "string".
+ */
+class xmldb_index extends xmldb_object {
+    /**
+     * @param string $name
+     * @param bool|string|null $type
+     * @param array<string> $fields
+     * @param array<string> $hints
+     */
+    public function __construct($name, $type = null, $fields = [], $hints = []) {}
+}
+}
+
+namespace core\context {
+    class module extends \core\context {
+        /**
+         * @return ($strictness is 2 ? module : module|false)
+         */
+        public static function instance($cmid, $strictness = MUST_EXIST) {}
+    }
+}

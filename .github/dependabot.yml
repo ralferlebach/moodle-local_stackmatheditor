@@ -1,0 +1,52 @@
+# Update mechanism for the pinned dependencies (#124 AK02). Dependabot proposes updates as pull
+# requests into development; nothing is merged automatically. For GitHub Actions it moves the
+# commit SHA and the version comment together, so the pins stay readable and verifiable.
+#
+# The plugin itself has no runtime package dependencies: amd/build and thirdparty/mathquill are
+# committed builds (thirdparty/readme_moodle.txt). The ecosystems below are development tooling.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: development
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      actions:
+        patterns: ['*']
+
+  - package-ecosystem: npm
+    directory: /tests/jest
+    target-branch: development
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+
+  - package-ecosystem: npm
+    directory: /tests/playwright
+    target-branch: development
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+
+  - package-ecosystem: composer
+    directory: /.github/sast
+    target-branch: development
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+
+  - package-ecosystem: pip
+    directory: /.github/tools
+    target-branch: development
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+
+  - package-ecosystem: pip
+    directory: /.github/semgrep
+    target-branch: development
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3

@@ -29,7 +29,7 @@
  * @copyright  2026 Ralf Erlebach
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
+define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map'], function(OperatorMap, UnicodeMap) {
     'use strict';
 
     /**
@@ -81,10 +81,25 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
     ];
 
     /**
+     * Words this converter writes for a LaTeX symbol (\nabla, \partial, \hbar, \dagger).
+     *
+     * They stand for one symbol, like a Greek letter, so the single-letter modes must not split
+     * them: \nabla is "nabla", never "n*a*b*l*a" (#45, #46).
+     *
+     * @type {string[]}
+     */
+    var SYMBOL_WORDS = ['nabla', 'del', 'hbar', 'dagger'];
+
+    /**
      * Maxima function names that are always recognised, independent of the
      * server-side definitions. Merged with defs.functionNames so that a
      * missing or partial definitions payload can never turn a function call
      * such as sqrt(x) into an implicit product (s*q*r*t*(x)).
+     *
+     * Every name this converter writes itself before the variable-mode pass belongs here:
+     * the structures it builds (matrix, determinant, the geometry functions) and the names its
+     * toolbar templates spell out (ident, transpose). The site-configured names (norm function,
+     * differential operators) are added from the definitions by getFunctionNameSet().
      *
      * @type {string[]}
      */
@@ -93,9 +108,16 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
         'sin', 'cos', 'tan', 'cot', 'sec', 'csc',
         'arcsin', 'arccos', 'arctan', 'asin', 'acos', 'atan',
         'sinh', 'cosh', 'tanh', 'binomial', 'integrate', 'diff',
+        // Maxima's mod is a function, not an infix operator: mod(7,3), never "mod (7,3)".
+        'mod',
         // Maxima functions the editor has to know as complete tokens: without them
         // max(x,y) picks up an implicit multiplication star before the bracket.
-        'max', 'min'
+        'max', 'min',
+        // Linear algebra: matrix environments, |A| and \det, and the identity / transpose
+        // templates.
+        'matrix', 'determinant', 'ident', 'transpose',
+        // Elementary geometry (STACK's geometry.mac).
+        'Distance', 'Angle'
     ];
 
     /**
@@ -160,13 +182,28 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
     /**
      * Return a word-set of function names: built-in list plus defs.
      *
+     * The norm function and the differential operators are written by this converter under the
+     * names the site configured, so those names are function names as well.
+     *
      * @param {Object} defs Definitions object from the server.
      * @returns {Object} Word set of function names.
      */
     function getFunctionNameSet(defs) {
         var d = defs || {};
+        var configured = [];
+        var operators = d.diffOps || {};
+
+        if (d.normFunction) {
+            configured.push(d.normFunction);
+        }
+        Object.keys(operators).forEach(function(semantic) {
+            if (typeof operators[semantic] === 'string') {
+                configured.push(operators[semantic]);
+            }
+        });
+
         return buildWordSet(
-            BUILTIN_FUNCTION_NAMES.concat(d.functionNames || d.functions || [])
+            BUILTIN_FUNCTION_NAMES.concat(d.functionNames || d.functions || [], configured)
         );
     }
 
@@ -186,6 +223,7 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
         var protectedWords = Object.create(null);
         var sets = [
             buildWordSet(MAXIMA_OPERATOR_KEYWORDS),
+            buildWordSet(SYMBOL_WORDS),
             getFunctionNameSet(d),
             buildWordSet(d.constants || []),
             buildWordSet(d.greek || []),
@@ -284,8 +322,12 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
     /**
      * Tokenize a LaTeX string for implicit multiplication detection.
      *
+     * A token that follows a token boundary or a typed space carries separated: true. Two
+     * operands that would otherwise read as one (x^2 and 3 after x^{2}3, x_1 and 2 after x_{1}2)
+     * are kept apart by that flag.
+     *
      * @param {string} s Preprocessed LaTeX string.
-     * @returns {Array} Array of token objects with type and value.
+     * @returns {Array} Array of token objects with type, value and separated.
      */
     function tokenizeForImplicitMultiplication(s) {
         var tokens = [];
@@ -293,64 +335,52 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
         var ch;
         var rest;
         var m;
+        var separated = false;
+        var push = function(type, value) {
+            tokens.push({type: type, value: value, separated: separated});
+            separated = false;
+            i += value.length;
+        };
 
         while (i < s.length) {
             ch = s.charAt(i);
 
-            if (/\s/.test(ch) || ch === BOUNDARY || ch === EXPLICIT_SPACE) {
+            if (ch === BOUNDARY || ch === EXPLICIT_SPACE) {
+                separated = true;
+                i++;
+                continue;
+            }
+            if (/\s/.test(ch)) {
                 i++;
                 continue;
             }
 
             rest = s.substring(i);
 
-            // Placeholder of an already converted structure (integral): one atomic operand.
-            m = rest.match(/^\uE050\d+\uE051/);
+            // A placeholder of an already converted structure (integral), a %-constant or an
+            // identifier: one operand each.
+            m = rest.match(/^\uE050\d+\uE051/) || rest.match(/^%[a-zA-Z]+/)
+                || rest.match(/^[a-zA-Z]+(?:_[a-zA-Z0-9]+)?/);
             if (m) {
-                tokens.push({type: 'ident', value: m[0]});
-                i += m[0].length;
+                push('ident', m[0]);
                 continue;
             }
 
             m = rest.match(/^\d+(?:[.,]\d+)?/);
             if (m) {
-                tokens.push({type: 'number', value: m[0]});
-                i += m[0].length;
-                continue;
-            }
-
-            m = rest.match(/^%[a-zA-Z]+/);
-            if (m) {
-                tokens.push({type: 'ident', value: m[0]});
-                i += m[0].length;
-                continue;
-            }
-
-            m = rest.match(/^[a-zA-Z]+(?:_[a-zA-Z0-9]+)?/);
-            if (m) {
-                tokens.push({type: 'ident', value: m[0]});
-                i += m[0].length;
+                push('number', m[0]);
                 continue;
             }
 
             if (ch === '(') {
-                tokens.push({type: 'open', value: ch});
-                i++;
-                continue;
+                push('open', ch);
+            } else if (ch === ')') {
+                push('close', ch);
+            } else if (ch === ',') {
+                push('comma', ch);
+            } else {
+                push('other', ch);
             }
-            if (ch === ')') {
-                tokens.push({type: 'close', value: ch});
-                i++;
-                continue;
-            }
-            if (ch === ',') {
-                tokens.push({type: 'comma', value: ch});
-                i++;
-                continue;
-            }
-
-            tokens.push({type: 'other', value: ch});
-            i++;
         }
 
         return tokens;
@@ -375,6 +405,7 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
         var protectedWords = buildProtectedWords(defs);
         var out = [];
         var i;
+        var j;
         var tok;
         var value;
         var parts;
@@ -403,9 +434,10 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
             }
 
             parts = value.split('');
-            parts.forEach(function(part) {
-                out.push({type: 'ident', value: part});
-            });
+            for (j = 0; j < parts.length; j++) {
+                // The first letter inherits the boundary in front of the whole word.
+                out.push({type: 'ident', value: parts[j], separated: j === 0 && !!tok.separated});
+            }
         }
 
         return out;
@@ -476,6 +508,12 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
         if (prev.type === 'number' && curr.type === 'open') {
             return true;
         }
+        // A number after a boundary is a factor of its own: x^{2}3 is x^2 times 3, and
+        // x_{1}2 is x_1 times 2. Without a boundary the digits belong to the operand before
+        // them (x2 stays the identifier x2).
+        if ((prev.type === 'ident' || prev.type === 'number') && curr.type === 'number') {
+            return !!curr.separated;
+        }
         if (prev.type === 'ident' && curr.type === 'ident') {
             return true;
         }
@@ -494,7 +532,9 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
      *
      * At keyword operator boundaries (or, and, not, …) a plain space is
      * always used regardless of the configured separator, so that keywords
-     * are never glued to adjacent tokens with a "*" sign.
+     * are never glued to adjacent tokens with a "*" sign. A keyword that is also a function
+     * name and is applied to a bracket is a call, not an operator: a site can name its
+     * divergence "div", and div(F) has to stay a call.
      *
      * @param {string} s       Preprocessed string.
      * @param {Object} options Conversion options.
@@ -506,6 +546,7 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
         var separator = getImplicitSeparator(mode);
         var tokens;
         var operatorKeywords;
+        var functionNames;
         var out = '';
         var i;
         var prevIsKeyword;
@@ -516,13 +557,16 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
         }
 
         operatorKeywords = buildWordSet(MAXIMA_OPERATOR_KEYWORDS);
+        functionNames = getFunctionNameSet(opts.defs);
         tokens = tokenizeForImplicitMultiplication(s);
         tokens = expandIdentifiers(tokens, opts);
 
         for (i = 0; i < tokens.length; i++) {
             if (i > 0) {
+                // A function call: nothing goes between the name and its bracket.
                 prevIsKeyword = tokens[i - 1].type === 'ident'
-                    && operatorKeywords[tokens[i - 1].value];
+                    && operatorKeywords[tokens[i - 1].value]
+                    && !(tokens[i].type === 'open' && functionNames[tokens[i - 1].value]);
                 currIsKeyword = tokens[i].type === 'ident'
                     && operatorKeywords[tokens[i].value];
 
@@ -612,6 +656,47 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
     var CROSS_MARKER = '\uE004';
 
     /**
+     * Marker for the times sign typed as a character (#106).
+     *
+     * MathQuill writes the typed "×" as \timessign, the cross product button writes \times.
+     * A typed sign says nothing about its operands: it is a product where one of them is a number
+     * (a number is a scalar), otherwise it stays as typed and the editor asks for "·" or the
+     * cross product button. A vector group being offered is no evidence that "a×b" means a cross
+     * product.
+     *
+     * @type {string}
+     */
+    var TYPED_TIMES = '\uE005';
+
+    /**
+     * Resolve the typed times signs: a product next to a number, otherwise the sign itself.
+     *
+     * @param {string} s Maxima expression with typed times markers.
+     * @returns {string} Expression.
+     */
+    function resolveTypedTimes(s) {
+        var guard = 0;
+        while (s.indexOf(TYPED_TIMES) !== -1 && guard < 50) {
+            guard++;
+            var at = s.indexOf(TYPED_TIMES);
+            var leftend = at;
+            var rightstart = at + TYPED_TIMES.length;
+            while (leftend > 0 && /\s/.test(s.charAt(leftend - 1))) {
+                leftend--;
+            }
+            while (rightstart < s.length && /\s/.test(s.charAt(rightstart))) {
+                rightstart++;
+            }
+            var left = readOperandBefore(s, leftend);
+            var right = readOperandAfter(s, rightstart);
+            var number = /^[0-9]+(\.[0-9]*)?$|^\.[0-9]+$/;
+            var scalar = (left !== null && number.test(left.text)) || (right !== null && number.test(right.text));
+            s = s.replace(TYPED_TIMES, left !== null && right !== null && scalar ? '*' : '\u00d7');
+        }
+        return s;
+    }
+
+    /**
      * Turn the cross product into what Maxima can evaluate.
      *
      * There is no cross product function in Maxima or in STACK. The operator is `~` from the
@@ -624,14 +709,15 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
      * express(express(a ~ b) ~ c).
      *
      * @param {string} s Maxima expression with the cross marker.
+     * @param {boolean} [crossProduct] False where the question offers no cross product (#106).
      * @returns {string} Expression with express(... ~ ...) calls.
      */
-    function resolveCrossProducts(s) {
+    function resolveCrossProducts(s, crossProduct) {
         var guard = 0;
 
         while (s.indexOf(CROSS_MARKER) !== -1 && guard < 50) {
             guard++;
-            s = replaceOneCrossProduct(s);
+            s = replaceOneCrossProduct(s, crossProduct !== false);
         }
 
         return s.split(CROSS_MARKER).join('*');
@@ -641,9 +727,10 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
      * Replace the first cross marker with an express() call.
      *
      * @param {string} s Maxima expression.
+     * @param {boolean} crossProduct Whether the question offers the cross product.
      * @returns {string} Expression with one marker resolved.
      */
-    function replaceOneCrossProduct(s) {
+    function replaceOneCrossProduct(s, crossProduct) {
         var at = s.indexOf(CROSS_MARKER);
         var leftend = at;
         var rightstart = at + CROSS_MARKER.length;
@@ -669,6 +756,13 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
         if (left === null || right === null) {
             // No operand on one side: not a product, and nothing this can do with it.
             return s.replace(CROSS_MARKER, '*');
+        }
+
+        if (!crossProduct) {
+            // #106: no cross product in this question and not two numbers - a typed "×" between
+            // letters could be a product or a cross product. Nothing is guessed: the sign stays,
+            // STACK rejects it and the editor asks for "·" (unicode_times).
+            return s.replace(CROSS_MARKER, '\u00d7');
         }
 
         return s.substring(0, left.start)
@@ -847,8 +941,24 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
         Object.keys(DIFFERENTIAL_OPERATOR_LABELS).forEach(function(semantic) {
             var label = DIFFERENTIAL_OPERATOR_LABELS[semantic];
             var name = '(?:\\\\operatorname|\\\\mathrm)\\{' + label + '\\}(?:\\\\,)?';
+            // The label is a constant of DIFFERENTIAL_OPERATOR_LABELS (letters only), #122.
+            // nosemgrep: detect-non-literal-regexp
             var applied = new RegExp(name + '(\\s*(?:\\\\left)?\\()', 'g');
+            // Same constant label.
+            // nosemgrep: detect-non-literal-regexp
             var bare = new RegExp(name, 'g');
+
+            // MathQuill keeps \operatorname{rot} only as the letters "rot", so the label applied
+            // to a bracket is the operator too - but only where the site has a CAS name for it.
+            // Without one, "rot(F)" stays what the student typed.
+            if (operators[semantic]) {
+                s = s.replace(
+                    // The same constant label (#122).
+                    // nosemgrep: detect-non-literal-regexp
+                    new RegExp('(^|[^A-Za-z0-9_\\\\{])' + label + '(\\s*(?:\\\\left)?\\()', 'g'),
+                    '$1' + operators[semantic] + '$2'
+                );
+            }
 
             if (!bare.test(s)) {
                 return;
@@ -877,8 +987,9 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
         // Laplace operator: a Delta with an operand. Without a bracket it is the Greek letter.
         if (/\\Delta\s*(?:\\left)?\(/.test(s)) {
             if (!operators.laplacian) {
-                local.problems.push('diffop_unavailable');
-                s = s.replace(/\\Delta(\s*(?:\\left)?\()/g, '$1');
+                // No Laplace operator on this site, so no button writes one: a Delta in front
+                // of a bracket is what the student typed, the Greek letter (#45).
+                return s;
             } else {
                 s = s.replace(/\\Delta(\s*(?:\\left)?\()/g, operators.laplacian + '$1');
             }
@@ -995,6 +1106,9 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
      * Convert a LaTeX cases environment to an equation system: the rows are
      * joined by STACK's nounand, so that every row is assessed on its own.
      *
+     * The join is written " nounand " here, where the rest of the conversion still reads it as
+     * a logic boundary (convertSegments()); tightenJoins() drops the two spaces at the end.
+     *
      * @param {string} s Input.
      * @returns {string} Converted string.
      */
@@ -1012,7 +1126,9 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
                     if (!row) {
                         continue;
                     }
-                    row = row.replace(/\s*&\s*/g, '');
+                    // The alignment mark and the spaces around it are layout: "a &= 5" is "a=5",
+                    // not "a= 5", which would not survive a round trip in stack mode.
+                    row = row.replace(/\s*&\s*([=<>])\s*/g, '$1').replace(/\s*&\s*/g, '');
                     row = row.replace(/\s+/g, ' ').trim();
                     if (!row) {
                         continue;
@@ -1051,6 +1167,8 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
         ops.forEach(function(op) {
             op.latex.forEach(function(cmd) {
                 s = s.replace(
+                    // A command of the central operator table, escaped (#122).
+                    // nosemgrep: detect-non-literal-regexp
                     new RegExp(escapeRegExp(cmd) + '(?![a-zA-Z])', 'g'),
                     ' ' + (op.marker || op.maxima) + ' '
                 );
@@ -1365,6 +1483,26 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
     }
 
     /**
+     * Drop the spaces around the editor's own system join, ") nounand (", at the end of the
+     * conversion (#131, F-127-A).
+     *
+     * STACK's algebraic input refuses "(x=1) nounand (2y=3)" with insertstars 1 or 2 ("Illegal
+     * spaces": a space next to an implied product is read as a multiplication it may not insert)
+     * and accepts "(x=1)nounand(2y=3)"; both parse to the same expression, and AlgEquiv grades
+     * them alike (native probe of 15 December 2026, docs/INTEROP.md). Only this pattern changes -
+     * the bracketed rows the cases conversion writes with exactly one space on each side - so no
+     * other space of the answer, and no "and" a student wrote, is touched.
+     *
+     * @param {string} s Maxima string.
+     * @returns {string} The same string with the system joins tightened.
+     */
+    function tightenJoins(s) {
+        return s.indexOf(' ' + OperatorMap.SYSTEM_JOIN + ' ') === -1
+            ? s
+            : s.split(') ' + OperatorMap.SYSTEM_JOIN + ' (').join(')' + OperatorMap.SYSTEM_JOIN + '(');
+    }
+
+    /**
      * Expand plus-minus (±) and minus-plus (∓) into two coupled alternatives
      * joined by STACK's non-simplifying "nounor".
      *
@@ -1379,7 +1517,8 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
      * "+x = ...". A binary "+" is never touched.
      *
      * Both alternatives are wrapped in brackets so that "nounor" never binds
-     * into a relation: (x=2) nounor (x=-2).
+     * into a relation, and the join has no spaces (#131): (x=2)nounor(x=-2) - STACK refuses
+     * "(2x=4) nounor (2x=-4)" with insertstars 1 or 2 for its spaces, not for its meaning.
      *
      * @param {string} s Maxima string possibly containing ± or ∓.
      * @returns {string} Expanded string or unmodified input.
@@ -1399,7 +1538,7 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
         v1 = stripUnaryPlus(v1);
         v2 = stripUnaryPlus(v2);
 
-        return '(' + v1.trim() + ') ' + OperatorMap.SOLUTION_JOIN + ' (' + v2.trim() + ')';
+        return '(' + v1.trim() + ')' + OperatorMap.SOLUTION_JOIN + '(' + v2.trim() + ')';
     }
 
     /**
@@ -1526,10 +1665,11 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
     /**
      * Resolve the remaining token boundaries.
      *
-     * A boundary that separates an identifier from a following word becomes a
-     * space (so "a sqrt(b)" never fuses into "asqrt(b)"); every other boundary
-     * disappears without trace, which keeps e.g. "2sqrt(x)" and "(a)sqrt(b)"
-     * exactly as they were.
+     * A boundary becomes a space exactly where its two neighbours would otherwise read as one
+     * token: an identifier followed by a letter or digit ("a sqrt(b)" never fuses into
+     * "asqrt(b)", x_{1}2 never into x_12, e^{x}y never into e^xy), or a number followed by a
+     * digit (x^{2}3 never into x^23). Every other boundary disappears without trace, which keeps
+     * e.g. "2sqrt(x)", "(a)sqrt(b)" and "x^2y" exactly as they were.
      *
      * @param {string} s Converted string.
      * @returns {string} String without boundary markers.
@@ -1539,7 +1679,9 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
         var i;
         var j;
         var next;
+        var first;
         var inIdentifier;
+        var inNumber;
 
         for (i = 0; i < s.length; i++) {
             if (s.charAt(i) !== BOUNDARY) {
@@ -1553,8 +1695,10 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
             while (j >= 0 && /[a-zA-Z0-9_]/.test(out.charAt(j))) {
                 j--;
             }
-            inIdentifier = j < out.length - 1 && /[a-zA-Z_]/.test(out.charAt(j + 1));
-            if (inIdentifier && /[a-zA-Z%]/.test(next)) {
+            first = j < out.length - 1 ? out.charAt(j + 1) : '';
+            inIdentifier = /[a-zA-Z_]/.test(first);
+            inNumber = /[0-9]/.test(first);
+            if ((inIdentifier && /[a-zA-Z0-9%]/.test(next)) || (inNumber && /[0-9]/.test(next))) {
                 out += ' ';
             }
         }
@@ -1588,8 +1732,45 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
      */
     function analyse(latex, options) {
         var ctx = {problems: []};
-        var maxima = convertInner(latex || '', options || {}, ctx, false);
-        return {maxima: ctx.problems.length ? '' : maxima, problems: ctx.problems};
+        var opts = options || {};
+        // #106: characters typed directly (keyboard layout, long press, IME) mean what their key
+        // or button means; the micro sign before a unit is the unit's micro prefix.
+        var source = normaliseMicro(UnicodeMap.normaliseLatex(latex || ''), opts.defs, !!opts.units);
+        var maxima = convertInner(source, opts, ctx, false);
+        return {
+            maxima: ctx.problems.length ? '' : maxima,
+            problems: ctx.problems,
+            // Characters without a contract went through unchanged; these say why STACK rejects them.
+            notices: ctx.problems.length ? [] : UnicodeMap.notices(maxima)
+        };
+    }
+
+    /**
+     * The micro sign (U+00B5, AltGr+M): the micro prefix of a unit, otherwise the Greek mu.
+     *
+     * Only in a STACK units input, and only where the micro sign and the letters right after it
+     * are one whole unit token: "µm" is STACK's "um" there, "µm/s" is "um/s", but "µms" is no
+     * unit and stays the letter mu followed by "ms". In every other input - an algebraic input,
+     * where nothing is a unit - and anywhere else the micro sign is the letter mu, as the toolbar's
+     * mu button writes it. A prefix match alone is no evidence of a unit (#106). The Greek letter
+     * mu (U+03BC) is always the letter.
+     *
+     * @param {string} latex LaTeX.
+     * @param {Object} defs Runtime definitions (units).
+     * @param {boolean} units True for a STACK units input.
+     * @returns {string} LaTeX.
+     */
+    function normaliseMicro(latex, defs, units) {
+        if (latex.indexOf('\u00b5') === -1) {
+            return latex;
+        }
+        var unitset = units ? getUnitSet(defs) : null;
+        return latex.replace(/\u00b5([A-Za-z]*)/g, function(all, word) {
+            if (unitset && word && unitset['u' + word]) {
+                return 'u' + word;
+            }
+            return '\\mu ' + word;
+        });
     }
 
     /**
@@ -1878,6 +2059,51 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
     }
 
     /**
+     * Turn every braced superscript ^{...} into a Maxima exponent, however deeply nested.
+     *
+     * The group is read with a bracket counter and its content is converted first, so a power
+     * tower x^{y^{z^{w}}} becomes x^(y^(z^w)) at any depth. An exponent keeps its parentheses
+     * unless it is a single unambiguous token: MathQuill writes x^{2} rather than x^2, and x^(2)
+     * would otherwise reach the CAS for every squared term. Anything longer than one digit group
+     * or one letter stays wrapped: x^ab would be split into x^a*b by implicit multiplication.
+     *
+     * The closing brace ends the exponent. When an unwrapped exponent is followed directly by a
+     * letter or digit, a token boundary keeps the two apart: x^{2}3 is x^2 times 3, never the
+     * power x^23, and e^{x}y is e^x times y, never e^(xy).
+     *
+     * @param {string} s LaTeX.
+     * @returns {string} String with Maxima exponents.
+     */
+    function convertSuperscripts(s) {
+        var out = '';
+        var i = 0;
+        var arg;
+        var exponent;
+
+        while (i < s.length) {
+            arg = s.charAt(i) === '^' && s.charAt(i + 1) === '{' ? readLatexArgument(s, i + 1) : null;
+            if (!arg) {
+                out += s.charAt(i);
+                i++;
+                continue;
+            }
+
+            exponent = convertSuperscripts(arg.text);
+            if (/^\d+$/.test(exponent) || /^[A-Za-z]$/.test(exponent)) {
+                out += '^' + exponent;
+                if (/[A-Za-z0-9]/.test(s.charAt(arg.end))) {
+                    out += BOUNDARY;
+                }
+            } else {
+                out += '^(' + exponent + ')';
+            }
+            i = arg.end;
+        }
+
+        return out;
+    }
+
+    /**
      * Match the differential "\mathrm{d}x" / "dx" at pos.
      *
      * @param {string} s LaTeX.
@@ -1887,7 +2113,7 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
      */
     function matchDifferential(s, pos, allowBare) {
         var rest = s.substring(pos);
-        var m = rest.match(/^(?:\\[,;:!]|\s)*(\\mathrm\{d\}|\\text\{d\}|d)\s*/);
+        var m = rest.match(/^(?:\\[ ,;:!]|\s)*(\\mathrm\{d\}|\\text\{d\}|d)\s*/);
         var after;
         var v;
 
@@ -1973,7 +2199,7 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
                 }
             } else if (depth === 0 && /^\\int(?![a-zA-Z])/.test(s.substring(i))) {
                 nested++;
-            } else if (depth === 0 && /^(?:\\[,;:!]|\s)*\\(?:mathrm|text)\{d\}/.test(s.substring(i))) {
+            } else if (depth === 0 && /^(?:\\[ ,;:!]|\s)*\\(?:mathrm|text)\{d\}/.test(s.substring(i))) {
                 found = matchDifferential(s, i, false);
                 if (nested === 0) {
                     return found ? {differential: found, bodyEnd: i} : null;
@@ -2031,7 +2257,10 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
         limits = readIntegralLimits(s, start + 4);
         end = findIntegralEnd(s, limits.end);
         problem = integralProblem(end, limits);
-        body = end ? s.substring(limits.end, end.bodyEnd).trim() : '';
+        // A space typed around the integrand ("\int\ x\ dx", MathQuill's control space) or a thin
+        // space ("x\,dx") separates it from the integral sign and the differential and is no part
+        // of it (re-audit 2026121506 F9-1: the corrected integral must be a CAS expression).
+        body = end ? s.substring(limits.end, end.bodyEnd).replace(/^(?:\\[ ,;:!]|\s)+|(?:\\[ ,;:!]|\s)+$/g, '') : '';
         if (!problem && !body) {
             problem = 'integral_integrand_missing';
         }
@@ -2070,6 +2299,24 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
             return null;
         }
         return {order: m[1] || m[2] ? Number(m[1] || m[2]) : null};
+    }
+
+    /**
+     * Parse a Leibniz numerator that carries its operand: \partial f, \partial^{2} f or
+     * \mathrm{d} f. "\frac{\partial f}{\partial x}" means the same as
+     * "\frac{\partial}{\partial x}(f)"; a bare "d" is not read here, "df" may be a product.
+     *
+     * @param {string} tex Numerator LaTeX.
+     * @returns {?Object} {order: ?number, operand: string} or null.
+     */
+    function parseDerivativeNumeratorWithOperand(tex) {
+        var m = tex.trim().match(
+            /^(?:\\partial|\\mathrm\{d\})(?![a-zA-Z])\s*(?:\^\s*(?:\{\s*(\d+)\s*\}|(\d)))?\s*([\s\S]+)$/
+        );
+        if (!m || !m[3].trim()) {
+            return null;
+        }
+        return {order: m[1] || m[2] ? Number(m[1] || m[2]) : null, operand: m[3].trim()};
     }
 
     /**
@@ -2144,6 +2391,7 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
         var num;
         var den;
         var numerator;
+        var inline;
         var denominator;
         var operand;
         var total;
@@ -2156,11 +2404,15 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
         num = readLatexArgument(s, start + 5);
         den = num ? readLatexArgument(s, num.end) : null;
         numerator = num ? parseDerivativeNumerator(num.text) : null;
+        inline = num && !numerator ? parseDerivativeNumeratorWithOperand(num.text) : null;
+        numerator = numerator || inline;
         denominator = numerator && den ? parseDerivativeDenominator(den.text) : null;
         if (!denominator) {
             return extractDerivatives(s, opts, ctx, start + 5);
         }
-        operand = readDerivativeOperand(s, den.end);
+        // The operand stands either in the numerator (\frac{\partial f}{\partial x}) or in the
+        // obligatory bracket after the operator.
+        operand = inline ? {text: inline.operand, end: den.end} : readDerivativeOperand(s, den.end);
         total = denominator.pairs.reduce(function(sum, pair) {
             return sum + pair.order;
         }, 0);
@@ -2218,7 +2470,6 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
         var defs = opts.defs || {};
         var variableMode = opts.variableMode || 'stack';
         var s = latex;
-        var maxIter = 20;
         var placeholders = [];
         var local = {problems: ctx.problems, placeholders: placeholders};
 
@@ -2235,11 +2486,17 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
         // The times sign is the cross product here, not multiplication: there is no times
         // button for multiplication (that is \cdot), so it can only come from the cross
         // product button or from imported content that meant a cross product.
+        // The typed times sign first: \times is a prefix of \timessign.
+        s = s.replace(/\\timessign\s?/g, TYPED_TIMES);
         s = s.replace(/\\times/g, CROSS_MARKER);
         s = convertGeometry(s, defs);
         // The double bar is a norm, not an absolute value: abs() of a vector is not what the
         // button promises. Only with a configured norm function; without one the norm is not
         // converted here and is reported like any other unavailable operator.
+        // MathQuill knows the double bar only as \lVert ... \rVert: \left\| is dropped by its
+        // parser, so the norm button writes the lVert form. Both spellings mean the same here.
+        s = s.replace(/\\left\s*\\lVert\s?/g, '\\left\\|').replace(/\\right\s*\\rVert\s?/g, '\\right\\|');
+        s = s.replace(/\\lVert(?![a-zA-Z])\s?/g, '\\left\\|').replace(/\\rVert(?![a-zA-Z])\s?/g, '\\right\\|');
         if (defs && defs.normFunction) {
             var normname = defs.normFunction;
             s = replaceInnermostDelimiters(s, '\\left\\|', '\\right\\|', function(content) {
@@ -2276,18 +2533,19 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
         s = replaceBracedCommand(s, 'binom', 2, function(top, bottom) {
             return 'binomial(' + top + ',' + bottom + ')';
         });
-
-        while (s.indexOf('\\frac') !== -1 && maxIter > 0) {
-            maxIter--;
-            s = s.replace(
-                /\\frac\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/,
-                '($1)/($2)'
-            );
-        }
+        s = replaceBracedCommand(s, 'frac', 2, function(numerator, denominator) {
+            return '(' + numerator + ')/(' + denominator + ')';
+        });
 
         // Mixed-fraction guard: N(p)/(q) → (N+p/q).
         // Prevents N*(p/q) implicit multiplication; supports multi-digit integers.
-        s = s.replace(new RegExp('(\\d+)' + BOUNDARY + '?\\((\\d+)\\)\\/\\((\\d+)\\)', 'g'), '($1+$2/$3)');
+        // Only a whole number counts: the digits of an exponent, a subscript, a decimal or an
+        // identifier in front of a fraction are not the integer part (x^2\frac{1}{2} is
+        // x^2 times one half, not x^(2+1/2)).
+        s = s.replace(
+            new RegExp('(^|[^A-Za-z0-9_.^])(\\d+)' + BOUNDARY + '?\\((\\d+)\\)\\/\\((\\d+)\\)', 'g'),
+            '$1($2+$3/$4)'
+        );
 
         s = replaceBracedCommand(s, 'sqrt', 1, function(radicand) {
             return 'sqrt(' + radicand + ')';
@@ -2301,20 +2559,7 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
                 return content;
             });
         });
-        // A superscript keeps its parentheses unless the exponent is a single unambiguous token.
-        // MathQuill writes x^{2} rather than x^2, and x^(2) would otherwise reach
-        // the CAS for every squared term. Anything longer than one digit group or one letter stays
-        // wrapped: x^ab would be split into x^a*b by implicit multiplication.
-        s = s.replace(
-            /\^\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/g,
-            function(match, exponent) {
-                if (/^\d+$/.test(exponent) || /^[A-Za-z]$/.test(exponent)) {
-                    return '^' + exponent;
-                }
-
-                return '^(' + exponent + ')';
-            }
-        );
+        s = convertSuperscripts(s);
         // A subscript group that is followed directly by more characters is not part of the
         // subscript: U_{m}ax is U_m followed by ax, and must never collapse into U_max,
         // which is what U_{max} means. The boundary marker keeps the two apart for the
@@ -2327,12 +2572,8 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
             'arcsin', 'arccos', 'arctan',
             'sinh', 'cosh', 'tanh'
         ];
-        funcs.forEach(function(fn) {
-            s = s.replace(
-                new RegExp('\\\\' + fn + '(?![a-zA-Z])', 'g'),
-                fn
-            );
-        });
+        // One pattern from the constant list (#122): \sin -> sin; the lookahead keeps \sinh whole.
+        s = s.replace(new RegExp('\\\\(' + funcs.join('|') + ')(?![a-zA-Z])', 'g'), '$1');
 
         s = s.replace(/\\ln(?![a-zA-Z])/g, 'log');
         s = s.replace(/\\log(?![a-zA-Z])/g, 'log');
@@ -2344,14 +2585,23 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
         s = s.replace(/\\cdot/g, '*');
         s = s.replace(/\\times/g, '*');
         s = s.replace(/\\div/g, '/');
-        s = s.replace(/\\%/g, '%');
+        // A percent sign is a hundredth: STACK has no % operator ("Unknown operator: %"), so
+        // 50\% is sent as 50/100. Typed Maxima constants (%pi, %e, %i, %phi, %gamma) stay.
+        s = s.replace(/\\%(?=(?:pi|e|i|phi|gamma)(?![A-Za-z0-9_]))/g, '%');
+        s = s.replace(/\\%/g, '/100');
         s = s.replace(/\\&/g, '&');
         s = s.replace(/\\leq?(?![a-zA-Z])/g, '<=');
         s = s.replace(/\\geq?(?![a-zA-Z])/g, '>=');
         // Lookahead: without it \\neg (¬) would become "#g".
         s = s.replace(/\\neq?(?![a-zA-Z])/g, '#');
         s = s.replace(/\\ne(?![a-zA-Z])/g, '#');
-        s = s.replace(/\\approx(?![a-zA-Z])/g, '~=');
+        // #106: Maxima has no approximately-equal operator, and "~=" is not one either. The sign
+        // goes to STACK as it is, STACK rejects it, and the editor says why (unicode_map.js).
+        s = s.replace(/\\approx(?![a-zA-Z])\s?/g, '\u2248');
+        // An arrow is no implication and there is no limit template: no contract (#106).
+        s = s.replace(/\\(?:to|rightarrow)(?![a-zA-Z])\s?/g, '\u2192');
+        // The degree sign has no counterpart either (no unit, no conversion is implied).
+        s = s.replace(/\\degree(?![a-zA-Z])\s?/g, '\u00b0');
         s = s.replace(/\\pm(?![a-zA-Z])\s?/g, '\u00b1');
         s = s.replace(/\\mp(?![a-zA-Z])\s?/g, '\u2213');
         s = s.replace(/\\oint(?![a-zA-Z])/g, 'oint');
@@ -2368,7 +2618,7 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
         // name as a student variable and typesets it as the Greek glyph. The variant glyphs have
         // no STACK identity of their own and map to their letter (\varphi -> phi), so they never
         // reach STACK as an unknown word that single-letter mode would split into v*a*r*p*h*i.
-        s = s.replace(/\\var(epsilon|theta|phi)(?![a-zA-Z])/g, '$1');
+        s = s.replace(/\\var(epsilon|theta|phi|sigma|rho|pi|kappa)(?![a-zA-Z])/g, '$1');
         var greek = [
             'alpha', 'beta', 'gamma', 'delta',
             'epsilon', 'zeta', 'eta', 'theta',
@@ -2377,24 +2627,14 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
             'tau', 'upsilon', 'phi', 'chi',
             'psi', 'omega'
         ];
-        greek.forEach(function(letter) {
-            s = s.replace(
-                new RegExp('\\\\' + letter + '(?![a-zA-Z])', 'g'),
-                letter
-            );
-        });
+        s = s.replace(new RegExp('\\\\(' + greek.join('|') + ')(?![a-zA-Z])', 'g'), '$1');
 
         var greekUpper = [
             'Gamma', 'Delta', 'Theta', 'Lambda',
             'Xi', 'Pi', 'Sigma', 'Upsilon',
             'Phi', 'Psi', 'Omega'
         ];
-        greekUpper.forEach(function(letter) {
-            s = s.replace(
-                new RegExp('\\\\' + letter + '(?![a-zA-Z])', 'g'),
-                letter
-            );
-        });
+        s = s.replace(new RegExp('\\\\(' + greekUpper.join('|') + ')(?![a-zA-Z])', 'g'), '$1');
 
         // Set-theory and logic operators from the central table. Operators
         // that need their operands become marker characters here and function
@@ -2448,7 +2688,8 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
         });
 
         s = resolveBoundaries(s);
-        s = resolveCrossProducts(s);
+        s = resolveTypedTimes(s);
+        s = resolveCrossProducts(s, opts.crossProduct);
         // The typed space becomes an ordinary space here, after every pass that could have
         // dropped it. What it means is STACK's decision, not the editor's.
         s = s.replace(new RegExp(EXPLICIT_SPACE, 'g'), ' ');
@@ -2465,6 +2706,7 @@ define(['local_stackmatheditor/operator_map'], function(OperatorMap) {
             // Never fuse with a preceding identifier ("xintegrate(...)" in stack mode).
             return before + (/[A-Za-z_]/.test(before) ? ' ' : '') + placeholders[Number(index)];
         });
+        s = tightenJoins(s);
         if (!fragment) {
             s = expandPlusMinus(s);
         }

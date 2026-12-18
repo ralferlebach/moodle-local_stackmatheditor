@@ -101,6 +101,10 @@ class dependency_resolver {
         if ($questionid <= 0) {
             return null;
         }
+        $cached = self::variables_cache()->get($questionid);
+        if (is_array($cached)) {
+            return $cached['v'];
+        }
 
         if (!$DB->get_manager()->table_exists('qtype_stack_options')) {
             return null;
@@ -117,11 +121,58 @@ class dependency_resolver {
     }
 
     /**
+     * Read the question variables of several STACK questions in one query, for the page that
+     * renders them all (#102 AK10). get_question_variables() then answers from this request's
+     * copy; a question that was not prefetched is still read on its own.
+     *
+     * The copy is a request cache: it lives while one page is built, and Moodle empties it with
+     * every other cache (also between PHPUnit tests).
+     *
+     * @param int[] $questionids Question ids.
+     * @return void
+     */
+    public static function prefetch_question_variables(array $questionids): void {
+        global $DB;
+
+        $cache = self::variables_cache();
+        $questionids = array_values(array_filter(
+            array_unique(array_filter(array_map('intval', $questionids))),
+            fn(int $id): bool => !is_array($cache->get($id))
+        ));
+        if (!$questionids || !$DB->get_manager()->table_exists('qtype_stack_options')) {
+            return;
+        }
+        [$insql, $params] = $DB->get_in_or_equal($questionids, SQL_PARAMS_NAMED, 'qid');
+        $values = $DB->get_records_select_menu(
+            'qtype_stack_options',
+            "questionid {$insql}",
+            $params,
+            '',
+            'questionid, questionvariables'
+        );
+        foreach ($questionids as $questionid) {
+            $cache->set($questionid, ['v' => array_key_exists($questionid, $values) ? (string) $values[$questionid] : null]);
+        }
+    }
+
+    /**
+     * The request cache of prefetched question variables.
+     *
+     * @return \core_cache\loader_interface
+     */
+    private static function variables_cache(): \core_cache\loader_interface {
+        return \cache::make_from_params(\cache_store::MODE_REQUEST, 'local_stackmatheditor', 'questionvariables', [], [
+            'simplekeys' => true,
+            'simpledata' => false,
+        ]);
+    }
+
+    /**
      * Status of one requirement.
      *
-     * @param array $requirement Requirement with 'type' and 'package'.
+     * @param mixed[] $requirement Requirement with 'type' and 'package'.
      * @param string|null $variables Question variables, or null when unknown.
-     * @return array Requirement plus 'status' and 'instruction'.
+     * @return array<mixed> Requirement plus 'status' and 'instruction'.
      */
     public static function check_requirement(array $requirement, ?string $variables): array {
         $type = $requirement['type'] ?? '';
@@ -162,9 +213,9 @@ class dependency_resolver {
      * All requirements have to be met; a group without requirements is always available.
      *
      * @param string $group Group key.
-     * @param array $requires Requirements of the group.
+     * @param mixed[] $requires Requirements of the group.
      * @param string|null $variables Question variables, or null when unknown.
-     * @return array Status object: group, available, unknown and the checked requirements.
+     * @return array<mixed> Status object: group, available, unknown and the checked requirements.
      */
     public static function check_group(string $group, array $requires, ?string $variables): array {
         $requirements = [];
@@ -194,7 +245,7 @@ class dependency_resolver {
      * Status of every group that declares requirements.
      *
      * @param int $questionid Question id, or 0 when it cannot be determined.
-     * @return array Group key => status object. Groups without requirements are not listed.
+     * @return array<mixed> Group key => status object. Groups without requirements are not listed.
      */
     public static function get_group_status(int $questionid): array {
         $variables = self::get_question_variables($questionid);
@@ -218,7 +269,7 @@ class dependency_resolver {
      * execute, and never sees why.
      *
      * @param int $questionid Question id, or 0 when it cannot be determined.
-     * @return array Group keys to hide.
+     * @return array<mixed> Group keys to hide.
      */
     public static function get_unavailable_groups(int $questionid): array {
         $hidden = [];

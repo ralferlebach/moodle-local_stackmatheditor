@@ -20,6 +20,7 @@ use local_stackmatheditor\config_manager;
 use local_stackmatheditor\dependency_resolver;
 use local_stackmatheditor\definitions;
 use local_stackmatheditor\quiz_helper;
+use local_stackmatheditor\stack_inputs;
 use local_stackmatheditor\output\page_helper;
 
 /**
@@ -43,7 +44,7 @@ class editor_injector {
      * the library URLs: the plugin version stays the same when only the library is rebuilt, and a
      * browser must not keep running the previous build.
      */
-    public const MATHQUILL_VERSION = '0.10.1-sme.6';
+    public const MATHQUILL_VERSION = '0.10.1-sme.9';
 
     /**
      * Inject MathQuill CSS, init call, and runtime JSON.
@@ -53,6 +54,9 @@ class editor_injector {
      */
     public static function inject(int $cmid): void {
         global $PAGE;
+
+        // Every lookup below reads the configuration of this course module (#111).
+        $cmid = self::context_cmid($cmid);
 
         $plugindir = __DIR__ . '/../../thirdparty/mathquill/';
         $jsfile    = file_exists($plugindir . 'mathquill.min.js')
@@ -79,6 +83,13 @@ class editor_injector {
         $slottoggle = self::build_slot_student_toggle($slotconfigs, $slotenabled);
         // Largest structure the choosers offer in each slot.
         $slotmax = self::build_slot_max_dimension($slotconfigs);
+        // And which editor free-text answers get (#108).
+        $slotfreetext = self::build_slot_freetext_editor($slotconfigs);
+        // STACK's index semantics of every input on the page, read from the shown question versions (#126).
+        $rendered = self::resolve_rendered_questions($cmid);
+        $slotsubscripts = self::build_slot_subscripts($rendered['slots']);
+        // The author's input modes (#135, #136), checked against the shown question versions.
+        $slotinputmodes = self::build_slot_input_modes($slotconfigs, $rendered['slots']);
 
         $instancevarmode = config_manager::get_instance_variable_mode();
 
@@ -86,6 +97,7 @@ class editor_injector {
         // The JS runtime picks up any quiz-level customisation even though the
         // per-slot maps are empty.
         $instancedefaults = self::resolve_instance_defaults($cmid);
+        $freetextdefault = self::resolve_freetext_editor($instancedefaults);
 
         // AMD init call.
         $PAGE->requires->js_call_amd(
@@ -113,7 +125,91 @@ class editor_injector {
             'slotMaxDimension' => !empty($slotmax) ? $slotmax : new \stdClass(),
             'maxDimension'     => definitions::get_instance_max_dimension(),
             'instanceDefaults' => $instancedefaults,
+            'slotFreetextEditor' => !empty($slotfreetext) ? $slotfreetext : new \stdClass(),
+            // Slot => input name => {c: consolidatesubscripts, s: insertstars} (#126). A field that
+            // is not listed (an adaptive quiz, an unknown input) counts as "off".
+            'slotSubscripts'   => !empty($slotsubscripts) ? $slotsubscripts : new \stdClass(),
+            // The question usage the map belongs to: a field of another usage (a fragment a
+            // consumer swapped in) has no known index rule there and is treated as "off" (#126).
+            'subscriptsUsage'  => $rendered['usage'],
+            // Slot => input name => {mode: 'systems'} or {mode: 'chain', template: STACK's syntax
+            // hint} (#135, #136). An input that is not listed keeps its normal behaviour.
+            'slotInputModes'   => !empty($slotinputmodes) ? $slotinputmodes : new \stdClass(),
+            'freetextEditor'   => $freetextdefault,
+            // Options for the formatted free-text editor, or null where TinyMCE cannot serve it.
+            'freetextTiny'     => self::resolve_freetext_tiny($freetextdefault, $slotfreetext),
         ]);
+    }
+
+    /**
+     * Free-text editor for fields the slot map says nothing about.
+     *
+     * @param mixed[] $instancedefaults Defaults the runtime falls back to.
+     * @return string One of the definitions::FREETEXT_EDITOR_* constants.
+     */
+    private static function resolve_freetext_editor(array $instancedefaults): string {
+        return definitions::clean_freetext_editor($instancedefaults['_freetextEditor'] ?? null)
+            ?? definitions::get_instance_freetext_editor();
+    }
+
+    /**
+     * TinyMCE options for the formatted free-text editor (#108), when a field may use it.
+     *
+     * Built only when the site default or a slot of the page asks for the formatted editor.
+     * freetext_tiny decides whether Moodle's TinyMCE can serve this user here (enabled, the
+     * user's preferred editor); without it the plain textarea with formula regions stays.
+     *
+     * @param string $default Free-text editor for fields the slot map says nothing about.
+     * @param string[] $slots Free-text editor per slot.
+     * @return array<mixed>|null Options for editor_tiny/editor::setupForTarget(), or null.
+     */
+    private static function resolve_freetext_tiny(string $default, array $slots): ?array {
+        global $PAGE;
+
+        $wanted = array_merge([$default], array_values($slots));
+        if (!in_array(definitions::FREETEXT_EDITOR_FORMATTED, $wanted, true)) {
+            return null;
+        }
+
+        // A boundary: a failing TinyMCE setup costs the formatted editor, not the whole editor.
+        try {
+            return freetext_tiny::editor_options($PAGE->context);
+        } catch (\Throwable $e) {
+            quiz_helper::caught($e, 'freetext_tiny options');
+            return null;
+        }
+    }
+
+    /**
+     * The course module whose configuration applies on this page, or 0 for the site defaults.
+     *
+     * #111: the course module has to belong to what the page shows.
+     *  - Quiz attempt and review: the page's quiz; the attempt is checked against it later.
+     *  - Adaptive quiz attempt: the page's adaptive quiz.
+     *  - Question preview: preview.php accepts any course module the user can reach as "cmid".
+     *    It counts only if its quiz uses the question, or its adaptive quiz draws from the
+     *    question's category. A preview from the question bank (course or system) has none and
+     *    gets the site defaults.
+     *  - Any other page: the site defaults, as context_resolver documents.
+     *
+     * @param int $cmid Course module of the page (quiz_helper::get_cmid()).
+     * @return int
+     */
+    public static function context_cmid(int $cmid): int {
+        global $PAGE;
+
+        if ($cmid <= 0) {
+            return 0;
+        }
+        $pagetype = (string) $PAGE->pagetype;
+        if (in_array($pagetype, ['mod-quiz-attempt', 'mod-quiz-review', 'mod-adaptivequiz-view'], true)) {
+            return $cmid;
+        }
+        if (in_array($pagetype, \local_stackmatheditor\context_resolver::PREVIEW_PAGE_TYPES, true)) {
+            $questionid = optional_param('id', 0, PARAM_INT);
+            return quiz_helper::question_belongs_to_cm($cmid, $questionid) ? $cmid : 0;
+        }
+        return 0;
     }
 
     /**
@@ -127,7 +223,7 @@ class editor_injector {
      * ensures any quiz-level toolbar customisation is honoured.
      *
      * @param int $cmid Course module ID.
-     * @return array Instance defaults config array.
+     * @return array<mixed> Instance defaults config array.
      */
     private static function resolve_instance_defaults(int $cmid): array {
         global $PAGE;
@@ -150,7 +246,7 @@ class editor_injector {
      * every input it finds.
      *
      * @param int $cmid Course module ID.
-     * @return array Slot => config.
+     * @return array<mixed> Slot => config.
      */
     private static function resolve_slot_configs(int $cmid): array {
         global $PAGE;
@@ -158,7 +254,7 @@ class editor_injector {
         if (in_array($PAGE->pagetype, ['mod-quiz-attempt', 'mod-quiz-review'])) {
             return self::resolve_attempt_configs($cmid);
         }
-        if (in_array($PAGE->pagetype, ['question-preview', 'question-bank-previewquestion'])) {
+        if (in_array($PAGE->pagetype, \local_stackmatheditor\context_resolver::PREVIEW_PAGE_TYPES, true)) {
             return self::resolve_preview_configs($cmid);
         }
         // Mod-adaptivequiz-view and any future page types: no per-slot config.
@@ -169,7 +265,7 @@ class editor_injector {
      * Resolve configs from a quiz attempt.
      *
      * @param int $cmid Course module ID.
-     * @return array Slot => config.
+     * @return array<mixed> Slot => config.
      */
     private static function resolve_attempt_configs(int $cmid): array {
         $attemptid = optional_param('attempt', 0, PARAM_INT);
@@ -217,25 +313,11 @@ class editor_injector {
      * Resolve configs for question preview.
      *
      * @param int $cmid Course module ID.
-     * @return array Slot => config.
+     * @return array<mixed> Slot => config.
      */
     private static function resolve_preview_configs(int $cmid): array {
-        global $CFG, $DB;
-
-        $questionid = optional_param('id', 0, PARAM_INT);
-        if (!$questionid || !$DB->record_exists('question', ['id' => $questionid])) {
-            return [];
-        }
-        // The preview page has checked this already; the injector does not rely on it, because it
-        // takes the question id from the request on its own.
-        require_once($CFG->libdir . '/questionlib.php');
-        try {
-            if (!question_has_capability_on($questionid, 'use')) {
-                return [];
-            }
-        } catch (\moodle_exception $e) {
-            // A question without category or context: no configuration for the preview.
-            quiz_helper::caught($e, 'resolve_preview_configs');
+        $questionid = self::preview_question_id();
+        if (!$questionid) {
             return [];
         }
         $qbeid = config_manager::resolve_qbeid($questionid);
@@ -251,6 +333,151 @@ class editor_injector {
     }
 
     /**
+     * The question a preview page shows, if the user may use it; 0 otherwise.
+     *
+     * @return int Question id or 0.
+     */
+    private static function preview_question_id(): int {
+        global $CFG, $DB;
+
+        $questionid = optional_param('id', 0, PARAM_INT);
+        if (!$questionid || !$DB->record_exists('question', ['id' => $questionid])) {
+            return 0;
+        }
+        // The preview page has checked this already; the injector does not rely on it, because it
+        // takes the question id from the request on its own.
+        require_once($CFG->libdir . '/questionlib.php');
+        try {
+            if (!question_has_capability_on($questionid, 'use')) {
+                return 0;
+            }
+        } catch (\moodle_exception $e) {
+            // A question without category or context: no configuration for the preview.
+            quiz_helper::caught($e, 'resolve_preview_configs');
+            return 0;
+        }
+        return $questionid;
+    }
+
+    /**
+     * The questions the page renders: slot => question id, and the question usage they belong to.
+     *
+     * Only what the page itself renders counts (#126): the attempt in the URL (quiz attempt and
+     * review, checked against the quiz), the current user's running attempt of an adaptive quiz
+     * (its usage; mod_adaptivequiz shows that attempt's newest slot), or the previewed question.
+     * No id from the client is trusted, and one query reads every slot.
+     *
+     * @param int $cmid Course module id.
+     * @return array{usage: ?int, slots: array<int, int>} Usage id (null for a preview) and slots.
+     */
+    private static function resolve_rendered_questions(int $cmid): array {
+        global $PAGE, $DB, $USER;
+
+        if (in_array($PAGE->pagetype, ['mod-quiz-attempt', 'mod-quiz-review'])) {
+            $attemptid = optional_param('attempt', 0, PARAM_INT);
+            if (!$attemptid) {
+                return ['usage' => null, 'slots' => []];
+            }
+            $loaded = quiz_helper::load_attempt_stack_slots($attemptid, quiz_helper::get_quiz_instance_id($cmid));
+            return ['usage' => $loaded['usage'] ?? null, 'slots' => $loaded['slotmap']];
+        }
+        if ($PAGE->pagetype === 'mod-adaptivequiz-view' && $cmid > 0) {
+            $cm = get_coursemodule_from_id('adaptivequiz', $cmid, 0, false, IGNORE_MISSING);
+            if (!$cm || !$DB->get_manager()->table_exists('adaptivequiz_attempt')) {
+                return ['usage' => null, 'slots' => []];
+            }
+            $attempts = $DB->get_records('adaptivequiz_attempt', [
+                'instance' => $cm->instance,
+                'userid' => $USER->id,
+                'attemptstate' => 'inprogress',
+            ], 'id DESC', 'id, uniqueid', 0, 1);
+            $attempt = reset($attempts);
+            if (!$attempt || empty($attempt->uniqueid)) {
+                return ['usage' => null, 'slots' => []];
+            }
+            $slots = $DB->get_records_menu(
+                'question_attempts',
+                ['questionusageid' => $attempt->uniqueid],
+                'slot ASC',
+                'slot, questionid'
+            );
+            return ['usage' => (int) $attempt->uniqueid, 'slots' => array_map('intval', $slots)];
+        }
+        if (in_array($PAGE->pagetype, \local_stackmatheditor\context_resolver::PREVIEW_PAGE_TYPES, true)) {
+            $questionid = self::preview_question_id();
+            return ['usage' => null, 'slots' => $questionid ? [1 => $questionid] : []];
+        }
+        return ['usage' => null, 'slots' => []];
+    }
+
+    /**
+     * STACK's index semantics per slot and input (#126).
+     *
+     * One query for all questions of the page. Only inputs whose consolidatesubscripts option is
+     * on are listed; everything else is "off" in the runtime.
+     *
+     * @param int[] $slotquestions Slot => question id.
+     * @return array<int, array<string, array{c: int, s: int}>> Slot => input name => semantics.
+     */
+    public static function build_slot_subscripts(array $slotquestions): array {
+        if (!$slotquestions) {
+            return [];
+        }
+        $semantics = stack_inputs::get_subscript_semantics(array_values($slotquestions));
+        $result = [];
+        foreach ($slotquestions as $slot => $questionid) {
+            foreach ($semantics[$questionid] ?? [] as $name => $input) {
+                if ($input['consolidate']) {
+                    $result[(int) $slot][$name] = ['c' => 1, 's' => $input['insertstars']];
+                }
+            }
+        }
+        return $result;
+    }
+
+    /**
+     * The input modes the author chose, per slot and input (#135, #136).
+     *
+     * A mode counts only where the question version shown in the slot still allows it: a textarea
+     * for "systems", an algebraic input whose syntax hint is shown as its value and is the start of
+     * a calculation for "chain" - the template is that syntax hint, read from the same version.
+     * Anything else keeps the input's normal behaviour.
+     *
+     * @param mixed[] $slotconfigs Slot => effective config.
+     * @param int[] $slotquestions Slot => question id.
+     * @return array<mixed> Slot => input name => mode (and template).
+     */
+    public static function build_slot_input_modes(array $slotconfigs, array $slotquestions): array {
+        $wanted = [];
+        foreach ($slotconfigs as $slot => $cfg) {
+            $modes = definitions::clean_input_modes(is_array($cfg) ? ($cfg['_inputModes'] ?? null) : null);
+            if ($modes && isset($slotquestions[$slot])) {
+                $wanted[(int) $slot] = $modes;
+            }
+        }
+        if (!$wanted) {
+            return [];
+        }
+        $contracts = stack_inputs::get_input_contracts(array_values(array_intersect_key($slotquestions, $wanted)));
+        $result = [];
+        foreach ($wanted as $slot => $modes) {
+            $questionid = (int) $slotquestions[$slot];
+            foreach ($modes as $name => $mode) {
+                $contract = $contracts[$questionid][$name] ?? null;
+                if ($contract === null || !in_array($mode, $contract['modes'], true)) {
+                    continue;
+                }
+                $entry = ['mode' => $mode];
+                if ($mode === definitions::INPUT_MODE_CHAIN) {
+                    $entry['template'] = (string) $contract['template'];
+                }
+                $result[$slot][$name] = $entry;
+            }
+        }
+        return $result;
+    }
+
+    /**
      * Remove groups whose CAS packages are not available in this question.
      *
      * A group that is configured but unavailable is switched off for the learner, who never
@@ -258,9 +485,9 @@ class editor_injector {
      * reason is an author's concern. The configuration itself is untouched - the author keeps
      * their choice, and it takes effect as soon as the question loads the package.
      *
-     * @param array $config Group key => enabled.
+     * @param mixed[] $config Group key => enabled.
      * @param int $questionid Question the editor is rendered for.
-     * @return array Config with unavailable groups switched off.
+     * @return array<mixed> Config with unavailable groups switched off.
      */
     private static function drop_unavailable_groups(array $config, int $questionid): array {
         foreach (dependency_resolver::get_unavailable_groups($questionid) as $group) {
@@ -275,8 +502,8 @@ class editor_injector {
     /**
      * Build variable modes from slot configs.
      *
-     * @param array $slotconfigs Slot => config.
-     * @return array Slot => mode string.
+     * @param mixed[] $slotconfigs Slot => config.
+     * @return array<mixed> Slot => mode string.
      */
     private static function build_variable_modes(array $slotconfigs): array {
         $modes   = [];
@@ -305,8 +532,8 @@ class editor_injector {
      * an empty array.  The JS runtime does not find a slot entry and
      * therefore does not suppress any input field.
      *
-     * @param array $slotconfigs Slot => merged config array.
-     * @return array Slot => bool (true = activate MathQuill).
+     * @param mixed[] $slotconfigs Slot => merged config array.
+     * @return array<mixed> Slot => bool (true = activate MathQuill).
      */
     private static function build_slot_enabled(array $slotconfigs): array {
         $instancemode = config_manager::get_instance_enabled_mode();
@@ -338,9 +565,9 @@ class editor_injector {
      * merged slot config carries the quiz and question values, so the AND is over the site
      * setting and whatever the config holds.
      *
-     * @param array $slotconfigs Slot => merged config array.
-     * @param array $slotenabled Slot => whether the editor is active there.
-     * @return array Slot => bool.
+     * @param mixed[] $slotconfigs Slot => merged config array.
+     * @param mixed[] $slotenabled Slot => whether the editor is active there.
+     * @return array<mixed> Slot => bool.
      */
     private static function build_slot_student_toggle(
         array $slotconfigs,
@@ -367,8 +594,8 @@ class editor_injector {
      * The client is handed the resolved number, never the levels it came from: resolving a
      * hierarchy is a server's job, and a browser that knows only the answer cannot get it wrong.
      *
-     * @param array $slotconfigs Slot => merged config array.
-     * @return array Slot => int.
+     * @param mixed[] $slotconfigs Slot => merged config array.
+     * @return array<mixed> Slot => int.
      */
     private static function build_slot_max_dimension(array $slotconfigs): array {
         $site = definitions::get_instance_max_dimension();
@@ -380,5 +607,25 @@ class editor_injector {
         }
 
         return $max;
+    }
+
+    /**
+     * Free-text editor per slot (#108).
+     *
+     * The slot configs are already merged question over quiz over site, so a slot's own value
+     * wins and everything else falls back to the site default.
+     *
+     * @param mixed[] $slotconfigs Slot => merged config.
+     * @return array<string> Slot => definitions::FREETEXT_EDITOR_* constant.
+     */
+    private static function build_slot_freetext_editor(array $slotconfigs): array {
+        $site = definitions::get_instance_freetext_editor();
+        $editors = [];
+
+        foreach ($slotconfigs as $slot => $cfg) {
+            $editors[$slot] = definitions::clean_freetext_editor($cfg['_freetextEditor'] ?? null) ?? $site;
+        }
+
+        return $editors;
     }
 }

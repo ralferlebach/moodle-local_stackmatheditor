@@ -27,8 +27,10 @@
  */
 define([
     'jquery',
-    'local_stackmatheditor/mathjax_compat'
-], function($, mjCompat) {
+    'core/ajax',
+    'local_stackmatheditor/mathjax_compat',
+    'local_stackmatheditor/subscripts'
+], function($, Ajax, mjCompat, Subscripts) {
     'use strict';
 
     /**
@@ -40,6 +42,33 @@ define([
         if (document.body) {
             document.body.setAttribute('data-sme-init', state);
         }
+    }
+
+    /**
+     * STACK's index semantics of some slots of a question usage, as the server reads them now
+     * (#126; Subscripts.rebind()).
+     *
+     * @param {number} usage Question usage id.
+     * @param {number[]} slots Slots.
+     * @returns {Promise<Object>} Slot => input name => {c, s}; only the slots the usage has.
+     */
+    function fetchSubscripts(usage, slots) {
+        return Ajax.call([{
+            methodname: 'local_stackmatheditor_get_subscripts',
+            args: {usageid: usage, slots: slots}
+        }])[0].then(function(answer) {
+            var bySlot = {};
+            (answer || []).forEach(function(entry) {
+                var inputs = {};
+                (entry.inputs || []).forEach(function(input) {
+                    if (input.consolidate) {
+                        inputs[input.name] = {c: 1, s: input.insertstars};
+                    }
+                });
+                bySlot[String(entry.slot)] = inputs;
+            });
+            return bySlot;
+        });
     }
 
     /**
@@ -151,7 +180,10 @@ define([
      * @param {string} url CSS URL.
      */
     function loadCss(url) {
-        if ($('link[href="' + url + '"]').length) {
+        var loaded = $('link').filter(function() {
+            return this.getAttribute('href') === url;
+        });
+        if (loaded.length) {
             return;
         }
         var l = document.createElement('link');
@@ -161,35 +193,53 @@ define([
         dbg('CSS loaded.');
     }
 
+    /** Loads in progress or done, by URL: a second init() does not add a second script (#116). */
+    var loads = {};
+
     /**
-     * Load a script dynamically.
-     * Sets window.jQuery before load (MathQuill needs it).
+     * Load the vendored MathQuill build, once.
+     *
+     * Only the URL the server hands over (editor_injector, the plugin's own thirdparty directory)
+     * is loaded; there is no other loader and no other host. A page that already has MathQuill
+     * does not load it again.
+     *
+     * The one global this sets is window.jQuery, and only where the page has none: MathQuill's
+     * interface 2, which the editor uses, reads window.jQuery whenever getInterface(2) is called
+     * ("MathQuill interface version 2 requires jQuery 1.5.2+ to be loaded first"), and Moodle's
+     * AMD jQuery is not global. An existing window.jQuery is never replaced. window.$ is not set:
+     * nothing in the vendored build reads it.
      *
      * @param {string} url Script URL.
      * @returns {jQuery.Promise} Resolves on load.
      */
     function loadScript(url) {
-        // MathQuill requires window.jQuery at parse time.
         if (typeof window.jQuery === 'undefined') {
             window.jQuery = $;
         }
-        if (typeof window.$ === 'undefined') {
-            window.$ = $;
+        if (window.MathQuill && typeof window.MathQuill.getInterface === 'function') {
+            return $.Deferred().resolve().promise();
+        }
+        if (loads[url]) {
+            return loads[url];
         }
 
-        return $.Deferred(function(d) {
+        loads[url] = $.Deferred(function(d) {
             var s = document.createElement('script');
             s.src = url;
             s.onload = function() {
                 d.resolve();
             };
             s.onerror = function() {
+                // A later init() may try again; this one leaves the plain inputs in place.
+                delete loads[url];
+                s.remove();
                 d.reject(
                     new Error('Script load failed: ' + url)
                 );
             };
             document.head.appendChild(s);
         }).promise();
+        return loads[url];
     }
 
     /**
@@ -264,6 +314,19 @@ define([
             slotStudentToggle: runtime.slotStudentToggle || {},
             slotMaxDimension: runtime.slotMaxDimension || {},
             maxDimension: runtime.maxDimension || 0,
+            // Free-text editor per slot and site default, and the optional adapter's options (#108).
+            slotFreetextEditor: runtime.slotFreetextEditor || {},
+            freetextEditor: runtime.freetextEditor || 'text',
+            freetextTiny: runtime.freetextTiny || null,
+            // STACK's consolidatesubscripts per slot and input (#126); missing = off.
+            slotSubscripts: runtime.slotSubscripts || {},
+            subscriptsUsage: runtime.subscriptsUsage || null,
+            // The author's input modes per slot and input (#135, #136); missing = normal. They belong to
+            // the same question usage as slotSubscripts.
+            slotInputModes: runtime.slotInputModes || {},
+            initialFields: Subscripts.initialFields(document),
+            // For a field swapped in later: the rule of the question its slot holds now (#126).
+            fetchSubscripts: fetchSubscripts,
             allowStudentToggle: runtime.allowStudentToggle !== false,
             instanceDefaults: instanceDefaults,
             instanceVarMode: instanceVarMode,
@@ -283,6 +346,19 @@ define([
             },
             function(err) {
                 dbg('input_fields load error: ' + err);
+            }
+        );
+
+        // Formula regions in STACK free-text answers (#107): a bar above the free-text
+        // textarea, which stays the answer.
+        require(
+            ['local_stackmatheditor/freetext_fields'],
+            function(freetextFields) {
+                dbg('freetext_fields module loaded.');
+                freetextFields.init(ctx);
+            },
+            function(err) {
+                dbg('freetext_fields load error: ' + err);
             }
         );
 
@@ -347,6 +423,8 @@ define([
                 boot(params, defs, localeComma);
                 return null;
             }).fail(function(err) {
+                // The plain STACK inputs stay as they are: nothing was hidden or replaced yet.
+                setState('mathquill-failed');
                 dbg('Failed to load MathQuill: '
                     + (err && err.message
                         ? err.message : err));

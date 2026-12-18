@@ -1,0 +1,143 @@
+From f7a7ddceb62eaf22ef75b3a8dac054823caf27c4 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 10 Dec 2026 08:29:46 +0100
+Subject: [PATCH] Take no text from the textarea while an IME composes (sme.9)
+
+A pending typedText (the last input event leaves it registered and the
+next event triggers it) or a reselect ran inside a composition: it
+inserted the one provisional character and the commit inserted it a
+second time (x33+y for x then a composed 3+y). compositionstart now
+sets a flag that keeps typedText, maybeReselect and the textarea
+reselect out until compositionend commits.
+---
+ src/services/saneKeyboardEvents.util.ts | 16 +++++++++
+ test/unit/androidInput.test.js          | 43 +++++++++++++++++++++++++
+ 2 files changed, 59 insertions(+)
+
+diff --git a/src/services/saneKeyboardEvents.util.ts b/src/services/saneKeyboardEvents.util.ts
+index b1a3c1f8..17233949 100644
+--- a/src/services/saneKeyboardEvents.util.ts
++++ b/src/services/saneKeyboardEvents.util.ts
+@@ -173,6 +173,11 @@ var saneKeyboardEvents = (function () {
+   ) {
+     var keydown: KeyboardEvent | null = null;
+     var keypress: KeyboardEvent | null = null;
++    // Between compositionstart and compositionend the textarea holds the IME's provisional text.
++    // A pending typedText (the last input event leaves it registered) or a reselect would insert
++    // that text, or break the composition, before the IME commits it - and the commit would then
++    // insert it a second time. Nothing but onCompositionEnd takes text while this is true.
++    var composing = false;
+ 
+     // everyTick.listen() is called after key or clipboard events to
+     // say "Hey, I think something was just typed" or "pasted" etc,
+@@ -185,6 +190,7 @@ var saneKeyboardEvents = (function () {
+     const everyTick = new EveryTick<[Event]>();
+ 
+     function guardedTextareaSelect() {
++      if (composing) return;
+       try {
+         // IE can throw an 'Incorrect Function' error if you
+         // try to select a textarea that is hidden. It seems
+@@ -287,6 +293,7 @@ var saneKeyboardEvents = (function () {
+     }
+ 
+     function typedText() {
++      if (composing) return;
+       // If there is a selection, the contents of the textarea couldn't
+       // possibly have just been typed in.
+       // This happens in browsers like Firefox and Opera that fire
+@@ -336,6 +343,7 @@ var saneKeyboardEvents = (function () {
+     }
+ 
+     function maybeReselect() {
++      if (composing) return;
+       if (!(textarea instanceof HTMLTextAreaElement)) return;
+       if (textarea.value.length > 1) {
+         guardedTextareaSelect();
+@@ -407,7 +415,13 @@ var saneKeyboardEvents = (function () {
+       everyTick.listen(typedText);
+     }
+ 
++    function onCompositionStart(e: Event) {
++      if (e.target !== textarea) return;
++      composing = true;
++    }
++
+     function onCompositionEnd(e: Event) {
++      composing = false;
+       everyTick.trigger(e);
+       if (e.target !== textarea) return;
+       if (!(textarea instanceof HTMLTextAreaElement)) return;
+@@ -472,6 +486,7 @@ var saneKeyboardEvents = (function () {
+           e.preventDefault();
+         },
+         input: onInput,
++        compositionstart: onCompositionStart,
+         compositionend: onCompositionEnd
+       });
+     } else {
+@@ -503,6 +518,7 @@ var saneKeyboardEvents = (function () {
+         },
+         paste: onPaste,
+         input: onInput,
++        compositionstart: onCompositionStart,
+         compositionend: onCompositionEnd
+       });
+     }
+diff --git a/test/unit/androidInput.test.js b/test/unit/androidInput.test.js
+index 546a29d8..f9472bf5 100644
+--- a/test/unit/androidInput.test.js
++++ b/test/unit/androidInput.test.js
+@@ -140,6 +140,49 @@ suite('text entry without a keypress', function () {
+     });
+   });
+ 
++  test('text typed before an IME composition does not take the provisional text (sme.9)', function (done) {
++    // A character arrives by input event (soft keyboard), then an IME composes a fullwidth
++    // three character by character and commits "３＋ｙ". The input event left typedText
++    // registered; the next event triggers it. Before sme.9 it ran inside the composition, found
++    // the one provisional character "３" in the textarea, inserted it and the commit inserted it
++    // again: x33+y. Each committed character must arrive exactly once.
++    mq.focus();
++    fireInput('x');
++    setTimeout(function () {
++      const el = textarea();
++      el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
++      el.value = '３';
++      el.dispatchEvent(
++        new InputEvent('input', {
++          bubbles: true,
++          inputType: 'insertCompositionText',
++          data: '３',
++          isComposing: true
++        })
++      );
++      setTimeout(function () {
++        el.value = '３＋';
++        el.dispatchEvent(
++          new InputEvent('input', {
++            bubbles: true,
++            inputType: 'insertCompositionText',
++            data: '３＋',
++            isComposing: true
++          })
++        );
++        setTimeout(function () {
++          el.value = '３＋ｙ';
++          el.dispatchEvent(
++            new CompositionEvent('compositionend', { bubbles: true, data: '３＋ｙ' })
++          );
++          tick(done, function () {
++            assert.equal(mq.latex(), 'x3+y');
++          });
++        }, 10);
++      }, 10);
++    }, 10);
++  });
++
+   function keyEvent(type, key, keyCode, modifiers) {
+     const event = new KeyboardEvent(
+       type,
+-- 
+2.43.0
+

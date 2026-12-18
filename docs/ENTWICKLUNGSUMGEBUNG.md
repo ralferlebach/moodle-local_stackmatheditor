@@ -15,9 +15,9 @@ schlagen auf die Umgebung durch:
 
 **STACK braucht Maxima.** `qtype_stack` ist eine harte Abhängigkeit. STACK installiert zwar auch
 ohne funktionierende Maxima-Verbindung, bewertet dann aber nichts. Genau die interessanten
-Behat-Szenarien (tex2max über das echte CAS, Pre-Fill nach dem Speichern) sind ohne Maxima
-wertlos — sie überspringen sich oder scheitern an einer Stelle, die nichts mit dem Plugin zu tun
-hat.
+Prüfungen (die CAS-Verträge in `tests/unit/cas_contract_test.php`, der Behat-Smoke über das echte
+CAS) sind ohne Maxima wertlos — sie überspringen sich oder scheitern an einer Stelle, die nichts
+mit dem Plugin zu tun hat. `SME_REQUIRE_CAS=1` macht aus dem Überspringen einen Fehler.
 
 **STACK bringt eigene Abhängigkeiten mit.** Seit STACK 4.13 verlangt `qtype_stack` neben
 `qbehaviour_adaptivemultipart` auch `qbehaviour_dfexplicitvaildate`,
@@ -174,16 +174,18 @@ anderer Moodle-Zweig kann anders minifizieren; deshalb läuft der Grunt-Gate nur
 
 | Art | Ort | Deckt ab | Deckt bewusst nicht ab |
 |---|---|---|---|
-| PHPUnit | `tests/unit/` | definitions, config_manager, quiz_helper, page_helper | Alles, was einen Browser braucht |
-| Behat | `tests/behat/` | Editor im Quizversuch, tex2max über das echte CAS, Toolbar-Konfiguration, Pre-Fill | Last, Asset-Auslieferung im Detail |
-| Jest | `tests/jest/` | `tex2max.js` / `max2tex.js` ohne Moodle, mit den echten Definitionen (`fixtures/definitions.json`) — schnellster Ort für Roundtrip-Tabellen | DOM, MathQuill, STACK |
-| Playwright | `tests/playwright/` | Einstellungsseite, ausgeliefertes `amd/build` über `requirejs.php`, Videos + Traces | Fachliche Bewertung durch STACK |
+| PHPUnit | `tests/unit/` | Konfiguration, Vererbung, Aktivierung, Zugriff, Formulare, Datenschutz, Backup, Upgrade; jeder Vertrag aus `tests/fixtures/math_contracts.json` gegen STACK und Maxima | Alles, was einen Browser braucht |
+| Behat | `tests/behat/` | 6 Szenarien seit 1.4.0 (#96): CAS-Preflight, ein Ende-zu-Ende-Smoke über STACK, vier Geschichten der Konfigurationsseite | Konvertierungsregeln, CAS-Verträge, Editorverhalten |
+| Jest | `tests/jest/` | `tex2max.js` / `max2tex.js` ohne Moodle, mit den echten Definitionen (`fixtures/definitions.json`) — schnellster Ort für Roundtrip-Tabellen; die Verträge zusätzlich durch das gebündelte MathQuill in jsdom | DOM der Moodle-Seite, STACK |
+| Playwright | `tests/playwright/` | Editor im echten Versuch (Tippen, Pre-Fill, Toolbar, Mehrzeilig, Äquivalenzumformung, externe Werte), Einstellungsseite, a11y, ausgeliefertes `amd/build`, Videos + Traces | Fachliche Bewertung durch STACK |
 | k6 / JMeter | `tests/load/` | Latenz und Fehlerrate der Lese-Pfade unter Parallelität | Funktionale Korrektheit |
 
 Die Aufteilung ist keine Geschmacksfrage. Die Konvertierungsregeln (#30, #34, #35, #39, #42)
 brauchen dutzende Ein-/Ausgabepaare; in Behat kostet jedes Paar einen Seitenaufbau samt CAS,
-in Jest eine Millisekunde. Umgekehrt beweist Jest nichts darüber, ob MathQuill den Ausdruck
-überhaupt so liefert (`\land` wird intern zu `\wedge`) — das bleibt Behat vorbehalten.
+in Jest eine Millisekunde. Ob MathQuill den Ausdruck überhaupt so liefert (`\land` wird intern
+zu `\wedge`), prüft Jest mit dem gebündelten MathQuill in jsdom; echte Tastatureingaben prüft
+Playwright. Welche Schicht was trägt und wohin jedes frühere Behat-Szenario gewandert ist:
+`docs/TEST-ARCHITECTURE.md`, `docs/TEST-MIGRATION.md`.
 
 ### Jest-Definitionen
 
@@ -212,7 +214,7 @@ Größte Lücken: `form/configure_form.php`, die drei Injector-Klassen, `externa
 |---|---|---|
 | `moodle-plugin-ci-dev.yml` | Push/PR auf jeden Branch außer `main` (also `development`) | Schnelles paralleles Feedback |
 | `moodle-plugin-ci-main.yml` | Push/PR auf `main` | Volle Matrix 4.5–5.2 × PHP × DB + Release-Gates |
-| `playwright.yml` | **nur manuell** | Browser-Smoke mit Videos |
+| `playwright.yml` | **nur manuell** | Browsertests; Videos der fehlgeschlagenen Tests |
 | `load-k6.yml`, `load-jmeter.yml` | **nur manuell** | Last-Smoke |
 
 **Aufbau der Dev-Pipeline.** Parallel starten `lint-php`, `codeanalysis`, `quality`
@@ -251,11 +253,11 @@ GitHub-Lauf der neuen Suiten nachgeschärft.
 
 | Workflow / Job | gemessen | Höchstlaufzeit |
 |---|---|---|
-| Main: `CI / <Moodle> / <PHP> / <DB>` (8 Zellen) | 14,1–20,1 min (davon Behat 9,8–15,3 min) | 35 min |
+| Main: `CI / <Moodle> / <PHP> / <DB>` (8 Zellen) | 14,1–20,1 min (davon Behat 9,8–15,3 min); seit 1.4.0 Behat nur noch in zwei Zellen, lokal 79 s (Baseline und Messung: `docs/TEST-MIGRATION.md`) | 45 min |
 | Main: Coverage | 3,4 min | 12 min |
 | Main: Jest / Release-Artefakt / Stale files / Gates | je < 0,5 min | je 5 min |
 | Main gesamt | 20,5 min | – |
-| Dev gesamt | 14,3–17,3 min | Jobs: PHP/Codeanalyse 10, Quality/JS-CSS 15, PHPUnit 20, Behat 30, Rest 5 min |
+| Dev gesamt | 14,3–17,3 min | Jobs: PHP/Codeanalyse 10, JS-CSS 15, Quality 20 (installiert die Site für die CLI-Skripte), PHPUnit 20, Behat 60, Rest 5 min |
 | Playwright (nur Smoke) | 2,7–4,5 min | 20 min (inkl. Matrix, Performance, a11y) |
 | k6 (nur Smoke) | 2,8–3,2 min | 15 min (inkl. Attempt-Last) |
 | JMeter (nur Smoke) | 2,8–3,2 min | 15 min (inkl. Attempt-Last) |
@@ -278,8 +280,11 @@ GitHub-Lauf der neuen Suiten nachgeschärft.
 ### Artefakte
 
 Jeder Job lädt ein `error-summary-*`-ZIP mit allen Logs hoch. Behat legt `behat_dump` und
-`behat_faildump` hinein. Playwright lädt Report, Videos, Traces und das Serverlog in **beiden**
-Ausgängen hoch (`playwright-success-…` bzw. `playwright-failure-…`). JMeter liefert
+`behat_faildump` hinein. Playwright lädt in beiden Ausgängen Report und Serverlog hoch
+(`playwright-…-success-report` bzw. `playwright-…-failure-report`); Video, Trace und Screenshot
+enthält das Artefakt nur für die fehlgeschlagenen Tests (jeder Versuch, auch die Wiederholung),
+bestandene Tests werden aufgezeichnet, ihre Aufnahmen aber verworfen (Owner-Entscheidung vom
+15.12.2026, `retain-on-failure`; `SME_MEDIA=all` behält alles für lokale Nachweisläufe). JMeter liefert
 `results.jtl` und das HTML-Dashboard, k6 die `k6-summary.json`.
 
 ---
@@ -308,13 +313,15 @@ Before changing code:
    setdifference, elementp, subsetp). Logic buttons write and/or (STACK judges the statement as
    a whole); nounand/nounor are reserved for structures whose parts STACK assesses one by one:
    equation systems (SYSTEM_JOIN) and ± solution sets (SOLUTION_JOIN). Every rule change gets Jest
-   cases (tests/jest) and, where MathQuill's own normalisation matters, a Behat scenario.
+   cases (tests/jest), a contract in tests/fixtures/math_contracts.json when STACK has to accept
+   the result, and, where MathQuill's own key handling matters, a Playwright test.
 5. Toolbar entries are defined server-side (classes/definitions.php) and exported to JS; the
    client does not invent operators the server does not know.
 6. The original STACK input stays in the DOM, positioned off-screen — never display:none
    (focusability, accessibility tree, STACK validation).
-7. Every CAS-dependent Behat scenario resets the platform through the explicit step
-   "the STACK CAS platform is reset to direct Maxima". Feature files use English UI strings.
+7. Behat is reserved for the stories listed in docs/TEST-ARCHITECTURE.md. No scenario resets the
+   CAS or purges caches; the step library only repairs CAS settings that differ from the
+   baseline. Feature files use English UI strings.
 8. make check is a fast local pre-check; GitHub CI is the authoritative release gate. Run the
    checks inside a Moodle tree — several sniffs stay silent on a standalone directory.
 
@@ -335,8 +342,9 @@ Before finishing:
    Never overwrite an earlier session's file.
 2. Record changed files, conversion rules touched (with input/output examples), tests written or
    run, decisions taken and their reasons, and unresolved risks.
-3. Verify every conversion rule change has Jest cases and, where needed, a Behat scenario.
-4. Run make check plus the relevant PHPUnit and Behat tests. Record skips honestly — a skipped
+3. Verify every conversion rule change has Jest cases and, where needed, a contract or a
+   Playwright test.
+4. Run make check plus the relevant PHPUnit, Playwright and Behat tests. Record skips honestly — a skipped
    STACK test is not a passing STACK test.
 5. Rebuild AMD (make amd) and commit amd/build. A stale build ships old conversion logic while
    amd/src looks perfectly current.
@@ -354,7 +362,7 @@ Before finishing:
 |---|---|
 | „Dependencies check failed for qtype_stack" | Eine der vier STACK-Abhängigkeiten fehlt (Abschnitt 3) |
 | STACK-Test „passed", ohne etwas zu prüfen | Maxima fehlt oder CAS nicht initialisiert — `make behat-stack` |
-| Behat: CAS-Szenario scheitert trotz grünem Healthcheck | Plattform im Behat-DB ≠ `linux`; der `@BeforeScenario`-Hook allein reicht nicht, der explizite Schritt ist Pflicht |
+| Behat: CAS-Szenario scheitert trotz grünem Healthcheck | Plattform im Behat-DB ≠ `linux`: `make behat-stack` (`.github/stack-behat-init.php`) setzt sie; der `@BeforeScenario`-Hook repariert nur abweichende Einstellungen |
 | JS-Änderung wirkt nicht | `amd/build/` nicht neu gebaut, oder `$CFG->cachejs` nicht auf `false` |
 | Grunt in der CI: „File is stale" | `make amd` nicht ausgeführt oder mit anderem Node/Moodle-Zweig gebaut |
 | PHPCS lokal grün, CI rot | Außerhalb des Moodle-Baums geprüft, oder ältere `moodle-cs` |
@@ -364,7 +372,13 @@ Before finishing:
 | Stale-files-Job rot | Datei aus `db/removed_files.txt` liegt noch im Repo — `git rm` |
 | Testseite: STACK-Fragen zeigen „unexpected internal error … marked as broken during editing or import", kein Editor | Beim Import validiert STACK jede Frage mit dem CAS; auf einer frisch installierten Seite ist `maximacommand` leer. `seed.php` richtet den CAS jetzt vor dem Import ein und bricht ab, falls eine Frage als defekt markiert wird |
 | Last-Test: „POST start attempt" scheitert oder dauert > 100 s | Kalter CAS: alle simulierten Studierenden starten gleichzeitig, jeder Start instanziiert zehn STACK-Fragen mit frischem Maxima. `seed.php` wärmt den CAS-Ergebnis-Cache vorher an (lokal gemessen: kalt ~108 s je Start, vorgewärmt 0,5–2,6 s) |
-| Playwright/Last-Workflow: „Environment variable SME_… is not set" | Variablen aus `seed.php` erreichen `$GITHUB_ENV` nur, wenn der `sed`-Filter Ziffern im Namen zulässt (`[A-Z_][A-Z0-9_]*`) |
+| Playwright/Last-Workflow: „Environment variable SME_… is not set" | Die Seeds übergeben ihre Werte nur über `--json=DATEI` und `seed-env.php` an `$GITHUB_ENV` (CI-03); fehlt ein Pflichtschlüssel (`--require`), endet schon der Seed-Schritt mit Exit 2 und nennt ihn |
+| Seed-Schritt: „command not found“ aus der Seed-Ausgabe | Vor CI-03 wurde die rohe Ausgabe gesourct; Moodle-/STACK-Diagnosen („++ …“) landeten in der Shell. Seit CI-03 wird nichts davon gesourct, nur die geprüften `KEY=value`-Zeilen |
+| Grunt: `amd/build` weicht ab, obwohl nur ein Modul geändert wurde | Moodle-Baum ohne Shrinkwrap installiert (neuerer terser minifiziert anders): im Moodle-Root `npm ci` (nicht `npm install`); 4.5 verlangt terser 5.11.0 |
+| STACK-PHPUnit-Tests übersprungen oder CAS-Fehler in PHPUnit | `QTYPE_STACK_TEST_CONFIG_*`-Konstanten fehlen in `config.php` (Plattform, `MAXIMACOMMAND`, `CASTIMEOUT`, `CASRESULTSCACHE`='none'); STACK liest sie nur im PHPUnit-Lauf |
+| Playwright: Spec unter `tests/playwright/plugins/` läuft nicht | Absichtlich: nur mit `SME_PLUGINS=1` auf einer Site mit `mod_geogebra`, nach `plugins/seed-plugins.php` |
+| Playwright: Klick landet auf einem Overlay | Nutzer-Tour der Moodle-Startseite; auf Testsites Nutzer-Touren deaktivieren |
+| Playwright: einzelne Tests nur im Gesamtlauf rot | Last durch parallele PHPUnit-/Browserläufe oder einen Sync während des Laufs; Idle-Performance reagiert auf das Cursor-Blinken von MathQuill. Einzeln wiederholen, bevor man den Code verdächtigt |
 
 ---
 

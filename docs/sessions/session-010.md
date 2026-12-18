@@ -3295,3 +3295,184 @@ to the delivered tree.
   `debugging()`. `error_handling_test.php` fails on a new catch-all or a silent catch;
   `preview_config_test.php` covers the positive path of the preview lookup.
   `docs/ERROR-HANDLING.md`.
+
+## 82. Iteration 78 (2026100801, 1.4.0): remaining issue items, one row per scope in the database
+
+Release name 1.4.0 (maintainer), build 2026100801.
+
+- **R5 solved technically instead of accepted:** the quiz-level default is stored with
+  `questionbankentryid = 0` (`config_manager::QUIZ_DEFAULT`), the column is NOT NULL with default
+  0, and `(cmid, questionbankentryid)` is the unique index `cmid_qbeid_uix`. Upgrade step
+  2026100801 (idempotent, checks state): drop the old index, NULL -> 0, NOT NULL + default, collapse
+  duplicates (also NULL+0 of one activity), add the unique index. Reads use `= 0`; upsert keeps
+  lock + transaction (a second writer waits and updates); restore reads empty/0 as the quiz
+  default and merges two rows of one scope (newer wins); privacy export still shows null for the
+  quiz default's entry; CLI output says "default". `docs/DATA-INTEGRITY.md` rewritten.
+- **Tests:** integrity test checks the schema and that the database refuses a second row (question,
+  global and quiz default); upgrade test rebuilds the 1.3.0 schema (nullable, non-unique), inserts
+  the old data incl. a NULL and a 0 default of one quiz, upgrades and checks schema, rows and a
+  second run from 2026100700 and 2026100800; fixtures map null to QUIZ_DEFAULT; the concurrency
+  control run now writes without lock and must see the database refuse the second rows (8-9
+  refusals locally on PostgreSQL and MariaDB, one row per scope). `verify_after.php` checks schema
+  and the one default row.
+- **Replays:** published 2026100700 -> working tree on PostgreSQL and MariaDB (verify_after green)
+  and build 2026100800 -> working tree on both (NULL and 0 defaults merged, newest kept, schema ok).
+- **Sign-off:** R1, R2, R3 accepted by Ralf Erlebach on 2026-10-08 (his answer in the session);
+  R4 accepted earlier; R5 closed by the unique index; R6 gone with the new release name.
+  `check-signoff.py --complete` passes, so the tag v1.4.0 is no longer blocked by the sign-off.
+- **CHANGES:** section 1.4.0 (2026100801) with the fixes after the published 1.3.0; the 1.3.0
+  section is again the one that was published.
+- GitHub was not reachable from the session (connector unlinked, the read-only token refused by
+  the sandbox), so issues could not be read or updated; the texts are delivered separately.
+
+## 83. Iteration 79 (2026100801, 1.4.0, version unchanged): issue #96 and the open criteria of the older issues
+
+Release name and build unchanged (1.4.0, 2026100801): no database change since iteration 78.
+
+- **#96 test pyramid:** Behat from 92 scenario instances to 6 (preflight, one STACK end-to-end
+  smoke with a matrix, four configuration page stories). `tex2max_conversion.feature`,
+  `editor_rendering.feature` and `multiline_editor.feature` removed; `configure_toolbar.feature`
+  rewritten; `cas_contract.feature` reduced to the `browserSmoke` contract. Every removed instance
+  is mapped in `docs/TEST-MIGRATION.md`; the layers are described in `docs/TEST-ARCHITECTURE.md`.
+- **CAS resets:** no full reset and no `purge_all_caches()` per scenario any more; the step
+  library repairs only CAS settings that differ from the baseline. Storing a fresh Behat snapshot
+  after the STACK init was tried and reverted (it captured scenario data).
+- **Timings:** `@AfterScenario` hook writes one JSON line per scenario (`SME_BEHAT_TIMINGS`);
+  `.github/behat-timings.py` makes JSON, CSV and Markdown, job summary and artefact (30 days).
+  Local: 6 scenarios, 55 steps, 78.7 s in the scenarios (baseline 20:45 - 33:32 min per cell).
+- **CI:** Behat only in 4.5/8.2/pgsql and 5.3/8.4/MariaDB 11.4; PHPUnit gets the STACK CAS
+  defines and `SME_REQUIRE_CAS=1` in main and dev.
+- **Contracts:** `tests/fixtures/math_contracts.json` (one per button and per former CAS
+  scenario) through tex2max, through MathQuill in jsdom, and through STACK and Maxima
+  (`cas_contract_test.php`, 8 tests, about 2600 assertions with a real CAS).
+- **Defects found and fixed:** fraction arguments at any depth, the converter's own function
+  names never split, a new factor after a closed script group, max2tex exponent braces and power
+  chains, the cursor after every template button, the mixed-number guard (`x^2\frac{1}{2}`), the
+  norm button (`\left\lVert…\right\rVert`; MathQuill drops `\left\|`), `rot(` → configured curl,
+  `50\%` → `50/100`, the ≈ button removed (no Maxima operator), Leibniz notation with the operand
+  in the numerator, `\nabla`/`\partial` not split, `mod(...)` a call, the cases alignment space in
+  stack mode, Δ before a bracket without a Laplace operator, sync after "Add line" and Enter in the
+  multi-line editor.
+- **Configuration page:** per STACK input the function names the enabled buttons write and the
+  input does not allow ("Allowed words"): Distance, Angle, norm, configured differential operators.
+- **Still pinned as known defects:** Distance/Angle with bare point names (STACK evaluates them
+  during validation), cross product (STACK cannot preload vect; the group's precondition cannot be
+  met, so it never shows), the thin space `\,` that MathQuill turns into a comma, ≈ in pasted
+  LaTeX. STACK's textarea input drops empty rows when it reads an answer (pinned in Playwright).
+- **New browser tests:** `equiv.spec.js` (new quiz from `stack_equiv.xml`, `SME_EQUIV_CMID`),
+  systems, mouse and numbering in `multiline.spec.js`, single-line Enter and matrix keyboard
+  navigation in `editor-rendering.spec.js`.
+- GitHub was again only readable through the public web pages; the issue texts are delivered
+  separately. Nothing was pushed.
+- **CI fix (dev run #71 on be3ae9d, Quality job red):**
+  - `moodle-plugin-ci savepoints` reported "version 2026100801 is missing corresponding savepoint
+    call". The checker reads string literals line by line, and a multi-line SQL literal with
+    `{table}` braces in step 2026100801 broke its brace matching. The literal now closes on the
+    line that has the braces.
+  - "CLI scripts on a clean installation" never ran the scripts: `moodle-plugin-ci install
+    --no-init` installs no site, so both scripts only said that their table does not exist, and
+    the final `grep 'Dry run - nothing changed'` failed. The step now installs the site
+    (`admin/cli/install_database.php`, about 2 minutes; job timeout 15 → 20 min) and also checks
+    that `diagnose_legacy_config.php` printed its report. `release-artefact.yml` checks the same
+    two lines.
+  - Node 20 deprecation warnings: `upload-artifact@v4` → v7, `download-artifact@v4` → v6,
+    `setup-node@v4` → v6, `action-gh-release@v2` → v3 in `release-artefact.yml` and
+    `release-evidence.yml`.
+  - Reproduced locally with moodle-plugin-ci 4: savepoints, codechecker, phpdoc, validate,
+    mustache, grunt (incl. gherkinlint and build freshness) green; the CLI scripts against a
+    freshly installed site print their reports.
+
+## 84. Iteration 80 (1.4.0, build 2026110200): re-audit of 2 November 2026 (#96 - #101)
+
+Release name 1.4.0 unchanged, build 2026110200 (no database change; 2026100801 was never
+published). Baseline of the audit: development `5251061e` = the state of iteration 79.
+
+- **#100 (P1):** the bridge's flush wrote the hidden editor into the original input also when the
+  editor was switched off (one-line, relation system, multi-line). Reproduced with the real
+  modules in jsdom (`tests/jest/visible_value_100_101.test.js`: 20 of 28 tests fail against the
+  2026100801 sources) and in the browser (`tests/playwright/visible-value.spec.js` against the
+  2026100801 build: 8 of 11 fail; e.g. visible `2*2=4` → request and stored step `x+1`, the
+  stale editor value). Fix: switched off, nothing writes; switched on, an editor writes only what
+  changed since it last read the input (single-line: LaTeX shown vs. now; system and multi-line:
+  changed/dirty flag). Flush registry keyed by element, detached inputs dropped, re-registration
+  replaces (`Bridge.registeredCount()`).
+- **#101 (P1):** editors start from `value`, not `defaultValue`; the multi-line editor no longer
+  writes its serialisation at build time; textarea editors are attached to questions inserted
+  after load (MutationObserver like input_fields). New fixture `stack_equiv_chain.xml`
+  (`ta:[1+2*3^3,1+2*27,1+54,55]`, simplify off, syntax hint and option `firstline`,
+  `mustverify`, answer test EquivFirst) in the new quiz `SME Visible Value Quiz`
+  (`SME_VISIBLE_CMID`). The chain is validated, then graded 1; an omitted first line stays
+  omitted and STACK answers "You have used the wrong first line in your argument!".
+- **Evidence helper:** `tests/playwright/attempt-state.php` reads the stored question-engine step
+  (read-only); the spec compares request form data, stored step and page after reload.
+- **#99:** `maturity-gate` job, `release-guard.yml`, `.github/check-signoff.py` and
+  `docs/RELEASE-SIGNOFF.json` removed; `CI complete` needs the functional jobs directly and
+  aggregates them with `.github/ci-complete.sh`, whose `--self-test` (run in the job) proves a
+  failing/cancelled/skipped job is red and no formal gate is in the graph. Release workflow:
+  maturity reported, not enforced; tag/release-name match, functional CI on the commit
+  (`required-runs.sh`) and all archive tests stay. Accepted risks moved into
+  `docs/RESIDUAL-RISKS.md`.
+- **#97:** `configure_form::version_label()` - integer or escaped text; PHPUnit for int,
+  numeric string, markup, text and the rendered form.
+- **#98:** `admin_setting_multiselect_sized::size_select()` sets `size` on the select found by
+  id through the DOM extension; PHPUnit for all options, size, `multiple`, name, hidden marker,
+  label, save/reload, three markup variants, UTF-8, missing element.
+- **StackMathGame (second audit, N01 - N09):** delegated to a separate working tree and test site
+  (`/home/claude/gm`, prefix `gm_`); results in `docs/REVIEW-1.4.0-FINAL.md`.
+- GitHub: the editor repository could not be cloned or written from the session (authentication),
+  the issue texts are delivered separately. Nothing was pushed.
+
+## 85. Iteration 81 (1.4.0, build 2026110201): follow-up re-audit of 2 November 2026 (#96 - #104)
+
+Scope: the editor only; StackMathGame is out of scope from here on (its earlier part stays in
+its own repository).
+
+- **#102/#104 (P0):** `input_fields.js` `fieldKind()`: the explicit `data-stack-input-type` is
+  authoritative - only `algebraic` and `units`; the `_ans` selectors only collect legacy
+  candidates, which get an editor only as a text input with STACK's class `algebraic` (or
+  `algebraic-right`) in a `.que.stack`, named or identified `..._ansN`. Before: a typed
+  geogebra/string/json/numerical/singlechar/matrix field named `_ans1` got MathQuill (Jest: 24 of
+  71 new tests red on 2026110200; Playwright on 4.5 with the old build: the string field of the
+  mixed question got an editor).
+- **Interop fixtures** (`tests/fixtures/interop`, STACK's GPL sample questions plus a question
+  with every input type) in four quizzes (`SME_INTEROP_*_CMID`); `interop.spec.js` plays each with
+  the editor off for the site (`editor-switch.php`, mode 0) and on: JSXGraph bindings by mouse
+  drag and two-way through the editor, GeoGebra watch/remember on two boards through the applet
+  API, Parsons proof (double-click) and grid (mouse press + HTML5 drag events in the iframe),
+  reveal, adapt, STACK-JS. Findings that are not the editor's: the JSXGraph demo's 100%-wide
+  boards collapse to zero width in a quiz without the editor (fixture fixed to 360px); a Parsons
+  block takes the focus on the first click into the page, with the editor off as well; JSXGraph
+  re-serialises a restored board with a different floating-point tail.
+- **#100/#101:** three more browser cases (fractions/powers/invalid line through off/on, Check by
+  keyboard, reload and revisit; emptied equiv textarea; a question replaced three times).
+- **#98:** `admin-multiselect.spec.js` on the real admin page of 4.5 and 5.3.
+- **mod_geogebra:** installing it on the test sites was refused in this environment; its pages are
+  not editor pages (`context_resolver_test::test_geogebra_activity_pages`). Open: a browser run with
+  the module installed (R5 in `docs/RESIDUAL-RISKS.md`).
+- **#96:** the 92 rows of `docs/TEST-MIGRATION.md` checked against the tests they name (section
+  "Audit of the mapping").
+- Nothing was pushed; the issue texts are delivered separately.
+
+## 86. Iteration 82 (1.4.0, build 2026110300): re-audit of 3 November 2026 (#96 - #105)
+
+Tests and CI only; the editor's code is that of 2026110201.
+
+- **#105:** the 5.3 job of Playwright run 41585693053 started at 05:44:53 and was cancelled at
+  06:20:07 - 35 min 14 s, the job's `timeout-minutes: 35`; the 4.5 job of the same run had
+  finished at 06:10 (no concurrency cancel: that would have ended both). Time per spec from the
+  log: `settings.spec.js` 511 s on 5.3 (323 s on 4.5), `interop.spec.js` 328 s, set-up about
+  6 min. Cause of the settings time: `seed.php --reset` ran the whole seed including the CAS
+  warm-up of 31 questions on every call (37 s locally on 5.3, nine calls); the reset now ends
+  after the settings quiz (3 s). Job limit 70 min, Playwright `globalTimeout` 55 min in CI (the
+  report is written), `SME_NO_OPTIONAL_SKIPS=1` on 5.3.
+- **#102:** GeoGebra `set` proven by reading m and c from the applet and building the
+  perpendicular line from them (graded 1 on both boards, editor off and on); geogebra.org
+  blocked: editor, submit and grading unaffected. STACK reads watched objects every 300 ms.
+- **#103:** fast drags and typing right before the Check; a replaced question (one flush per
+  field). Finding: with JSXGraph's script blocked, STACK's Check does not submit at all (editor
+  off as well).
+- **#104:** grading compared between editor off and on for every question; free text with
+  `[[ascii]]` extractor and `[[hint]]`, delayed adapt block, Parsons steps chosen by key.
+- **#101:** a wrong step gets `ATEquivFirst:(EMPTYCHAR,CHECKMARK,QMCHAR,QMCHAR)`, not the
+  first-line message.
+- R7 (no StackMathGame end-to-end run) added for the maintainer's decision, next to R5 and R6.

@@ -30,6 +30,14 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+// Standalone script, not a file included by Moodle, so a MOODLE_INTERNAL check would be wrong.
+// phpcs:disable moodle.Files.MoodleInternal.MoodleInternalGlobalState
+// Command line only (#110): refused before any argument, path or file is touched. This tool
+// does not load Moodle at all, so no Moodle check would ever run.
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit(1);
+}
 define('CLI_SCRIPT', true);
 
 $dryrun = in_array('--dry-run', $argv, true);

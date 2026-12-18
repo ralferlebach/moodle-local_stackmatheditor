@@ -21,14 +21,15 @@ namespace local_stackmatheditor;
  *
  * Lookup priority for get_config():
  *   1. Exact:      cmid + qbeid          (question-level)
- *   2. Quiz-def.:  cmid + qbeid IS NULL  (quiz-level default)
+ *   2. Quiz-def.:  cmid + qbeid = 0      (quiz-level default)
  *   3. Global:     cmid=0 + qbeid        (cross-quiz question default)
  *   4. questionid: questionid column, same quiz or global only
  *                  (records keyed by question id instead of question bank entry)
  *   5. Instance defaults                 (settings.php)
  *
- * Quiz-level defaults are stored with questionbankentryid = NULL.
+ * Quiz-level defaults are stored with questionbankentryid = 0 (QUIZ_DEFAULT).
  * Question-level configs use a concrete questionbankentryid integer.
+ * The database holds one row per scope: (cmid, questionbankentryid) is a unique index.
  *
  * @package    local_stackmatheditor
  * @copyright  2026 Ralf Erlebach
@@ -37,6 +38,9 @@ namespace local_stackmatheditor;
 class config_manager {
     /** @var string Database table name. */
     public const TABLE = 'local_stackmatheditor';
+
+    /** @var int questionbankentryid of the quiz-level default; no question bank entry has id 0. */
+    public const QUIZ_DEFAULT = 0;
 
     /** @var string Total read order of a scope: newest first, id breaks ties within a second. */
     public const READ_ORDER = 'timemodified DESC, id DESC';
@@ -51,7 +55,7 @@ class config_manager {
     /**
      * Returns instance-wide default enabled state for all element groups.
      *
-     * @return array Group key => bool.
+     * @return array<mixed> Group key => bool.
      */
     public static function get_instance_defaults(): array {
         $groups = definitions::get_element_groups();
@@ -91,7 +95,7 @@ class config_manager {
      * This includes the toolbar defaults plus non-toolbar keys that must also
      * inherit cleanly across instance → quiz → question levels.
      *
-     * @return array
+     * @return array<mixed>
      */
     public static function get_instance_base_config(): array {
         $config = self::get_instance_defaults();
@@ -171,7 +175,7 @@ class config_manager {
      * read returns is the same one collapse_scope() keeps.
      *
      * @param string $where SQL WHERE clause.
-     * @param array  $params Query parameters.
+     * @param mixed[]  $params Query parameters.
      * @return \stdClass|null
      */
     private static function get_one(string $where, array $params): ?\stdClass {
@@ -205,6 +209,35 @@ class config_manager {
     }
 
     /**
+     * Question bank entries of several questions in one query (#102 AK10: no query per slot).
+     *
+     * A question id belongs to exactly one entry (question_versions has one row per question), so
+     * the result is the same as resolve_qbeid() for each id.
+     *
+     * @param int[] $questionids Question ids.
+     * @return array<int, int> Question id => question bank entry id; ids without an entry are absent.
+     */
+    public static function resolve_qbeids(array $questionids): array {
+        global $DB;
+        $questionids = array_values(array_unique(array_filter(array_map('intval', $questionids))));
+        if (!$questionids) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($questionids, SQL_PARAMS_NAMED, 'qid');
+        $records = $DB->get_records_sql(
+            "SELECT qv.questionid, qv.questionbankentryid
+               FROM {question_versions} qv
+              WHERE qv.questionid {$insql}",
+            $params
+        );
+        $map = [];
+        foreach ($records as $record) {
+            $map[(int) $record->questionid] = (int) $record->questionbankentryid;
+        }
+        return $map;
+    }
+
+    /**
      * Ensure we have a qbeid.
      *
      * @param int $qbeid
@@ -234,7 +267,7 @@ class config_manager {
      * and lower precedence sources for keys it does not even contain.
      *
      * @param string|null $json
-     * @return array|null
+     * @return array<mixed>|null
      */
     private static function decode_raw_config(?string $json): ?array {
         if (empty($json)) {
@@ -250,9 +283,9 @@ class config_manager {
     /**
      * Merge a raw config layer into an effective config.
      *
-     * @param array $base
-     * @param array|null $layer
-     * @return array
+     * @param mixed[] $base
+     * @param mixed[]|null $layer
+     * @return array<mixed>
      */
     private static function merge_config_layer(array $base, ?array $layer): array {
         if ($layer === null) {
@@ -270,7 +303,7 @@ class config_manager {
      *
      * Lookup order:
      *   1. cmid + qbeid          (question-level)
-     *   2. cmid + NULL           (quiz-level default)
+     *   2. cmid + 0              (quiz-level default)
      *   3. cmid=0 + qbeid        (global question default)
      *   4. questionid field      (records keyed by question id, same quiz or global only)
      *   5. instance defaults     (settings.php)
@@ -281,7 +314,7 @@ class config_manager {
      * @param int $cmid       Course module ID (0 for global).
      * @param int $qbeid      Question bank entry ID (0 to auto-resolve).
      * @param int $questionid Question ID (for resolving qbeid and the questionid lookup).
-     * @return array Merged config array.
+     * @return array<mixed> Merged config array.
      */
     public static function get_config(
         int $cmid,
@@ -331,7 +364,7 @@ class config_manager {
         // Quiz-level defaults override instance/global fallbacks.
         if ($cmid > 0) {
             $rec = self::get_one(
-                "cmid = :cmid AND questionbankentryid IS NULL",
+                "cmid = :cmid AND questionbankentryid = 0",
                 ['cmid' => $cmid]
             );
             if ($rec) {
@@ -369,7 +402,7 @@ class config_manager {
      *
      * @param int $cmid Course module ID.
      * @param int $qbeid Question bank entry ID, 0 for the quiz level.
-     * @return array|null The level's own stored values, null when it has no record.
+     * @return array<mixed>|null The level's own stored values, null when it has no record.
      */
     public static function get_own_config(int $cmid, int $qbeid = 0): ?array {
         $col = self::get_config_column();
@@ -381,7 +414,7 @@ class config_manager {
             );
         } else {
             $rec = self::get_one(
-                "cmid = :cmid AND questionbankentryid IS NULL",
+                "cmid = :cmid AND questionbankentryid = 0",
                 ['cmid' => $cmid]
             );
         }
@@ -394,13 +427,13 @@ class config_manager {
      * Returns null if no quiz-level record exists yet.
      *
      * @param int $cmid
-     * @return array|null Decoded config or null.
+     * @return array<mixed>|null Decoded config or null.
      */
     public static function get_quiz_default(int $cmid): ?array {
         $col = self::get_config_column();
 
         $rec = self::get_one(
-            "cmid = :cmid AND questionbankentryid IS NULL",
+            "cmid = :cmid AND questionbankentryid = 0",
             ['cmid' => $cmid]
         );
         if (!$rec) {
@@ -417,9 +450,9 @@ class config_manager {
      * Batch-load configs for multiple questions in one quiz.
      *
      * @param int   $cmid
-     * @param array $qbeids
-     * @param array $questionids Optional qbeid => questionid map for the questionid layer.
-     * @return array Map of qbeid => config.
+     * @param mixed[] $qbeids
+     * @param mixed[] $questionids Optional qbeid => questionid map for the questionid layer.
+     * @return array<mixed> Map of qbeid => config.
      */
     public static function get_configs(
         int $cmid,
@@ -501,7 +534,7 @@ class config_manager {
         // 3. Quiz-level default overrides lower layers for all slots.
         if ($cmid > 0) {
             $quizrec = self::get_one(
-                "cmid = :cmid AND questionbankentryid IS NULL",
+                "cmid = :cmid AND questionbankentryid = 0",
                 ['cmid' => $cmid]
             );
             if ($quizrec) {
@@ -540,10 +573,10 @@ class config_manager {
 
 
     /**
-     * Keep only the first (newest) record per question bank entry of a READ_ORDER result.
+     * Key a READ_ORDER result by question bank entry id, one record per entry.
      *
-     * Without a unique index a scope may hold more than one row; merging all of them would mix
-     * an older configuration into the newer one. The runtime reads exactly one row per scope.
+     * The unique index allows one row per scope; the first record wins should a database ever
+     * return more, so a read never mixes two configurations.
      *
      * @param \stdClass[] $records Records ordered by READ_ORDER.
      * @return \stdClass[] Records keyed by question bank entry id.
@@ -561,7 +594,7 @@ class config_manager {
      *
      * @param int   $cmid
      * @param int   $qbeid      Question bank entry ID (>0).
-     * @param array $elements   Config array.
+     * @param mixed[] $elements   Config array.
      * @param int   $questionid Optional questionid to resolve qbeid.
      * @throws \moodle_exception If qbeid cannot be determined.
      */
@@ -582,10 +615,10 @@ class config_manager {
     }
 
     /**
-     * Save quiz-level default config (cmid, questionbankentryid IS NULL).
+     * Save quiz-level default config (cmid, questionbankentryid = 0).
      *
      * @param int   $cmid
-     * @param array $elements Config array.
+     * @param mixed[] $elements Config array.
      */
     public static function save_quiz_default(int $cmid, array $elements): void {
         global $USER;
@@ -595,18 +628,15 @@ class config_manager {
     /**
      * Internal upsert. Handles both question-level (qbeid int) and quiz-level (qbeid null) records.
      *
-     * The scope is made unique by the application, not by a unique index (decision recorded in
-     * docs/DATA-INTEGRITY.md): questionbankentryid is NULL for the quiz-level default, and
-     * databases disagree on whether NULLs collide in a unique index - PostgreSQL and MariaDB
-     * would let any number of quiz defaults through, which is the case that matters. Instead:
-     *   - writers of the same scope are serialised with the Moodle lock API;
-     *   - read, write and the removal of surplus rows run in one database transaction;
-     *   - after the write the scope is collapsed to the row every read returns, which also repairs
-     *     duplicates already in the table or caused by a lock factory that does not serialise.
+     * One row per scope is guaranteed by the database: (cmid, questionbankentryid) is a unique
+     * index, and the quiz-level default is stored with questionbankentryid = 0 so that it takes
+     * part in it (docs/DATA-INTEGRITY.md). Writers of the same scope are additionally serialised
+     * with the Moodle lock API and read and write in one transaction, so a concurrent second
+     * writer updates the row the first one inserted instead of failing on the index.
      *
      * @param int      $cmid
      * @param int|null $qbeid  null for quiz-level default.
-     * @param array    $elements
+     * @param mixed[]    $elements
      * @param int      $userid
      * @throws \moodle_exception When the scope lock cannot be obtained in time.
      */
@@ -625,7 +655,7 @@ class config_manager {
         $resource = self::scope_lock_key($cmid, $qbeid);
         $timeout  = (int) (get_config('local_stackmatheditor', 'locktimeout') ?: self::LOCK_TIMEOUT);
         $lock     = $factory->get_lock($resource, max(1, $timeout));
-        if (!$lock) {
+        if (!$lock instanceof \core\lock\lock) {
             throw new \moodle_exception('locktimeout', 'moodle');
         }
 
@@ -644,7 +674,7 @@ class config_manager {
             } else {
                 $record                      = new \stdClass();
                 $record->cmid                = $cmid;
-                $record->questionbankentryid = $qbeid; // Null for quiz-level defaults.
+                $record->questionbankentryid = $qbeid ?? self::QUIZ_DEFAULT;
                 $record->$col                = $json;
                 $record->usermodified        = $userid;
                 $record->timecreated         = $now;
@@ -652,7 +682,6 @@ class config_manager {
                 $DB->insert_record(self::TABLE, $record);
             }
 
-            self::collapse_scope($cmid, $qbeid);
             $transaction->allow_commit();
         } finally {
             $lock->release();
@@ -662,8 +691,11 @@ class config_manager {
     /**
      * Reduce one scope to the row every read returns and delete the others.
      *
+     * With the unique index a scope cannot hold more than one row; this is the repair for data
+     * written before it existed (data_maintenance, the CLI) and finds nothing otherwise.
+     *
      * @param int      $cmid  Course module id (0 = global scope).
-     * @param int|null $qbeid Question bank entry id, null for the quiz-level default.
+     * @param int|null $qbeid Question bank entry id; null or 0 for the quiz-level default.
      * @return int Number of deleted rows.
      */
     public static function collapse_scope(int $cmid, ?int $qbeid): int {
@@ -684,25 +716,22 @@ class config_manager {
      * SQL condition for one scope.
      *
      * @param int      $cmid  Course module id.
-     * @param int|null $qbeid Question bank entry id, null for the quiz-level default.
-     * @return array [where, params]
+     * @param int|null $qbeid Question bank entry id; null or 0 for the quiz-level default.
+     * @return array<mixed> [where, params]
      */
     private static function scope_condition(int $cmid, ?int $qbeid): array {
-        if ($qbeid === null) {
-            return ['cmid = :cmid AND questionbankentryid IS NULL', ['cmid' => $cmid]];
-        }
-        return ['cmid = :cmid AND questionbankentryid = :qbeid', ['cmid' => $cmid, 'qbeid' => $qbeid]];
+        return ['cmid = :cmid AND questionbankentryid = :qbeid', ['cmid' => $cmid, 'qbeid' => $qbeid ?? self::QUIZ_DEFAULT]];
     }
 
     /**
      * Lock resource name of one scope.
      *
      * @param int      $cmid  Course module id.
-     * @param int|null $qbeid Question bank entry id, null for the quiz-level default.
+     * @param int|null $qbeid Question bank entry id; null or 0 for the quiz-level default.
      * @return string Resource key.
      */
     public static function scope_lock_key(int $cmid, ?int $qbeid): string {
-        return 'scope_' . $cmid . '_' . ($qbeid === null ? 'default' : $qbeid);
+        return 'scope_' . $cmid . '_' . ($qbeid ? $qbeid : 'default');
     }
 
 

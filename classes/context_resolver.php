@@ -48,11 +48,24 @@ class context_resolver {
         'mod-quiz-review',
         'question-preview',
         'question-bank-previewquestion',
+        // The page type Moodle 4.x and 5.x actually give /question/bank/previewquestion/preview.php
+        // (path without .php). The two entries above never matched it, so the preview the README
+        // promises had no editor; found by the browser case of #111.
+        'question-bank-previewquestion-preview',
         'mod-adaptivequiz-view',
         'mod-capquiz-view',
         'mod-capquiz-attempt',
         'mod-studentquiz-view',
         'filter-embedquestion-showquestion',
+    ];
+
+    /**
+     * Page types of the question preview (the old core page and the question bank plugin's).
+     */
+    public const PREVIEW_PAGE_TYPES = [
+        'question-preview',
+        'question-bank-previewquestion',
+        'question-bank-previewquestion-preview',
     ];
 
     /**
@@ -67,13 +80,13 @@ class context_resolver {
      *
      * A new question-engine consumer should not need a code change to be usable.
      *
-     * @return array Page types, lowercased and trimmed.
+     * @return array<mixed> Page types, lowercased and trimmed.
      */
     public static function get_extra_page_types(): array {
         $raw = (string) get_config('local_stackmatheditor', 'extrapagetypes');
         $types = [];
 
-        foreach (preg_split('/[\s,]+/', $raw, -1, PREG_SPLIT_NO_EMPTY) as $type) {
+        foreach (preg_split('/[\s,]+/', $raw, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $type) {
             $type = strtolower(trim($type));
             if (preg_match('/^[a-z0-9_-]+$/', $type)) {
                 $types[] = $type;

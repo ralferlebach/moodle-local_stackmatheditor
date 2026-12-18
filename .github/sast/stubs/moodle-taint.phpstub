@@ -1,0 +1,216 @@
+<?php
+// Moodle taint model for Psalm (#121 AK02). Only the taint annotations matter here: the real
+// signatures come from Moodle itself (psalm-bootstrap.php). Sources are what a request carries,
+// sinks are where a string becomes SQL or HTML, escapes are the functions that make it safe FOR
+// THAT CONTEXT ONLY - nothing removes all taints at once.
+
+namespace {
+/**
+ * @psalm-taint-source input
+ */
+function optional_param($parname, $default, $type) {}
+
+/**
+ * @psalm-taint-source input
+ */
+function required_param($parname, $type) {}
+
+/**
+ * @psalm-taint-source input
+ */
+function optional_param_array($parname, $default, $type) {}
+
+/**
+ * @psalm-taint-source input
+ */
+function required_param_array($parname, $type) {}
+
+/**
+ * HTML special characters escaped: safe in HTML text and quoted attributes, not in SQL.
+ *
+ * @psalm-taint-escape html
+ * @psalm-taint-escape has_quotes
+ * @psalm-flow ($var) -> return
+ */
+function s($var) {}
+
+/**
+ * Filtered and cleaned for HTML output (clean_text unless trusted): HTML only.
+ *
+ * @psalm-taint-escape html
+ * @psalm-flow ($string) -> return
+ */
+function format_string($string, $striplinks = true, $options = null) {}
+
+/**
+ * @psalm-taint-escape html
+ * @psalm-flow ($text) -> return
+ */
+function format_text($text, $format = FORMAT_MOODLE, $options = null, $courseiddonotuse = null) {}
+
+/**
+ * Cleaning keeps every taint: PARAM_RAW changes nothing, and PARAM_TEXT or PARAM_NOTAGS make a
+ * value neither SQL- nor quote-safe. Without this flow the taint would end at the call (Moodle's
+ * functions are read as declarations, their bodies are not analysed).
+ *
+ * @psalm-flow ($param) -> return
+ */
+function clean_param($param, $type) {}
+
+/**
+ * @psalm-flow ($text) -> return
+ */
+function shorten_text($text, $ideal = 30, $exact = false, $ending = '...') {}
+
+abstract class moodle_database {
+    /**
+     * @psalm-taint-sink sql $sql
+     * @psalm-taint-source input
+     */
+    public function get_records_sql($sql, ?array $params = null, $limitfrom = 0, $limitnum = 0) {}
+
+    /**
+     * @psalm-taint-sink sql $sql
+     * @psalm-taint-source input
+     */
+    public function get_record_sql($sql, ?array $params = null, $strictness = IGNORE_MISSING) {}
+
+    /**
+     * @psalm-taint-sink sql $sql
+     * @psalm-taint-source input
+     */
+    public function get_recordset_sql($sql, ?array $params = null, $limitfrom = 0, $limitnum = 0) {}
+
+    /**
+     * @psalm-taint-sink sql $sql
+     * @psalm-taint-source input
+     */
+    public function get_field_sql($sql, ?array $params = null, $strictness = IGNORE_MISSING) {}
+
+    /**
+     * @psalm-taint-sink sql $sql
+     * @psalm-taint-source input
+     */
+    public function get_fieldset_sql($sql, ?array $params = null) {}
+
+    /**
+     * @psalm-taint-sink sql $sql
+     * @psalm-taint-source input
+     */
+    public function get_records_sql_menu($sql, ?array $params = null, $limitfrom = 0, $limitnum = 0) {}
+
+    /**
+     * @psalm-taint-sink sql $sql
+     */
+    public function count_records_sql($sql, ?array $params = null) {}
+
+    /**
+     * @psalm-taint-sink sql $sql
+     */
+    public function record_exists_sql($sql, ?array $params = null) {}
+
+    /**
+     * @psalm-taint-sink sql $sql
+     */
+    public function execute($sql, ?array $params = null) {}
+
+    /**
+     * @psalm-taint-sink sql $select
+     * @psalm-taint-source input
+     */
+    public function get_records_select($table, $select, ?array $params = null, $sort = '', $fields = '*', $limitfrom = 0, $limitnum = 0) {}
+
+    /**
+     * @psalm-taint-sink sql $select
+     * @psalm-taint-source input
+     */
+    public function get_record_select($table, $select, ?array $params = null, $fields = '*', $strictness = IGNORE_MISSING) {}
+
+    /**
+     * @psalm-taint-sink sql $select
+     * @psalm-taint-source input
+     */
+    public function get_recordset_select($table, $select, ?array $params = null, $sort = '', $fields = '*', $limitfrom = 0, $limitnum = 0) {}
+
+    /**
+     * @psalm-taint-sink sql $select
+     */
+    public function count_records_select($table, $select, ?array $params = null, $countitem = "COUNT('x')") {}
+
+    /**
+     * @psalm-taint-sink sql $select
+     */
+    public function record_exists_select($table, $select, ?array $params = null) {}
+
+    /**
+     * @psalm-taint-sink sql $select
+     */
+    public function delete_records_select($table, $select, ?array $params = null) {}
+
+    /**
+     * @psalm-taint-sink sql $select
+     */
+    public function set_field_select($table, $newfield, $newvalue, $select, ?array $params = null) {}
+
+    /**
+     * @psalm-taint-sink sql $select
+     * @psalm-taint-source input
+     */
+    public function get_fieldset_select($table, $return, $select, ?array $params = null) {}
+    /**
+     * Stored data is user content: a source like the request (#121 AK02).
+     *
+     * @psalm-taint-source input
+     */
+    public function get_record($table, array $conditions, $fields = '*', $strictness = IGNORE_MISSING) {}
+
+    /**
+     * @psalm-taint-source input
+     */
+    public function get_records($table, ?array $conditions = null, $sort = '', $fields = '*', $limitfrom = 0, $limitnum = 0) {}
+
+    /**
+     * @psalm-taint-source input
+     */
+    public function get_field($table, $return, array $conditions, $strictness = IGNORE_MISSING) {}
+
+    /**
+     * @psalm-taint-source input
+     */
+    public function get_records_menu($table, ?array $conditions = null, $sort = '', $fields = '*', $limitfrom = 0, $limitnum = 0) {}
+}
+
+class html_writer {
+    /**
+     * @psalm-taint-sink html $contents
+     */
+    public static function tag($tagname, $contents, ?array $attributes = null) {}
+
+    /**
+     * @psalm-taint-sink html $content
+     */
+    public static function div($content, $class = '', ?array $attributes = null) {}
+
+    /**
+     * @psalm-taint-sink html $contents
+     */
+    public static function span($contents, $class = '', ?array $attributes = null) {}
+
+    /**
+     * @psalm-taint-sink html $text
+     */
+    public static function link($url, $text, ?array $attributes = null) {}
+}
+}
+
+namespace core_external {
+    class external_api {
+        /**
+         * The parameters of a web service call are request data (#121 AK02), whatever their
+         * declared PARAM_ type: validation casts, it does not make a value safe for SQL or HTML.
+         *
+         * @psalm-taint-source input
+         */
+        public static function validate_parameters(external_description $description, $params) {}
+    }
+}

@@ -26,7 +26,28 @@ namespace local_stackmatheditor;
  */
 final class context_resolver_test extends \advanced_testcase {
     /**
-     * The contexts that worked before still do.
+     * The question preview gets the editor under the page type Moodle really gives it.
+     *
+     * @return void
+     */
+    public function test_the_preview_page_type_moodle_computes_is_supported(): void {
+        global $SCRIPT;
+        // Issue #111: Moodle derives the page type from the script path; the entries used before never
+        // matched preview.php, so the preview had no editor although the README promised one.
+        $previous = $SCRIPT;
+        try {
+            $SCRIPT = '/question/bank/previewquestion/preview.php';
+            $page = new \moodle_page();
+            $this->assertSame('question-bank-previewquestion-preview', $page->pagetype);
+            $this->assertTrue(context_resolver::supports_page($page->pagetype));
+            $this->assertContains($page->pagetype, context_resolver::PREVIEW_PAGE_TYPES);
+        } finally {
+            $SCRIPT = $previous;
+        }
+    }
+
+    /**
+     * The page types that worked before keep working.
      *
      * @return void
      */
@@ -72,6 +93,22 @@ final class context_resolver_test extends \advanced_testcase {
      */
     public function test_unrelated_pages(): void {
         foreach (['site-index', 'mod-forum-view', 'admin-search', 'mod-lesson-view'] as $pagetype) {
+            $this->assertFalse(context_resolver::supports_page($pagetype), $pagetype);
+        }
+    }
+
+    /**
+     * The pages of mod_geogebra never load the editor (#102): the activity keeps its own applet, its
+     * own form and its own way of storing an attempt, with the editor on or off for the site.
+     *
+     * @return void
+     */
+    public function test_geogebra_activity_pages(): void {
+        $this->resetAfterTest();
+        foreach (['mod-geogebra-view', 'mod-geogebra-attempt', 'mod-geogebra-report', 'mod-geogebra-index'] as $pagetype) {
+            set_config('enabled', 1, 'local_stackmatheditor');
+            $this->assertFalse(context_resolver::supports_page($pagetype), $pagetype);
+            set_config('enabled', 3, 'local_stackmatheditor');
             $this->assertFalse(context_resolver::supports_page($pagetype), $pagetype);
         }
     }

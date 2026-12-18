@@ -50,7 +50,7 @@ class stack_inputs {
      * Return the insertstars value of every input of a STACK question.
      *
      * @param int $questionid Question id.
-     * @return array Input name => insertstars value, ordered by input name.
+     * @return array<mixed> Input name => insertstars value, ordered by input name.
      */
     public static function get_insertstars(int $questionid): array {
         global $DB;
@@ -77,6 +77,156 @@ class stack_inputs {
         }
 
         return $values;
+    }
+
+    /**
+     * Input types whose answers the editor converts and whose consolidatesubscripts option it
+     * honours (#126). Other types keep their own syntax contract.
+     */
+    public const SUBSCRIPT_TYPES = ['algebraic', 'units', 'textarea', 'equiv'];
+
+    /**
+     * insertstars values under which STACK reads a typed x1 as the same atom as x_1 (#126).
+     *
+     * With consolidatesubscripts on, STACK turns x_1 into x1 in every mode. In the modes that
+     * assume single-character variables (2, 5 and 7) it reads a typed x1 as x*1, so drawing it as
+     * x_1 would change what STACK evaluates; there the editor leaves typed digits alone. Measured
+     * with STACK's own validation on 4.15 (tests/unit/subscripts_126_cas_test.php over 0-7 and
+     * Nachweis 126/seq_probe_m45.json): 0, 1, 3, 4 and 6 read x1, x12, x1y and a1b2 alike in both
+     * spellings.
+     */
+    public const SUBSCRIPT_SAFE_INSERTSTARS = [0, 1, 3, 4, 6];
+
+    /**
+     * STACK's consolidatesubscripts option and insertstars value for every input of some questions.
+     *
+     * One query for all questions of a page (#126 AK09). The option is read through STACK's own
+     * input classes from the row of the very question version that is shown, so the parser and its
+     * defaults are STACK's; an input type the editor does not convert, an unknown type or an
+     * unreadable row counts as "off", which is the conservative reading.
+     *
+     * @param int[] $questionids Question ids (versions), any order, duplicates allowed.
+     * @return array<int, array<string, array{consolidate: bool, insertstars: int}>> Question id =>
+     *     input name => semantics; inputs of other types are left out.
+     */
+    public static function get_subscript_semantics(array $questionids): array {
+        global $CFG, $DB;
+
+        $questionids = array_values(array_unique(array_filter(array_map('intval', $questionids))));
+        if (!$questionids || !$DB->get_manager()->table_exists('qtype_stack_inputs')) {
+            return [];
+        }
+        require_once($CFG->dirroot . '/question/type/stack/stack/input/factory.class.php');
+
+        [$insql, $params] = $DB->get_in_or_equal($questionids, SQL_PARAMS_NAMED, 'sqid');
+        $records = $DB->get_records_select(
+            'qtype_stack_inputs',
+            "questionid {$insql}",
+            $params,
+            'questionid ASC, name ASC',
+            'id, questionid, name, type, insertstars, options'
+        );
+
+        $semantics = [];
+        foreach ($records as $record) {
+            if (!in_array($record->type, self::SUBSCRIPT_TYPES, true)) {
+                continue;
+            }
+            $semantics[(int) $record->questionid][$record->name] = [
+                'consolidate' => self::consolidates_subscripts($record->type, $record->name, (string) $record->options),
+                'insertstars' => (int) $record->insertstars,
+            ];
+        }
+        return $semantics;
+    }
+
+    /**
+     * Does STACK consolidate subscripts in this input? Read with STACK's own option parser.
+     *
+     * @param string $type STACK input type.
+     * @param string $name Input name.
+     * @param string $options The input's "extra options" as stored by STACK.
+     * @return bool True only when STACK reports the option as set.
+     */
+    public static function consolidates_subscripts(string $type, string $name, string $options): bool {
+        global $CFG;
+
+        if (trim($options) === '') {
+            return false;
+        }
+        // Loaded here as well (#132): a public method must not depend on its caller having loaded
+        // STACK's input factory - called on its own it ended in "Class stack_input_factory not found".
+        require_once($CFG->dirroot . '/question/type/stack/stack/input/factory.class.php');
+        try {
+            // As STACK's own form validation does: no teacher answer, no question options, not at runtime.
+            $input = \stack_input_factory::make($type, $name, '', null, ['options' => $options], false);
+            return $input->get_extra_option('consolidatesubscripts', false) === true;
+        } catch (\Exception $e) {
+            // An input STACK itself cannot build (stack_exception for an unknown type or option):
+            // no claim about its semantics. Anything else is a defect and reaches the page's
+            // boundary (hook_callbacks).
+            quiz_helper::caught($e, 'consolidates_subscripts');
+            return false;
+        }
+    }
+
+    /**
+     * Does the editor draw a typed numeric index as a subscript in this input (#126)?
+     *
+     * @param bool $consolidate STACK's consolidatesubscripts option of the input.
+     * @param int $insertstars STACK's insertstars value of the input.
+     * @return bool True where STACK evaluates x1 and x_1 alike.
+     */
+    public static function subscripts_equivalent(bool $consolidate, int $insertstars): bool {
+        return $consolidate && in_array($insertstars, self::SUBSCRIPT_SAFE_INSERTSTARS, true);
+    }
+
+    /**
+     * Return the allowed words of every input of a STACK question.
+     *
+     * @param int $questionid Question id.
+     * @return array<mixed> Input name => list of allowed words, ordered by input name.
+     */
+    public static function get_allowwords(int $questionid): array {
+        global $DB;
+
+        if ($questionid <= 0 || !$DB->get_manager()->table_exists('qtype_stack_inputs')) {
+            return [];
+        }
+
+        $records = $DB->get_records(
+            'qtype_stack_inputs',
+            ['questionid' => $questionid],
+            'name ASC',
+            'id, name, allowwords'
+        );
+
+        $values = [];
+        foreach ($records as $record) {
+            // STACK stores a comma-separated list and compares the words as written.
+            $values[$record->name] = array_values(array_filter(
+                array_map('trim', explode(',', (string) $record->allowwords)),
+                static fn(string $word): bool => $word !== ''
+            ));
+        }
+
+        return $values;
+    }
+
+    /**
+     * What STACK does with x1 and x_1 in an input, in words for the configuration page (#126 AK03).
+     *
+     * @param mixed[] $semantics From get_subscript_semantics(): 'consolidate' (bool), 'insertstars' (int).
+     * @return string Explanation of the active semantics.
+     */
+    public static function get_subscripts_label(array $semantics): string {
+        if (!$semantics['consolidate']) {
+            return get_string('stacksubscripts_off', 'local_stackmatheditor');
+        }
+        if (!self::subscripts_equivalent(true, $semantics['insertstars'])) {
+            return get_string('stacksubscripts_on_singlechar', 'local_stackmatheditor');
+        }
+        return get_string('stacksubscripts_on', 'local_stackmatheditor');
     }
 
     /**
@@ -159,19 +309,31 @@ class stack_inputs {
      * @param int $questionid Question id.
      * @param int $courseid Course id.
      * @param string $returnurl Return URL for the question editor.
-     * @return array Array with 'inputs' (name, value, label) and 'editurl' (moodle_url|null).
+     * @param mixed[] $requiredwords Words the enabled buttons need allowed (definitions::get_required_words()).
+     * @return array<mixed> Array with 'inputs' (name, value, label, missingwords, subscripts, modes, template) and
+     *     'editurl' (moodle_url|null).
      */
     public static function get_semantics_summary(
         int $questionid,
         int $courseid,
-        string $returnurl = ''
+        string $returnurl = '',
+        array $requiredwords = []
     ): array {
+        $allowed = $requiredwords ? self::get_allowwords($questionid) : [];
+        $subscripts = self::get_subscript_semantics([$questionid])[$questionid] ?? [];
+        $contracts = self::get_input_contracts([$questionid])[$questionid] ?? [];
         $inputs = [];
         foreach (self::get_insertstars($questionid) as $name => $value) {
             $inputs[] = [
                 'name'  => $name,
                 'value' => $value,
                 'label' => self::get_insertstars_label($value),
+                'missingwords' => array_values(array_diff($requiredwords, $allowed[$name] ?? [])),
+                // STACK's consolidatesubscripts, read-only (#126 AK03); null for types it does not apply to.
+                'subscripts' => isset($subscripts[$name]) ? self::get_subscripts_label($subscripts[$name]) : null,
+                // The input modes the author can choose here (#135, #136), and the chain template.
+                'modes' => $contracts[$name]['modes'] ?? [],
+                'template' => $contracts[$name]['template'] ?? null,
             ];
         }
 
@@ -179,5 +341,119 @@ class stack_inputs {
             'inputs'  => $inputs,
             'editurl' => self::get_edit_url($questionid, $courseid, $returnurl),
         ];
+    }
+
+    /**
+     * The input modes an author can choose for the inputs of some questions (#135, #136).
+     *
+     * - definitions::INPUT_MODE_SYSTEMS for a textarea input (STACK's list, one line per entry);
+     * - definitions::INPUT_MODE_CHAIN for an algebraic input whose syntax hint is shown as its
+     *   value and is the start of a calculation (chain_first_member()); the hint is the template.
+     *
+     * Read from the rows of the given question versions; one query for all of them.
+     *
+     * @param int[] $questionids Question ids (versions).
+     * @return array<int, array<string, array{type: string, modes: string[], template: ?string}>>
+     *     Question id => input name => what the input allows; inputs that allow no mode are left out.
+     */
+    public static function get_input_contracts(array $questionids): array {
+        global $DB;
+
+        $questionids = array_values(array_unique(array_filter(array_map('intval', $questionids))));
+        if (!$questionids || !$DB->get_manager()->table_exists('qtype_stack_inputs')) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($questionids, SQL_PARAMS_NAMED, 'cqid');
+        $records = $DB->get_records_select(
+            'qtype_stack_inputs',
+            "questionid {$insql}",
+            $params,
+            'questionid ASC, name ASC',
+            'id, questionid, name, type, syntaxhint, syntaxattribute'
+        );
+
+        $contracts = [];
+        foreach ($records as $record) {
+            $modes = [];
+            $template = null;
+            if ($record->type === 'textarea') {
+                $modes[] = definitions::INPUT_MODE_SYSTEMS;
+            } else if (
+                $record->type === 'algebraic' && (int) $record->syntaxattribute === 0
+                    && self::chain_first_member((string) $record->syntaxhint) !== null
+            ) {
+                $modes[] = definitions::INPUT_MODE_CHAIN;
+                $template = trim((string) $record->syntaxhint);
+            }
+            if ($modes) {
+                $contracts[(int) $record->questionid][$record->name] = [
+                    'type' => $record->type,
+                    'modes' => $modes,
+                    'template' => $template,
+                ];
+            }
+        }
+        return $contracts;
+    }
+
+    /**
+     * The first member of the start of a calculation, or null when the text is none (#136).
+     *
+     * A start of a calculation is a chain of equalities whose last member is still empty: "s =",
+     * "w = matrix([4],[2]) - matrix([2],[1]) =". Every "=" outside brackets is a plain equality
+     * (no "==", "<=", ">=", ":=", "~=", "#="), no member but the last is empty, and outside
+     * brackets there is no other relation ("<", ">", "#"), no logical word (and, or, not, nounand,
+     * nounor) and no string; brackets pair by type ("[1}" and "(a]" are none) and there is no line
+     * break (CR or LF). The same rules as ChainTemplate.parse() in amd/src/chain_template.js; the
+     * cases both are tested with are in tests/fixtures/input_modes_contracts.json.
+     *
+     * @param string $hint STACK's syntax hint of the input.
+     * @return string|null The first member ("w"), or null.
+     */
+    public static function chain_first_member(string $hint): ?string {
+        $text = trim($hint);
+        if ($text === '' || strpbrk($text, "\"\r\n") !== false) {
+            return null;
+        }
+        $closes = ['(' => ')', '[' => ']', '{' => '}'];
+        $members = [];
+        $open = [];
+        $start = 0;
+        $length = strlen($text);
+        for ($i = 0; $i < $length; $i++) {
+            $ch = $text[$i];
+            if (isset($closes[$ch])) {
+                $open[] = $closes[$ch];
+            } else if (in_array($ch, [')', ']', '}'], true)) {
+                if (array_pop($open) !== $ch) {
+                    return null;
+                }
+            } else if (!$open) {
+                if (in_array($ch, ['<', '>', '#', ':', '~'], true)) {
+                    return null;
+                }
+                if ($ch === '=') {
+                    if (($text[$i + 1] ?? '') === '=') {
+                        return null;
+                    }
+                    $members[] = substr($text, $start, $i - $start);
+                    $start = $i + 1;
+                }
+            }
+        }
+        if ($open) {
+            return null;
+        }
+        $members[] = substr($text, $start);
+        if (count($members) < 2 || trim(end($members)) !== '') {
+            return null;
+        }
+        array_pop($members);
+        foreach ($members as $member) {
+            if (trim($member) === '' || preg_match('/(^|[^A-Za-z0-9_])(and|or|not|nounand|nounor)([^A-Za-z0-9_]|$)/', $member)) {
+                return null;
+            }
+        }
+        return trim($members[0]);
     }
 }

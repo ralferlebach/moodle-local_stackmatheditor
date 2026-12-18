@@ -33,6 +33,15 @@
  */
 
 define('BEHAT_UTIL', true);
+// Standalone script, not a file included by Moodle, so a MOODLE_INTERNAL check would be wrong.
+// phpcs:disable moodle.Files.MoodleInternal.MoodleInternalGlobalState
+// Command line only (#110): refused before any argument, path, file or database is touched.
+// Moodle's own CLI check comes later, inside config.php, and this script finds config.php
+// through the working directory.
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit(1);
+}
 define('CLI_SCRIPT', true);
 
 // Working directory must be the Moodle root (see CI working-directory).

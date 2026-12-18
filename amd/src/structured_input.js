@@ -33,11 +33,58 @@ define([], function() {
     'use strict';
 
     /**
-     * Largest structure the editor creates, for the UI and the model alike.
+     * The dimension contract of the matrix and vector choosers (#113).
+     *
+     * The server owns it (definitions::get_structured_dimension_contract(), exported as
+     * defs.structuredDimension) and the toolbar hands it over through setLimits(). These values
+     * are the same numbers, used only until then - a page without the export still gets the
+     * range the server would have sent, not a narrower one of its own.
+     *
+     * @type {Object}
+     */
+    var limits = {min: 2, max: 20, fallback: 5};
+
+    /**
+     * Largest number of coordinates of a point. A point is not a matrix: its limit is its own
+     * and does not follow the chooser setting.
      *
      * @type {number}
      */
-    var MAX_DIMENSION = 10;
+    var MAX_POINT_COORDINATES = 10;
+
+    /**
+     * Take the dimension contract from the server's definitions.
+     *
+     * A contract that is not a sane range is ignored rather than half applied.
+     *
+     * @param {?Object} contract {min, max, default} from defs.structuredDimension.
+     * @returns {boolean} True when it was taken.
+     */
+    function setLimits(contract) {
+        var min = contract && Number(contract.min);
+        var max = contract && Number(contract.max);
+        var fallback = contract && Number(contract.default);
+
+        if (!contract || !isFinite(min) || !isFinite(max) || Math.floor(min) !== min
+                || Math.floor(max) !== max || min < 1 || max < min || max > 100) {
+            return false;
+        }
+        limits = {
+            min: min,
+            max: max,
+            fallback: isFinite(fallback) && fallback >= min && fallback <= max ? Math.floor(fallback) : min
+        };
+        return true;
+    }
+
+    /**
+     * The contract in force.
+     *
+     * @returns {Object} {min, max, fallback}.
+     */
+    function getLimits() {
+        return {min: limits.min, max: limits.max, fallback: limits.fallback};
+    }
 
     /**
      * Size of the quick-pick grid in the toolbar popup.
@@ -67,7 +114,7 @@ define([], function() {
             && isFinite(value)
             && Math.floor(value) === value
             && value >= 1
-            && value <= MAX_DIMENSION;
+            && value <= limits.max;
     }
 
     /**
@@ -82,11 +129,11 @@ define([], function() {
     function clampDimension(value) {
         var number = Math.floor(Number(value));
 
-        if (!isFinite(number) || number < 2) {
-            return QUICK_PICK_SIZE;
+        if (!isFinite(number) || number < limits.min) {
+            return limits.fallback;
         }
 
-        return Math.min(MAX_DIMENSION, number);
+        return Math.min(limits.max, number);
     }
 
     /**
@@ -148,7 +195,7 @@ define([], function() {
         if (!isValidDimension(rows) || !isValidDimension(columns)) {
             throw new Error(
                 'local_stackmatheditor: matrix dimensions must be integers between 1 and '
-                + MAX_DIMENSION + ', got ' + rows + 'x' + columns
+                + limits.max + ', got ' + rows + 'x' + columns
             );
         }
 
@@ -178,7 +225,7 @@ define([], function() {
         if (!isValidDimension(dimension)) {
             throw new Error(
                 'local_stackmatheditor: vector dimension must be an integer between 1 and '
-                + MAX_DIMENSION + ', got ' + dimension
+                + limits.max + ', got ' + dimension
             );
         }
         if (orientation !== 'column' && orientation !== 'row') {
@@ -320,9 +367,9 @@ define([], function() {
      */
     function createPoint(coordinates, name) {
         if (!Array.isArray(coordinates) || !coordinates.length
-            || coordinates.length > MAX_DIMENSION) {
+            || coordinates.length > MAX_POINT_COORDINATES) {
             throw new Error(
-                'local_stackmatheditor: a point needs between 1 and ' + MAX_DIMENSION
+                'local_stackmatheditor: a point needs between 1 and ' + MAX_POINT_COORDINATES
                 + ' coordinates'
             );
         }
@@ -379,7 +426,9 @@ define([], function() {
     }
 
     return /** @alias module:local_stackmatheditor/structured_input */ {
-        MAX_DIMENSION: MAX_DIMENSION,
+        MAX_POINT_COORDINATES: MAX_POINT_COORDINATES,
+        setLimits: setLimits,
+        getLimits: getLimits,
         QUICK_PICK_SIZE: QUICK_PICK_SIZE,
         ENVIRONMENTS: ENVIRONMENTS,
         isValidDimension: isValidDimension,

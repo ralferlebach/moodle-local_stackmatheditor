@@ -1,0 +1,12 @@
+# zizmor configuration (#124). Each exception names the rule, the place and the reason; nothing is
+# ignored globally. The audit runs in moodle-plugin-ci-dev.yml ("Workflow security") with
+# --min-severity low, so informational notes are reported but do not fail the job.
+rules:
+  cache-poisoning:
+    ignore:
+      # The development pipeline also runs on numeric tags ('[0-9]+', 'x.y.z'), which zizmor
+      # reads as a release trigger. Nothing in this workflow publishes: no release, no package,
+      # no artefact that a release job consumes (the release lane, release-artefact.yml, builds
+      # from a clean checkout without any cache). Its caches hold composer and npm downloads for
+      # test runs only.
+      - moodle-plugin-ci-dev.yml

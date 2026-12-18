@@ -1,0 +1,201 @@
+{
+    "contract": "freetext-asciimath-1",
+    "description": "#107: the AsciiMath subset of formula regions in STACK free text. ascii: the region text exactly as the codec writes it; latex: what the formula editor loads; maxima: an expression of the same value, which STACK's algebraic input (insert stars, spaces as stars) must accept the ascii as (tests/unit/freetext_contract_test.php).",
+    "cases": [
+        {
+            "ascii": "x^2+1",
+            "latex": "x^2+1",
+            "maxima": "x^2+1"
+        },
+        {
+            "ascii": "2x+3",
+            "latex": "2x+3",
+            "maxima": "2*x+3"
+        },
+        {
+            "ascii": "x y",
+            "latex": "xy",
+            "maxima": "x*y"
+        },
+        {
+            "ascii": "p i",
+            "latex": "pi",
+            "maxima": "p*i"
+        },
+        {
+            "ascii": "x (y+1)",
+            "latex": "x\\left(y+1\\right)",
+            "maxima": "x*(y+1)"
+        },
+        {
+            "ascii": "2(x+1)",
+            "latex": "2\\left(x+1\\right)",
+            "maxima": "2*(x+1)"
+        },
+        {
+            "ascii": "1/2",
+            "latex": "\\frac{1}{2}",
+            "maxima": "1/2"
+        },
+        {
+            "ascii": "(x+1)/(x-1)",
+            "latex": "\\frac{x+1}{x-1}",
+            "maxima": "(x+1)/(x-1)"
+        },
+        {
+            "ascii": "1/2 x",
+            "latex": "\\frac{1}{2}x",
+            "maxima": "x/2"
+        },
+        {
+            "ascii": "2 1/2",
+            "latex": "2\\frac{1}{2}",
+            "maxima": "2*(1/2)"
+        },
+        {
+            "ascii": "x^(n+1)",
+            "latex": "x^{n+1}",
+            "maxima": "x^(n+1)"
+        },
+        {
+            "ascii": "x^(-1)",
+            "latex": "x^{-1}",
+            "maxima": "1/x"
+        },
+        {
+            "ascii": "e^(2x)",
+            "latex": "e^{2x}",
+            "maxima": "%e^(2*x)"
+        },
+        {
+            "ascii": "sqrt(x^2+1)",
+            "latex": "\\sqrt{x^2+1}",
+            "maxima": "sqrt(x^2+1)"
+        },
+        {
+            "ascii": "abs(x-1)",
+            "latex": "\\left|x-1\\right|",
+            "maxima": "abs(x-1)"
+        },
+        {
+            "ascii": "sin(x)^2+cos(x)^2",
+            "latex": "\\sin\\left(x\\right)^2+\\cos\\left(x\\right)^2",
+            "maxima": "sin(x)^2+cos(x)^2"
+        },
+        {
+            "ascii": "tan(2x)",
+            "latex": "\\tan\\left(2x\\right)",
+            "maxima": "tan(2*x)"
+        },
+        {
+            "ascii": "ln(x)",
+            "latex": "\\ln\\left(x\\right)",
+            "maxima": "log(x)"
+        },
+        {
+            "ascii": "exp(x)",
+            "latex": "\\exp\\left(x\\right)",
+            "maxima": "exp(x)"
+        },
+        {
+            "ascii": "arcsin(x)",
+            "latex": "\\arcsin\\left(x\\right)",
+            "maxima": "asin(x)"
+        },
+        {
+            "ascii": "sinh(x)",
+            "latex": "\\sinh\\left(x\\right)",
+            "maxima": "sinh(x)"
+        },
+        {
+            "ascii": "2pi r",
+            "latex": "2\\pi r",
+            "maxima": "2*%pi*r"
+        },
+        {
+            "ascii": "alpha beta",
+            "latex": "\\alpha\\beta",
+            "maxima": "alpha*beta"
+        },
+        {
+            "ascii": "theta",
+            "latex": "\\theta",
+            "maxima": "theta"
+        },
+        {
+            "ascii": "x_1+x_2",
+            "latex": "x_1+x_2",
+            "maxima": "x_1+x_2"
+        },
+        {
+            "ascii": "a_n",
+            "latex": "a_n",
+            "maxima": "a_n"
+        },
+        {
+            "ascii": "x_12",
+            "latex": "x_{12}",
+            "maxima": "x_12"
+        },
+        {
+            "ascii": "a*b",
+            "latex": "a\\cdot b",
+            "maxima": "a*b"
+        },
+        {
+            "ascii": "a/b",
+            "latex": "\\frac{a}{b}",
+            "maxima": "a/b"
+        },
+        {
+            "ascii": "0.5x",
+            "latex": "0.5x",
+            "maxima": "0.5*x"
+        },
+        {
+            "ascii": "3.25",
+            "latex": "3.25",
+            "maxima": "3.25"
+        },
+        {
+            "ascii": "y=2x+1",
+            "latex": "y=2x+1",
+            "maxima": "y=2*x+1"
+        },
+        {
+            "ascii": "x<=3",
+            "latex": "x\\le 3",
+            "maxima": "x<=3"
+        },
+        {
+            "ascii": "x>=-2",
+            "latex": "x\\ge -2",
+            "maxima": "x>=-2"
+        },
+        {
+            "ascii": "x<1",
+            "latex": "x<1",
+            "maxima": "x<1"
+        },
+        {
+            "ascii": "+-2",
+            "latex": "\\pm 2",
+            "maxima": "+-2"
+        },
+        {
+            "ascii": "n!",
+            "latex": "n!",
+            "maxima": "n!"
+        },
+        {
+            "ascii": "[1,2]",
+            "latex": "\\left[1,2\\right]",
+            "maxima": "[1,2]"
+        },
+        {
+            "ascii": "x^2-4=(x-2)(x+2)",
+            "latex": "x^2-4=\\left(x-2\\right)\\left(x+2\\right)",
+            "maxima": "x^2-4=(x-2)*(x+2)"
+        }
+    ]
+}

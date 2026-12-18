@@ -44,22 +44,26 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd="pg_isready" --health-interval=10s
+          --health-cmd="pg_isready -U moodle -d moodle" --health-interval=10s
           --health-timeout=5s --health-retries=5
 
     env:
       MOODLE_BRANCH: MOODLE_405_STABLE
+      # The tunnel client: a fixed release and the SHA-256 of its notes (CI-07).
+      CLOUDFLARED_VERSION: '2026.10.7'
+      CLOUDFLARED_SHA256: 1f99fb518b83dec2ba8d870a7cc991d82a77e6196295a3d2754ba17ab9f91872
       MOODLE_WWWROOT: http://127.0.0.1:8000
       MOODLE_ADMIN_PASS: 'Admin!23'
 
     steps:
       - name: Check out plugin
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          persist-credentials: false
           path: plugin
 
       - name: Set up PHP
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.3'
           extensions: pgsql, gd, intl, zip, soap, mbstring, curl, xml, exif
@@ -73,17 +77,25 @@ jobs:
       - name: Build and install the test site (same script as playwright.yml)
         run: bash plugin/.github/build-test-site.sh
 
+      # CI-03: the seed hands over through its JSON file and seed-env.php (validated keys and
+      # values, the fixtures the NVDA run needs); its stdout and stderr are diagnosis only.
       - name: Seed course, users and quizzes (same seed as playwright.yml)
         run: |
           web=moodle; [ -d moodle/public ] && web=moodle/public
-          php "$web/local/stackmatheditor/tests/playwright/seed.php" --all-groups > /tmp/sme-seed.env \
-            || { echo "Seed failed. Its output:"; cat /tmp/sme-seed.env; exit 1; }
-          cat /tmp/sme-seed.env
+          pw="$web/local/stackmatheditor/tests/playwright"
+          php "$pw/seed.php" --all-groups --strict --json=/tmp/sme-seed.json > /tmp/sme-seed.log 2>&1 \
+            || { echo "Seed failed. Its output:"; cat /tmp/sme-seed.log; exit 1; }
+          sed 's/PASS=.*/PASS=***/' /tmp/sme-seed.log
+          php "$pw/seed-env.php" /tmp/sme-seed.json \
+            --require=SME_BASE_URL,SME_COURSE_ID,SME_USER_PASS,SME_SETTINGS_CMID,SME_INTEROP_JSX_CMID > /tmp/sme-seed.env
 
       - name: Open a tunnel and point Moodle at it
         run: |
+          # A fixed release, checked against the SHA-256 Cloudflare publishes in its release notes
+          # (2026.10.7: cloudflared-linux-amd64) - not whatever "latest" is today, unchecked.
           curl -sSL -o /tmp/cloudflared \
-            https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+            "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-amd64"
+          echo "${CLOUDFLARED_SHA256}  /tmp/cloudflared" | sha256sum -c -
           chmod +x /tmp/cloudflared
 
           # The server and the tunnel have to outlive this step - the site stays up while the
@@ -102,21 +114,16 @@ jobs:
           done
           echo "Local server: HTTP $code"
 
-          setsid nohup /tmp/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8000 \
-            > /tmp/cloudflared.log 2>&1 < /dev/null &
-
-          url=''
-          for _ in $(seq 1 60); do
-            # `|| true`: while the tunnel is still starting, grep finds nothing and exits 1, and
-            # with bash -e and pipefail that ended the whole step on the first try.
-            url=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/cloudflared.log \
-              2>/dev/null | head -1 || true)
-            [ -n "$url" ] && break
-            sleep 2
-          done
-          if [ -z "$url" ]; then
-            echo "The tunnel did not come up:"; tail -40 /tmp/cloudflared.log; exit 1
-          fi
+          # The quick tunnel is an external, account-less service (quick-tunnel.sh): a new tunnel
+          # only for a refused provisioning (429, run 48559123651) or a host name that does not
+          # appear within 12 minutes - since 15 December 2026 Cloudflare publishes a new tunnel's
+          # name minutes late (cloudflare/cloudflared#1835; runs 49796468128, 49892492394), so the
+          # name is watched at trycloudflare.com's own name servers; the runner's resolver is asked
+          # only once the name exists, so it cannot cache "no such host" (run 49596540339: tunnel
+          # up, 30 probes "HTTP 000", not one request at the server). Nothing of the tests is
+          # repeated.
+          url=$(bash plugin/.github/quick-tunnel.sh open /tmp/cloudflared http://127.0.0.1:8000) \
+            || { echo "::error::no tunnel reaches the test site (see above)"; tail -40 /tmp/moodle-server.log; exit 1; }
           echo "Tunnel: $url"
 
           # Moodle redirects every request to wwwroot, so it has to be the address the Windows
@@ -125,24 +132,35 @@ jobs:
           cfg=moodle/config.php
           sed -i "s#^\$CFG->wwwroot *=.*#\$CFG->wwwroot = '$url';\n\$CFG->sslproxy = true;#" "$cfg"
           grep -n "wwwroot\|sslproxy" "$cfg"
+          # STACK compiles a question's CASText once and keeps it in qtype_stack_options
+          # (compiledcache); a JSXGraph block's frame imports stackjsiframe.min.js and
+          # stackjsxgraph.min.js by the absolute address stack_cors_link() gave at compile time.
+          # The seed compiled them under 127.0.0.1, which the Windows runner cannot reach (run
+          # 49712738369, attempt 3: net::ERR_CONNECTION_REFUSED, F-103-LOOPBACK). STACK's own
+          # command clears that cache, so every question compiles again under the tunnel address.
+          php "$web/question/type/stack/cli/clearcascache.php" --ccc
           php moodle/admin/cli/purge_caches.php
 
-          # Wait until the site answers through the tunnel, not only locally.
-          for _ in $(seq 1 30); do
-            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$url/login/index.php" || true)
-            [ "$code" = "200" ] && break
-            sleep 3
+          # The site answers through the tunnel with its new address, not only locally.
+          bash plugin/.github/quick-tunnel.sh wait "$url" \
+            || { echo "::error::the site does not answer HTTP 200 through $url"; tail -40 /tmp/moodle-server.log; exit 1; }
+          # The two scripts a board's frame imports answer through the tunnel as scripts.
+          for name in stackjsiframe.min.js stackjsxgraph.min.js; do
+            got=$(curl -s -o /dev/null --max-time 30 -w '%{http_code} %{content_type}' \
+              "$url/question/type/stack/corsscripts/cors.php?name=$name" || true)
+            echo "$name through the tunnel: $got"
+            case "$got" in
+              "200 text/javascript"*) ;;
+              *) echo "::error::$name does not come through $url as a script: $got"; exit 1 ;;
+            esac
           done
-          echo "Through the tunnel: HTTP $code"
-          [ "$code" = "200" ] || { tail -40 /tmp/moodle-server.log; exit 1; }
 
           # The seed prints SME_BASE_URL too - the address the site had when it was seeded, which
           # is 127.0.0.1. In GITHUB_ENV the last assignment wins, so that line sent the Windows
           # browser to its own localhost. The seed's line is dropped; the tunnel is the only one.
           mkdir -p handoff
           {
-            sed -n "s/^export \([A-Z_][A-Z0-9_]*\)='\(.*\)'$/\1=\2/p" /tmp/sme-seed.env \
-              | grep -v '^SME_BASE_URL='
+            grep -v '^SME_BASE_URL=' /tmp/sme-seed.env
             echo "SME_BASE_URL=$url"
           } > handoff/site.env
           [ "$(grep -c '^SME_BASE_URL=' handoff/site.env)" = "1" ] \
@@ -150,23 +168,28 @@ jobs:
           cat handoff/site.env | sed 's/PASS=.*/PASS=***/'
 
       - name: Hand the site to the Windows job
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: nvda-site
+          # Per attempt: a re-run must never pick up the site of an earlier attempt, which
+          # is gone with its job (run 48604756141, attempt 2: HTTP 530 through the old tunnel).
+          name: nvda-site-${{ github.run_attempt }}
           path: handoff/site.env
           retention-days: 1
 
       - name: Stay up until NVDA is done
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPOSITORY: ${{ github.repository }}
+          GH_RUN_ID: ${{ github.run_id }}
         run: |
-          # The Windows job uploads "nvda-done" when it has finished, whatever the outcome.
+          # The Windows job of this attempt uploads "nvda-done-<attempt>" when it has finished,
+          # whatever the outcome.
           for _ in $(seq 1 240); do
             curl -s -o /dev/null --max-time 10 http://127.0.0.1:8000/login/index.php \
               || echo "::warning::the local server stopped answering"
-            done=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" \
-              --jq '.artifacts[] | select(.name=="nvda-done") | .name' 2>/dev/null || true)
-            if [ "$done" = "nvda-done" ]; then
+            done=$(gh api "repos/${GH_REPOSITORY}/actions/runs/${GH_RUN_ID}/artifacts" \
+              --jq ".artifacts[] | select(.name==\"nvda-done-${GITHUB_RUN_ATTEMPT}\") | .name" 2>/dev/null || true)
+            if [ "$done" = "nvda-done-${GITHUB_RUN_ATTEMPT}" ]; then
               echo "NVDA finished; closing the site."
               exit 0
             fi
@@ -177,6 +200,12 @@ jobs:
       - name: Server and tunnel logs
         if: ${{ always() }}
         run: |
+          # The scripts STACK's question frames load (JSXGraph, STACK-JS) and every answer that was
+          # not a success, over the whole run: run 49712738369 failed while the JSXGraph board of
+          # #103 did not start, and the last 80 lines no longer reached that test.
+          echo "== STACK frame scripts and answers >= 400"
+          grep -E 'corsscripts|\[[45][0-9][0-9]\]' /tmp/moodle-server.log | tail -150 || true
+          echo "== last lines"
           tail -80 /tmp/moodle-server.log || true
           tail -40 /tmp/cloudflared.log || true
 
@@ -191,10 +220,11 @@ jobs:
 
     steps:
       - name: Check out plugin
-        uses: actions/checkout@v6
-
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
       - name: Set up Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '22'
 
@@ -236,16 +266,48 @@ jobs:
       - name: Wait for the test site
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPOSITORY: ${{ github.repository }}
+          GH_RUN_ID: ${{ github.run_id }}
         run: |
-          for _ in $(seq 1 120); do
-            id=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" \
-              --jq '.artifacts[] | select(.name=="nvda-site") | .id' 2>/dev/null || true)
+          # Up to 50 minutes: the site job may wait up to 12 minutes for each of up to three
+          # tunnel names (quick-tunnel.sh), after building the site.
+          for _ in $(seq 1 200); do
+            # Only the site of this attempt: the one of an earlier attempt has closed its tunnel.
+            id=$(gh api "repos/${GH_REPOSITORY}/actions/runs/${GH_RUN_ID}/artifacts" \
+              --jq ".artifacts[] | select(.name==\"nvda-site-${GITHUB_RUN_ATTEMPT}\") | .id" 2>/dev/null || true)
             if [ -n "$id" ]; then
-              gh api "repos/${{ github.repository }}/actions/artifacts/$id/zip" > site.zip
-              unzip -o -q site.zip -d handoff
+              # gh unpacks the artifact itself: the Windows image of 7 December 2026 has no unzip
+              # in Git Bash any more (run 48673156937: "unzip: command not found", exit 127).
+              gh run download "$GH_RUN_ID" --repo "$GH_REPOSITORY" \
+                --name "nvda-site-${GITHUB_RUN_ATTEMPT}" --dir handoff
+              test -s handoff/site.env
+              # The test password is not a secret of the repository, so GitHub does not mask it:
+              # mask it before it becomes part of the job environment that every step prints.
+              sed -n 's/^SME_[A-Z_]*PASS=//p' handoff/site.env | while IFS= read -r value; do
+                if [ -n "$value" ]; then echo "::add-mask::$value"; fi
+              done
               cat handoff/site.env >> "$GITHUB_ENV"
               sed 's/PASS=.*/PASS=***/' handoff/site.env
               exit 0
+            fi
+            # The site job ended without handing over a site for this attempt: its setup or its
+            # tunnel failed, or only this job was re-run ("Re-run failed jobs" keeps the earlier,
+            # finished site job). Either way no site will come, so stop now with the reason
+            # instead of waiting out the 50 minutes (CI-07).
+            # A reused job is listed in this attempt as completed and successful (the API shows
+            # it with this attempt's number), so "successful but no site for this attempt" is the
+            # sign of a partial re-run.
+            site=$(gh api "repos/${GH_REPOSITORY}/actions/runs/${GH_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}/jobs" \
+              --jq '.jobs[] | select(.name=="Test site behind a tunnel") | "\(.status) \(.conclusion)"' \
+              2>/dev/null || true)
+            read -r status conclusion <<< "${site:-unknown none}"
+            if [ "$status" = "completed" ]; then
+              if [ "$conclusion" = "success" ]; then
+                echo "::error::no site for attempt ${GITHUB_RUN_ATTEMPT}: the job 'Test site behind a tunnel' finished without handing one over - after 'Re-run failed jobs' it is the earlier attempt's job, whose site is closed; use 'Re-run all jobs'"
+              else
+                echo "::error::the job 'Test site behind a tunnel' ended with '$conclusion' - no site, no NVDA run (see that job)"
+              fi
+              exit 1
             fi
             sleep 15
           done
@@ -259,16 +321,10 @@ jobs:
             https://*.trycloudflare.com) ;;
             *) echo "::error::SME_BASE_URL is '$SME_BASE_URL', not the tunnel"; exit 1 ;;
           esac
-          code=000
-          for _ in $(seq 1 20); do
-            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 \
-              "$SME_BASE_URL/login/index.php" || true)
-            [ "$code" = "200" ] && break
-            sleep 5
-          done
-          echo "Through the tunnel, from Windows: HTTP $code"
-          [ "$code" = "200" ] \
-            || { echo "::error::the test site answers HTTP $code through $SME_BASE_URL"; exit 1; }
+          # The same check as on the site's side (quick-tunnel.sh): the name in DNS first,
+          # then this runner's DNS cache flushed, then the login page - with curl's own error text.
+          bash .github/quick-tunnel.sh wait "$SME_BASE_URL" flush \
+            || { echo "::error::the test site does not answer through $SME_BASE_URL from Windows"; exit 1; }
 
       - name: Record what NVDA says
         working-directory: tests/playwright
@@ -289,7 +345,7 @@ jobs:
       - name: Collect the transcripts
         if: ${{ always() }}
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: a11y-nvda-${{ github.run_id }}
           path: |
@@ -306,9 +362,9 @@ jobs:
 
       - name: Signal completion
         if: ${{ always() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: nvda-done
+          name: nvda-done-${{ github.run_attempt }}
           path: done/done.txt
           retention-days: 1
 

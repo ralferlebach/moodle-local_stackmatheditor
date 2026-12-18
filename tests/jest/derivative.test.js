@@ -111,3 +111,38 @@ describe('STACK -> SME -> STACK', () => {
         expect(toTex('diff(f)')).toBe('diff(f)');
     });
 });
+
+describe('F-96-92 (owner, 15.12.2026): the operand of a derivative is always in brackets', () => {
+    // d/dx (f(x)*g(x)), never the ambiguous d/dx f(x)*g(x): the editor guesses no reach. A missing
+    // bracket is the editor's message derivative_operand_missing, nothing is sent; the same for d
+    // and ∂, first and higher and mixed orders, in every variable mode.
+    test.each([
+        ['\\frac{d}{dx}f\\left(x\\right)\\cdot g\\left(x\\right)'],
+        ['\\frac{\\mathrm{d}}{\\mathrm{d}x}x^{2}'],
+        ['\\frac{d^{2}}{dx^{2}}x^3'],
+        ['\\frac{\\partial^{2}}{\\partial x\\partial y}xy'],
+    ])('%s without brackets: refused with a message, nothing sent', (latex) => {
+        VARIABLE_MODES.forEach((mode) => {
+            const result = analyse(latex, mode);
+            expect(result.problems).toContain('derivative_operand_missing');
+            expect(result.maxima).toBe('');
+        });
+    });
+
+    test('with brackets: the whole product is the operand', () => {
+        expect(toMaxima('\\frac{d}{dx}\\left(f\\left(x\\right)\\cdot g\\left(x\\right)\\right)', 'stack')).toMatch(/^diff\(f\(x\)\*\s?g\(x\),x\)$/);
+        expect(toMaxima('\\frac{\\mathrm{d}}{\\mathrm{d}x}\\left(x^{2}\\right)')).toBe('diff(x^2,x)');
+    });
+
+    test('every derivative button writes the brackets and puts the cursor inside them', () => {
+        const buttons = require('./fixtures/buttons.json');
+        // The catalogue as definitions.php exports it (export_buttons.php -> fixtures/buttons.json).
+        const list = buttons.filter((b) => b.kind === 'write' && /^\\frac\{\\(partial|mathrm\{d\}|d)/.test(b.template));
+        expect(list.map((b) => b.group)).toEqual(['differential_operators', 'differential_operators', 'differential_operators']);
+        list.forEach((b) => {
+            expect([b.template, b.template.endsWith('\\left(\\right)')]).toEqual([b.template, true]);
+            // "left": the cursor goes back over the closing bracket, into the operand.
+            expect([b.template, b.left]).toEqual([b.template, 1]);
+        });
+    });
+});

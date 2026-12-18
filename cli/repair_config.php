@@ -64,51 +64,13 @@ Options:
     exit(0);
 }
 
-if (!$options['orphans'] && !$options['duplicates']) {
-    $options['orphans'] = true;
-    $options['duplicates'] = true;
-}
-$execute = (bool) $options['execute'];
-
-if (!$DB->get_manager()->table_exists(\local_stackmatheditor\config_manager::TABLE)) {
-    cli_writeln('The configuration table does not exist - nothing to repair.');
-    exit(0);
-}
-
-if ($options['orphans']) {
-    $orphans = data_maintenance::find_orphans();
-    cli_writeln('Orphaned rows (module context gone): ' . count($orphans));
-    foreach ($orphans as $row) {
-        cli_writeln(sprintf(
-            '  id=%d cmid=%d qbeid=%s usermodified=%d',
-            $row->id,
-            $row->cmid,
-            $row->questionbankentryid === null ? 'NULL' : $row->questionbankentryid,
-            $row->usermodified
-        ));
-    }
-    if ($execute && $orphans) {
-        cli_writeln('  deleted: ' . data_maintenance::delete_orphans());
-    }
-}
-
-if ($options['duplicates']) {
-    $scopes = data_maintenance::find_duplicate_scopes();
-    cli_writeln('Scopes with duplicate rows: ' . count($scopes));
-    foreach ($scopes as $scope) {
-        cli_writeln(sprintf(
-            '  cmid=%d qbeid=%s records=%d',
-            $scope->cmid,
-            $scope->questionbankentryid === null ? 'NULL' : $scope->questionbankentryid,
-            $scope->records
-        ));
-    }
-    if ($execute && $scopes) {
-        cli_writeln('  deleted: ' . data_maintenance::repair_duplicates());
-    }
-}
-
-if (!$execute) {
-    cli_writeln('Dry run - nothing changed. Run again with --execute to repair.');
+// The report and the repair are data_maintenance::repair_report(), where they are tested.
+$lines = data_maintenance::repair_report(
+    (bool) $options['orphans'],
+    (bool) $options['duplicates'],
+    (bool) $options['execute']
+);
+foreach ($lines as $line) {
+    cli_writeln($line);
 }
 exit(0);

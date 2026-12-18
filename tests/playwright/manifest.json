@@ -1,0 +1,603 @@
+{
+ "default": {
+  "a11y-zoom.spec.js": [
+   "a11y-zoom.spec.js :: 200 per cent zoom keeps everything inside the page",
+   "a11y-zoom.spec.js :: 400 per cent zoom keeps everything inside the page",
+   "a11y-zoom.spec.js :: a narrow viewport keeps the toolbar usable",
+   "a11y-zoom.spec.js :: focus is visible wherever it lands",
+   "a11y-zoom.spec.js :: the core workflow works at 200 per cent zoom",
+   "a11y-zoom.spec.js :: the core workflow works at 400 per cent zoom",
+   "a11y-zoom.spec.js :: the keyboard reaches the editor and the toolbar"
+  ],
+  "a11y.spec.js": [
+   "a11y.spec.js :: attempt page: editors and toolbars are accessible",
+   "a11y.spec.js :: configuration page is accessible"
+  ],
+  "adaptivequiz.spec.js": [
+   "adaptivequiz.spec.js :: #111: mod_adaptivequiz with the module installed > #126: the adaptive quiz moves on to a question with the opposite index rule - the editor follows it",
+   "adaptivequiz.spec.js :: #111: mod_adaptivequiz with the module installed > student attempt: the editor runs with this adaptive quiz's own configuration",
+   "adaptivequiz.spec.js :: #111: mod_adaptivequiz with the module installed > student: no configuration access, no configure link",
+   "adaptivequiz.spec.js :: #111: mod_adaptivequiz with the module installed > teacher: the configure link of the adaptive quiz names its course module and opens it"
+  ],
+  "admin-multiselect.spec.js": [
+   "admin-multiselect.spec.js :: admin: toolbar groups multiselect (#98) > sized to its options, labelled, keyboard-operable, saved and reloaded"
+  ],
+  "android-input.spec.js": [
+   "android-input.spec.js :: a deletion is still a deletion on a soft keyboard",
+   "android-input.spec.js :: multi-line editor accepts the first characters (blink)",
+   "android-input.spec.js :: multi-line editor accepts the first characters (blink229)",
+   "android-input.spec.js :: multi-line editor accepts the first characters (gecko)",
+   "android-input.spec.js :: single-line editor accepts the first characters (blink)",
+   "android-input.spec.js :: single-line editor accepts the first characters (blink229)",
+   "android-input.spec.js :: single-line editor accepts the first characters (gecko)",
+   "android-input.spec.js :: single-line editor accepts the first characters (ime)"
+  ],
+  "behat_frozen_96.spec.js": [
+   "behat_frozen_96.spec.js :: #96: the removed Behat scenarios that need a browser, run from the frozen feature files > configure_toolbar.feature: all 14 instances are run here",
+   "behat_frozen_96.spec.js :: #96: the removed Behat scenarios that need a browser, run from the frozen feature files > configure_toolbar.feature:104 A direct call ignores an external return URL and falls back to the view page",
+   "behat_frozen_96.spec.js :: #96: the removed Behat scenarios that need a browser, run from the frozen feature files > configure_toolbar.feature:122 A guest sees the login page, never a question-specific error [question=nonexistent]",
+   "behat_frozen_96.spec.js :: #96: the removed Behat scenarios that need a browser, run from the frozen feature files > configure_toolbar.feature:123 A guest sees the login page, never a question-specific error [question=stack]",
+   "behat_frozen_96.spec.js :: #96: the removed Behat scenarios that need a browser, run from the frozen feature files > configure_toolbar.feature:125 A logged-in user without the manage capability is stopped before the question is resolved",
+   "behat_frozen_96.spec.js :: #96: the removed Behat scenarios that need a browser, run from the frozen feature files > configure_toolbar.feature:25 Navigation selector contains MathQuill entry when STACK questions exist",
+   "behat_frozen_96.spec.js :: #96: the removed Behat scenarios that need a browser, run from the frozen feature files > configure_toolbar.feature:31 Quiz-level configure page opens without question ID",
+   "behat_frozen_96.spec.js :: #96: the removed Behat scenarios that need a browser, run from the frozen feature files > configure_toolbar.feature:39 Question-level configure page shows question preview",
+   "behat_frozen_96.spec.js :: #96: the removed Behat scenarios that need a browser, run from the frozen feature files > configure_toolbar.feature:46 Saving quiz-level config persists across page reload",
+   "behat_frozen_96.spec.js :: #96: the removed Behat scenarios that need a browser, run from the frozen feature files > configure_toolbar.feature:55 Question-level config overrides quiz-level default",
+   "behat_frozen_96.spec.js :: #96: the removed Behat scenarios that need a browser, run from the frozen feature files > configure_toolbar.feature:64 Enabled checkbox only appears in modes 2 and 3",
+   "behat_frozen_96.spec.js :: #96: the removed Behat scenarios that need a browser, run from the frozen feature files > configure_toolbar.feature:72 Enabled checkbox appears and works in mode 2",
+   "behat_frozen_96.spec.js :: #96: the removed Behat scenarios that need a browser, run from the frozen feature files > configure_toolbar.feature:80 Enabled checkbox is pre-checked in mode 3",
+   "behat_frozen_96.spec.js :: #96: the removed Behat scenarios that need a browser, run from the frozen feature files > configure_toolbar.feature:89 Back returns to the quiz view page the configuration was opened from",
+   "behat_frozen_96.spec.js :: #96: the removed Behat scenarios that need a browser, run from the frozen feature files > configure_toolbar.feature:97 Back returns to the quiz edit page the configuration was opened from",
+   "behat_frozen_96.spec.js :: #96: the removed Behat scenarios that need a browser, run from the frozen feature files > editor_rendering.feature:25 MathQuill editor appears on quiz attempt page",
+   "behat_frozen_96.spec.js :: #96: the removed Behat scenarios that need a browser, run from the frozen feature files > editor_rendering.feature:33 Typing in MathQuill field populates the hidden input",
+   "behat_frozen_96.spec.js :: #96: the removed Behat scenarios that need a browser, run from the frozen feature files > editor_rendering.feature:40 Pre-fill restores previous answer on page reload",
+   "behat_frozen_96.spec.js :: #96: the removed Behat scenarios that need a browser, run from the frozen feature files > editor_rendering.feature:48 Pre-fill restores previous answer after navigating away and back",
+   "behat_frozen_96.spec.js :: #96: the removed Behat scenarios that need a browser, run from the frozen feature files > editor_rendering.feature:55 Toolbar buttons insert correct LaTeX",
+   "behat_frozen_96.spec.js :: #96: the removed Behat scenarios that need a browser, run from the frozen feature files > editor_rendering.feature:63 Editor is absent when plugin is globally disabled",
+   "behat_frozen_96.spec.js :: #96: the removed Behat scenarios that need a browser, run from the frozen feature files > editor_rendering.feature:71 Editor is absent when disabled at question level in mode 3",
+   "behat_frozen_96.spec.js :: #96: the removed Behat scenarios that need a browser, run from the frozen feature files > multiline_editor.feature:32 Clearing a line keeps it as an empty line; a second Backspace removes it",
+   "behat_frozen_96.spec.js :: #96: the removed Behat scenarios that need a browser, run from the frozen feature files > multiline_editor.feature:50 Delete removes an already empty line as well",
+   "behat_frozen_96.spec.js :: #96: the removed Behat scenarios that need a browser, run from the frozen feature files > multiline_editor.feature:65 The last remaining line is never removed",
+   "behat_frozen_96.spec.js :: #96: the removed Behat scenarios that need a browser, run from the frozen feature files > multiline_editor.feature:77 An emptied denominator does not survive the finished fraction",
+   "behat_frozen_96.spec.js :: #96: the removed Behat scenarios that need a browser, run from the frozen feature files > tex2max_conversion.feature:219 An identifier typed on the keyboard stays one identifier [typed=Umax; expected=Umax; latex=Umax]",
+   "behat_frozen_96.spec.js :: #96: the removed Behat scenarios that need a browser, run from the frozen feature files > tex2max_conversion.feature:220 An identifier typed on the keyboard stays one identifier [typed=Umin; expected=Umin; latex=Umin]",
+   "behat_frozen_96.spec.js :: #96: the removed Behat scenarios that need a browser, run from the frozen feature files > tex2max_conversion.feature:221 An identifier typed on the keyboard stays one identifier [typed=argmax; expected=argmax; latex=argmax]",
+   "behat_frozen_96.spec.js :: #96: the removed Behat scenarios that need a browser, run from the frozen feature files > tex2max_conversion.feature:222 An identifier typed on the keyboard stays one identifier [typed=maximum; expected=maximum; latex=maximum]",
+   "behat_frozen_96.spec.js :: #96: the removed Behat scenarios that need a browser, run from the frozen feature files > tex2max_conversion.feature:223 An identifier typed on the keyboard stays one identifier [typed=sinvalue; expected=sinvalue; latex=sinvalue]",
+   "behat_frozen_96.spec.js :: #96: the removed Behat scenarios that need a browser, run from the frozen feature files > tex2max_conversion.feature:226 A function typed on the keyboard is still a function",
+   "behat_frozen_96.spec.js :: #96: the removed Behat scenarios that need a browser, run from the frozen feature files > tex2max_conversion.feature:231 A multi-character subscript typed on the keyboard stays one identifier",
+   "behat_frozen_96.spec.js :: #96: the removed Behat scenarios that need a browser, run from the frozen feature files > the split agrees with the Jest re-execution: 18 instances need a browser"
+  ],
+  "capture-flush.spec.js": [
+   "capture-flush.spec.js :: #100: the capture-phase flush and the visible answer > multi-line: old step in the editor, switched off, new visible chain - before, after, request",
+   "capture-flush.spec.js :: #100: the capture-phase flush and the visible answer > single line: old answer in the editor, switched off, new visible answer - before, after, request"
+  ],
+  "configure-access.spec.js": [
+   "configure-access.spec.js :: Back returns to the page the configuration was opened from; an outside return URL does not (#96)",
+   "configure-access.spec.js :: another quiz's question is refused, like one that does not exist",
+   "configure-access.spec.js :: the quiz's own question opens with its preview"
+  ],
+  "configure-links.spec.js": [
+   "configure-links.spec.js :: #115: configure links, as a teacher and a student meet them > a student's attempt shows no configure link",
+   "configure-links.spec.js :: #115: configure links, as a teacher and a student meet them > quiz edit page: icon link per STACK question, named by the language string, opens that question",
+   "configure-links.spec.js :: #115: configure links, as a teacher and a student meet them > teacher preview: text link per STACK slot, text as text, opens the slot's question"
+  ],
+  "conversion-browser.spec.js": [
+   "conversion-browser.spec.js :: tex2max in the browser: MathQuill -> STACK input (#96) > LaTeX written through MathQuill arrives in STACK as Maxima",
+   "conversion-browser.spec.js :: tex2max in the browser: MathQuill -> STACK input (#96) > a nested root typed on the keyboard survives saving and reloading the attempt",
+   "conversion-browser.spec.js :: tex2max in the browser: MathQuill -> STACK input (#96) > a value written into the STACK input from outside reaches the editor and back",
+   "conversion-browser.spec.js :: tex2max in the browser: MathQuill -> STACK input (#96) > identifiers and functions typed on the keyboard stay what was typed",
+   "conversion-browser.spec.js :: tex2max in the browser: MathQuill -> STACK input (#96) > pi is \"pi\" by default and \"%pi\" with usePercentPi"
+  ],
+  "dark-mode.spec.js": [
+   "dark-mode.spec.js :: dark mode: editor, toolbar, switch and matrix chooser stay readable",
+   "dark-mode.spec.js :: dark mode: the configuration page and its question preview"
+  ],
+  "dimension.spec.js": [
+   "dimension.spec.js :: #113: matrices and vectors up to 20 > 380 px touch screen: the 20 grid fits, a tap chooses a size",
+   "dimension.spec.js :: #113: matrices and vectors up to 20 > question 1 (15): a 15-square grid, keyboard to 15 x 2, Check sends and stores 15 rows",
+   "dimension.spec.js :: #113: matrices and vectors up to 20 > question 2 (20): a pointer drag builds 20 x 3, the vector chooser a 20-vector",
+   "dimension.spec.js :: #113: matrices and vectors up to 20 > the teacher stores 15 and 20 for the quiz; 21 is refused and nothing is cut down"
+  ],
+  "editor-rendering.spec.js": [
+   "editor-rendering.spec.js :: the editor in a quiz attempt (#96) > Enter in a single-line editor adds no line and changes nothing (#23, #43)",
+   "editor-rendering.spec.js :: the editor in a quiz attempt (#96) > a stored answer is restored after navigating to the next page and back",
+   "editor-rendering.spec.js :: the editor in a quiz attempt (#96) > a stored answer is restored when the attempt is opened again",
+   "editor-rendering.spec.js :: the editor in a quiz attempt (#96) > editor and toolbar appear, the original input is hidden",
+   "editor-rendering.spec.js :: the editor in a quiz attempt (#96) > every template button leaves the cursor in its first slot",
+   "editor-rendering.spec.js :: the editor in a quiz attempt (#96) > no editor for a question disabled at question level (mode 3)",
+   "editor-rendering.spec.js :: the editor in a quiz attempt (#96) > no editor when the plugin is disabled globally (mode 0)",
+   "editor-rendering.spec.js :: the editor in a quiz attempt (#96) > the cells of a matrix are reached with the keyboard (#40)",
+   "editor-rendering.spec.js :: the editor in a quiz attempt (#96) > the square root button inserts a square root",
+   "editor-rendering.spec.js :: the editor in a quiz attempt (#96) > typing in the editor fills the hidden STACK input"
+  ],
+  "equiv.spec.js": [
+   "equiv.spec.js :: #130 D02: copying steps by touch (equiv) > a tap on the row \"+\" and on \"Add line\": a new relation of the system, a copy of the step",
+   "equiv.spec.js :: equivalence reasoning input (#23) > #130 AK01: the cursor in the second relation of a system - Enter and \"Add line\" focus that relation of the copy",
+   "equiv.spec.js :: equivalence reasoning input (#23) > Enter copies the current step, and the copy is what gets edited",
+   "equiv.spec.js :: equivalence reasoning input (#23) > Enter in a system copies every relation of it",
+   "equiv.spec.js :: equivalence reasoning input (#23) > the \"Add line\" button copies the active step and the answer follows at once"
+  ],
+  "freetext.spec.js": [
+   "freetext.spec.js :: #107: formula regions in a STACK free-text answer > insert, undo/redo, edit, check, reload and review with the editor",
+   "freetext.spec.js :: #107: formula regions in a STACK free-text answer > keyboard only, accessibility and a narrow touch screen",
+   "freetext.spec.js :: #107: formula regions in a STACK free-text answer > legacy smoke: no bar on STACK's textarea input or any other input",
+   "freetext.spec.js :: #107: formula regions in a STACK free-text answer > the same answer typed without the editor is graded the same"
+  ],
+  "freetext_extractors.spec.js": [
+   "freetext_extractors.spec.js :: #107/#108: STACK's extractors on answers written with the formula editor > Moodle's text editor: the Markdown it writes is extracted and graded alike; plain text and back keep it",
+   "freetext_extractors.spec.js :: #107/#108: STACK's extractors on answers written with the formula editor > Try again, Redo question and a forced detach; formulas entered as an input method would (SIMULATION)",
+   "freetext_extractors.spec.js :: #107/#108: STACK's extractors on answers written with the formula editor > control: the editor switched off for the site - the same text in STACK's own textarea, the same result",
+   "freetext_extractors.spec.js :: #107/#108: STACK's extractors on answers written with the formula editor > plain textarea: four extractors, two slots, editor and keyboard alike; no XSS"
+  ],
+  "freetext_lifecycle.spec.js": [
+   "freetext_lifecycle.spec.js :: #107/#108: several free-text answers on one page, lifecycle > both modes: the quiz's own autosave stores what the student sees",
+   "freetext_lifecycle.spec.js :: #107/#108: several free-text answers on one page, lifecycle > formatted editor: a formula object replaced while its dialog is open is not written",
+   "freetext_lifecycle.spec.js :: #107/#108: several free-text answers on one page, lifecycle > formatted editor: one editor per answer, each writes its own; Check right after typing",
+   "freetext_lifecycle.spec.js :: #107/#108: several free-text answers on one page, lifecycle > formatted editor: values set without an event, conflicts and locks",
+   "freetext_lifecycle.spec.js :: #107/#108: several free-text answers on one page, lifecycle > plain textarea: two answers, one bar each, locks and replaced fields never written"
+  ],
+  "freetext_tiny.spec.js": [
+   "freetext_tiny.spec.js :: #108: a STACK free-text answer in the text editor > Moodle's own text editor elsewhere is untouched",
+   "freetext_tiny.spec.js :: #108: a STACK free-text answer in the text editor > an answer the editor cannot hold keeps the textarea; pasted HTML is text",
+   "freetext_tiny.spec.js :: #108: a STACK free-text answer in the text editor > fallbacks: TinyMCE off on the site, the TinyMCE component failing to load",
+   "freetext_tiny.spec.js :: #108: a STACK free-text answer in the text editor > fallbacks: plain text as the student's editor, a quiz asking for plain text, SME off",
+   "freetext_tiny.spec.js :: #108: a STACK free-text answer in the text editor > keyboard only, accessibility and a narrow touch screen",
+   "freetext_tiny.spec.js :: #108: a STACK free-text answer in the text editor > one document: formatting, formula objects, check, reload, question change and review"
+  ],
+  "freetext_unwritten.spec.js": [
+   "freetext_unwritten.spec.js :: #108: an edit the answer cannot hold is never lost > Check: held, a dialog decides; pressing again is no decision; continue sends the last saved answer once",
+   "freetext_unwritten.spec.js :: #108: an edit the answer cannot hold is never lost > Finish attempt: the dialog decides; continue reaches the summary with the last saved answer; back, the edit is there",
+   "freetext_unwritten.spec.js :: #108: an edit the answer cannot hold is never lost > autosave sends the last saved answer and claims nothing; the plain-text switch asks, too",
+   "freetext_unwritten.spec.js :: #108: an edit the answer cannot hold is never lost > two answers that cannot be written: one dialog names both questions"
+  ],
+  "input-modes.spec.js": [
+   "input-modes.spec.js :: #135/#136 input modes > #135 AK03 (re-audit 2026121701): a row typed into \"y\" keeps the three rows - Check, reload, draft, correction",
+   "input-modes.spec.js :: #135/#136 input modes > #135 control (editor off): the native \"and\" lines are stored as typed and graded alike",
+   "input-modes.spec.js :: #135/#136 input modes > #135 systems: [3] and [3, 3] rows, nothing written at load; typed, Check, reload, stored, graded",
+   "input-modes.spec.js :: #135/#136 input modes > #136 AK04 (re-audit 2026121701): the keyboard's undo/redo and a draft keep the held calculation",
+   "input-modes.spec.js :: #135/#136 input modes > #136 chain: the start shown, untouched it is no answer; completed it is \"first = result\"; reload; grade",
+   "input-modes.spec.js :: #135/#136 input modes > #136 control (editor off): the untouched start goes as STACK shows it, and STACK refuses it",
+   "input-modes.spec.js :: #135/#136 input modes > F8-1 (re-audit 2026121506): a system row the editor cannot write yet keeps the system invalid; reload; corrected",
+   "input-modes.spec.js :: #135/#136 input modes > F9-1 (re-audit 2026121506): an unfinished result is invalid in STACK, never empty; reload; corrected it is graded"
+  ],
+  "integrity-137.spec.js": [
+   "integrity-137.spec.js :: #137: unfinished edits in the normal paths (no input mode) > algebraic, required and allowempty: valid -> unfinished (invalid, not EMPTYANSWER, not the earlier value) -> draft -> reload -> corrected; emptied is EMPTYANSWER",
+   "integrity-137.spec.js :: #137: unfinished edits in the normal paths (no input mode) > equiv sub-rows: an unfinished sub-row keeps the step's system (invalid) -> draft -> reload -> corrected, graded",
+   "integrity-137.spec.js :: #137: unfinished edits in the normal paths (no input mode) > plain textarea: an unfinished line stays in the list (invalid, never an empty line) -> draft -> reload -> corrected, graded"
+  ],
+  "interop.spec.js": [
+   "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > GeoGebra angles in radians on two local boards; a question part removed and put back",
+   "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > GeoGebra that cannot load (blocked geogebra.org): the editor still works and sends",
+   "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > GeoGebra values: floats, negatives, empty, several remembered objects; late polling wins; continue",
+   "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > GeoGebra: set, watch and remember on two boards; the answer built from set is graded right",
+   "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > JSXGraph bindings: points, sliders, pairs, lists, groups and a custom binding",
+   "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > JSXGraph frames that go away after a drag: the editor keeps the value, works and sends (#103 AK12)",
+   "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > JSXGraph on a narrow touch screen: layout and accessibility of the editors next to the boards (#103 AK13)",
+   "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > JSXGraph that cannot load (blocked library): the editor still works and sends (#103 AK12)",
+   "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > JSXGraph with the keyboard and by touch (SIMULATION); the editor never takes the focus (#103 AK13)",
+   "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > JSXGraph: fast drags and typing right before the Check, and a replaced question",
+   "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > JSXGraph: one input bound to a point, a slider and a point (bind_list_of, mixed)",
+   "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > JSXGraph: starts_moved fills its input, an untouched point stays empty (#103 AK06)",
+   "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > Parsons proof and grid, reveal, adapt, STACK-JS, free text with ASCII extractor and hint",
+   "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > every STACK input type: only algebraic and units get an editor; nothing foreign changes"
+  ],
+  "jsxgraph.spec.js": [
+   "jsxgraph.spec.js :: alternating changes do not drift",
+   "jsxgraph.spec.js :: an adopted value is not written back as a second change",
+   "jsxgraph.spec.js :: moving a slider updates the visible editor",
+   "jsxgraph.spec.js :: typing in the editor moves the slider"
+  ],
+  "lgs.spec.js": [
+   "lgs.spec.js :: #127 LGS in textarea and equiv inputs > #131 algebraic control (editor off): the same answer typed is stored and graded alike; the spaced spelling is refused",
+   "lgs.spec.js :: #127 LGS in textarea and equiv inputs > #131 algebraic: a ± pair with an implied product - no spaces at the join; valid, stored, reloaded, graded",
+   "lgs.spec.js :: #127 LGS in textarea and equiv inputs > a one-line system of build 2026121400 stays one entry: mounted, switched, replaced, untouched",
+   "lgs.spec.js :: #127 LGS in textarea and equiv inputs > an unfinished line stays a row and is STACK's to judge; an explicit \"and\" is one entry",
+   "lgs.spec.js :: #127 LGS in textarea and equiv inputs > control: the same lines typed into STACK's textarea (editor off) - same request, store, grade",
+   "lgs.spec.js :: #127 LGS in textarea and equiv inputs > equiv control: the spaced spelling of older builds is refused by STACK itself (illegal spaces)",
+   "lgs.spec.js :: #127 LGS in textarea and equiv inputs > equiv: every step one system, implied products included; valid, kept after reload, graded",
+   "lgs.spec.js :: #127 LGS in textarea and equiv inputs > keyboard: one equation per row is one list element; Check, reload and grade (editor on)",
+   "lgs.spec.js :: #127 LGS in textarea and equiv inputs > review: STACK's own read-only lines (#112), the stored answer unchanged"
+  ],
+  "mathjax-lifecycle.spec.js": [
+   "mathjax-lifecycle.spec.js :: #116: MathJax and MathQuill lifecycle > MathQuill blocked: the plain input stays usable and Check stores the answer",
+   "mathjax-lifecycle.spec.js :: #116: MathJax and MathQuill lifecycle > one Hub, kept; validation typeset before and after a reload; one MathQuill script",
+   "mathjax-lifecycle.spec.js :: #116: MathJax and MathQuill lifecycle > question fragment replaced in the page: one Hub, no second loader, new editor typeset"
+  ],
+  "mathquill_api.spec.js": [
+   "mathquill_api.spec.js :: every MathQuill API the plugin uses still behaves as expected"
+  ],
+  "multiline.spec.js": [
+   "multiline.spec.js :: multi-line editor for STACK textarea inputs (#96) > Backspace in an emptied first line removes it and keeps the others in order",
+   "multiline.spec.js :: multi-line editor for STACK textarea inputs (#96) > Delete removes an already empty line as well",
+   "multiline.spec.js :: multi-line editor for STACK textarea inputs (#96) > Enter in an earlier line inserts the new line right after it",
+   "multiline.spec.js :: multi-line editor for STACK textarea inputs (#96) > after saving and reloading, the lines are the ones STACK kept (#41)",
+   "multiline.spec.js :: multi-line editor for STACK textarea inputs (#96) > an emptied denominator does not survive the finished fraction",
+   "multiline.spec.js :: multi-line editor for STACK textarea inputs (#96) > clearing a line keeps it as an empty line; a second Backspace removes it",
+   "multiline.spec.js :: multi-line editor for STACK textarea inputs (#96) > empty lines next to the equations stay lines of their own (#127, #41)",
+   "multiline.spec.js :: multi-line editor for STACK textarea inputs (#96) > the \"Add line\" button adds a line, and the answer follows without a submit (#23)",
+   "multiline.spec.js :: multi-line editor for STACK textarea inputs (#96) > the last remaining line is never removed",
+   "multiline.spec.js :: multi-line editor for STACK textarea inputs (#96) > the remove buttons work with the mouse, and the numbering follows (#41)",
+   "multiline.spec.js :: multi-line editor for STACK textarea inputs (#96) > the row \"+\" opens the next line, and an emptied line goes with Backspace (#127, #41)"
+  ],
+  "performance.spec.js": [
+   "performance.spec.js :: an idle page stays idle, and one keystroke does not set off a storm",
+   "performance.spec.js :: ten STACK questions: every editor ready in time, exactly once, also after reloading"
+  ],
+  "permissions.spec.js": [
+   "permissions.spec.js :: #73: the student switch is a permission > a stored preference does not survive the author taking the permission away",
+   "permissions.spec.js :: #73: the student switch is a permission > the quiz can take the permission away when the site allows it",
+   "permissions.spec.js :: #73: the student switch is a permission > with the permission the switch is there and keeps the answer",
+   "permissions.spec.js :: #76: the chooser limit is inherited > a quiz override wins over the site value",
+   "permissions.spec.js :: #76: the chooser limit is inherited > the field is disabled without a structured group, and keeps its value",
+   "permissions.spec.js :: #76: the chooser limit is inherited > the keyboard cannot select beyond the limit",
+   "permissions.spec.js :: #76: the chooser limit is inherited > the site value reaches both choosers"
+  ],
+  "preview-context.spec.js": [
+   "preview-context.spec.js :: #111: question preview context > from its own quiz: the quiz's configuration",
+   "preview-context.spec.js :: #111: question preview context > from the course, without a course module: the site defaults",
+   "preview-context.spec.js :: #111: question preview context > with another quiz as course module: the site defaults, nothing of that quiz"
+  ],
+  "readonly-review.spec.js": [
+   "readonly-review.spec.js :: #112: no initial write, native review > a relation system in its own spelling is sent and stored unchanged",
+   "readonly-review.spec.js :: #112: no initial write, native review > review loaded: STACK's own markup, no editor",
+   "readonly-review.spec.js :: #112: no initial write, native review > review reloaded: STACK's own markup, no editor",
+   "readonly-review.spec.js :: #112: no initial write, native review > two lines in the textarea, then the attempt is finished"
+  ],
+  "rtl.spec.js": [
+   "rtl.spec.js :: the configuration page in a right-to-left page",
+   "rtl.spec.js :: the editor in a right-to-left page",
+   "rtl.spec.js :: the matrix and vector choosers in a right-to-left page"
+  ],
+  "settings.spec.js": [
+   "settings.spec.js :: settings matrix: level x setting -> result > admin: on/off",
+   "settings.spec.js :: settings matrix: level x setting -> result > admin: toolbar groups",
+   "settings.spec.js :: settings matrix: level x setting -> result > admin: what is typed is what STACK receives",
+   "settings.spec.js :: settings matrix: level x setting -> result > inheritance chain admin -> quiz -> question",
+   "settings.spec.js :: settings matrix: level x setting -> result > mode 2: nothing configured - no editor anywhere",
+   "settings.spec.js :: settings matrix: level x setting -> result > mode 2: quiz off, one question on - only that question has the editor",
+   "settings.spec.js :: settings matrix: level x setting -> result > mode 3: quiz off, one question on - that question gets it back",
+   "settings.spec.js :: settings matrix: level x setting -> result > mode 3: quiz on, one question off - only the other keeps the editor",
+   "settings.spec.js :: settings matrix: level x setting -> result > question: overrides the quiz for that question only",
+   "settings.spec.js :: settings matrix: level x setting -> result > quiz: overrides the admin groups and activation",
+   "settings.spec.js :: settings matrix: level x setting -> result > saving only the groups keeps a question following its quiz"
+  ],
+  "smoke.spec.js": [
+   "smoke.spec.js :: local_stackmatheditor smoke > an administrator can open the plugin settings page",
+   "smoke.spec.js :: local_stackmatheditor smoke > the login page is reachable",
+   "smoke.spec.js :: local_stackmatheditor smoke > the shipped AMD build of tex2max is served"
+  ],
+  "structures.spec.js": [
+   "structures.spec.js :: #128/#129/#130: the editor off (mode 0) - STACK grades the same answers alike > typed into STACK's own inputs: the same posts, the same grades",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #128: a 3 x 1 column vector with the mouse, typed by keyboard, checked and graded",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #128: the orientation turns the chooser and inserts nothing; a 1 x 3 row vector",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #128: two vectors of the same size in one expression - each request inserts",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #129 AK06: vectors as lists carry no orientation; checked, graded, reloaded",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #129 D02: editing a vector with the keyboard only - focus and ARIA of the chooser on its target",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #129 D03: a matrix with a negative number, a fraction and an index inside a formula, resized in place",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #129: a 2 x 3 matrix -> 3 x 4 -> 2 x 2, with the loss asked; checked and graded",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #129: a vector with a negative number, a fraction and an index, selected as a whole",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #129: only the target of two vectors changes",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #129: the column vector of slot 1 is recognised, transposed both ways, grown and shrunk",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #130 AK01: Enter, \"Add line\" and the row \"+\" from a cell other than the first - the same cell of the copy has the focus",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #130: a 3 x 3 matrix line, Enter copies it whole; only the copy changes; checked, reloaded",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #130: the row \"+\" copies the row as a new list line; the \"Add line\" button the active row",
+   "structures.spec.js :: #128: touch on a 380 px screen > #130 D02: copying lines by touch (textarea): the row \"+\" and \"Add line\"",
+   "structures.spec.js :: #128: touch on a 380 px screen > a tap on the pad chooses the tapped size; a touch drag picks the orientation",
+   "structures.spec.js :: #130: Enter in the textarea of an unfinished matrix > the copy is unfinished as well, nothing is filled in or sent"
+  ],
+  "subscripts.spec.js": [
+   "subscripts.spec.js :: #126 indices and consolidatesubscripts > Ctrl+Z puts a fresh index back on the line; a function name keeps its digits",
+   "subscripts.spec.js :: #126 indices and consolidatesubscripts > SIMULATION input method / soft keyboard: committed digits follow the same rules",
+   "subscripts.spec.js :: #126 indices and consolidatesubscripts > a stored x1 is drawn as an index but not rewritten: reload, switch, Check without change",
+   "subscripts.spec.js :: #126 indices and consolidatesubscripts > option off: x_1 is not x1 - an explicit index stays an index, and is graded wrong against x1",
+   "subscripts.spec.js :: #126 indices and consolidatesubscripts > option on: typed digits become indices, sent as x_1, graded as STACK says",
+   "subscripts.spec.js :: #126 indices and consolidatesubscripts > read-only review stays STACK's own (#112) and changes nothing",
+   "subscripts.spec.js :: #126 the index button (group variable decorations on) > the button opens an index with the cursor in it, in an input with and without the option"
+  ],
+  "toolbar_layout.spec.js": [
+   "toolbar_layout.spec.js :: a narrow container wraps the toolbar without a narrow window",
+   "toolbar_layout.spec.js :: no group and no cluster breaks while it fits, at any container width",
+   "toolbar_layout.spec.js :: the ends of a large group stay together",
+   "toolbar_layout.spec.js :: the toolbar stays inside its container, drawer open and closed"
+  ],
+  "unicode.spec.js": [
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > Backspace after a typed superscript removes it, not the base",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > Greek pi (Option+P, macOS): request, validation, stored answer, reload",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > a character without a contract is not guessed: the editor says so, STACK decides",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > equiv input: a step with a middle dot is stored as the key would write it",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > fullwidth IME commit: request, validation, stored answer, reload",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > middle dot (AltGr+Komma, Linux): request, validation, stored answer, reload",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > minus sign and multiplication sign between numbers: request, validation, stored answer, reload",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > multiplication sign between a number and a letter: request, validation, stored answer, reload",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > simulated IME composition (Chromium CDP), then commit: the committed text counts",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > superscript minus one: request, validation, stored answer, reload",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > superscript one two: request, validation, stored answer, reload",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > superscript three (AltGr+3, Windows): request, validation, stored answer, reload",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > superscript two (AltGr+2, Windows): request, validation, stored answer, reload",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > text typed right before an IME composition: every committed character once (sme.9)",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > vulgar fraction one half (long press): request, validation, stored answer, reload",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > × typed between letters is not decided by the editor: notice, sent as typed"
+  ],
+  "units-and-systems.spec.js": [
+   "units-and-systems.spec.js :: #72/8: system lines are built from a stored system and write it back",
+   "units-and-systems.spec.js :: #77/18: a units input takes typed values and adopts external ones"
+  ],
+  "visible-value.spec.js": [
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > a question replaced in the page: no stale flush, and the new editor sends its own value",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > a question replaced three times keeps one flush per field and shows the stored value",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > a replaced equiv question: keys, focus, adding and removing lines and validation still work",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > editor off, the visible input changed, Check by click: exactly that value is sent and stored",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > editor off, the visible input changed, Check by keyboard: exactly that value is sent and stored",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > editor off, the visible input changed, Check by tap: exactly that value is sent and stored",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > editor on: the last visible MathQuill value is sent",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > equiv: a deliberately omitted first line stays omitted and gets STACK's first-line message",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > equiv: a wrong step is sent as typed and STACK answers about the step, not the first line",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > equiv: an emptied textarea sends nothing and nothing is put back",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > equiv: fractions, powers and an invalid line arrive exactly and survive off/on, reload and a revisit",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > equiv: the prescribed first line is shown, the four-line chain is sent, validated and graded",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > equiv: the trace from the installed question to the stored step, with and without the editor (#101)",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > off, edit, on, edit in the editor, Check: the editor value is sent",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > on, off, edit, on, Check: the value typed while off survives",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > textarea: editor off, lines changed, Check: exactly the visible lines are stored",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > two inputs: one off, one on - no value crosses over"
+  ]
+ },
+ "firefox": {
+  "conversion-browser.spec.js": [
+   "conversion-browser.spec.js :: tex2max in the browser: MathQuill -> STACK input (#96) > LaTeX written through MathQuill arrives in STACK as Maxima",
+   "conversion-browser.spec.js :: tex2max in the browser: MathQuill -> STACK input (#96) > a nested root typed on the keyboard survives saving and reloading the attempt",
+   "conversion-browser.spec.js :: tex2max in the browser: MathQuill -> STACK input (#96) > a value written into the STACK input from outside reaches the editor and back",
+   "conversion-browser.spec.js :: tex2max in the browser: MathQuill -> STACK input (#96) > identifiers and functions typed on the keyboard stay what was typed",
+   "conversion-browser.spec.js :: tex2max in the browser: MathQuill -> STACK input (#96) > pi is \"pi\" by default and \"%pi\" with usePercentPi"
+  ],
+  "dimension.spec.js": [
+   "dimension.spec.js :: #113: matrices and vectors up to 20 > 380 px touch screen: the 20 grid fits, a tap chooses a size",
+   "dimension.spec.js :: #113: matrices and vectors up to 20 > question 1 (15): a 15-square grid, keyboard to 15 x 2, Check sends and stores 15 rows",
+   "dimension.spec.js :: #113: matrices and vectors up to 20 > question 2 (20): a pointer drag builds 20 x 3, the vector chooser a 20-vector",
+   "dimension.spec.js :: #113: matrices and vectors up to 20 > the teacher stores 15 and 20 for the quiz; 21 is refused and nothing is cut down"
+  ],
+  "editor-rendering.spec.js": [
+   "editor-rendering.spec.js :: the editor in a quiz attempt (#96) > Enter in a single-line editor adds no line and changes nothing (#23, #43)",
+   "editor-rendering.spec.js :: the editor in a quiz attempt (#96) > a stored answer is restored after navigating to the next page and back",
+   "editor-rendering.spec.js :: the editor in a quiz attempt (#96) > a stored answer is restored when the attempt is opened again",
+   "editor-rendering.spec.js :: the editor in a quiz attempt (#96) > editor and toolbar appear, the original input is hidden",
+   "editor-rendering.spec.js :: the editor in a quiz attempt (#96) > every template button leaves the cursor in its first slot",
+   "editor-rendering.spec.js :: the editor in a quiz attempt (#96) > no editor for a question disabled at question level (mode 3)",
+   "editor-rendering.spec.js :: the editor in a quiz attempt (#96) > no editor when the plugin is disabled globally (mode 0)",
+   "editor-rendering.spec.js :: the editor in a quiz attempt (#96) > the cells of a matrix are reached with the keyboard (#40)",
+   "editor-rendering.spec.js :: the editor in a quiz attempt (#96) > the square root button inserts a square root",
+   "editor-rendering.spec.js :: the editor in a quiz attempt (#96) > typing in the editor fills the hidden STACK input"
+  ],
+  "equiv.spec.js": [
+   "equiv.spec.js :: #130 D02: copying steps by touch (equiv) > a tap on the row \"+\" and on \"Add line\": a new relation of the system, a copy of the step",
+   "equiv.spec.js :: equivalence reasoning input (#23) > #130 AK01: the cursor in the second relation of a system - Enter and \"Add line\" focus that relation of the copy",
+   "equiv.spec.js :: equivalence reasoning input (#23) > Enter copies the current step, and the copy is what gets edited",
+   "equiv.spec.js :: equivalence reasoning input (#23) > Enter in a system copies every relation of it",
+   "equiv.spec.js :: equivalence reasoning input (#23) > the \"Add line\" button copies the active step and the answer follows at once"
+  ],
+  "interop.spec.js": [
+   "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > GeoGebra angles in radians on two local boards; a question part removed and put back",
+   "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > GeoGebra that cannot load (blocked geogebra.org): the editor still works and sends",
+   "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > GeoGebra values: floats, negatives, empty, several remembered objects; late polling wins; continue",
+   "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > GeoGebra: set, watch and remember on two boards; the answer built from set is graded right",
+   "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > JSXGraph bindings: points, sliders, pairs, lists, groups and a custom binding",
+   "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > JSXGraph frames that go away after a drag: the editor keeps the value, works and sends (#103 AK12)",
+   "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > JSXGraph on a narrow touch screen: layout and accessibility of the editors next to the boards (#103 AK13)",
+   "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > JSXGraph that cannot load (blocked library): the editor still works and sends (#103 AK12)",
+   "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > JSXGraph with the keyboard and by touch (SIMULATION); the editor never takes the focus (#103 AK13)",
+   "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > JSXGraph: fast drags and typing right before the Check, and a replaced question",
+   "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > JSXGraph: one input bound to a point, a slider and a point (bind_list_of, mixed)",
+   "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > JSXGraph: starts_moved fills its input, an untouched point stays empty (#103 AK06)",
+   "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > Parsons proof and grid, reveal, adapt, STACK-JS, free text with ASCII extractor and hint",
+   "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > every STACK input type: only algebraic and units get an editor; nothing foreign changes"
+  ],
+  "jsxgraph.spec.js": [
+   "jsxgraph.spec.js :: alternating changes do not drift",
+   "jsxgraph.spec.js :: an adopted value is not written back as a second change",
+   "jsxgraph.spec.js :: moving a slider updates the visible editor",
+   "jsxgraph.spec.js :: typing in the editor moves the slider"
+  ],
+  "mathjax-lifecycle.spec.js": [
+   "mathjax-lifecycle.spec.js :: #116: MathJax and MathQuill lifecycle > MathQuill blocked: the plain input stays usable and Check stores the answer",
+   "mathjax-lifecycle.spec.js :: #116: MathJax and MathQuill lifecycle > one Hub, kept; validation typeset before and after a reload; one MathQuill script",
+   "mathjax-lifecycle.spec.js :: #116: MathJax and MathQuill lifecycle > question fragment replaced in the page: one Hub, no second loader, new editor typeset"
+  ],
+  "multiline.spec.js": [
+   "multiline.spec.js :: multi-line editor for STACK textarea inputs (#96) > Backspace in an emptied first line removes it and keeps the others in order",
+   "multiline.spec.js :: multi-line editor for STACK textarea inputs (#96) > Delete removes an already empty line as well",
+   "multiline.spec.js :: multi-line editor for STACK textarea inputs (#96) > Enter in an earlier line inserts the new line right after it",
+   "multiline.spec.js :: multi-line editor for STACK textarea inputs (#96) > after saving and reloading, the lines are the ones STACK kept (#41)",
+   "multiline.spec.js :: multi-line editor for STACK textarea inputs (#96) > an emptied denominator does not survive the finished fraction",
+   "multiline.spec.js :: multi-line editor for STACK textarea inputs (#96) > clearing a line keeps it as an empty line; a second Backspace removes it",
+   "multiline.spec.js :: multi-line editor for STACK textarea inputs (#96) > empty lines next to the equations stay lines of their own (#127, #41)",
+   "multiline.spec.js :: multi-line editor for STACK textarea inputs (#96) > the \"Add line\" button adds a line, and the answer follows without a submit (#23)",
+   "multiline.spec.js :: multi-line editor for STACK textarea inputs (#96) > the last remaining line is never removed",
+   "multiline.spec.js :: multi-line editor for STACK textarea inputs (#96) > the remove buttons work with the mouse, and the numbering follows (#41)",
+   "multiline.spec.js :: multi-line editor for STACK textarea inputs (#96) > the row \"+\" opens the next line, and an emptied line goes with Backspace (#127, #41)"
+  ],
+  "readonly-review.spec.js": [
+   "readonly-review.spec.js :: #112: no initial write, native review > a relation system in its own spelling is sent and stored unchanged",
+   "readonly-review.spec.js :: #112: no initial write, native review > review loaded: STACK's own markup, no editor",
+   "readonly-review.spec.js :: #112: no initial write, native review > review reloaded: STACK's own markup, no editor",
+   "readonly-review.spec.js :: #112: no initial write, native review > two lines in the textarea, then the attempt is finished"
+  ],
+  "smoke.spec.js": [
+   "smoke.spec.js :: local_stackmatheditor smoke > an administrator can open the plugin settings page",
+   "smoke.spec.js :: local_stackmatheditor smoke > the login page is reachable",
+   "smoke.spec.js :: local_stackmatheditor smoke > the shipped AMD build of tex2max is served"
+  ],
+  "structures.spec.js": [
+   "structures.spec.js :: #128/#129/#130: the editor off (mode 0) - STACK grades the same answers alike > typed into STACK's own inputs: the same posts, the same grades",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #128: a 3 x 1 column vector with the mouse, typed by keyboard, checked and graded",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #128: the orientation turns the chooser and inserts nothing; a 1 x 3 row vector",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #128: two vectors of the same size in one expression - each request inserts",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #129 AK06: vectors as lists carry no orientation; checked, graded, reloaded",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #129 D02: editing a vector with the keyboard only - focus and ARIA of the chooser on its target",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #129 D03: a matrix with a negative number, a fraction and an index inside a formula, resized in place",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #129: a 2 x 3 matrix -> 3 x 4 -> 2 x 2, with the loss asked; checked and graded",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #129: a vector with a negative number, a fraction and an index, selected as a whole",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #129: only the target of two vectors changes",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #129: the column vector of slot 1 is recognised, transposed both ways, grown and shrunk",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #130 AK01: Enter, \"Add line\" and the row \"+\" from a cell other than the first - the same cell of the copy has the focus",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #130: a 3 x 3 matrix line, Enter copies it whole; only the copy changes; checked, reloaded",
+   "structures.spec.js :: #128/#129/#130: vectors, matrices and copied lines in a real quiz > #130: the row \"+\" copies the row as a new list line; the \"Add line\" button the active row",
+   "structures.spec.js :: #128: touch on a 380 px screen > #130 D02: copying lines by touch (textarea): the row \"+\" and \"Add line\"",
+   "structures.spec.js :: #128: touch on a 380 px screen > a tap on the pad chooses the tapped size; a touch drag picks the orientation",
+   "structures.spec.js :: #130: Enter in the textarea of an unfinished matrix > the copy is unfinished as well, nothing is filled in or sent"
+  ],
+  "toolbar_layout.spec.js": [
+   "toolbar_layout.spec.js :: a narrow container wraps the toolbar without a narrow window",
+   "toolbar_layout.spec.js :: no group and no cluster breaks while it fits, at any container width",
+   "toolbar_layout.spec.js :: the ends of a large group stay together",
+   "toolbar_layout.spec.js :: the toolbar stays inside its container, drawer open and closed"
+  ],
+  "unicode.spec.js": [
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > Backspace after a typed superscript removes it, not the base",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > Greek pi (Option+P, macOS): request, validation, stored answer, reload",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > a character without a contract is not guessed: the editor says so, STACK decides",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > equiv input: a step with a middle dot is stored as the key would write it",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > fullwidth IME commit: request, validation, stored answer, reload",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > middle dot (AltGr+Komma, Linux): request, validation, stored answer, reload",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > minus sign and multiplication sign between numbers: request, validation, stored answer, reload",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > multiplication sign between a number and a letter: request, validation, stored answer, reload",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > superscript minus one: request, validation, stored answer, reload",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > superscript one two: request, validation, stored answer, reload",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > superscript three (AltGr+3, Windows): request, validation, stored answer, reload",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > superscript two (AltGr+2, Windows): request, validation, stored answer, reload",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > vulgar fraction one half (long press): request, validation, stored answer, reload",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > × typed between letters is not decided by the editor: notice, sent as typed"
+  ],
+  "units-and-systems.spec.js": [
+   "units-and-systems.spec.js :: #72/8: system lines are built from a stored system and write it back",
+   "units-and-systems.spec.js :: #77/18: a units input takes typed values and adopts external ones"
+  ],
+  "visible-value.spec.js": [
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > a question replaced in the page: no stale flush, and the new editor sends its own value",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > a question replaced three times keeps one flush per field and shows the stored value",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > a replaced equiv question: keys, focus, adding and removing lines and validation still work",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > editor off, the visible input changed, Check by click: exactly that value is sent and stored",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > editor off, the visible input changed, Check by keyboard: exactly that value is sent and stored",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > editor off, the visible input changed, Check by tap: exactly that value is sent and stored",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > editor on: the last visible MathQuill value is sent",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > equiv: a deliberately omitted first line stays omitted and gets STACK's first-line message",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > equiv: a wrong step is sent as typed and STACK answers about the step, not the first line",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > equiv: an emptied textarea sends nothing and nothing is put back",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > equiv: fractions, powers and an invalid line arrive exactly and survive off/on, reload and a revisit",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > equiv: the prescribed first line is shown, the four-line chain is sent, validated and graded",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > equiv: the trace from the installed question to the stored step, with and without the editor (#101)",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > off, edit, on, edit in the editor, Check: the editor value is sent",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > on, off, edit, on, Check: the value typed while off survives",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > textarea: editor off, lines changed, Check: exactly the visible lines are stored",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > two inputs: one off, one on - no value crosses over"
+  ]
+ },
+ "legacy": {
+  "capture-flush.spec.js": [
+   "capture-flush.spec.js :: #100: the capture-phase flush and the visible answer > multi-line: old step in the editor, switched off, new visible chain - before, after, request",
+   "capture-flush.spec.js :: #100: the capture-phase flush and the visible answer > single line: old answer in the editor, switched off, new visible answer - before, after, request"
+  ],
+  "editor-rendering.spec.js": [
+   "editor-rendering.spec.js :: the editor in a quiz attempt (#96) > Enter in a single-line editor adds no line and changes nothing (#23, #43)",
+   "editor-rendering.spec.js :: the editor in a quiz attempt (#96) > a stored answer is restored after navigating to the next page and back",
+   "editor-rendering.spec.js :: the editor in a quiz attempt (#96) > a stored answer is restored when the attempt is opened again",
+   "editor-rendering.spec.js :: the editor in a quiz attempt (#96) > editor and toolbar appear, the original input is hidden",
+   "editor-rendering.spec.js :: the editor in a quiz attempt (#96) > every template button leaves the cursor in its first slot",
+   "editor-rendering.spec.js :: the editor in a quiz attempt (#96) > no editor for a question disabled at question level (mode 3)",
+   "editor-rendering.spec.js :: the editor in a quiz attempt (#96) > no editor when the plugin is disabled globally (mode 0)",
+   "editor-rendering.spec.js :: the editor in a quiz attempt (#96) > the cells of a matrix are reached with the keyboard (#40)",
+   "editor-rendering.spec.js :: the editor in a quiz attempt (#96) > the square root button inserts a square root",
+   "editor-rendering.spec.js :: the editor in a quiz attempt (#96) > typing in the editor fills the hidden STACK input"
+  ],
+  "equiv.spec.js": [
+   "equiv.spec.js :: #130 D02: copying steps by touch (equiv) > a tap on the row \"+\" and on \"Add line\": a new relation of the system, a copy of the step",
+   "equiv.spec.js :: equivalence reasoning input (#23) > #130 AK01: the cursor in the second relation of a system - Enter and \"Add line\" focus that relation of the copy",
+   "equiv.spec.js :: equivalence reasoning input (#23) > Enter copies the current step, and the copy is what gets edited",
+   "equiv.spec.js :: equivalence reasoning input (#23) > Enter in a system copies every relation of it",
+   "equiv.spec.js :: equivalence reasoning input (#23) > the \"Add line\" button copies the active step and the answer follows at once"
+  ],
+  "readonly-review.spec.js": [
+   "readonly-review.spec.js :: #112: no initial write, native review > a relation system in its own spelling is sent and stored unchanged",
+   "readonly-review.spec.js :: #112: no initial write, native review > review loaded: STACK's own markup, no editor",
+   "readonly-review.spec.js :: #112: no initial write, native review > review reloaded: STACK's own markup, no editor",
+   "readonly-review.spec.js :: #112: no initial write, native review > two lines in the textarea, then the attempt is finished"
+  ],
+  "smoke.spec.js": [
+   "smoke.spec.js :: local_stackmatheditor smoke > an administrator can open the plugin settings page",
+   "smoke.spec.js :: local_stackmatheditor smoke > the login page is reachable",
+   "smoke.spec.js :: local_stackmatheditor smoke > the shipped AMD build of tex2max is served"
+  ],
+  "subscripts.spec.js": [
+   "subscripts.spec.js :: #126 indices and consolidatesubscripts > Ctrl+Z puts a fresh index back on the line; a function name keeps its digits",
+   "subscripts.spec.js :: #126 indices and consolidatesubscripts > SIMULATION input method / soft keyboard: committed digits follow the same rules",
+   "subscripts.spec.js :: #126 indices and consolidatesubscripts > a stored x1 is drawn as an index but not rewritten: reload, switch, Check without change",
+   "subscripts.spec.js :: #126 indices and consolidatesubscripts > option off: x_1 is not x1 - an explicit index stays an index, and is graded wrong against x1",
+   "subscripts.spec.js :: #126 indices and consolidatesubscripts > option on: typed digits become indices, sent as x_1, graded as STACK says",
+   "subscripts.spec.js :: #126 indices and consolidatesubscripts > read-only review stays STACK's own (#112) and changes nothing",
+   "subscripts.spec.js :: #126 the index button (group variable decorations on) > the button opens an index with the cursor in it, in an input with and without the option"
+  ],
+  "unicode.spec.js": [
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > Backspace after a typed superscript removes it, not the base",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > Greek pi (Option+P, macOS): request, validation, stored answer, reload",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > a character without a contract is not guessed: the editor says so, STACK decides",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > equiv input: a step with a middle dot is stored as the key would write it",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > fullwidth IME commit: request, validation, stored answer, reload",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > middle dot (AltGr+Komma, Linux): request, validation, stored answer, reload",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > minus sign and multiplication sign between numbers: request, validation, stored answer, reload",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > multiplication sign between a number and a letter: request, validation, stored answer, reload",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > simulated IME composition (Chromium CDP), then commit: the committed text counts",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > superscript minus one: request, validation, stored answer, reload",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > superscript one two: request, validation, stored answer, reload",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > superscript three (AltGr+3, Windows): request, validation, stored answer, reload",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > superscript two (AltGr+2, Windows): request, validation, stored answer, reload",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > text typed right before an IME composition: every committed character once (sme.9)",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > vulgar fraction one half (long press): request, validation, stored answer, reload",
+   "unicode.spec.js :: #106: typed mathematical characters reach STACK as their keys do > × typed between letters is not decided by the editor: notice, sent as typed"
+  ],
+  "visible-value.spec.js": [
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > a question replaced in the page: no stale flush, and the new editor sends its own value",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > a question replaced three times keeps one flush per field and shows the stored value",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > a replaced equiv question: keys, focus, adding and removing lines and validation still work",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > editor off, the visible input changed, Check by click: exactly that value is sent and stored",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > editor off, the visible input changed, Check by keyboard: exactly that value is sent and stored",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > editor off, the visible input changed, Check by tap: exactly that value is sent and stored",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > editor on: the last visible MathQuill value is sent",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > equiv: a deliberately omitted first line stays omitted and gets STACK's first-line message",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > equiv: a wrong step is sent as typed and STACK answers about the step, not the first line",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > equiv: an emptied textarea sends nothing and nothing is put back",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > equiv: fractions, powers and an invalid line arrive exactly and survive off/on, reload and a revisit",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > equiv: the prescribed first line is shown, the four-line chain is sent, validated and graded",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > equiv: the trace from the installed question to the stored step, with and without the editor (#101)",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > off, edit, on, edit in the editor, Check: the editor value is sent",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > on, off, edit, on, Check: the value typed while off survives",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > textarea: editor off, lines changed, Check: exactly the visible lines are stored",
+   "visible-value.spec.js :: the visible answer is the stored answer (#100, #101) > two inputs: one off, one on - no value crosses over"
+  ]
+ },
+ "xkb": {
+  "keyboard-xkb.spec.js": [
+   "keyboard-xkb.spec.js :: #106: a real German keyboard layout under X11 > AltGr+2 (superscript two): key events of the layout, request, stored answer, reload",
+   "keyboard-xkb.spec.js :: #106: a real German keyboard layout under X11 > AltGr+3 (superscript three): key events of the layout, request, stored answer, reload",
+   "keyboard-xkb.spec.js :: #106: a real German keyboard layout under X11 > AltGr+Shift+comma (multiplication sign): key events of the layout, request, stored answer, reload",
+   "keyboard-xkb.spec.js :: #106: a real German keyboard layout under X11 > AltGr+comma (middle dot): key events of the layout, request, stored answer, reload"
+  ]
+ },
+ "nvda": {
+  "a11y-nvda.spec.js": [
+   "a11y-nvda.spec.js :: NVDA reads the editor > a JSXGraph board and the editor of its field: NVDA follows the focus, the keys move the point (#103 AK13)",
+   "a11y-nvda.spec.js :: NVDA reads the editor > the core flow is recorded for the person signing it off",
+   "a11y-nvda.spec.js :: NVDA reads the editor > the editor announces itself as an editable field with a name",
+   "a11y-nvda.spec.js :: NVDA reads the editor > the matrix chooser announces itself and gives the focus back",
+   "a11y-nvda.spec.js :: NVDA reads the editor > the on/off switch announces its role and its state",
+   "a11y-nvda.spec.js :: NVDA reads the editor > toolbar buttons are announced by name, not by symbol"
+  ]
+ },
+ "plugins": {
+  "plugins/geogebra-activity.spec.js": [
+   "plugins/geogebra-activity.spec.js :: editor off, an external material id: the activity saves, resumes, submits and grades as without the editor",
+   "plugins/geogebra-activity.spec.js :: editor off, its own .ggb file: the activity saves, resumes, submits and grades as without the editor",
+   "plugins/geogebra-activity.spec.js :: editor on, an external material id: the activity saves, resumes, submits and grades as without the editor",
+   "plugins/geogebra-activity.spec.js :: editor on, its own .ggb file: the activity saves, resumes, submits and grades as without the editor"
+  ]
+ }
+}

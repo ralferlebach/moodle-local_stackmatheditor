@@ -79,6 +79,11 @@ async function fillStable(field, value) {
 async function loginAs(page, username, password) {
     await page.goto('/login/index.php');
     await page.waitForLoadState('domcontentloaded');
+    // The login page's own AJAX (media_videojs_get_language with the guest sesskey) must be done
+    // before the form is sent: if it reaches the server after the login has replaced the guest
+    // session, Moodle starts a new session for it and the browser keeps that cookie - the next
+    // page then reports "Your session has timed out". The login page does not poll, so this ends.
+    await page.waitForLoadState('networkidle', {timeout: 15000}).catch(() => undefined);
     const form = page.locator('form[action*="login/index.php"]').first();
     await fillStable(form.locator('input[name="username"]'), username);
     await fillStable(form.locator('input[name="password"]'), password);
@@ -86,6 +91,12 @@ async function loginAs(page, username, password) {
     await page.waitForLoadState('domcontentloaded');
     // Still on the login page means the credentials were rejected - say so instead of timing out later.
     await expect(page, 'Login failed - check SME_ADMIN_USER / SME_ADMIN_PASS').not.toHaveURL(/login\/index\.php/);
+    // The page the login lands on (the dashboard) is left by the next step at once. Leaving it
+    // while RequireJS still loads its modules makes Firefox abort those requests
+    // (NS_BINDING_ABORTED) and report 'Script error for "core/first"' as a page error; Chromium
+    // reports nothing. That was PW-3 (Firefox CI run 48604713801, editor off and on, on /my/,
+    // before any quiz page): wait for Moodle's page JavaScript, as Behat does.
+    await moodleJsReady(page);
 }
 
 /**
@@ -125,7 +136,10 @@ const opened = new Set();
  * @returns {Promise<import('@playwright/test').Page>} A page in a new context.
  */
 async function openPage(browser, options) {
-    const context = await browser.newContext(options);
+    // A local run behind a TLS-intercepting proxy whose CA the browser's own store does not hold
+    // (Firefox keeps its own): SME_IGNORE_HTTPS_ERRORS=1. Never set in CI.
+    const tls = process.env.SME_IGNORE_HTTPS_ERRORS === '1' ? {ignoreHTTPSErrors: true} : {};
+    const context = await browser.newContext(Object.assign(tls, options || {}));
 
     opened.add(context);
     return context.newPage();
@@ -215,7 +229,75 @@ function optionalSkip(test, condition, reason) {
     test.skip(true, reason);
 }
 
+/**
+ * On the quiz summary page: "Submit all and finish", confirmed in Moodle's dialog, then the review.
+ *
+ * With `cachejs` off the confirmation module loads after the page's load event. A click before it
+ * is bound submits the form directly, without a dialog; both paths end on the review page.
+ *
+ * The dialog's button is visible while Moodle is still showing the modal ("core/modal:show",
+ * "core/notification:confirm" pending). A click in that window was lost once in the run of
+ * 15.12.2026 (the dialog stayed open, no request). As Behat does, the confirmation waits until
+ * Moodle's pending JavaScript is empty.
+ *
+ * @param {import('@playwright/test').Page} page The summary page.
+ * @returns {Promise<void>}
+ */
+async function submitAllAndFinish(page) {
+    await page.getByRole('button', {name: 'Submit all and finish'}).click();
+    const confirm = page.getByRole('dialog').getByRole('button', {name: 'Submit all and finish'});
+    const review = page.waitForURL(/review\.php/, {timeout: 90000});
+    const dialog = await Promise.race([
+        confirm.waitFor({state: 'visible', timeout: 90000}).then(() => true),
+        review.then(() => false),
+    ]);
+    if (dialog) {
+        await moodleJsReady(page);
+        await confirm.click();
+    }
+    await review;
+}
+
+/**
+ * Wait until Moodle's page JavaScript has initialised (M.util.pending_js empty, as Behat does).
+ *
+ * With `cachejs` off, modules such as Boost's Bootstrap loader arrive after the load event; a
+ * click on a collapse toggle before that does nothing.
+ *
+ * @param {import('@playwright/test').Page} page The page.
+ * @returns {Promise<void>}
+ */
+async function moodleJsReady(page) {
+    await page.waitForFunction(() => window.M && M.util && Array.isArray(M.util.pending_js)
+        && M.util.pending_js.length === 0, null, {timeout: 30000});
+}
+
+/**
+ * End a Moodle user tour the way a user does, if this page shows one (PW-2).
+ *
+ * Moodle's shipped tours are on after a fresh install (CI): the dashboard tour's backdrop covers
+ * the page, and a click on the page underneath never arrives. The tour's own "End tour" button
+ * ends it and Moodle stores that this user has seen it. Call after moodleJsReady(): fetching and
+ * showing a tour is pending JavaScript in Moodle, so by then a tour is either shown or there is
+ * none - nothing is hidden by CSS and no tour is switched off.
+ *
+ * @param {import('@playwright/test').Page} page The page.
+ * @returns {Promise<boolean>} Whether a tour was shown and ended.
+ */
+async function endUserTourIfShown(page) {
+    const step = page.locator('[data-flexitour="container"]');
+    if (!await step.count() || !await step.first().isVisible()) {
+        return false;
+    }
+    await step.first().locator('[data-role="end"]').click();
+    await expect(page.locator('[data-flexitour="backdrop"]')).toHaveCount(0);
+    await expect(step).toHaveCount(0);
+    await moodleJsReady(page);
+    return true;
+}
+
 module.exports = {
-    env, fillStable, loginAs, open, openPage, closePage, closeLeftovers,
+    endUserTourIfShown,
+    env, fillStable, loginAs, open, openPage, closePage, closeLeftovers, submitAllAndFinish, moodleJsReady,
     strictFixtures, requireFixture, optionalSkip,
 };

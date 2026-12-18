@@ -33,7 +33,11 @@ define([
     'local_stackmatheditor/stack_bridge',
     'local_stackmatheditor/local_validation',
     'local_stackmatheditor/a11y',
-    'local_stackmatheditor/editor_toggle'
+    'local_stackmatheditor/editor_toggle',
+    'local_stackmatheditor/subscripts',
+    'local_stackmatheditor/text_commit',
+    'local_stackmatheditor/chain_template',
+    'local_stackmatheditor/held_latex'
 ], function(
     $,
     tex2max,
@@ -43,26 +47,66 @@ define([
     Bridge,
     LocalValidation,
     A11y,
-    Toggle
+    Toggle,
+    Subscripts,
+    TextCommit,
+    ChainTemplate,
+    HeldLatex
 ) {
     'use strict';
 
     var TYPES = ['algebraic', 'units'];
 
     /**
-     * Build selector for supported types.
+     * A STACK field name or id: ..._ansN, the end of the name, never a sub-field (..._ansN_val,
+     * ..._ansN_sub_0_0).
+     */
+    var LEGACY_NAME = /(^|_)ans\d+$/;
+
+    /**
+     * Build the selector for candidate fields.
+     *
+     * The typed selectors find what STACK 4.4+ marks; the *_ans* selectors only find candidates
+     * for the legacy path - which of them really gets an editor is decided by fieldKind().
      *
      * @returns {string} Selector.
      */
-        function selector() {
-        // Primary: STACK attribute selectors.
+    function selector() {
         var attrSelectors = TYPES.map(function(t) {
             return 'input[data-stack-input-type="' + t + '"]';
         });
-        // Fallback: STACK-typical *_ansN name/id patterns for STACK versions
-        // that do not emit data-stack-input-type.
         attrSelectors.push('input[name*="_ans"]', 'input[id*="_ans"]');
         return attrSelectors.join(',');
+    }
+
+    /**
+     * Decide from the STACK metadata whether a field is one the editor supports.
+     *
+     * The explicit data-stack-input-type is authoritative: algebraic and units are supported, any
+     * other value - geogebra, string (also the field of a Parsons block or of a JSXGraph custom
+     * binding), json, freetext, numerical, singlechar, matrix, varmatrix, or a type a later STACK
+     * adds - is not, whatever the field is called. Without the metadata (STACK before 4.4) a field
+     * is supported only when it is positively an algebraic STACK input: a text input with STACK's
+     * class "algebraic" (or "algebraic-right"), in a STACK question, whose name or id ends in
+     * _ansN. The name convention alone is no proof of the type.
+     *
+     * @param {jQuery} $input Candidate input.
+     * @returns {string} 'supported', 'foreign' (typed, not supported) or 'unknown'.
+     */
+    function fieldKind($input) {
+        var type = $input.attr('data-stack-input-type');
+        if (typeof type === 'string') {
+            return TYPES.indexOf(type) !== -1 ? 'supported' : 'foreign';
+        }
+        var htmltype = ($input.attr('type') || 'text').toLowerCase();
+        var cls = ' ' + ($input.attr('class') || '') + ' ';
+        var named = LEGACY_NAME.test($input.attr('name') || '') || LEGACY_NAME.test($input.attr('id') || '');
+        if (htmltype === 'text' && named
+                && (cls.indexOf(' algebraic ') !== -1 || cls.indexOf(' algebraic-right ') !== -1)
+                && $input.closest('.que.stack').length) {
+            return 'supported';
+        }
+        return 'unknown';
     }
 
     /**
@@ -77,6 +121,32 @@ define([
     }
 
     /**
+     * The value an input holds now.
+     *
+     * The current value, not the value attribute: a browser that restored a form after reload,
+     * a script that wrote the input, or a student who emptied it all leave the attribute behind,
+     * and reading the attribute would bring back an answer nobody sees any more (#101). The
+     * attribute is only the fallback for an element without a value property.
+     *
+     * @param {HTMLElement} el Input or textarea.
+     * @returns {string} Value.
+     */
+    function currentValue(el) {
+        return typeof el.value === 'string' ? el.value : (el.defaultValue || '');
+    }
+
+    /**
+     * May a callback that runs after creation still touch this input? Not once it has left the
+     * page (a replaced question fragment) or became read-only or disabled (#112).
+     *
+     * @param {HTMLElement} el Input.
+     * @returns {boolean} True while the input is attached and editable.
+     */
+    function attachedAndEditable(el) {
+        return $.contains(document.documentElement, el) && !el.readOnly && !el.disabled;
+    }
+
+    /**
      * Sync MathQuill to hidden input.
      *
      * @param {Object} mqField MathQuill field.
@@ -84,20 +154,31 @@ define([
      * @param {Object} convOpts Conversion options.
      * @param {Function} dbg Debug logger.
      * @param {boolean} [silent] Write without raising events (right before a submit).
+     * @param {Function} [finish] Turns the editor's Maxima into the input's value (#136).
      * @returns {string} The Maxima string that was written.
      */
-    function syncToInput(mqField, $input, convOpts, dbg, silent) {
+    function syncToInput(mqField, $input, convOpts, dbg, silent, finish) {
         var latex = mqField.latex();
         var maxima = '';
         var result;
+        var problems = [];
         if (latex && latex.trim()) {
             try {
                 // An incomplete structure yields no CAS text and a local message.
                 result = tex2max.analyse(latex, convOpts);
                 maxima = result.maxima;
-                LocalValidation.show(mqField.el(), result.problems);
+                problems = result.problems;
+                LocalValidation.show(mqField.el(), result.problems.concat(result.notices || []));
             } catch (e) {
                 maxima = latex;
+            }
+            if (problems.length) {
+                // What the converter cannot write yet goes to STACK as the editor's LaTeX, which
+                // STACK refuses as invalid: never an empty answer (EMPTYANSWER with allowempty),
+                // never an earlier one - with a start of a calculation (F9-1) or without (#137).
+                maxima = HeldLatex.held(latex);
+            } else if (finish) {
+                maxima = finish(maxima);
             }
         } else {
             LocalValidation.show(mqField.el(), []);
@@ -125,28 +206,30 @@ define([
      * @returns {boolean} True if a top-level relation exists.
      */
     function hasTopLevelRelation(expr) {
+        // Held LaTeX (#137): its commands are no relations or brackets of the line.
+        var scan = HeldLatex.masked(expr);
         var depth = 0;
         var i;
         var twochar;
-        for (i = 0; i < expr.length; i++) {
-            if (expr.charAt(i) === '(') {
+        for (i = 0; i < scan.length; i++) {
+            if (scan.charAt(i) === '(') {
                 depth++;
                 continue;
             }
-            if (expr.charAt(i) === ')') {
+            if (scan.charAt(i) === ')') {
                 depth = Math.max(0, depth - 1);
                 continue;
             }
             if (depth !== 0) {
                 continue;
             }
-            twochar = expr.slice(i, i + 2);
+            twochar = scan.slice(i, i + 2);
             if (twochar === '<=' || twochar === '>=' || twochar === '#=' ||
                     twochar === '~=') {
                 return true;
             }
-            if (expr.charAt(i) === '=' || expr.charAt(i) === '<' ||
-                    expr.charAt(i) === '>' || expr.charAt(i) === '#') {
+            if (scan.charAt(i) === '=' || scan.charAt(i) === '<' ||
+                    scan.charAt(i) === '>' || scan.charAt(i) === '#') {
                 return true;
             }
         }
@@ -168,17 +251,20 @@ define([
         var next;
         var part;
         var kw = OperatorMap.SYSTEM_JOIN;
+        // Brackets and joins are read from the masked text: in held LaTeX (#137) "\left(" or
+        // "\text{nounand}" are none. As long as expr; the same text for every Maxima value.
+        var scan = HeldLatex.masked(expr);
 
         for (i = 0; i < expr.length; i++) {
-            if (expr.charAt(i) === '(') {
+            if (scan.charAt(i) === '(') {
                 depth++;
                 continue;
             }
-            if (expr.charAt(i) === ')') {
+            if (scan.charAt(i) === ')') {
                 depth = Math.max(0, depth - 1);
                 continue;
             }
-            if (depth !== 0 || expr.slice(i, i + kw.length) !== kw) {
+            if (depth !== 0 || scan.slice(i, i + kw.length) !== kw) {
                 continue;
             }
             prev = i > 0 ? expr.charAt(i - 1) : '';
@@ -211,18 +297,20 @@ define([
      */
     function unwrapOuterParens(expr) {
         var text = (expr || '').trim();
+        // Held LaTeX (#137): "\left(" and "\right)" are no brackets of the line.
+        var scan = HeldLatex.masked(text);
         var depth = 0;
         var i;
 
-        if (!text || text.charAt(0) !== '(' ||
-                text.charAt(text.length - 1) !== ')') {
+        if (!text || scan.charAt(0) !== '(' ||
+                scan.charAt(text.length - 1) !== ')') {
             return text;
         }
 
         for (i = 0; i < text.length; i++) {
-            if (text.charAt(i) === '(') {
+            if (scan.charAt(i) === '(') {
                 depth++;
-            } else if (text.charAt(i) === ')') {
+            } else if (scan.charAt(i) === ')') {
                 depth--;
                 if (depth === 0 && i < text.length - 1) {
                     return text;
@@ -251,7 +339,8 @@ define([
             return null;
         }
         if (!parts.every(function(part) {
-            return hasTopLevelRelation(unwrapOuterParens(part));
+            // A row the editor held as LaTeX (#137) is a row of the system it was written in.
+            return HeldLatex.isHeld(part) || hasTopLevelRelation(unwrapOuterParens(part));
         })) {
             return null;
         }
@@ -276,8 +365,10 @@ define([
         }
         try {
             result = tex2max.analyse(latex, convOpts);
-            LocalValidation.show(mqField.el(), result.problems);
-            return result.maxima;
+            LocalValidation.show(mqField.el(), result.problems.concat(result.notices || []));
+            // A row the converter cannot write yet stays in the system as its LaTeX, which STACK
+            // refuses as invalid - no shortened system (#137 AK01).
+            return result.problems.length ? HeldLatex.held(latex) : result.maxima;
         } catch (e) {
             return latex;
         }
@@ -299,7 +390,9 @@ define([
             return !!value;
         }).map(function(value) {
             return '(' + value + ')';
-        }).join(' ' + OperatorMap.SYSTEM_JOIN + ' ');
+        // No spaces around the join (#131): STACK's algebraic input refuses them with insertstars 1
+        // or 2 as soon as a later row has an implied product; "(a)nounand(b)" means the same.
+        }).join(OperatorMap.SYSTEM_JOIN);
         var oldVal = $input.val();
 
         $input.val(maxima);
@@ -368,13 +461,20 @@ define([
             editor: [spec.$tb[0], spec.$container[0]],
             strings: strings,
             toInput: function() {
-                syncSystemToInput(spec.rows, spec.$input, spec.convOpts, spec.ctx.dbg, true);
+                // Only a change in the rows is handed over: unchanged rows were read from the
+                // input, and writing them back would replace what the student typed there with
+                // its round trip through the editor (#100).
+                if (spec.mayWrite()) {
+                    syncSystemToInput(spec.rows, spec.$input, spec.convOpts, spec.ctx.dbg, true);
+                    spec.changed = false;
+                }
                 handedOver = spec.$input.val();
             },
             toEditor: function() {
                 var current = spec.$input.val();
                 if (current !== handedOver) {
                     rebuildSystemRows(spec, current);
+                    spec.changed = false;
                 }
                 spec.$input.val(current);
             }
@@ -443,6 +543,9 @@ define([
                     if (row.prefilling) {
                         return;
                     }
+                    if (rows.changed) {
+                        rows.changed();
+                    }
                     syncSystemToInput(rows, $input, convOpts, ctx.dbg);
                 },
                 enter: function() {
@@ -451,6 +554,8 @@ define([
             }
         });
         A11y.labelEditor(row.mqField);
+        TextCommit.attach(row.mqField);
+        watchSubscripts(row.mqField, convOpts);
 
         /**
          * Mark the current system row as active.
@@ -484,14 +589,25 @@ define([
             } else if (rows[index - 1]) {
                 rows[index - 1].mqField.focus();
             }
+            if (rows.changed) {
+                rows.changed();
+            }
             syncSystemToInput(rows, $input, convOpts, ctx.dbg);
         });
 
         rows.push(row);
+        if (rows.$tb) {
+            toolbar.bindTypedStructures(row.mqField, rows.$tb);
+        }
 
         if (row.prefilling) {
             setTimeout(function() {
-                prefill(row.mqField, maximaPart, ctx.defs, varMode, ctx.dbg);
+                if (HeldLatex.isHeld(maximaPart)) {
+                    // A row the editor held as LaTeX (#137) is shown as it was typed.
+                    row.mqField.latex(HeldLatex.shown(maximaPart));
+                } else {
+                    prefill(row.mqField, maximaPart, ctx.defs, varMode, ctx.dbg);
+                }
                 setTimeout(function() {
                     row.prefilling = false;
                 }, 0);
@@ -515,9 +631,13 @@ define([
             return;
         }
         try {
+            // #126: the field's index semantics, set by watchSubscripts().
+            var subs = mqField.smeSubscripts || {};
             var latex = max2tex.convert(maxima, {
                 defs: defs,
-                variableMode: varMode
+                variableMode: varMode,
+                consolidateSubscripts: !!subs.active,
+                subscriptExclude: subs.exclude
             });
             mqField.latex(latex);
             dbg('Pre-fill: Maxima="' + maxima
@@ -531,6 +651,220 @@ define([
                 dbg('Pre-fill fallback error: ' + fallbackError.message);
             }
         }
+    }
+
+    /**
+     * Give a MathQuill field its input's index semantics (#126).
+     *
+     * Remembered on the field for prefill(); where STACK reads x1 and x_1 alike, a digit typed
+     * after a variable becomes its index (Subscripts.attach). The check whether the field would
+     * send the same atom uses the field's own conversion options.
+     *
+     * @param {Object} field MathQuill field.
+     * @param {Object} convOpts Conversion options of the field (with subscripts from subscriptOptions()).
+     */
+    function watchSubscripts(field, convOpts) {
+        var subs = convOpts.subscripts || {active: false};
+        field.smeSubscripts = subs;
+        // The fields of the editor, for a rule learnt later (rebindSubscripts()).
+        if (convOpts.subscripts) {
+            subscriptFields(subs).push(field);
+        }
+        attachIndices(field, convOpts);
+    }
+
+    /**
+     * The fields that share one rule object.
+     *
+     * @param {Object} subs Rule object of an editor.
+     * @returns {Object[]} Its MathQuill fields (not enumerable, not seen by the converter).
+     */
+    function subscriptFields(subs) {
+        if (!subs.smeFields) {
+            Object.defineProperty(subs, 'smeFields', {value: [], enumerable: false});
+        }
+        return subs.smeFields;
+    }
+
+    /**
+     * Where the rule is active, a digit typed after a variable becomes its index - once per field.
+     *
+     * @param {Object} field MathQuill field.
+     * @param {Object} convOpts Conversion options of the field.
+     */
+    function attachIndices(field, convOpts) {
+        var subs = convOpts.subscripts || {active: false};
+        if (!subs.active || field.smeIndicesAttached) {
+            return;
+        }
+        field.smeIndicesAttached = true;
+        Subscripts.attach(field, {
+            exclude: subs.exclude,
+            convert: function(latex) {
+                return tex2max.convert(latex, convOpts);
+            }
+        });
+    }
+
+    /**
+     * A field the page did not know when it was built (a fragment swapped in later): learn its
+     * rule from the question usage, then explain and apply it (#126). What is already in the field
+     * is not redrawn or written; the rule applies to what is typed from then on.
+     *
+     * @param {Object} ctx Shared context.
+     * @param {number|string} slot Slot.
+     * @param {string} name Name attribute of the STACK input.
+     * @param {Element} element The STACK input.
+     * @param {Object} convOpts Conversion options of the editor.
+     * @param {jQuery} $container Element that carries the hint.
+     */
+    function rebindSubscripts(ctx, slot, name, element, convOpts, $container) {
+        var subs = convOpts.subscripts;
+        if (!subs || !subs.unknown) {
+            return;
+        }
+        Subscripts.rebind(ctx, slot, name, element, function(rule) {
+            subs.consolidate = rule.consolidate;
+            subs.insertstars = rule.insertstars;
+            subs.active = rule.active;
+            subs.unknown = false;
+            clearSubscriptsHint($container);
+            explainSubscripts($container, subs, ctx);
+            subscriptFields(subs).forEach(function(field) {
+                attachIndices(field, convOpts);
+            });
+        });
+    }
+
+    /**
+     * Remove the index hint of an editor (before a new one is explained).
+     *
+     * @param {jQuery} $container Element that carries the hint.
+     */
+    function clearSubscriptsHint($container) {
+        var $hints = $container.children('.sme-subscripts-hint');
+        var ids = $hints.map(function() {
+            return this.id;
+        }).get();
+        $hints.remove();
+        var described = ($container.attr('aria-describedby') || '').split(/\s+/).filter(function(id) {
+            return id && ids.indexOf(id) < 0;
+        });
+        if (described.length) {
+            $container.attr('aria-describedby', described.join(' '));
+        } else {
+            $container.removeAttr('aria-describedby');
+        }
+        $container.removeAttr('title').removeAttr('data-sme-subscripts');
+    }
+
+    /**
+     * Index semantics of a field from the runtime (#126), and the hint that explains them.
+     *
+     * @param {Object} ctx Shared context.
+     * @param {number|string} slot Slot.
+     * @param {string} name Name attribute of the STACK input.
+     * @param {boolean} units True for a STACK units input.
+     * @param {Element} [element] The STACK input.
+     * @returns {Object} {consolidate, insertstars, active, unknown, exclude}.
+     */
+    function subscriptOptions(ctx, slot, name, units, element) {
+        var rule = Subscripts.ruleFor(ctx, slot, name, element);
+        rule.exclude = Subscripts.exclusions(ctx.defs, units);
+        return rule;
+    }
+
+    /**
+     * Explain the active index semantics next to the editor (#126 AK03), for screen readers and
+     * as a tooltip. Nothing is added where STACK keeps x_1 and x1 apart.
+     *
+     * @param {jQuery} $container Editor container.
+     * @param {Object} subs Result of subscriptOptions().
+     * @param {Object} ctx Shared context (strings).
+     */
+    function explainSubscripts($container, subs, ctx) {
+        if (!subs.consolidate && !subs.unknown) {
+            return;
+        }
+        var strings = (ctx.defs && ctx.defs.strings) || {};
+        var state = 'line';
+        if (subs.unknown) {
+            state = 'unknown';
+        } else if (subs.active) {
+            state = 'index';
+        }
+        var key = {unknown: 'subscripts_hint_unknown', index: 'subscripts_hint', line: 'subscripts_hint_singlechar'}[state];
+        var text = strings[key] || '';
+        if (!text) {
+            return;
+        }
+        var id = 'sme-subscripts-hint-' + (++subscriptHints);
+        $container.attr('title', text)
+            .attr('data-sme-subscripts', state);
+        $container.append($('<span>').addClass('sr-only visually-hidden sme-subscripts-hint').attr('id', id).text(text));
+        var described = ($container.attr('aria-describedby') || '').trim();
+        $container.attr('aria-describedby', (described ? described + ' ' : '') + id);
+    }
+
+    /** Counter for the ids of the index hints. */
+    var subscriptHints = 0;
+
+    /**
+     * The start of a calculation the author gives for one input (#136), or null.
+     *
+     * @param {Object} ctx Shared context.
+     * @param {string} slot Slot number as a string.
+     * @param {string} name Field name.
+     * @returns {?Object} ChainTemplate.parse() result, or null.
+     */
+    function chainOf(ctx, slot, name) {
+        var mode = inputModeOf(ctx, slot, name);
+        return mode && mode.mode === 'chain' ? ChainTemplate.parse(mode.template) : null;
+    }
+
+    /**
+     * Mark an editor with a template and tell the student how it is completed (#136).
+     *
+     * @param {jQuery} $container Editor container.
+     * @param {Object} ctx Shared context (strings).
+     * @param {?Object} chain The template, or null (then nothing happens).
+     */
+    function explainChain($container, ctx, chain) {
+        var text = ((ctx.defs && ctx.defs.strings) || {}).chain_hint || '';
+        var id;
+        if (!chain) {
+            return;
+        }
+        $container.attr('data-sme-chain', '1');
+        if (!text) {
+            return;
+        }
+        id = 'sme-chain-hint-' + (++subscriptHints);
+        $container.append($('<span>').addClass('sme-chain-hint small text-muted d-block').attr('id', id).text(text));
+        var described = ($container.attr('aria-describedby') || '').trim();
+        $container.attr('aria-describedby', (described ? described + ' ' : '') + id);
+    }
+
+    /**
+     * The author's mode for one input (#135, #136), or null.
+     *
+     * The map is the server's, for the question usage of the page (ctx.subscriptsUsage, #126).
+     *
+     * @param {Object} ctx Shared context.
+     * @param {string} slot Slot number as a string.
+     * @param {string} name Field name ("q5:1_ans1").
+     * @returns {?Object} {mode, template?} from slotInputModes, or null.
+     */
+    function inputModeOf(ctx, slot, name) {
+        var modes = (ctx.slotInputModes || {})[slot] || {};
+        var input = (/_([A-Za-z][A-Za-z0-9_]*)$/.exec(name) || [])[1];
+        var usage = (/^q(\d+):/.exec(name) || [])[1];
+        if (ctx.subscriptsUsage && usage && String(ctx.subscriptsUsage) !== usage) {
+            // A question of another usage (a fragment swapped in): its slot is not the one the map
+            // was read for.
+            return null;
+        }
+        return (input && Object.prototype.hasOwnProperty.call(modes, input)) ? modes[input] : null;
     }
 
     /**
@@ -635,12 +969,12 @@ define([
             return true;
         }
 
-        // Skip inputs that matched *_ans patterns but are not STACK inputs.
-        // A genuine STACK algebraic input name ends with _ansN (one or more digits).
-        if (!$input.attr('data-stack-input-type')
-                && !/(^|_)ans\d+$/.test(name)
-                && !/(^|_)ans\d+$/.test(inputid)) {
-            ctx.dbg('Skipping non-STACK input: ' + name);
+        // Only a type the editor supports gets an editor (#102, #104): a foreign STACK input
+        // keeps its own widget, events and stored format, and an unknown field is not converted.
+        var kind = fieldKind($input);
+        if (kind !== 'supported') {
+            ctx.dbg('Leaving ' + kind + ' input alone: ' + name + ' (type='
+                + ($input.attr('data-stack-input-type') || 'none') + ', id=' + inputid + ')');
             return true;
         }
 
@@ -654,6 +988,8 @@ define([
      * @param {Object} ctx Shared context.
      */
     function initField(input, ctx) {
+        // The input element itself, not a selector string (#122).
+        // nosemgrep: jquery-insecure-selector
         var $input = $(input);
 
         if (skipField($input, ctx)) {
@@ -686,7 +1022,13 @@ define([
         var convOpts = {
             commaDecimal: commaDecimal,
             defs: ctx.defs,
-            variableMode: varMode
+            variableMode: varMode,
+            // #106: the cross product button writes \times only where the question offers it.
+            crossProduct: !!(config && config.vector_products),
+            // #106: the micro sign is a unit prefix only in a STACK units input.
+            units: inputType === 'units',
+            // #126: STACK's consolidatesubscripts of this input.
+            subscripts: subscriptOptions(ctx, slot, name, inputType === 'units', input)
         };
 
         // Build editor wrapper.
@@ -708,6 +1050,8 @@ define([
         var $mqSpan = $('<span>');
         $container.append($mqSpan);
         $wrap.append($container);
+        explainSubscripts($container, convOpts.subscripts, ctx);
+        rebindSubscripts(ctx, slot, name, input, convOpts, $container);
 
         $container.on('click', function() {
             if (mqField) {
@@ -718,20 +1062,16 @@ define([
         // Insert BEFORE the input, keep input in
         // its original DOM position so STACK's
         // validation feedback stays correctly placed.
+        // A jQuery element, not a string (#122).
+        // nosemgrep: jquery-insecure-method
         $input.before($wrap);
         Toggle.hideOriginal($input[0]);
         $input.attr('data-sme-init', '1');
 
-        // Read the initial Maxima value from the HTML attribute (defaultValue)
-        // rather than the JS .value property.
-        //
-        // WHY: STACK or Moodle JS can clear input.value before our AMD module
-        // initialises (e.g. during STACK's own input validation setup). The
-        // .defaultValue property always holds the value="" attribute written by
-        // PHP, and is immune to JS manipulation unless form.reset() is called.
-        // We fall back to .val() for dynamically created inputs where PHP never
-        // set a value attribute but JS may have set the property.
-        var initialMaxima = $input[0].defaultValue || $input.val();
+        // The answer the editor starts from is what the input holds now (#101). Earlier versions
+        // preferred the value attribute, which brought an old answer back over a value the
+        // browser had restored or a script had written, and over a deliberately emptied input.
+        var initialMaxima = currentValue($input[0]);
 
         var systemParts = getRelationSystemParts(initialMaxima);
         var prefilling = (initialMaxima && initialMaxima.trim()) ? true : false;
@@ -752,6 +1092,8 @@ define([
 
         if (systemParts) {
             var rows = [];
+            // Each row's field routes typed template symbols to this toolbar (#106).
+            rows.$tb = $tb;
             var $systemWrap = $('<div>').addClass('sme-system-wrap');
             var $brace = $('<div>').addClass('sme-system-brace')
                 .append($('<span>').addClass('sme-system-brace-top'))
@@ -824,13 +1166,14 @@ define([
                 );
                 row.prefilling = false;
                 row.mqField.focus();
+                rows.changed();
                 syncSystemToInput(rows, $input, convOpts, ctx.dbg);
                 // The "+" button adds a row like Enter does, and says so.
                 Bridge.signalEnter($input[0], {trigger: 'button', inputType: 'system'});
             });
 
             // On/off switch for the system editor; see attachSystemToggle().
-            var systemToggle = attachSystemToggle({
+            var systemSpec = {
                 ctx: ctx,
                 $input: $input,
                 $wrap: $wrap,
@@ -842,14 +1185,31 @@ define([
                 varMode: varMode,
                 getActiveField: getActiveField,
                 slot: slot,
-                mayToggle: mayToggleEditor(ctx, slot)
-            });
+                mayToggle: mayToggleEditor(ctx, slot),
+                // Set by every change in the rows, cleared when the rows are read from the input.
+                changed: false,
+                mayWrite: function() {
+                    var settling = rows.some(function(row) {
+                        return row.prefilling;
+                    });
+                    return systemSpec.changed && !settling && !$container.hasClass(Toggle.HIDDEN_CLASS);
+                }
+            };
+            rows.changed = function() {
+                systemSpec.changed = true;
+            };
+            var systemToggle = attachSystemToggle(systemSpec);
 
             toolbar.typeset($tb);
+            // Nothing is written at start (#112): the rows were read from the input, which holds
+            // the answer. Writing their round trip - "(a) nounand (b)" - over it would change an
+            // answer nobody touched and ask STACK to validate it. The switch is applied after the
+            // rows have settled (two ticks, as for the single-line pre-fill).
             setTimeout(function() {
-                $input.val(initialMaxima);
                 setTimeout(function() {
-                    syncSystemToInput(rows, $input, convOpts, ctx.dbg);
+                    if (!attachedAndEditable($input[0])) {
+                        return;
+                    }
                     systemToggle.apply(
                         mayToggleEditor(ctx, slot) ? !Toggle.startsOff() : true,
                         true
@@ -857,10 +1217,14 @@ define([
                 }, 0);
             }, 0);
 
-            // Check / Submit always send the visible system.
+            // Check / Submit send the visible system - but only while the editor is visible and
+            // has been changed since it last took its rows from the input. Switched off, the
+            // plain input is what the student sees and edits; its value is the answer (#100).
             Bridge.register(function() {
-                syncSystemToInput(rows, $input, convOpts, ctx.dbg, true);
-            });
+                if (systemSpec.mayWrite()) {
+                    syncSystemToInput(rows, $input, convOpts, ctx.dbg, true);
+                }
+            }, $input[0]);
             Bridge.guardStaleValidation($input[0]);
             return;
         }
@@ -886,7 +1250,7 @@ define([
                     try {
                         lastwritten = syncToInput(
                             mqField, $input,
-                            convOpts, ctx.dbg);
+                            convOpts, ctx.dbg, false, chainValue);
                     } finally {
                         syncingToInput = false;
                     }
@@ -898,6 +1262,122 @@ define([
             }
         });
         A11y.labelEditor(mqField);
+        TextCommit.attach(mqField);
+        watchSubscripts(mqField, convOpts);
+
+        // What the editor showed when it last took its content from the input. Until the
+        // student changes the editor, the input already holds the answer - possibly written
+        // differently from the editor's own serialisation - and nothing may write over it (#100).
+        var shownLatex = '';
+
+        // The start of a calculation the author gives for this input (#136), or null.
+        var chain = chainOf(ctx, slot, name);
+        var chainMaxima = null;
+        explainChain($container, ctx, chain);
+
+        /**
+         * The editor's own Maxima of the template: the template drawn in a MathQuill field of its
+         * own and converted back like the student's content, so both are spelled alike.
+         *
+         * @returns {string} Maxima, or '' when the template cannot be drawn.
+         */
+        function templateMaxima() {
+            var probe;
+            var subs;
+            if (chainMaxima === null) {
+                chainMaxima = '';
+                try {
+                    subs = mqField.smeSubscripts || {};
+                    probe = ctx.MQ.MathField(document.createElement('span'));
+                    probe.latex(max2tex.convert(chain.text, {
+                        defs: ctx.defs,
+                        variableMode: varMode,
+                        consolidateSubscripts: !!subs.active,
+                        subscriptExclude: subs.exclude
+                    }));
+                    chainMaxima = tex2max.analyse(probe.latex(), convOpts).maxima || '';
+                } catch (e) {
+                    ctx.dbg('Chain template not drawable: ' + e.message);
+                }
+            }
+            return chainMaxima;
+        }
+
+        /**
+         * The input's value from the editor's Maxima (#136); unchanged without a template. A
+         * content the converter cannot write yet never gets here: syncToInput() holds it (F9-1).
+         *
+         * @param {string} maxima The editor's Maxima.
+         * @returns {string} The value.
+         */
+        function chainValue(maxima) {
+            return chain ? ChainTemplate.toInput(maxima, chain, templateMaxima()) : maxima;
+        }
+
+        /**
+         * Show a value of the input in the editor - with a template, a stored "first = result" as the
+         * whole calculation again (#136).
+         *
+         * @param {string} value The input's value.
+         */
+        function prefillShown(value) {
+            if (HeldLatex.isHeld(value)) {
+                // What the editor held as LaTeX (F9-1, #137) is shown as it was typed.
+                mqField.latex(HeldLatex.shown(value));
+                return;
+            }
+            prefill(mqField, chain ? ChainTemplate.toEditor(value, chain) : value, ctx.defs, varMode, ctx.dbg);
+        }
+
+        /**
+         * Remember the editor's content as the one read from the input.
+         */
+        function markShown() {
+            shownLatex = mqField.latex();
+        }
+
+        /**
+         * Is the editor switched off? Then the original input is what the student sees.
+         *
+         * @returns {boolean} True while the editor is hidden.
+         */
+        function editorHidden() {
+            return $container.hasClass(Toggle.HIDDEN_CLASS);
+        }
+
+        /**
+         * Write the editor into the input before a submit or a switch-off, when there is
+         * something of the editor's own to write.
+         *
+         * Never while the editor is hidden: the student is editing the input itself then, and a
+         * stale editor value written over it would replace the visible answer (#100). Never while
+         * the pre-fill is settling or the input holds a value the editor could not show, and not
+         * when the editor still shows what it read from the input.
+         */
+        function writeEditorState() {
+            if (editorHidden() || prefilling || holdsUnshownValue() || mqField.latex() === shownLatex) {
+                return;
+            }
+            syncingToInput = true;
+            try {
+                lastwritten = syncToInput(mqField, $input, convOpts, ctx.dbg, true, chainValue);
+            } finally {
+                syncingToInput = false;
+            }
+        }
+
+        /**
+         * Before a submit: the editor's state, and the template the student left as it was is no
+         * answer (#136). Only while the editor is shown - with it switched off the student
+         * submits the input as STACK shows it, and STACK validates that (#100).
+         */
+        function flushForSubmit() {
+            writeEditorState();
+            if (chain && !editorHidden() && !prefilling && ChainTemplate.isTemplate($input.val(), chain)) {
+                $input.val('');
+                lastwritten = '';
+            }
+        }
 
         // The original STACK input is the integration point in both directions. STACK's
         // JSXGraph bindings, and any other script, write into it and dispatch an event; without
@@ -940,10 +1420,11 @@ define([
             adopting = true;
             try {
                 if (current && current.trim()) {
-                    prefill(mqField, current, ctx.defs, varMode, ctx.dbg);
+                    prefillShown(current);
                 } else {
                     mqField.latex('');
                 }
+                markShown();
                 $input.val(current);
                 lastwritten = current;
             } finally {
@@ -956,6 +1437,50 @@ define([
 
         $input[0].addEventListener('input', adoptExternalValue);
         $input[0].addEventListener('change', adoptExternalValue);
+
+        /**
+         * May a callback that runs after creation still touch this field? (#112)
+         *
+         * @returns {boolean} True while the field is attached and editable.
+         */
+        function mayWriteLate() {
+            return attachedAndEditable($input[0]);
+        }
+
+        /**
+         * Show a value that reached the input without an event during the pre-fill (#112 AK04).
+         *
+         * Into the editor only: the input already holds the value and keeps it, no event is
+         * raised and nothing is written back.
+         *
+         * @param {string} value The input's current value.
+         */
+        function adoptLateValue(value) {
+            if (editorHidden()) {
+                lastwritten = value;
+                return;
+            }
+            ctx.dbg('Late external value on ' + ($input.attr('name') || '') + ': "' + value + '"');
+            prefilling = true;
+            adopting = true;
+            try {
+                if (value && value.trim()) {
+                    prefillShown(value);
+                } else {
+                    mqField.latex('');
+                }
+                markShown();
+                if ($input.val() !== value) {
+                    $input.val(value);
+                }
+                lastwritten = value;
+            } finally {
+                adopting = false;
+            }
+            setTimeout(function() {
+                prefilling = false;
+            }, 0);
+        }
 
         /**
          * Does the input hold a value this editor was given but could not show?
@@ -986,24 +1511,19 @@ define([
             editor: [$tb[0], $container[0]],
             strings: (ctx.defs && ctx.defs.strings) || {},
             toInput: function() {
-                if (!prefilling && !holdsUnshownValue()) {
-                    syncingToInput = true;
-                    try {
-                        lastwritten = syncToInput(mqField, $input, convOpts, ctx.dbg, true);
-                    } finally {
-                        syncingToInput = false;
-                    }
-                }
+                // Called while the editor is still visible.
+                writeEditorState();
             },
             toEditor: function() {
                 var current = $input.val();
                 lastwritten = current;
                 prefilling = true;
                 if (current && current.trim()) {
-                    prefill(mqField, current, ctx.defs, varMode, ctx.dbg);
+                    prefillShown(current);
                 } else {
                     mqField.latex('');
                 }
+                markShown();
                 $input.val(current);
                 setTimeout(function() {
                     prefilling = false;
@@ -1014,17 +1534,11 @@ define([
             $wrap.prepend(toggle.element);
         }
 
-        // Check / Submit always send the visible state.
-        Bridge.register(function() {
-            if (!prefilling && !holdsUnshownValue()) {
-                syncingToInput = true;
-                try {
-                    lastwritten = syncToInput(mqField, $input, convOpts, ctx.dbg, true);
-                } finally {
-                    syncingToInput = false;
-                }
-            }
-        });
+        // Check / Submit send the visible state: the editor's while it is on, the input's own
+        // while it is off (#100).
+        // A typed integral sign starts the integral template where the toolbar offers it (#106).
+        toolbar.bindTypedStructures(mqField, $tb);
+        Bridge.register(flushForSubmit, $input[0]);
         Bridge.guardStaleValidation($input[0]);
 
         // Typeset toolbar (delayed for MathJax).
@@ -1033,6 +1547,9 @@ define([
         // Apply the remembered choice after the pre-fill has settled, so that switching off
         // right away still hands the answer over correctly.
         setTimeout(function() {
+            if (!mayWriteLate()) {
+                return;
+            }
             // Without the permission the editor stays as the author configured it, whatever
             // the browser remembers.
             toggle.apply(mayToggle ? !Toggle.startsOff() : true, true);
@@ -1049,20 +1566,27 @@ define([
         //   flag synchronously inside the outer callback, a MathQuill-internal
         //   deferred edit event could still fire with an empty value afterwards.
         //
-        // After both ticks, we restore $input.val(initialMaxima) directly —
-        // this is more reliable than calling syncToInput(), which round-trips
-        // through tex2max and could produce a slightly different Maxima string.
+        // The input keeps its raw value throughout: the pre-fill only writes into the editor,
+        // and whatever MathQuill's edit events wrote meanwhile is put back to the value the
+        // input held right before - never to the value at creation, which a script may have
+        // replaced since (#112). syncToInput() would round-trip through tex2max and could
+        // produce a slightly different Maxima string.
         if (initialMaxima && initialMaxima.trim()) {
             setTimeout(function() {
+                if (!mayWriteLate()) {
+                    prefilling = false;
+                    initialPending = false;
+                    return;
+                }
+                // The value now, not the one at creation: a late external write wins.
+                var raw = currentValue($input[0]);
                 // Write the pre-filled LaTeX into the MathQuill field.
-                prefill(mqField, initialMaxima,
-                    ctx.defs, varMode, ctx.dbg);
-                // Immediately restore the known-good Maxima value into the
-                // hidden input. This is more reliable than calling syncToInput()
-                // which would round-trip through tex2max and might produce a
-                // slightly different Maxima string.
-                $input.val(initialMaxima);
-                lastwritten = initialMaxima;
+                prefillShown(raw);
+                markShown();
+                if ($input.val() !== raw) {
+                    $input.val(raw);
+                }
+                lastwritten = raw;
                 initialPending = false;
                 // Release the prefilling guard after one more tick so that any
                 // async MathQuill edit events triggered by the latex() call above
@@ -1070,17 +1594,34 @@ define([
                 // still suppressed before normal user-edit handling resumes.
                 setTimeout(function() {
                     prefilling = false;
+                    if (!mayWriteLate()) {
+                        return;
+                    }
+                    // The value the retry works from is the one the input holds now (#112 AK04).
+                    // Somebody may have written between the two ticks - with an event, which
+                    // adoptExternalValue() took, or without one. Either way that value is the
+                    // answer; the snapshot from the first tick must never be put back over it.
+                    var now = currentValue($input[0]);
                     // Final consistency check: if MathQuill is still empty at
                     // this point (e.g. latex() silently failed), try once more.
-                    if (initialMaxima && !mqField.latex().trim()) {
-                        ctx.dbg('Pre-fill retry for: ' + initialMaxima);
+                    if (now && now.trim() && !mqField.latex().trim()) {
+                        ctx.dbg('Pre-fill retry for: ' + now);
                         prefilling = true;
-                        prefill(mqField, initialMaxima,
-                            ctx.defs, varMode, ctx.dbg);
-                        $input.val(initialMaxima);
+                        prefillShown(now);
+                        markShown();
+                        // Only undo what MathQuill's own edit events may have written meanwhile;
+                        // the input keeps the value it held a moment ago.
+                        if ($input.val() !== now) {
+                            $input.val(now);
+                        }
+                        lastwritten = now;
                         setTimeout(function() {
                             prefilling = false;
                         }, 0);
+                    } else if (now !== raw && now !== lastwritten) {
+                        // Changed without an event since the first tick and the editor shows
+                        // something else: take the new value into the editor, write nothing out.
+                        adoptLateValue(now);
                     }
                 }, 0);
             }, 0);

@@ -1,0 +1,38 @@
+# PHPStan for local_stackmatheditor (#121). CI-only; not part of the release archive (.github is
+# export-ignore). Run from this directory:
+#   MOODLE_DIR=/path/to/moodle PLUGIN_DIR=/path/to/moodle/local/stackmatheditor vendor/bin/phpstan analyse
+# Moodle 4.5: MOODLE_DIR is the code root; Moodle 5.1+: the directory that contains public/ - the
+# extension finds config.php and lib/ itself (phpstan-moodle resolves the public layout).
+includes:
+    - vendor/micaherne/phpstan-moodle/extension.neon
+    - phpstan-exceptions.neon
+
+parameters:
+    level: 8
+    moodle:
+        rootDirectory: %env.MOODLE_DIR%
+    paths:
+        - %env.PLUGIN_DIR%
+    excludePaths:
+        analyseAndScan:
+            # STACK's standalone API (api/emulation) re-declares Moodle functions and classes
+            # (get_string, require_login, question_display_options) for running without Moodle.
+            # Scanned, they would shadow the real ones.
+            - */question/type/stack/api/*
+            # Test suites of Composer packages in Moodle's vendor directory: Moodle 5.x ships
+            # laravel/serializable-closure with tests/Pest.php, which declares a global s(Closure)
+            # that would shadow Moodle's s().
+            - */vendor/*/tests/*
+        analyse:
+            # Development tooling, not shipped and not run on a site (.gitattributes export-ignore):
+            # tests, harness scripts and CI helpers are analysed by their own gates.
+            - %env.PLUGIN_DIR%/tests
+            - %env.PLUGIN_DIR%/tools
+            - %env.PLUGIN_DIR%/.github
+            # Not PHP of this plugin.
+            - %env.PLUGIN_DIR%/thirdparty
+            - %env.PLUGIN_DIR%/amd
+            - %env.PLUGIN_DIR%/docs
+    # A missing or empty analysis target is an error, not a green run.
+    reportUnmatchedIgnoredErrors: true
+    tmpDir: %env.RUNNER_TMP_PHPSTAN%
