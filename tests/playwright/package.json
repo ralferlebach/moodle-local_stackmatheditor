@@ -10,7 +10,7 @@
     "nvda": "playwright test --project=nvda"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.13.0",
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.63.0",
     "@guidepup/playwright": "0.19.1",
     "@guidepup/guidepup": "0.41.0"
