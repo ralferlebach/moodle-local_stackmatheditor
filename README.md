@@ -4,6 +4,7 @@ moodle-local_stackmatheditor
 [![Moodle Plugin CI](https://github.com/ralferlebach/moodle-local_stackmatheditor/actions/workflows/moodle-plugin-ci-main.yml/badge.svg?branch=main)](https://github.com/ralferlebach/moodle-local_stackmatheditor/actions/workflows/moodle-plugin-ci-main.yml?query=branch%3Amain)
 [![MDL Shield](https://img.shields.io/endpoint?url=https%3A%2F%2Fmdlshield.com%2Fapi%2Fbadge%2Flocal_stackmatheditor)](https://mdlshield.com/plugins/local_stackmatheditor)
 [![Coverage Status](https://coveralls.io/repos/github/ralferlebach/moodle-local_stackmatheditor/badge.svg?branch=main)](https://coveralls.io/github/ralferlebach/moodle-local_stackmatheditor?branch=main)
+[![OpenSSF Baseline](https://www.bestpractices.dev/projects/17699/baseline)](https://www.bestpractices.dev/projects/17699)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17699/badge)](https://www.bestpractices.dev/projects/17699)
 
 STACK Math Editor replaces the plain text answer inputs of **STACK** questions with a visual

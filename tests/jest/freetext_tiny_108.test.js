@@ -497,7 +497,11 @@ describe('freetext_tiny: ownership, stale writes and lifecycle (re-audit 08.12.2
         eb.dirty = true;
         const form = document.querySelector('form');
         let seen = null;
-        form.addEventListener('submit', (e) => {
+        // What a later jQuery submit handler of the page reads. jQuery's trigger runs the jQuery
+        // handlers in the order they were bound and then the form's native submit(), which raises
+        // no submit event (jsdom 20 raised one there, jsdom 26 does not, like a browser); so the
+        // page's reader is a jQuery handler, bound after the editors, and it stops the real submit.
+        $(form).on('submit', (e) => {
             seen = b.value;
             e.preventDefault();
         });

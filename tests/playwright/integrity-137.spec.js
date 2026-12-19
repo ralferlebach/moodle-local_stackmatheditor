@@ -358,6 +358,46 @@ test.describe('#137: unfinished edits in the normal paths (no input mode)', () =
         runs.algebraic = run;
     });
 
+    test('algebraic, R2 (re-audit 2026121800): a held answer ending in a LaTeX space survives STACK\'s trim -> reload exactly',
+        async() => {
+            await freshAttempt(page);
+            const run = {};
+            const ans1 = page.locator(`${lineOf('1:ans1')} .mq-editable-field`);
+            // Real keys: "s=", "\int", space, out of both limits, "x", then "\" and space.
+            await ans1.click();
+            await page.keyboard.press('Control+a');
+            await page.keyboard.type('s=\\int ');
+            await page.keyboard.press('ArrowRight');
+            await page.keyboard.press('ArrowRight');
+            await page.keyboard.type('x\\ ');
+            await page.waitForTimeout(300);
+            run.typed = await latexOf(ans1);
+            expect(run.typed).toMatch(/\\ $/);
+            let request = await check(page, 1);
+            run.posted = posted(request, '1:ans1');
+            // The LaTeX and the mark: it ends in no white space STACK would trim.
+            expect(run.posted).toBe(run.typed + '\\,');
+            run.validation = await validation(page, '1:ans1');
+            expect(run.validation).toMatch(REFUSED);
+            run.stored = attemptState().slots['1'].vars.ans1;
+            expect(run.stored).toBe(run.posted);
+            await page.reload({waitUntil: 'domcontentloaded'});
+            await ready(page);
+            run.shownAfterReload = await latexOf(ans1);
+            expect(run.shownAfterReload).toBe(run.typed);
+
+            await ans1.click();
+            await page.keyboard.press('Control+a');
+            await typeMath(page, 's=10');
+            await page.waitForTimeout(300);
+            request = await check(page, 1);
+            run.corrected = posted(request, '1:ans1');
+            expect(run.corrected).toBe('s=10');
+            run.validationCorrected = await validation(page, '1:ans1');
+            expect(run.validationCorrected).not.toMatch(REFUSED);
+            runs.algebraicSpaceAtEnd = run;
+        });
+
     test('plain textarea: an unfinished line stays in the list (invalid, never an empty line) -> draft -> reload -> corrected, graded',
         async() => {
             await freshAttempt(page);

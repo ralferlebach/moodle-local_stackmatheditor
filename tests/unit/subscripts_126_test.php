@@ -184,6 +184,32 @@ final class subscripts_126_test extends \advanced_testcase {
     }
 
     /**
+     * #131 (owner, 18.12.2026): every converted input's insertstars, with or without the option -
+     * from the same semantics, so the page reads them once.
+     *
+     * @return void
+     */
+    public function test_slot_insertstars_for_the_runtime(): void {
+        global $DB;
+        $this->add_input(611, 'ans1', 'algebraic', 'consolidatesubscripts', 5);
+        $this->add_input(611, 'ans2', 'algebraic', '', 0);
+        $this->add_input(612, 'ans1', 'textarea', '', 3);
+        $this->add_input(612, 'ans2', 'notes', '', 0);
+
+        $this->assertSame([
+            3 => ['ans1' => 5, 'ans2' => 0],
+            7 => ['ans1' => 3],
+        ], editor_injector::build_slot_insertstars([3 => 611, 7 => 612]));
+        $this->assertSame([], editor_injector::build_slot_insertstars([]));
+
+        $semantics = stack_inputs::get_subscript_semantics([611, 612]);
+        $before = $DB->perf_get_queries();
+        $this->assertSame([3 => ['ans1' => 5, 'ans2' => 0]], editor_injector::build_slot_insertstars([3 => 611], $semantics));
+        $this->assertSame([3 => ['ans1' => ['c' => 1, 's' => 5]]], editor_injector::build_slot_subscripts([3 => 611], $semantics));
+        $this->assertSame(0, $DB->perf_get_queries() - $before);
+    }
+
+    /**
      * Where STACK reads x1 like x_1: option on and insertstars 0, 1, 3, 4 or 6 only.
      *
      * @return void
