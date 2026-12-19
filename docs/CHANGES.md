@@ -8,6 +8,118 @@ Version numbers follow `version.php`: the release name (`1.4.0`) and the build
 (`YYYYMMDDNN`).
 
 
+1.4.0 (2026121801) - stable
+----------------------------
+
+Build 2026121801 is the round after the re-audit of build 2026121800 (18 December 2026, NO-GO; open:
+#71, #96, #106, #132, #135, #136, #137) on the GitHub state c76f9ab, with the dependency updates
+Dependabot proposed on 18 December. No database change, no new strings.
+
+### #135/#137: held rows come back exactly (re-audit R1, R2)
+
+* R1: `systemParts()` takes the joins of a state from the top level of the line only. An `and`
+  inside a row - letters typed after an integral in a held row, `(x=1)nounand(y=\int and)nounand(z=2)`
+  - is that row's content; before, it switched the line to the strict `and` reading and the state
+  came back as one row. The negative cases (`x>0 and x<3`, `(x=1) and y=2`, `(x==1) and (y=2)`, an
+  `and` inside a Maxima row or a string, `(x)nounand(y)`, unpaired brackets) stay one row.
+* R2: `held()` adds its mark (`\,`) also where the LaTeX alone would not come back as typed: one
+  that ends in white space - MathQuill's LaTeX space `\ ` at the end, which STACK, a state's rows
+  and the lines of a textarea trim - and one that ends in a thin space of its own, which `shown()`
+  took for the mark. `shown(held(latex))` is the LaTeX in every case; a held LaTeX with a backslash
+  of its own and nothing at its end is still sent as typed. A held value stored by build 2026121800
+  that ended in a thin space of its own loses that thin space when shown (no such value is written
+  any more; MathQuill writes `\,` as `,` anyway).
+* Tests with the real MathQuill keys (`and` after `\int`, `\` and space at the end) through submit,
+  reload after STACK's trim, correction and emptying: single-line algebraic and units, the relation
+  system, a state row (mode systems), a plain textarea line, an equiv sub-row; `held()`/`shown()`
+  round trips (25 cases; 12 of them fail on build 2026121800). Native, Moodle 4.5 and 5.3: a state
+  row with `and` after an integral (Check: three rows, refused; reload) and ending in a LaTeX space
+  (draft, reload), corrected and graded 1 (`input-modes.spec.js`); an algebraic answer ending in a
+  LaTeX space (Check: the LaTeX and the mark, refused; reload as typed; corrected)
+  (`integrity-137.spec.js`).
+
+### #131 (owner, 18.12.2026): joins as syntax hints end to end; products keep their star
+
+* The owner's report (a textarea whose syntax hint is a state `(e1) nounand (e2) nounand (e3)`
+  shown as one row) is the rule of #135 AK04: the input had no mode. With the author's mode
+  "systems" the same hint is three rows - checked in the browser for and / nounand with and without
+  spaces, a hint built in castext (`[{@gw_hint@}]`) and or / nounor (one row each), on load, after
+  Check, after a page change and after a reload, untouched (sent as STACK rendered it) and edited
+  (`tests/playwright/joins-131.spec.js`, quiz "SME Joins Quiz", fixtures
+  `stack_joins_textarea_131.xml`, `stack_joins_algebraic_131.xml`; algebraic inputs alongside).
+* Found on the way: where STACK inserts no star for an implied product (insertstars 0 "don't
+  insert stars", 3 "stars for spaces only"), a stored or hinted `2*x_2` was shown as `2x_{2}` and,
+  after any edit of that field, written as `2x_2` - which STACK refuses ("You seem to be missing *
+  characters"); the student never touched the product. Such a product is now shown as
+  `2\cdot x_{2}` and written with its star. A product the student types without a star is still
+  written without one (insertstars stays STACK's decision); with every other insertstars value the
+  display is as before. New runtime map `slotInsertStars` (every converted input's insertstars, from
+  the same query as `slotSubscripts`), `Subscripts.keepsProductStar()`, `max2tex` option
+  `keepNumberStar`.
+
+### #149: "Edit STACK input settings" on the configuration page
+
+* The link to Moodle's question editor passed the configuration page's absolute address as
+  `returnurl`; `question/bank/editquestion/question.php` accepts only a path starting with "/" and
+  stopped with "returnurl must be a local URL starting with '/'". `stack_inputs::local_return_url()`
+  turns an address of this site into its path and drops any other (another site, `//host`,
+  `/\host`). On Moodle 5.0+ the editor also requires the course module of the question's bank
+  (`cmid`), and the link named the course only ("A required parameter (cmid) was missing"):
+  `stack_inputs::question_bank_cmid()` gives the bank of the question's category; a course category
+  (Moodle 4.5) keeps `courseid`. PHPUnit and a browser case on 4.5 and 5.3 (open, Cancel returns to
+  the configuration).
+
+### #132: the shipped entry points run in the tests
+
+* `tests/unit/cli_entries_test.php`: `cli/diagnose_legacy_config.php` and `cli/repair_config.php`
+  run as they are inside the PHPUnit process with real options and rows - the report, the dry run
+  that changes nothing (with and without `--orphans`), `--orphans --execute`, the help (`--help`,
+  `-h`). The scripts load `config.php` with `require_once` and end without `exit(0)` (the exit
+  status stays 0) so that they can; `--help` is the `else` of the repair instead of an early exit.
+* `tests/security/cli_entries_smoke.sh`: the same scripts as processes on an installed development
+  site - exit status, help, an unknown option (exit status 2, no report), the dry run's write
+  protection and the repair of one orphaned row it inserts itself. CI: the existing step "CLI
+  scripts on a clean installation" of the quality job runs it.
+* `configure.php` is requested through the file itself as well (`configure_controller_test.php`):
+  typed `cmid`, question mode with a foreign return URL (dropped), no `cmid`, a student, a foreign
+  question.
+
+* Critical paths of the MathQuill fork, tested on purpose (`tests/jest/mathquill_fork_paths_132.test.js`,
+  12 cases with the shipped bundle): the matrix parser pads short rows and refuses an unknown
+  environment, the five matrix environments round-trip, `text()` and `mathspeak()`, Backspace out of
+  an empty row or column, Shift+Enter. Fork alone 92.06/91.79/66.94 % (was 82.71/83.01/53.71 %).
+* Figures (local, Moodle 4.5, Jest 30): PHP 93.96 % lines (2757/2934), 81.73 % branches (1222/1495);
+  JavaScript 90.50/90.54/83.17 %; with the fork changes 90.62/90.63/82.44 %. Local and CI figures of
+  build 2026121800 agree file by file (JavaScript, the fork's counters, PHP, Coveralls 8842/9690 =
+  Jest + PHP lines).
+* `structures.spec.js` (#130, an unfinished matrix copied with Enter) read the textarea before or
+  after the editor's debounced write and expected no "matrix" in it; the held LaTeX (#137) contains
+  `bmatrix`. It now waits for the two held lines and checks that no Maxima `matrix(` is sent.
+
+### Dependencies (Dependabot, 18 December 2026)
+
+* Taken over: Jest 30.5.2 with jest-environment-jsdom 30.5.2 (jsdom 26; #139 and #141 only work
+  together), Semgrep 1.189.0 (#146), the actions group (#145:
+  `actions/checkout` 7.0.1, `actions/setup-node` 7.2.0, `actions/cache` 6.1.0,
+  `actions/download-artifact` 8.0.2, `softprops/action-gh-release` 3.0.6,
+  `github/codeql-action/upload-sarif` 4.39.7).
+* jsdom 26 behaves like a browser in two places two Jest suites relied on: `setSelectionRange()`
+  raises its `select` event as a task of its own (the free-text adapter's "Edit formula" follows
+  that event; `freetext_regions_107.test.js` raises it where the student's action would), and a
+  form's native `submit()` raises no submit event (`freetext_tiny_108.test.js` reads the page's
+  value in a jQuery submit handler bound after the editors, which is what the editors' own jQuery
+  handler serves). jsdom 26 also reports a submit's `submitter`: one more branch of
+  `stack_bridge.js` runs (4277 instead of 4276 of 5144).
+* Not taken over: `@babel/plugin-transform-modules-amd` 8.1.5 (#140) needs `@babel/core` 8, which
+  Jest 30 does not use (CI: `npm ci` ERESOLVE); `@guidepup/guidepup` 0.41.0 (#144) needs Node 24
+  (the NVDA workflow runs Node 22) and `@guidepup/playwright` 0.21.0 (#142) needs guidepup 0.38 or
+  later - both only together with a planned NVDA run, not within the accepted #103.
+  `@axe-core/playwright` 4.14.1 (#143): axe-core 4.14 turns the rule `label-content-name-mismatch`
+  (WCAG 2.5.3 "Label in Name"), experimental in 4.13, on; `a11y.spec.js` then reports the toolbar
+  buttons whose accessible name does not contain their visible symbol (e.g. "xⁿ" named "Power").
+  A real finding, but its repair changes the buttons' accessible names - what NVDA announces
+  (#103) - so it is left to an owner decision and a separate issue; the update stays out.
+
 1.4.0 (2026121800) - stable
 ----------------------------
 

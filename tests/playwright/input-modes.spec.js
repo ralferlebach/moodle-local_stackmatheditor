@@ -544,6 +544,74 @@ test.describe('#135/#136 input modes', () => {
             runs.systemsRoundTrip = run;
         });
 
+    test('#135 R1/R2 (re-audit 2026121800): "and" typed after an integral and a LaTeX space at the end keep the rows exactly',
+        async() => {
+            await freshAttempt(page, true);
+            const run = {};
+            const row = (f) => rowsOf(page, '1:ans1').nth(0).locator('.sme-equiv-mqwrap .mq-editable-field').nth(f);
+            // R1: the letters "and" typed after an integral in the middle row (real keys: "\int",
+            // space, out of both limits, "and").
+            await row(1).click();
+            await page.keyboard.press('Control+a');
+            await page.keyboard.type('y=\\int ');
+            await page.keyboard.press('ArrowRight');
+            await page.keyboard.press('ArrowRight');
+            await page.keyboard.type('and');
+            await page.waitForTimeout(400);
+            run.typedR1 = await latexOf(row(1));
+            expect(run.typedR1).toMatch(/\\int.*and$/);
+            let request = await check(page, 1, true);
+            run.posted = posted(request, '1:ans1');
+            expect(run.posted.split(')nounand(')).toHaveLength(3);
+            run.validation = await validation(page, '1:ans1');
+            expect(run.validation).toMatch(REFUSED);
+            expect(attemptState().slots['1'].vars.ans1).toBe(run.posted);
+            await page.reload({waitUntil: 'domcontentloaded'});
+            await ready(page, true);
+            await expect(rowsOf(page, '1:ans1').nth(0).locator('.sme-equiv-mqwrap')).toHaveCount(3);
+            run.shownAfterReloadR1 = await latexOf(row(1));
+            expect(run.shownAfterReloadR1).toBe(run.typedR1);
+
+            // R2: the row ends in a LaTeX space ("\" and space); a draft, STACK trims the value.
+            await row(1).click();
+            await page.keyboard.press('Control+a');
+            await page.keyboard.type('y=\\int ');
+            await page.keyboard.press('ArrowRight');
+            await page.keyboard.press('ArrowRight');
+            await page.keyboard.type('x\\ ');
+            await page.waitForTimeout(400);
+            run.typedR2 = await latexOf(row(1));
+            expect(run.typedR2).toMatch(/\\ $/);
+            request = await saveDraft(page);
+            run.draft = posted(request, '1:ans1');
+            expect(run.draft.split(')nounand(')).toHaveLength(3);
+            expect(attemptState().slots['1'].vars.ans1).toBe(run.draft);
+            await page.reload({waitUntil: 'domcontentloaded'});
+            await ready(page, true);
+            await expect(rowsOf(page, '1:ans1').nth(0).locator('.sme-equiv-mqwrap')).toHaveCount(3);
+            run.shownAfterReloadR2 = await latexOf(row(1));
+            expect(run.shownAfterReloadR2).toBe(run.typedR2);
+
+            // Corrected: the state of the first test, graded.
+            await row(1).click();
+            await page.keyboard.press('Control+a');
+            await page.keyboard.type('x-y=0');
+            await row(2).click();
+            await page.keyboard.press('Control+a');
+            await page.keyboard.type('z=3');
+            await rowsOf(page, '1:ans2').nth(1).locator('.sme-equiv-mqwrap').nth(2).click();
+            await page.keyboard.press('Control+a');
+            await page.keyboard.type('z=3');
+            await page.waitForTimeout(400);
+            request = await check(page, 1, true);
+            run.corrected = posted(request, '1:ans1');
+            expect(run.corrected).toMatch(STATE1);
+            await finish(page);
+            run.grade = attemptState().slots['1'].fraction;
+            expect(run.grade).toBe(1);
+            runs.systemsHeldEdges = run;
+        });
+
     test('#136 AK04 (re-audit 2026121701): the keyboard\'s undo/redo and a draft keep the held calculation', async() => {
         await freshAttempt(page, true);
         const run = {};

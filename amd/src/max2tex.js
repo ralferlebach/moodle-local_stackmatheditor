@@ -400,11 +400,15 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/subscripts'
      * Clean multiplication signs for LaTeX display.
      *
      * @param {string} s Input.
+     * @param {boolean} [keepNumberStar] Show "2*x" as "2\cdot x" (the input's insertstars
+     *     inserts no star for "2x", #131 roundtrip); otherwise it is juxtaposed.
      * @returns {string} Converted.
      */
-    function cleanMultiplication(s) {
-        // Digit * letter — juxtapose (no explicit operator).
-        s = s.replace(/(\d)\s*\*\s*([a-zA-Z\\])/g, '$1$2');
+    function cleanMultiplication(s, keepNumberStar) {
+        // Digit * letter — juxtapose (no explicit operator), unless the star has to stay.
+        if (!keepNumberStar) {
+            s = s.replace(/(\d)\s*\*\s*([a-zA-Z\\])/g, '$1$2');
+        }
         // Letter * letter — use \cdot.
         s = s.replace(/([a-zA-Z)\]])\s*\*\s*([a-zA-Z\\(])/g, '$1\\cdot $2');
         // Remaining * — use \cdot.
@@ -1706,7 +1710,8 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/subscripts'
      *
      * @param {string} maxima  Maxima expression.
      * @param {Object} options Conversion options (defs, commaDecimal; consolidateSubscripts and
-     *     subscriptExclude where STACK reads x1 and x_1 alike, #126).
+     *     subscriptExclude where STACK reads x1 and x_1 alike, #126; keepNumberStar where the
+     *     input's insertstars inserts no star for an implied product, #131).
      * @returns {string} LaTeX string.
      */
     function convert(maxima, options) {
@@ -1827,7 +1832,7 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/subscripts'
         s = processGreekLettersList(s, defs.greek || []);
 
         // Multiplication signs.
-        s = cleanMultiplication(s);
+        s = cleanMultiplication(s, !!opts.keepNumberStar);
 
         // Decimal separator.
         if (commaDecimal) {

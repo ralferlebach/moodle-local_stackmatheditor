@@ -506,7 +506,10 @@ define([
         var parts;
         var value = (line || '').trim();
         var scan = masked(value);
-        if (!/(^|[^A-Za-z0-9_])(and|nounand)([^A-Za-z0-9_]|$)/.test(scan) || topLevel(scan) === null) {
+        // The joins are the words at the top level only: an "and" inside a row - in its brackets,
+        // e.g. letters typed into a held row "(y=\int and)" - is the row's content (re-audit R1).
+        var top = topLevel(scan);
+        if (top === null || !/(^|[^A-Za-z0-9_])(and|nounand)([^A-Za-z0-9_]|$)/.test(top)) {
             return null;
         }
         parts = splitTopLevelAnd(value, ['and', OperatorMap.SYSTEM_JOIN], scan);
@@ -514,7 +517,7 @@ define([
             return null;
         }
         parts = parts.map(bracketed);
-        if (/(^|[^A-Za-z0-9_])and([^A-Za-z0-9_]|$)/.test(scan)) {
+        if (/(^|[^A-Za-z0-9_])and([^A-Za-z0-9_]|$)/.test(top)) {
             // Joined with "and" - also how STACK shows the author's nounand: only equations.
             return parts.every(isEquation) ? parts : null;
         }
@@ -874,7 +877,8 @@ define([
                 defs: defs,
                 variableMode: varMode,
                 consolidateSubscripts: !!(subs && subs.active),
-                subscriptExclude: subs && subs.exclude
+                subscriptExclude: subs && subs.exclude,
+                keepNumberStar: Subscripts.keepsProductStar(subs)
             });
         } catch (e) {
             dbg('pre-fill error: ' + e.message);

@@ -87,7 +87,11 @@ class editor_injector {
         $slotfreetext = self::build_slot_freetext_editor($slotconfigs);
         // STACK's index semantics of every input on the page, read from the shown question versions (#126).
         $rendered = self::resolve_rendered_questions($cmid);
-        $slotsubscripts = self::build_slot_subscripts($rendered['slots']);
+        $semantics = $rendered['slots']
+            ? stack_inputs::get_subscript_semantics(array_values($rendered['slots'])) : [];
+        $slotsubscripts = self::build_slot_subscripts($rendered['slots'], $semantics);
+        // Every input's insertstars, for the products a stored value writes with "*" (#131).
+        $slotinsertstars = self::build_slot_insertstars($rendered['slots'], $semantics);
         // The author's input modes (#135, #136), checked against the shown question versions.
         $slotinputmodes = self::build_slot_input_modes($slotconfigs, $rendered['slots']);
 
@@ -132,6 +136,10 @@ class editor_injector {
             // The question usage the map belongs to: a field of another usage (a fragment a
             // consumer swapped in) has no known index rule there and is treated as "off" (#126).
             'subscriptsUsage'  => $rendered['usage'],
+            // Slot => input name => STACK's insertstars, for every input the editor converts
+            // (#131, owner 18.12.2026): where it inserts no star for an implied product (0, 3),
+            // the editor shows "2*x" as "2\cdot x", so an edit of the field keeps the star.
+            'slotInsertStars'  => !empty($slotinsertstars) ? $slotinsertstars : new \stdClass(),
             // Slot => input name => {mode: 'systems'} or {mode: 'chain', template: STACK's syntax
             // hint} (#135, #136). An input that is not listed keeps its normal behaviour.
             'slotInputModes'   => !empty($slotinputmodes) ? $slotinputmodes : new \stdClass(),
@@ -417,19 +425,44 @@ class editor_injector {
      * on are listed; everything else is "off" in the runtime.
      *
      * @param int[] $slotquestions Slot => question id.
+     * @param mixed[]|null $semantics The semantics of these
+     *     questions (stack_inputs::get_subscript_semantics()), when the caller has read it already
+     *     (one query per page).
      * @return array<int, array<string, array{c: int, s: int}>> Slot => input name => semantics.
      */
-    public static function build_slot_subscripts(array $slotquestions): array {
+    public static function build_slot_subscripts(array $slotquestions, ?array $semantics = null): array {
         if (!$slotquestions) {
             return [];
         }
-        $semantics = stack_inputs::get_subscript_semantics(array_values($slotquestions));
+        $semantics = $semantics ?? stack_inputs::get_subscript_semantics(array_values($slotquestions));
         $result = [];
         foreach ($slotquestions as $slot => $questionid) {
             foreach ($semantics[$questionid] ?? [] as $name => $input) {
                 if ($input['consolidate']) {
                     $result[(int) $slot][$name] = ['c' => 1, 's' => $input['insertstars']];
                 }
+            }
+        }
+        return $result;
+    }
+
+    /**
+     * STACK's insertstars of every input the editor converts, per slot (#131, owner 18.12.2026).
+     *
+     * @param int[] $slotquestions Slot => question id.
+     * @param mixed[]|null $semantics The semantics of these
+     *     questions (stack_inputs::get_subscript_semantics()), when the caller has read it already.
+     * @return array<int, array<string, int>> Slot => input name => insertstars.
+     */
+    public static function build_slot_insertstars(array $slotquestions, ?array $semantics = null): array {
+        if (!$slotquestions) {
+            return [];
+        }
+        $semantics = $semantics ?? stack_inputs::get_subscript_semantics(array_values($slotquestions));
+        $result = [];
+        foreach ($slotquestions as $slot => $questionid) {
+            foreach ($semantics[$questionid] ?? [] as $name => $input) {
+                $result[(int) $slot][$name] = (int) $input['insertstars'];
             }
         }
         return $result;

@@ -30,6 +30,10 @@
  *   and equiv with sub-rows - an empty matrix cell, an integral without its variable and a
  *   derivative without its operand are held as LaTeX (STACK: invalid), valid -> unfinished ->
  *   corrected / emptied, and come back as typed after a reload.
+ * - Re-audit 2026121800, R1: an "and" typed into a held row ("(y=\int and)") is the row's content,
+ *   not a join of the state; R2: a held LaTeX that ends in a LaTeX space ("\ ") or in a thin space
+ *   of its own comes back exactly, also after STACK trimmed the value - typed with the real
+ *   MathQuill keys, through submit, reload, correction and emptying, in every normal input.
  *
  * @copyright  2026 Ralf Erlebach
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
@@ -164,13 +168,14 @@ const MQ = () => window.MathQuill.getInterface(2);
  * @param {string} type textarea or equiv.
  * @param {string} value Stored value.
  * @param {Object} modes slotInputModes.
+ * @param {Object} [extra] More of the context (slotSubscripts).
  * @returns {Promise<Object>} {que, ta, rows(), fields(row)}.
  */
-async function textarea(type, value, modes) {
+async function textarea(type, value, modes, extra) {
     const que = question(`<textarea name="q1:1_ans1" id="q1:1_ans1" data-stack-input-type="${type}"></textarea>`);
     const ta = que.querySelector('textarea');
     ta.value = value;
-    TextareaFields.attach(context(modes));
+    TextareaFields.attach(Object.assign(context(modes), extra || {}));
     await settle();
     return {
         que, ta,
@@ -183,12 +188,14 @@ async function textarea(type, value, modes) {
  * A single-line algebraic input.
  *
  * @param {string} value Stored value.
+ * @param {string} [type] algebraic or units.
+ * @param {Object} [extra] More of the context (slotSubscripts).
  * @returns {Promise<Object>} {que, input, field(), rows()}.
  */
-async function single(value) {
-    const que = question('<input type="text" name="q1:1_ans1" id="q1:1_ans1" data-stack-input-type="algebraic" value="">');
+async function single(value, type = 'algebraic', extra) {
+    const que = question(`<input type="text" name="q1:1_ans1" id="q1:1_ans1" data-stack-input-type="${type}" value="">`);
     que.querySelector('input').value = value;
-    InputFields.attach(context({}));
+    InputFields.attach(Object.assign(context({}), extra || {}));
     await settle();
     return {
         que,
@@ -432,5 +439,296 @@ describe('held_latex: the value of an edit the editor cannot write as CAS text',
         expect(Held.isHeld(null)).toBe(false);
         expect(Held.isHeld(undefined)).toBe(false);
         expect(Held.isHeld('x\\,')).toBe(true);
+    });
+});
+
+describe('re-audit 2026121800: held rows come back exactly (R1, R2)', () => {
+    const Held = loadAmd('held_latex');
+
+    /**
+     * Type "<lhs>\int x" and then a LaTeX space with the real keys: "\" and space (MathQuill writes
+     * "\ " for each), so the LaTeX ends in white space.
+     *
+     * @param {Object} field MathQuill field.
+     * @param {string} lhs Left-hand side typed first.
+     * @returns {string} The field's LaTeX.
+     */
+    function typeSpaceAtEnd(field, lhs) {
+        field.latex('');
+        field.typedText(lhs);
+        field.cmd('\\int');
+        field.keystroke('Right');
+        field.keystroke('Right');
+        field.typedText('x');
+        field.typedText('\\');
+        field.typedText(' ');
+        return field.latex();
+    }
+
+    /**
+     * Type "<lhs>\int" and then the letters "and" after the integral, with the real keys.
+     *
+     * @param {Object} field MathQuill field.
+     * @param {string} lhs Left-hand side typed first.
+     * @returns {string} The field's LaTeX.
+     */
+    function typeAndAfterIntegral(field, lhs) {
+        field.latex('');
+        field.typedText(lhs);
+        field.cmd('\\int');
+        field.keystroke('Right');
+        field.keystroke('Right');
+        field.typedText('and');
+        return field.latex();
+    }
+
+    test('the keys give what the findings name: "and" after an integral, a LaTeX space at the end', () => {
+        const ed = document.createElement('span');
+        document.body.appendChild(ed);
+        const field = MQ().MathField(ed, {});
+        expect(typeAndAfterIntegral(field, 'y=')).toBe('y=\\int_{ }^{ }and');
+        expect(typeSpaceAtEnd(field, 'y=')).toMatch(/^y=\\int_\{ \}\^\{ \}x(\\ )+$/);
+    });
+
+    test('R1: the stored line of the finding is read as its three rows', () => {
+        expect(TextareaFields.systemParts('(x=1)nounand(y=\\int and)nounand(z=2)'))
+            .toEqual(['x=1', 'y=\\int and', 'z=2']);
+        expect(TextareaFields.systemParts('(x=1)nounand(y=\\int and\\,)nounand(z=2)'))
+            .toEqual(['x=1', 'y=\\int and\\,', 'z=2']);
+    });
+
+    test.each([
+        ['an "and" at the top level between non-equations', 'x>0 and x<3'],
+        ['"and" joining an equation and a bare term', '(x=1) and y=2'],
+        ['"and" joining a non-equation', '(x==1) and (y=2)'],
+        ['an "and" inside a nounand row of Maxima', '(x=1)nounand(y=1 and z=2)'],
+        ['an "and" in a string of a row', '(x=1)nounand(y="a and b")'],
+        ['nounand joining bare terms', '(x)nounand(y)'],
+        ['brackets that do not pair', '(x=[1})nounand(y=2)'],
+    ])('R1 keeps the negative cases: %s stays one row', (label, line) => {
+        expect(TextareaFields.systemParts(line)).toBeNull();
+    });
+
+    test('R1: "and" typed after an integral in a state row - three rows through submit, reload, correction',
+        async() => {
+            const first = await textarea('textarea', STATE, SYSTEMS);
+            const typed = typeAndAfterIntegral(first.fields(first.rows()[0])[1], 'y=');
+            submit();
+            const stored = first.ta.value;
+            expect(stored).toBe('(x=1)nounand(' + typed + ')nounand(z=2)');
+            expect(TextareaFields.systemParts(stored)).toEqual(['x=1', typed, 'z=2']);
+
+            loadModules();
+            const again = await textarea('textarea', stored.trim(), SYSTEMS);
+            expect(again.rows()).toHaveLength(1);
+            expect(again.fields(again.rows()[0]).map((f) => f.latex())).toEqual(['x=1', typed, 'z=2']);
+            submit();
+            expect(again.ta.value).toBe(stored);
+            again.fields(again.rows()[0])[1].latex('y=5');
+            submit();
+            expect(again.ta.value).toBe('(x=1)nounand(y=5)nounand(z=2)');
+        });
+
+    test('R1: "and" typed after an integral in an equiv sub-row - both sub-rows through reload, correction',
+        async() => {
+            const ed = await textarea('equiv', '(x=1)nounand(y=2)\nx=1', {});
+            const typed = typeAndAfterIntegral(ed.fields(ed.rows()[0])[1], 'y=');
+            submit();
+            expect(ed.ta.value).toBe('(x=1)nounand(' + typed + ')\nx=1');
+
+            loadModules();
+            const again = await textarea('equiv', ed.ta.value.trim(), {});
+            expect(again.fields(again.rows()[0]).map((f) => f.latex())).toEqual(['x=1', typed]);
+            again.fields(again.rows()[0])[1].latex('y=2');
+            submit();
+            expect(again.ta.value).toBe('(x=1)nounand(y=2)\nx=1');
+        });
+
+    test.each([
+        ['a LaTeX space at the end', 'y=\\int x\\ '],
+        ['two LaTeX spaces at the end', 'x\\ \\ '],
+        ['a thin space of its own at the end', 'y=\\int x\\,'],
+        ['a thin space of its own, no other backslash', '\\,'],
+        ['a backslash of its own', 'w=\\int x'],
+        ['no backslash', 'y=2=3'],
+        ['a thin space inside', 'a\\,b'],
+    ])('R2: %s - shown(held()) is the LaTeX, held() survives trimming and stays invalid for STACK',
+        (label, latex) => {
+            const value = Held.held(latex);
+            expect(Held.shown(value)).toBe(latex);
+            expect(value.trim()).toBe(value);
+            expect(Held.isHeld(value)).toBe(true);
+        });
+
+    test('R2: a held LaTeX with a backslash of its own and nothing at its end is sent as typed', () => {
+        expect(Held.held('w=\\int x')).toBe('w=\\int x');
+        expect(Held.held('y=\\int x\\ ')).toBe('y=\\int x\\ \\,');
+        expect(Held.held('y=\\int x\\,')).toBe('y=\\int x\\,\\,');
+    });
+
+    test.each(['algebraic', 'units'])('R2, single-line %s: a LaTeX space at the end survives STACK\'s trim',
+        async(type) => {
+            const ed = await single('', type);
+            ed.field().latex('w=1');
+            await settle(50);
+            expect(ed.input.value).toBe('w=1');
+            const typed = typeSpaceAtEnd(ed.field(), 'w=');
+            await settle(50);
+            expect(ed.input.value).toBe(Held.held(typed));
+            expect(ed.input.value.endsWith('\\,')).toBe(true);
+            submit();
+            const stored = ed.input.value.trim();
+
+            loadModules();
+            const again = await single(stored, type);
+            expect(again.field().latex()).toBe(typed);
+            submit();
+            expect(again.input.value).toBe(stored);
+            again.field().latex('w=2');
+            await settle(50);
+            expect(again.input.value).toBe('w=2');
+            again.field().latex('');
+            await settle(50);
+            submit();
+            expect(again.input.value).toBe('');
+        });
+
+    test('R2, single-line relation system: a row ending in a LaTeX space comes back exactly', async() => {
+        const ed = await single('(x+y=3)nounand(x-y=1)');
+        const typed = typeSpaceAtEnd(ed.rows()[1], 'x-y=');
+        await settle(600);
+        submit();
+        expect(ed.input.value).toBe('(x+y=3)nounand(' + Held.held(typed) + ')');
+
+        loadModules();
+        const again = await single(ed.input.value.trim());
+        expect(again.rows().map((r) => r.latex())).toEqual(['x+y=3', typed]);
+        again.rows()[1].latex('x-y=1');
+        await settle(600);
+        submit();
+        expect(again.input.value).toBe('(x+y=3)nounand(x-y=1)');
+    });
+
+    test('R2, state row (mode systems): a row ending in a LaTeX space comes back exactly', async() => {
+        const first = await textarea('textarea', STATE, SYSTEMS);
+        const typed = typeSpaceAtEnd(first.fields(first.rows()[0])[1], 'y=');
+        submit();
+        const stored = first.ta.value;
+        expect(TextareaFields.systemParts(stored)).toEqual(['x=1', Held.held(typed), 'z=2']);
+
+        loadModules();
+        const again = await textarea('textarea', stored.trim(), SYSTEMS);
+        expect(again.fields(again.rows()[0]).map((f) => f.latex())).toEqual(['x=1', typed, 'z=2']);
+        submit();
+        expect(again.ta.value).toBe(stored);
+        again.fields(again.rows()[0])[1].latex('');
+        submit();
+        expect(again.ta.value).toBe('(x=1)nounand(z=2)');
+    });
+
+    test('R2, plain textarea: the last line ending in a LaTeX space survives the trim of the value', async() => {
+        const ed = await textarea('textarea', 'x=1\ny=2', {});
+        const typed = typeSpaceAtEnd(ed.fields(ed.rows()[1])[0], 'y=');
+        submit();
+        expect(ed.ta.value).toBe('x=1\n' + Held.held(typed));
+
+        loadModules();
+        const again = await textarea('textarea', ed.ta.value.trim(), {});
+        expect(again.fields(again.rows()[1])[0].latex()).toBe(typed);
+        again.fields(again.rows()[1])[0].latex('y=3');
+        submit();
+        expect(again.ta.value).toBe('x=1\ny=3');
+    });
+
+    test('R2, equiv sub-row: a sub-row ending in a LaTeX space comes back exactly', async() => {
+        const ed = await textarea('equiv', '(x=1)nounand(y=2)\nx=1', {});
+        const typed = typeSpaceAtEnd(ed.fields(ed.rows()[0])[1], 'y=');
+        submit();
+        expect(ed.ta.value).toBe('(x=1)nounand(' + Held.held(typed) + ')\nx=1');
+
+        loadModules();
+        const again = await textarea('equiv', ed.ta.value.trim(), {});
+        expect(again.fields(again.rows()[0]).map((f) => f.latex())).toEqual(['x=1', typed]);
+        again.fields(again.rows()[0])[1].latex('y=2');
+        submit();
+        expect(again.ta.value).toBe('(x=1)nounand(y=2)\nx=1');
+    });
+});
+
+describe('#131 (owner, 18.12.2026): a product the stored value writes with "*" keeps its star', () => {
+    const Max2Tex = loadAmd('max2tex');
+    const Subscripts = loadAmd('subscripts');
+    // What the server sends for an input without consolidatesubscripts: its insertstars only.
+    const stars = (s) => ({slotInsertStars: {1: {ans1: s}}});
+    const STATE = '(x_1+2*x_2-x_3=2)nounand(-2*x_1+2*x_2+7*x_3=-1)nounand(3*x_1-4*x_3=1)';
+
+    test('which insertstars values insert no star for an implied product', () => {
+        expect(Subscripts.EXPLICIT_INSERTSTARS).toEqual([0, 3]);
+        for (let s = 0; s <= 7; s++) {
+            expect(Subscripts.keepsProductStar({insertstars: s, unknown: false})).toBe(s === 0 || s === 3);
+        }
+        expect(Subscripts.keepsProductStar({insertstars: 0, unknown: true})).toBe(false);
+        expect(Subscripts.keepsProductStar(null)).toBe(false);
+        expect(Subscripts.keepsProductStar({insertstars: -1, unknown: false})).toBe(false);
+    });
+
+    test('ruleFor: insertstars from slotInsertStars where slotSubscripts does not list the input', () => {
+        const ctx = {slotSubscripts: {2: {ans2: {c: 1, s: 1}}}, slotInsertStars: {2: {ans1: 0, ans2: 1}}};
+        expect(Subscripts.ruleFor(ctx, 2, 'q1:2_ans1')).toEqual({consolidate: false, insertstars: 0, active: false, unknown: false});
+        expect(Subscripts.ruleFor(ctx, 2, 'q1:2_ans2')).toEqual({consolidate: true, insertstars: 1, active: true, unknown: false});
+        expect(Subscripts.ruleFor(ctx, 2, 'q1:2_ans3').insertstars).toBe(-1);
+        // A field of another usage stays unknown, whatever the maps say.
+        expect(Subscripts.ruleFor(Object.assign({subscriptsUsage: 7}, ctx), 2, 'q1:2_ans1').insertstars).toBe(-1);
+    });
+
+    test('max2tex: "2*x" as "2\\cdot x" only on request', () => {
+        expect(Max2Tex.convert('2*x_2+3*y', {})).toBe('2x_{2}+3y');
+        expect(Max2Tex.convert('2*x_2+3*y', {keepNumberStar: true})).toBe('2\\cdot x_{2}+3\\cdot y');
+        expect(Max2Tex.convert('x*y+2*(x+1)', {keepNumberStar: true})).toBe(Max2Tex.convert('x*y+2*(x+1)', {}));
+    });
+
+    test.each([0, 3])('insertstars %i, state rows: an edit of the last row leaves the stars of the other rows', async(s) => {
+        const ed = await textarea('textarea', STATE, SYSTEMS, stars(s));
+        const fields = ed.fields(ed.rows()[0]);
+        expect(fields[1].latex()).toBe('-2\\cdot x_{1}+2\\cdot x_{2}+7\\cdot x_{3}=-1');
+        fields[2].latex(fields[2].latex() + '+1');
+        submit();
+        expect(ed.ta.value).toBe('(x_1+2*x_2-x_3=2)nounand(-2*x_1+2*x_2+7*x_3=-1)nounand(3* x_1-4* x_3=1+1)');
+    });
+
+    test('insertstars 1: STACK inserts the star itself - shown and written juxtaposed as before', async() => {
+        const ed = await textarea('textarea', STATE, SYSTEMS, stars(1));
+        const fields = ed.fields(ed.rows()[0]);
+        expect(fields[2].latex()).toBe('3x_{1}-4x_{3}=1');
+        fields[2].latex(fields[2].latex() + '+1');
+        submit();
+        expect(ed.ta.value).toBe('(x_1+2*x_2-x_3=2)nounand(-2*x_1+2*x_2+7*x_3=-1)nounand(3x_1-4x_3=1+1)');
+    });
+
+    test('insertstars 0: a product the student types without a star is still written without one', async() => {
+        const ed = await textarea('textarea', 'x=1', {}, stars(0));
+        ed.fields(ed.rows()[0])[0].latex('2x=4');
+        submit();
+        expect(ed.ta.value).toBe('2x=4');
+    });
+
+    test('insertstars 0, single-line algebraic: an edit elsewhere keeps "2*x"', async() => {
+        const ed = await single('2*x+3*y=7', 'algebraic', stars(0));
+        expect(ed.field().latex()).toBe('2\\cdot x+3\\cdot y=7');
+        ed.field().latex(ed.field().latex() + '+1');
+        await settle(50);
+        expect(ed.input.value).toBe('2* x+3* y=7+1');
+    });
+
+    test('insertstars 0, single-line relation system: an edit of one row keeps the other row\'s stars', async() => {
+        const ed = await single('(2*x+y=3)nounand(x-3*y=1)', 'algebraic', stars(0));
+        expect(ed.rows().map((r) => r.latex())).toEqual(['2\\cdot x+y=3', 'x-3\\cdot y=1']);
+        // Typed, as a student edits a row.
+        ed.rows()[1].focus();
+        ed.rows()[1].keystroke('End');
+        ed.rows()[1].typedText('+1');
+        await settle(600);
+        submit();
+        expect(ed.input.value).toBe('(2* x+y=3)nounand(x-3* y=1+1)');
     });
 });

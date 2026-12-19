@@ -51,11 +51,14 @@ STACK 4.15 shows such a syntax hint in the textarea with `and`, one state per li
 - **The editor writes only states it reads back as the same rows** (re-audit 2026121701, #135
   AK03). In a state of two or more rows, a row the student edited into something that is not one
   equation yet - `y` (the equality deleted), `y=2=3`, `y<2`, `y=1 or y=2` - is sent as its LaTeX as
-  well (`(x=1)nounand(y\,)nounand(z=2)`; the thin space `\,` only where the row has no backslash of
-  its own) and named under the row ("each row of the state needs exactly one equation"). STACK
+  well (`(x=1)nounand(y\,)nounand(z=2)`; the thin space `\,` is added where the LaTeX alone would not
+  come back as typed - no backslash of its own, white space at its end such as MathQuill's LaTeX
+  space `\ `, or a thin space of its own at its end; re-audit 2026121800, R2) and named under the row ("each row of the state needs exactly one equation"). STACK
   refuses the state as invalid; after Check, a saved draft or a reload the state has its three rows,
   the row shows `y` as typed, and a copy (#130) copies all three. Lines nobody edited are read as
-  before, and an author's or older line like `(x)nounand(y)` still stays one row (see below).
+  before, and an author's or older line like `(x)nounand(y)` still stays one row (see below). The
+  joins of a state are the words at its top level only: letters typed into a held row
+  (`(y=\int and)`) are the row's content, not an `and` between rows (re-audit 2026121800, R1).
 
 **What stays one row as written:** every other line, among them `x>0 and x<3` and `(x>0) and (x<3)`
 (not equations), `x= and y=2` and `(x=) and (y=2)` (incomplete, with `and`), `(x==1) and (y=2)`,
@@ -67,6 +70,16 @@ finished yet, but each row is one plain `=` with either side possibly still empt
 `(x=1)nounand(y=2=3)` and `(x=1)nounand(y<2)` stay one row as written (F8-2).
 
 **Not for:** equiv inputs (they have their own systems per step), algebraic inputs.
+
+**Without the mode** a textarea line like the hint above stays one row (the owner's question of 18
+December 2026 had no mode set). The mode is chosen per input today; defaults on the quiz and site
+level are planned for 1.4 (#148).
+
+**Products in a state** (#131, 18 December 2026): where STACK inserts no star for an implied product
+(insertstars 0 or 3), `2*x_2` is shown as `2\cdot x_{2}` and written with its star, so an edit of a
+row never turns a product of the hint into `2x_2`, which STACK would refuse. Checked in the browser
+with the joins quiz (`tests/playwright/joins-131.spec.js`): and / nounand with and without spaces,
+a hint built in castext, or / nounor, untouched and edited, Check, page change, reload.
 
 ## Start of a calculation (`chain`, algebraic inputs, #136)
 
@@ -142,6 +155,13 @@ editor's only undo is the index rule's Ctrl+Z right after an index (#126), which
 and is written like any edit. Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z on a held edit change nothing - checked
 in the browser (#136 AK04, #137 AK02); there is no undo/redo beyond that to keep.
 
+The value is reversible (re-audit 2026121800, R2): `held()` adds the thin space `\,` where the LaTeX
+alone would not come back as typed - without a backslash of its own, ending in white space (STACK,
+the rows of a state and the lines of a textarea are trimmed, and MathQuill's LaTeX space `\ ` would
+lose its space), or ending in a thin space of its own - and `shown()` takes exactly that one away:
+`shown(held(latex))` is the LaTeX. `y=\int x\ ` is sent as `y=\int x\ \,` and shown again as
+`y=\int x\ `; `w=\int x` is sent as typed.
+
 Not changed (outside #137): a row of the single-line relation system that is complete but no
 relation (`y`) is written as before, `(x+y=3)nounand(y)`; it is read back as one row holding the
 whole line (no data lost). The strict rule of the mode "systems" above is not applied there.
@@ -166,4 +186,7 @@ whole line (no data lost). The strict rule of the mode "systems" above is not ap
   (`test_held_latex_in_normal_paths_137`: textarea line and equiv sub-row invalid, the old shortened
   values valid), `tests/playwright/integrity-137.spec.js` (algebraic required and allowempty, plain
   textarea, equiv sub-rows: Check, request, STACK's refusal, stored step, draft, reload, undo/redo,
-  correction, grade; the emptied optional input as `EMPTYANSWER`).
+  correction, grade; the emptied optional input as `EMPTYANSWER`; an answer ending in a LaTeX space survives
+  STACK's trim, R2). Re-audit 2026121800: the R1/R2 block of `integrity_135_137.test.js` (real keys,
+  every normal input incl. units, reload after the trim) and the native state-row case of
+  `input-modes.spec.js`.
