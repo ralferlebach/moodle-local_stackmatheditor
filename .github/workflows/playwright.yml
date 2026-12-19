@@ -154,7 +154,7 @@ jobs:
       MOODLE_ADMIN_PASS: 'Admin!23'
     steps:
       - name: Check out plugin
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           path: plugin
@@ -167,7 +167,7 @@ jobs:
           # No xdebug/pcov: they disable the JIT and distort every timing measured here.
           coverage: none
       - name: Set up Node
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
       # STACK's install.php talks to Maxima while the site is installed.
@@ -361,15 +361,15 @@ jobs:
         branch: ${{ fromJSON((inputs.moodle_branch == '' || inputs.moodle_branch == 'all') && '["MOODLE_405_STABLE","MOODLE_503_STABLE"]' || format('["{0}"]', inputs.moodle_branch)) }}
     steps:
       - name: Check out plugin
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Set up Node
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
       - name: Download the reports of both parts
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with:
           pattern: playwright-results-${{ matrix.branch }}-default-part*

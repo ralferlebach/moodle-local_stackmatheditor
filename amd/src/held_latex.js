@@ -33,8 +33,10 @@
 define([], function() {
 
     /**
-     * The thin space put after a held LaTeX that has no backslash of its own (a system row "y"):
-     * the backslash makes STACK refuse it; shown() takes it away again.
+     * The thin space put after a held LaTeX that needs it: one without a backslash of its own (a
+     * system row "y") - the backslash makes STACK refuse it -, one that ends in white space (a
+     * LaTeX space "\ " at its end: STACK, a state's rows and the lines of a textarea are trimmed)
+     * and one that ends in a thin space of its own. shown() takes exactly this one away again.
      */
     var MARK = '\\,';
 
@@ -54,13 +56,30 @@ define([], function() {
     }
 
     /**
+     * Does a value end in the mark: a thin space whose backslash is not the second half of "\\"?
+     *
+     * @param {string} value Value.
+     * @returns {boolean} True when the last two characters are the mark.
+     */
+    function endsInMark(value) {
+        return value.length > MARK.length && value.slice(-MARK.length) === MARK
+            && value.charAt(value.length - MARK.length - 1) !== '\\';
+    }
+
+    /**
      * The value for an edit the editor cannot write as CAS text: its LaTeX, with a backslash.
+     *
+     * Without a mark where the LaTeX has a backslash of its own, so an answer like "w=\int x" is
+     * sent as typed. The mark is added where the LaTeX alone would not come back as typed: no
+     * backslash (it would not be held), white space at the end (it would be trimmed: "\ " lost
+     * its space), or a thin space of its own at the end (shown() would take it for the mark). So
+     * shown(held(latex)) is always the LaTeX (#137 re-audit 2026121800, R2).
      *
      * @param {string} latex The editor's LaTeX (not empty).
      * @returns {string} The value.
      */
     function held(latex) {
-        return isHeld(latex) ? latex : latex + MARK;
+        return isHeld(latex) && !/\s$/.test(latex) && !endsInMark(latex) ? latex : latex + MARK;
     }
 
     /**
@@ -70,9 +89,7 @@ define([], function() {
      * @returns {string} LaTeX.
      */
     function shown(value) {
-        return value.slice(-MARK.length) === MARK && value.length > MARK.length
-            && value.charAt(value.length - MARK.length - 1) !== '\\'
-            ? value.slice(0, -MARK.length) : value;
+        return endsInMark(value) ? value.slice(0, -MARK.length) : value;
     }
 
     /**

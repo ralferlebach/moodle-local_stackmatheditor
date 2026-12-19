@@ -15,7 +15,7 @@ certification and not a release gate (#99): no job fails on a score.
   (SARIF upload to code scanning) and `id-token: write` (OIDC for `publish_results: true`).
 * The job has exactly the steps the policy allows: checkout (no persisted credentials),
   `ossf/scorecard-action` v2.6.0, `actions/upload-artifact`, `github/codeql-action/upload-sarif`
-  v4.39.5 - all pinned by commit SHA.
+  v4.39.7 - all pinned by commit SHA.
 * Results: SARIF in the repository's code scanning (bound to the analysed commit), the
   `scorecard-results` artifact, and the public API
   `https://api.scorecard.dev/projects/github.com/ralferlebach/moodle-local_stackmatheditor`.
@@ -64,7 +64,7 @@ The job ran on `a8bbdf3dc9df50afe7575c67d59684383587b093` (tree `fbb0bb1f`) with
 
 | Check | Scan | Score | Finding | Triage |
 |---|---|---:|---|---|
-| Vulnerabilities | local | 3 | 7 advisories in lock files: GHSA-5h93-6whr-6q8j, GHSA-84m7-p3x7-pcfv, GHSA-qx49-fqc8-xw99, GHSA-rwrf-2pqf-9j8j, GHSA-w4fh-qvv9-3v23 (PyPI `mcp` 1.29.0, fixed in 1.30.0), GHSA-53pm-wgxf-c6qf (PyPI `wcmatch` 8.5.2, fixed in 11.2), GHSA-c6wh-w8c3-cv3g (npm `glob` 7.2.3, fixed in 14.0.6) | **Not in the plugin package**, CI tools only. `mcp` and `wcmatch` are dependencies of Semgrep (`.github/semgrep/requirements.txt`, hash-pinned); Semgrep 1.188.0 and the newest 1.189.0 (9 December 2026) require exactly `mcp==1.29.0` and `wcmatch~=8.3`, so they cannot be raised without breaking Semgrep. Not reachable here: the job runs `semgrep scan` only (no MCP client or server, no OAuth, no bearer tokens), with a read-only token, on the repository's own paths (no untrusted names for `wcmatch`). `glob` 7.2.3 is a dev dependency of Jest (`tests/jest/package-lock.json`), needed in that major version by Jest 29; the advisory needs braces in the root path and an absolute ignore pattern - neither in the CI paths. **Residual risk, owner decision**; re-check with every Semgrep/Jest update. |
+| Vulnerabilities | local | 3 | advisories in lock files: GHSA-5h93-6whr-6q8j, GHSA-84m7-p3x7-pcfv, GHSA-qx49-fqc8-xw99, GHSA-rwrf-2pqf-9j8j, GHSA-w4fh-qvv9-3v23 (PyPI `mcp` 1.29.0, fixed in 1.30.0), GHSA-53pm-wgxf-c6qf (PyPI `wcmatch` 8.5.2, fixed in 11.2); in `tests/jest/package-lock.json` (Jest 30, `npm audit` of 18 December 2026, all moderate) GHSA-c6wh-w8c3-cv3g, GHSA-qxr8-q827-836c, GHSA-3g3m-2fjr-6pw4 (npm `glob` 13.0.7 and 10.5.0), GHSA-c859-jr93-m5j4, GHSA-g3hv-75wg-m249 (npm `minimatch` 10.2.6 and 9.0.9), GHSA-rfgr-cjwv-66j6 (npm `semver` 6.3.1); `tests/playwright/package-lock.json` none | **Not in the plugin package**, CI tools only. `mcp` and `wcmatch` are dependencies of Semgrep (`.github/semgrep/requirements.txt`, hash-pinned); Semgrep 1.189.0 (in use since 2026121801, Dependabot) requires exactly `mcp==1.29.0` and `wcmatch~=8.3`, so they cannot be raised without breaking Semgrep. Not reachable here: the job runs `semgrep scan` only (no MCP client or server, no OAuth, no bearer tokens), with a read-only token, on the repository's own paths (no untrusted names for `wcmatch`). `glob`, `minimatch` and `semver` are development dependencies of Jest 30 (`tests/jest/package-lock.json`, not in the plugin package), in the versions Jest's own ranges allow; the test runner globs and matches the checkout's own paths only. **Residual risk, owner decision**; re-check with every Semgrep/Jest update. |
 | Vulnerabilities | repo | 10 | "0 existing vulnerabilities" | **Not a result**: in API mode at this commit Scorecard read no files (Dangerous-Workflow "no workflows found", Pinned-Dependencies "no dependencies found", Token-Permissions "no tokens found"). The local scan is the valid one; the wrapper now marks these checks "not evaluated in API mode". |
 | Fuzzing | local | 0 | no fuzzer integration | Not commissioned in 1.4. The converters have property tests (`tests/jest/property.test.js`) - not counted by Scorecard. |
 | SAST | local | 0 | "no pull requests merged into dev branch" | The SAST tools run on every commit (PHPStan 8, Psalm 2 with taint, Semgrep - `moodle-plugin-ci-dev.yml`); Scorecard counts SAST only on merged pull requests. Owner process (direct pushes), see the owner table below. |
@@ -101,9 +101,9 @@ archive):
 
 | Advisory | Package | Where | Exposure | Decision |
 |---|---|---|---|---|
-| GHSA-5h93-6whr-6q8j, GHSA-84m7-p3x7-pcfv, GHSA-qx49-fqc8-xw99, GHSA-rwrf-2pqf-9j8j, GHSA-w4fh-qvv9-3v23 | PyPI `mcp` 1.29.0 (fixed 1.30.0) | `.github/semgrep/requirements.txt` | the MCP SDK's HTTP transports and OAuth; Semgrep only uses it for `semgrep mcp`, which the jobs never run | Semgrep 1.188.0 (latest) pins `mcp==1.29.0`; update when Semgrep does (Dependabot pip) |
+| GHSA-5h93-6whr-6q8j, GHSA-84m7-p3x7-pcfv, GHSA-qx49-fqc8-xw99, GHSA-rwrf-2pqf-9j8j, GHSA-w4fh-qvv9-3v23 | PyPI `mcp` 1.29.0 (fixed 1.30.0) | `.github/semgrep/requirements.txt` | the MCP SDK's HTTP transports and OAuth; Semgrep only uses it for `semgrep mcp`, which the jobs never run | Semgrep 1.189.0 pins `mcp==1.29.0`; update when Semgrep does (Dependabot pip) |
 | GHSA-53pm-wgxf-c6qf | PyPI `wcmatch` 8.5.2 (fixed 11.2) | same | ReDoS on untrusted names; Semgrep matches the repository's own file names | Semgrep pins `wcmatch~=8.3`; same |
-| GHSA-c6wh-w8c3-cv3g | npm `glob` (fixed 14.0.6) | Jest/Playwright development dependencies | an absolute `ignore` pattern with braces in the root path; the test runners' own globs on the checkout | no fixed version within Jest's dependency range; development only |
+| GHSA-c6wh-w8c3-cv3g, GHSA-qxr8-q827-836c, GHSA-3g3m-2fjr-6pw4; GHSA-c859-jr93-m5j4, GHSA-g3hv-75wg-m249; GHSA-rfgr-cjwv-66j6 | npm `glob` 13.0.7, 10.5.0; `minimatch` 10.2.6, 9.0.9; `semver` 6.3.1 (all moderate) | Jest 30 development dependencies (`tests/jest/package-lock.json`) | the test runner's own globs, patterns and version ranges on the checkout | development only, not in the plugin package; re-check with every Jest update (Dependabot npm) |
 
 ## Pinning and updates
 

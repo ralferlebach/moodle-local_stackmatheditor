@@ -242,6 +242,8 @@ $users['sme_modes_student'] = 'student';
 $users['sme_modes_off'] = 'student';
 // Issue #137: the normal paths without a mode, in their own quiz.
 $users['sme_integrity_student'] = 'student';
+// Issue #131 (owner, 18.12.2026): joins in textarea lines and algebraic inputs, end to end.
+$users['sme_joins_student'] = 'student';
 // Issues #128/#129/#130: vectors and matrices built and changed with the toolbar, copied lines.
 $users['sme_struct_student'] = 'student';
 $users['sme_struct_touch'] = 'student';
@@ -519,6 +521,31 @@ $integritycm = local_stackmatheditor_seed_optional_quiz(
     'SME Integrity Quiz',
     ['stack_chain_136.xml', 'stack_textarea_137.xml', 'stack_equiv_lgs_127.xml']
 );
+// Issue #131 (owner, 18.12.2026): and/or/nounand/nounor with and without spaces as syntax hints.
+// Slot 1: eight textarea inputs (tests/fixtures/stack_joins_textarea_131.xml), t1-t7 in the mode
+// "systems" (t7 with the hint built in castext, [{@gw_hint@}]), t8 without a mode; slot 2: eight
+// algebraic inputs (tests/fixtures/stack_joins_algebraic_131.xml). Written on every run.
+$joinscm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Joins Quiz',
+    ['stack_joins_textarea_131.xml', 'stack_joins_algebraic_131.xml']
+);
+if ($joinscm) {
+    $joinsentries = $DB->get_fieldset_sql(
+        "SELECT qr.questionbankentryid
+           FROM {quiz_slots} qs
+           JOIN {question_references} qr ON qr.itemid = qs.id
+                AND qr.component = 'mod_quiz' AND qr.questionarea = 'slot'
+          WHERE qs.quizid = :quizid
+       ORDER BY qs.slot",
+        ['quizid' => get_coursemodule_from_id('quiz', $joinscm)->instance]
+    );
+    \local_stackmatheditor\config_manager::save_config($joinscm, (int) $joinsentries[0], [
+        '_inputModes' => array_fill_keys(['t1', 't2', 't3', 't4', 't5', 't6', 't7'], 'systems'),
+    ]);
+}
 // Issues #128/#129/#130: a column vector, a row vector, a sum of two vectors, a matrix, a vector as a
 // list and two matrices in a textarea (tests/fixtures/structures_128_130/), each graded
 // against its teacher answer. The matrix group is on for the quiz.
@@ -753,6 +780,7 @@ $exports = [
     'SME_LGS_CMID' => $lgscm,
     'SME_MODES_CMID' => $modescm,
     'SME_INTEGRITY_CMID' => $integritycm,
+    'SME_JOINS_CMID' => $joinscm,
     'SME_STRUCT_CMID' => $structurescm,
     'SME_FROZEN_CMID' => $frozencm,
     'SME_FROZEN_QBE' => $frozenqbe,

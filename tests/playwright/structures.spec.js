@@ -938,9 +938,13 @@ test.describe('#130: Enter in the textarea of an unfinished matrix', () => {
             await expect(rows).toHaveCount(2);
             const first = await latexOf(page, 6, 0);
             expect(await latexOf(page, 6, 1)).toBe(first);
-            // Two unfinished lines: no matrix value, no zeros; the local message is shown.
+            // Two unfinished lines: no Maxima matrix value, no zeros, each line held as the editor's
+            // LaTeX (#137; STACK refuses it as invalid); the local message is shown. Polled: the
+            // editor writes after its debounce (re-audit 2026121800: this check read the value
+            // before or after that write, by timing).
+            await expect.poll(() => page.locator(field(6)).inputValue(), {timeout: 5000}).toBe(first + '\n' + first);
             const value = await page.locator(field(6)).inputValue();
-            expect(value).not.toMatch(/matrix/);
+            expect(value).not.toMatch(/(^|[^a-z\\])matrix\(/);
             expect(value).not.toMatch(/\b0\b/);
             await expect(page.locator(`${que(6)} .sme-local-validation`)).toBeVisible();
         } finally {

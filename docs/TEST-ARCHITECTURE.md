@@ -161,7 +161,7 @@ suite (`test/unit/`, 848 cases on sme.9) tests the same changes in the fork and 
 
 | | PHP | JavaScript |
 |---|---|---|
-| Tool | Xdebug 3 (coverage mode, `XDEBUG_CC_BRANCH_CHECK`) via `tools/coverage_collect.php`, loaded before PHPUnit (`auto_prepend_file`, only with `SME_COVERAGE_RAW` set); report and checks `tools/coverage_report.php` | Istanbul (babel-plugin-istanbul 6.1.1, Jest 29) in `tests/jest/amd_loader.js` (`SME_JS_COVERAGE=1`, `npm run coverage`): every source is instrumented under its own path in `amd/src`; the five ES-module sources (`tiny_*.js`) are turned into AMD by Babel (`@babel/plugin-transform-modules-amd` 7.29.7, as Moodle's build), instrumented before that, on the original code |
+| Tool | Xdebug 3 (coverage mode, `XDEBUG_CC_BRANCH_CHECK`) via `tools/coverage_collect.php`, loaded before PHPUnit (`auto_prepend_file`, only with `SME_COVERAGE_RAW` set); report and checks `tools/coverage_report.php` | Istanbul (babel-plugin-istanbul 8.0.0, Jest 30 with jsdom 26) in `tests/jest/amd_loader.js` (`SME_JS_COVERAGE=1`, `npm run coverage`): every source is instrumented under its own path in `amd/src`; the five ES-module sources (`tiny_*.js`) are turned into AMD by Babel (`@babel/plugin-transform-modules-amd` 7.29.7, as Moodle's build), instrumented before that, on the original code |
 | Statements / lines | Xdebug's executable lines; for PHP the statement figure is the line figure (PHPUnit's Clover counts statements per line too) | Istanbul statements and lines |
 | Branches | the arms of every decision in functions and methods: each exit of an Xdebug basic block with more than one exit (if/else, `&&` `||` `?:` `??`, each `case`, loop entered or not, catch) | Istanbul branches (the same notion) |
 | Reports | `coverage-plugin.xml` (Clover, repository-relative paths, per file), `coverage-php.json` (per file: lines, branches, blocks, uncovered lines), `coverage-php.txt` | `coverage/coverage-final.json`, `lcov.info` (repository-relative), `cobertura-coverage.xml`, `coverage-summary.json` |
@@ -172,6 +172,11 @@ top level of an included file - `settings.php` runs line by line under the admin
 still reports none of its arms taken - so a file's top level counts with its lines only. That is
 why `configure.php` and the CLI scripts only read their input and call a class
 (`configure_controller`, `data_maintenance::repair_report()`), whose branches are measured.
+Their lines are measured as well (re-audit 2026121800): `configure_controller_test.php` requests
+`configure.php` itself and `cli_entries_test.php` runs both CLI scripts in the PHPUnit process (the
+collector measures only that process). The only line not run there is `cli_error()` for an unknown
+option of `repair_config.php`, which ends the process; `tests/security/cli_entries_smoke.sh` runs
+both scripts as processes on a development site (CI quality job), unknown option included.
 PHPUnit's own `--path-coverage` was not used: on this plugin it held 4 GB of memory and had run
 27 of 305 tests after 15 minutes (path counts grow exponentially with the branches of a function).
 
@@ -225,17 +230,29 @@ flag, a flag that is none of the plugin's, an absolute path, a missing or malfor
 missing commit file, a report without a recorded commit and no commit to publish. `tools/coverage_gate.php` (Clover floor, #123) and its test stay as they
 are; the workflows use `coverage_report.php`.
 
-### Figures (build 2026121800, local, Moodle 4.5.17, PHP 8.3.6, Xdebug 3.5.3)
+### Figures (build 2026121801, local, Moodle 4.5.17, PHP 8.3.6, Xdebug 3.5.3; Jest 30)
 
-| | 2026121700 | 2026121800 |
-|---|---|---|
-| PHP lines (statements) | 92.87 % (2700/2907) | 92.87 % (2700/2907) |
-| PHP branches | 81.55 % (1198/1469) | 81.55 % (1198/1469) |
-| JavaScript statements | 90.37 % (6133/6786) | 90.51 % (6173/6820) |
-| JavaScript lines | 90.41 % (6102/6749) | 90.54 % (6142/6783) |
-| JavaScript branches | 82.85 % (4243/5121) | 83.12 % (4276/5144) |
-| MathQuill fork changes alone (946 lines of the bundle) | statements 82.71 % (469/567), owned lines 84.06 % (654/778), branches 53.71 % (130/242) | statements 82.71 % (469/567), lines 83.01 % (435/524), branches 53.71 % (130/242) |
-| JavaScript with the fork changes (the AK01 scope) | statements 89.78 % (6602/7353), lines 89.75 % (6756/7527), branches 81.54 % (4373/5363) | statements 89.91 % (6642/7387), lines 90.00 % (6577/7307), branches 81.80 % (4406/5386) |
+| | 2026121700 | 2026121800 | 2026121801 |
+|---|---|---|---|
+| PHP lines (statements) | 92.87 % (2700/2907) | 92.87 % (2700/2907) | 93.96 % (2757/2934) |
+| PHP branches | 81.55 % (1198/1469) | 81.55 % (1198/1469) | 81.73 % (1222/1495) |
+| JavaScript statements | 90.37 % (6133/6786) | 90.51 % (6173/6820) | 90.50 % (6180/6828) |
+| JavaScript lines | 90.41 % (6102/6749) | 90.54 % (6142/6783) | 90.54 % (6149/6791) |
+| JavaScript branches | 82.85 % (4243/5121) | 83.12 % (4276/5144) | 83.17 % (4296/5165) |
+| MathQuill fork changes alone (946 lines of the bundle) | statements 82.71 % (469/567), owned lines 84.06 % (654/778), branches 53.71 % (130/242) | statements 82.71 % (469/567), lines 83.01 % (435/524), branches 53.71 % (130/242) | statements 92.06 % (522/567), lines 91.79 % (481/524), branches 66.94 % (162/242) |
+| JavaScript with the fork changes (the AK01 scope) | statements 89.78 % (6602/7353), lines 89.75 % (6756/7527), branches 81.54 % (4373/5363) | statements 89.91 % (6642/7387), lines 90.00 % (6577/7307), branches 81.80 % (4406/5386) | statements 90.62 % (6702/7395), lines 90.63 % (6630/7315), branches 82.44 % (4458/5407) |
+
+Build 2026121801 (re-audit 2026121800): the PHP denominator grows by 27 lines of new code
+(`stack_inputs::local_return_url()`, `question_bank_cmid()`, `editor_injector::build_slot_insertstars()`)
+and the entry points are run in PHPUnit for the first time: `cli/diagnose_legacy_config.php` 0/6 ->
+6/6, `cli/repair_config.php` 0/18 -> 16/17 (one `exit(0)` less: `--help` is now the `else` of the
+repair; the line not run is `cli_error()` for an unknown option, which ends the process and is
+checked by `tests/security/cli_entries_smoke.sh`), `configure.php` 0/7 -> 7/7. Nothing left the
+scope. The fork's own figures rise with `tests/jest/mathquill_fork_paths_132.test.js` (critical paths:
+the matrix parser's padding and refusal, `text()`, `mathspeak()`, deleting out of a cell, Shift+Enter).
+The JavaScript figures are taken with Jest 30 and jsdom 26 (Dependabot, 18 December 2026); on the
+same code Jest 29 and Jest 30 count the same except one branch of `stack_bridge.js` (`e.submitter`,
+reported by jsdom 26 only).
 
 The fork's lines are counted differently from build 2026121800 on (re-audit 2026121701): the start
 lines of the scope's statements (524), as Istanbul counts lines, instead of every changed line a
@@ -250,10 +267,10 @@ collector in PHP's configuration, as in CI (2700/2907, 1200/1471; the data names
 as the measured process). Per file: `coverage-php.json`/`coverage-php.txt` and
 `coverage-summary.json` of the run.
 
-The fork's changes on their own are below 85/80, above all in branches: the matrix editing inside a
-cell (deleting out of a cell, row and column operations), the parser's refusal of an unknown
-environment and several guards of the soft-keyboard paths are not run by this repository's tests;
-the fork's Mocha suite tests them in the fork. Counted together with the plugin's JavaScript - the
+The fork's changes on their own were below 85/80 up to build 2026121800 (82.71/83.01/53.71 %); from
+build 2026121801 on they are 92.06/91.79/66.94 %, still below in branches: further guards of the matrix
+editing inside a cell and of the soft-keyboard paths are not run by this repository's tests; the
+fork's Mocha suite tests them in the fork. Counted together with the plugin's JavaScript - the
 scope AK01 names - the minimum holds. The fork has no minimum of its own; it stays in the common
 denominator (owner, re-audit 2026121506).
 

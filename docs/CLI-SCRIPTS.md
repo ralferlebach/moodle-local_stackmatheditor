@@ -28,7 +28,9 @@ These scripts start with `if (PHP_SAPI !== 'cli') { http_response_code(403); exi
 
 ## Moodle's guard - fixed `require` of the site's config.php
 
-These scripts do nothing before `require(__DIR__ . '/../../../config.php')` (or the matching depth).
+These scripts do nothing before `require(__DIR__ . '/../../../config.php')` (or the matching depth;
+the two `cli/` scripts use `require_once`, so that `tests/unit/cli_entries_test.php` can run them
+inside the PHPUnit process - on the command line it is the same).
 Moodle refuses a web request inside `lib/setup.php` ("Command line scripts can not be executed
 from the web interface") before the plugin's code runs. A second guard would not add anything; the
 smoke test proves the refusal against a development site and that the database is unchanged.
@@ -48,9 +50,30 @@ smoke test proves the refusal against a development site and that the database i
 | `tests/jest/export_buttons.php` | no |
 | `tests/jest/export_definitions.php` | no |
 
+## What the two shipped scripts are tested with
+
+`cli/diagnose_legacy_config.php` and `cli/repair_config.php` are maintenance functions of the
+release. Their report and repair are `data_maintenance::legacy_diagnosis()` and
+`data_maintenance::repair_report()` (`tests/unit/legacy_diagnosis_test.php`,
+`tests/unit/repair_report_test.php`). The scripts themselves run in two places (#132, re-audit
+2026121800):
+
+- `tests/unit/cli_entries_test.php` includes each script in the PHPUnit process, with real options
+  and rows: the report, the dry run that changes nothing (with and without `--orphans`), the
+  repair with `--orphans --execute`, the help. These are the lines the PHP coverage counts for
+  `cli/`. Only `cli_error()` for an unknown option is not run there: it ends the process.
+- `tests/security/cli_entries_smoke.sh --web=<site>` runs them as processes on an installed
+  development site (CI: the step "CLI scripts on a clean installation" of the quality job): exit
+  status 0, no PHP error, help with `--help` and `-h`, an unknown option with exit status 2 and no
+  report, and one orphaned row it inserts itself - left by the dry run and by `--duplicates
+  --execute`, deleted by `--orphans --execute`. It writes to the site's table: never against a
+  production site.
+
 ## Not standalone
 
-`configure.php` is a web page with login and capability checks. `lib.php`, `settings.php`,
+`configure.php` is a web page with login and capability checks; `tests/unit/configure_controller_test.php`
+requests it through the file itself as well (its typed parameters, a foreign return URL, no cmid,
+a student, a foreign question). `lib.php`, `settings.php`,
 `version.php`, `tests/coverage.php` and everything under `classes/`, `db/`, `lang/`, `backup/`
 are included by Moodle and start with `defined('MOODLE_INTERNAL') || die()` or a namespace.
 

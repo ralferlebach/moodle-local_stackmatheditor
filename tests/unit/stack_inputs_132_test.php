@@ -93,6 +93,63 @@ final class stack_inputs_132_test extends \advanced_testcase {
     }
 
     /**
+     * The return URL of the edit link is what the question editor accepts: a path starting with
+     * "/" (#149: the configuration page's absolute URL made question.php throw
+     * "returnurl must be a local URL starting with '/'").
+     *
+     * @return void
+     */
+    public function test_edit_url_returnurl_is_a_local_path(): void {
+        global $CFG;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+        $questions = $this->getDataGenerator()->get_plugin_generator('core_question');
+        $category = $questions->create_question_category(['contextid' => \context_course::instance($course->id)->id]);
+        $id = (int) $questions->create_question('stack', 'test3', ['category' => $category->id])->id;
+        $page = '/local/stackmatheditor/configure.php?cmid=5&qbeid=7&returnurl='
+            . rawurlencode($CFG->wwwroot . '/mod/quiz/attempt.php?attempt=6261&cmid=5&page=19');
+
+        // The configuration page's own absolute URL: its path on this site.
+        $url = stack_inputs::get_edit_url($id, (int) $course->id, $CFG->wwwroot . $page);
+        $this->assertSame($page, $url->get_param('returnurl'));
+        $this->assertSame($page, stack_inputs::local_return_url($CFG->wwwroot . $page));
+        // A path stays as it is.
+        $this->assertSame('/mod/quiz/edit.php?cmid=1', stack_inputs::local_return_url('/mod/quiz/edit.php?cmid=1'));
+        // Another site, a protocol-relative or backslash URL, a bare word or nothing: no return URL.
+        $foreign = ['https://attacker.example/x', '//attacker.example/x', '/\\attacker.example/x', 'mod/quiz/view.php', '', '   '];
+        foreach ($foreign as $url) {
+            $this->assertNull(stack_inputs::local_return_url($url), $url);
+            $this->assertNull(stack_inputs::get_edit_url($id, (int) $course->id, $url)->get_param('returnurl'), $url);
+        }
+        // A site whose address only starts like this one is another site.
+        $this->assertNull(stack_inputs::local_return_url($CFG->wwwroot . '.attacker.example/x'));
+    }
+
+    /**
+     * #149 on Moodle 5.0+: question.php requires the cmid of the question's bank. A question in a
+     * module's bank is linked with that cmid (also on 4.5, which takes it), one in a course
+     * category (4.5) with the course.
+     *
+     * @return void
+     */
+    public function test_edit_url_names_the_question_bank(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+        $quiz = $this->getDataGenerator()->create_module('quiz', ['course' => $course->id]);
+        $questions = $this->getDataGenerator()->get_plugin_generator('core_question');
+        $category = $questions->create_question_category(['contextid' => \context_module::instance($quiz->cmid)->id]);
+        $id = (int) $questions->create_question('stack', 'test3', ['category' => $category->id])->id;
+
+        $this->assertSame((int) $quiz->cmid, stack_inputs::question_bank_cmid($id));
+        $url = stack_inputs::get_edit_url($id, (int) $course->id);
+        $this->assertSame((string) $quiz->cmid, (string) $url->get_param('cmid'));
+        $this->assertNull($url->get_param('courseid'));
+        $this->assertSame(0, stack_inputs::question_bank_cmid(999999));
+    }
+
+    /**
      * The subscript label says off, on with all spellings alike, or on for single characters.
      *
      * @return void

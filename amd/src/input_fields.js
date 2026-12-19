@@ -637,7 +637,8 @@ define([
                 defs: defs,
                 variableMode: varMode,
                 consolidateSubscripts: !!subs.active,
-                subscriptExclude: subs.exclude
+                subscriptExclude: subs.exclude,
+                keepNumberStar: Subscripts.keepsProductStar(subs)
             });
             mqField.latex(latex);
             dbg('Pre-fill: Maxima="' + maxima
@@ -1293,7 +1294,8 @@ define([
                         defs: ctx.defs,
                         variableMode: varMode,
                         consolidateSubscripts: !!subs.active,
-                        subscriptExclude: subs.exclude
+                        subscriptExclude: subs.exclude,
+                        keepNumberStar: Subscripts.keepsProductStar(subs)
                     }));
                     chainMaxima = tex2max.analyse(probe.latex(), convOpts).maxima || '';
                 } catch (e) {

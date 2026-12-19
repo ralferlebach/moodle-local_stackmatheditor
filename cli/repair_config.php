@@ -39,7 +39,9 @@
 
 define('CLI_SCRIPT', true);
 
-require(__DIR__ . '/../../../config.php');
+// Once only: the script itself is also run inside a PHPUnit process (cli_entries_test.php), where
+// Moodle is set up already; on the command line it is the same as require().
+require_once(__DIR__ . '/../../../config.php');
 require_once($CFG->libdir . '/clilib.php');
 
 use local_stackmatheditor\data_maintenance;
@@ -61,16 +63,15 @@ Options:
   --duplicates  More than one row per (cmid, questionbankentryid).
   --execute     Apply the repair. Without it the script only reports.
   -h, --help    Print this help.');
-    exit(0);
+} else {
+    // The report and the repair are data_maintenance::repair_report(), where they are tested.
+    $lines = data_maintenance::repair_report(
+        (bool) $options['orphans'],
+        (bool) $options['duplicates'],
+        (bool) $options['execute']
+    );
+    foreach ($lines as $line) {
+        cli_writeln($line);
+    }
 }
-
-// The report and the repair are data_maintenance::repair_report(), where they are tested.
-$lines = data_maintenance::repair_report(
-    (bool) $options['orphans'],
-    (bool) $options['duplicates'],
-    (bool) $options['execute']
-);
-foreach ($lines as $line) {
-    cli_writeln($line);
-}
-exit(0);
+// Exit status 0 after the last line; 2 only for an unknown option (cli_error() above).

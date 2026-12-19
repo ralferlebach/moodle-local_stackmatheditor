@@ -96,3 +96,26 @@ test('Back returns to the page the configuration was opened from; an outside ret
     await page.getByRole('button', {name: 'Back', exact: true}).click();
     await expect(page).toHaveURL(new RegExp(`/mod/quiz/view\\.php\\?id=${cmid}$`));
 });
+
+test('"Edit STACK input settings" opens the question editor and returns to the configuration (owner, 18.12.2026)', async({page}) => {
+    // Moodle's question editor accepts only a return URL starting with "/"; the configuration page
+    // passed its absolute address, and the link ended in "returnurl must be a local URL starting
+    // with '/'". Opened from an attempt, as in the report: the page's own return URL is absolute.
+    const cmid = env('SME_SETTINGS_CMID');
+    const qbeid = env('SME_SETTINGS_QBE1');
+    await loginAs(page, env('SME_ADMIN_USER', 'admin'), env('SME_ADMIN_PASS'));
+    const from = new URL(`/mod/quiz/view.php?id=${cmid}`, page.url()).href;
+    await page.goto(`/local/stackmatheditor/configure.php?cmid=${cmid}&qbeid=${qbeid}&returnurl=${encodeURIComponent(from)}`);
+    const link = page.locator('a[href*="/question/bank/editquestion/question.php"]');
+    await expect(link).toHaveCount(1);
+    const returnurl = new URL(await link.getAttribute('href'), page.url()).searchParams.get('returnurl');
+    expect(returnurl).toMatch(new RegExp(`^/local/stackmatheditor/configure\\.php\\?cmid=${cmid}&qbeid=${qbeid}&`));
+    await link.click();
+    await expect(page.locator('form#mform1, form.mform').first()).toBeVisible();
+    await expect(page.locator('.errormessage')).toHaveCount(0);
+    await expect(page.locator('input[name="name"]')).toBeVisible();
+    // Cancel returns to the configuration page it came from.
+    await page.locator('input[name="cancel"], button[name="cancel"]').first().click();
+    await expect(page).toHaveURL(new RegExp(`/local/stackmatheditor/configure\\.php\\?cmid=${cmid}&qbeid=${qbeid}`));
+    await expect(page.locator('form[action*="configure.php"]')).toHaveCount(1);
+});
