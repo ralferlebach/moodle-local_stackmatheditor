@@ -78,7 +78,9 @@ final class input_modes_135_136_cas_test extends \qtype_stack_walkthrough_test_b
         set_config('casresultscache', 'db', 'qtype_stack');
         \stack_utils::clear_config_cache();
         self::reset_stack_connection_settings();
-        foreach (['stack_systems_135.xml', 'stack_chain_136.xml', 'stack_textarea_137.xml', 'stack_equiv_lgs_127.xml'] as $file) {
+        $fixtures = ['stack_systems_135.xml', 'stack_chain_136.xml', 'stack_textarea_137.xml', 'stack_equiv_lgs_127.xml',
+            'stack_chain_150.xml'];
+        foreach ($fixtures as $file) {
             $this->questionids[$file] = $this->import_fixture($file);
         }
     }
@@ -382,5 +384,73 @@ final class input_modes_135_136_cas_test extends \qtype_stack_walkthrough_test_b
             $this->assertSame('', $run['notes']['prt1'], $code);
             $this->assertEmpty($run['fraction'], $code);
         }
+    }
+
+    /**
+     * #150: a start of a calculation with CAS text (`s = {#a1#}*4 - 2 =`, `w = {#p2#} - {#p1#} =`).
+     * The field shows STACK's rendering for the attempt; the template the editor gets is that
+     * rendering, read from the page's own question usage - not the stored hint, which the field
+     * never shows. Without a usage (preview) the mode is not applied; a hint without CAS text
+     * needs no usage at all.
+     *
+     * @return void
+     */
+    public function test_chain_template_with_castext_150(): void {
+        global $DB;
+        $id = $this->questionids['stack_chain_150.xml'];
+        $plain = $this->questionids['stack_chain_136.xml'];
+        $rendered = ['ans1' => 's = 3*4 - 2 =', 'ans2' => 'w = matrix([4],[2]) - matrix([2],[1]) ='];
+
+        // The author can choose the mode: the stored hint is a start, with its CAS text.
+        $contracts = stack_inputs::get_input_contracts([$id]);
+        $this->assertSame('w = {#p2#} - {#p1#} =', $contracts[$id]['ans2']['template']);
+        $this->assertTrue(stack_inputs::has_castext('w = {#p2#} - {#p1#} ='));
+        $this->assertTrue(stack_inputs::has_castext('z = {@kz_s(kf*vv, ww)@} ='));
+        $this->assertFalse(stack_inputs::has_castext('w = matrix([4],[2]) - matrix([2],[1]) ='));
+
+        // What the field shows: STACK's rendering of the hint, as its value.
+        foreach ($rendered as $name => $hint) {
+            $this->assertStringContainsString('value="' . s($hint) . '"', $this->rendered('stack_chain_150.xml', $name), $name);
+        }
+
+        // An attempt: its usage, saved as the quiz saves it.
+        $q = \question_bank::load_question($id);
+        $this->start_attempt_at_question($q, 'deferredfeedback', 1);
+        \question_engine::save_questions_usage_by_activity($this->quba);
+        $usage = (int) $this->quba->get_id();
+        $configs = [1 => ['_inputModes' => ['ans1' => 'chain', 'ans2' => 'chain']]];
+
+        $this->assertSame([1 => [
+            'ans1' => ['mode' => 'chain', 'template' => $rendered['ans1']],
+            'ans2' => ['mode' => 'chain', 'template' => $rendered['ans2']],
+        ]], output\editor_injector::build_slot_input_modes($configs, [1 => $id], $usage));
+        // No usage (a preview), or one without that slot: not applied.
+        $this->assertSame([], output\editor_injector::build_slot_input_modes($configs, [1 => $id]));
+        $this->assertSame([], output\editor_injector::build_slot_input_modes([2 => $configs[1]], [2 => $id], $usage));
+        // A usage that does not exist (any more): not applied, quietly (a lookup, no defect).
+        $this->assertSame([], output\editor_injector::build_slot_input_modes($configs, [1 => $id], $usage + 1000));
+        $this->assertDebuggingNotCalled();
+        // A usage whose slot shows another question (a swapped-in version): not applied.
+        $other = \question_engine::make_questions_usage_by_activity('core_question_preview', \context_system::instance());
+        $other->set_preferred_behaviour('deferredfeedback');
+        $other->add_question(\question_bank::load_question($plain));
+        $other->start_all_questions();
+        \question_engine::save_questions_usage_by_activity($other);
+        $this->assertSame([], output\editor_injector::build_slot_input_modes($configs, [1 => $id], (int) $other->get_id()));
+        // Without CAS text the stored hint is the template, and no usage is read.
+        $before = $DB->perf_get_reads();
+        $this->assertSame([1 => [
+            'ans1' => ['mode' => 'chain', 'template' => 's = 3*4 - 2 ='],
+            'ans2' => ['mode' => 'chain', 'template' => 'w = matrix([4],[2]) - matrix([2],[1]) ='],
+        ]], output\editor_injector::build_slot_input_modes($configs, [1 => $plain], $usage));
+        $this->assertSame(1, $DB->perf_get_reads() - $before, 'one read: the contracts');
+
+        // What the editor then sends is graded as for the plain start (#136): the result after
+        // the rendered start, "first = result"; the whole chain is what STACK refuses.
+        $run = $this->both('stack_chain_150.xml', ['ans1' => 's = 10', 'ans2' => 'w = matrix([2],[1])']);
+        $this->assertEquals(1, $run['fraction']);
+        $chain = 'w=matrix([4],[2])-matrix([2],[1])=matrix([2],[1])';
+        $run = $this->both('stack_chain_150.xml', ['ans1' => 's = 10', 'ans2' => $chain]);
+        $this->assertSame('invalid', $run['validation']['ans2']['status']);
     }
 }

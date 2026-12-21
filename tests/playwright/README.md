@@ -87,10 +87,10 @@ Once, on the Windows side:
 
 ```powershell
 cd tests\playwright
-npx -y @guidepup/setup@0.24.1 setup         # the foreground-window lock relaxed
+npx -y @guidepup/setup@0.30.0 setup         # the foreground-window lock relaxed (Node >= 24)
 npm install
 npx playwright install chromium
-npx -y @guidepup/setup@0.24.1 install nvda  # the NVDA build the installed Guidepup expects
+npx -y @guidepup/setup@0.30.0 install nvda  # the NVDA build the installed Guidepup expects
 ```
 
 The three Guidepup parts have to fit: the library in `package.json` (pinned), the setup tool, and

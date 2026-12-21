@@ -116,7 +116,29 @@ archive):
   the Scorecard CLI 5.7.0 (`scorecard-candidate`) and cloudflared 2026.10.7 for the NVDA tunnel
   (`a11y-nvda.yml`; until 10 December 2026 that job took whatever "latest" was, unchecked).
 * Updates: Dependabot (`.github/dependabot.yml`) proposes Actions, npm, Composer and pip updates
-  as pull requests to development, where every workflow check runs on them.
+  as pull requests to development, where every workflow check runs on them. Packages that only
+  work as a set are grouped (#147 AK05): Jest with its environment (`tests/jest`), Babel core with
+  its plugin (`tests/jest/amd-transform`), Guidepup with its Playwright binding and axe-core with
+  its Playwright binding (`tests/playwright`). The groups apply to version updates only - security
+  updates stay enabled and come on their own - and a major update of a GitHub Action is never
+  grouped with the routine minor and patch updates.
+
+### The Dependabot round of 18 December 2026 (#139-#146, #147)
+
+One inventory, one candidate. Before/after as in the lockfiles; "development" is where the update
+is now, "this build" what build 2026121900 adds to make it work. No PR was a security update: the
+advisories `npm audit` reports are listed in `docs/DEPENDENCY-AUDIT.md`, none of them in shipped
+code (nothing under `tests/` or `.github/` is in the release archive).
+
+| PR | Update | Disposition |
+|---|---|---|
+| #139 + #141 | jest 29.7.0 -> 30.5.2, jest-environment-jsdom 29.7.0 -> 30.5.2 (jsdom 20 -> 26) | Taken as one set in build 2026121801 (523db1c); the two harness assumptions jsdom 26 corrects are fixed in the tests, not skipped (CHANGES 2026121801). |
+| #140 | @babel/plugin-transform-modules-amd 7.29.7 -> 8.1.5 (needs @babel/core ^8) | Superseded by this build: Jest 30 runs on Babel 7 (babel-jest, jest-snapshot, babel-preset-current-node-syntax), so one tree with both majors has unmet peers (`npm ci` ERESOLVE; with an override 15 unmet peers). Babel 8 is now a package of its own, `tests/jest/amd-transform` (@babel/core 8.1.9, the plugin 8.1.5, own lockfile, 0 advisories), used by Jest's globalSetup `tests/jest/amd_prepare.js` in plain Node (Babel 8 is ES modules only). The plugin is gone from `tests/jest`. The PR itself (root lockfile) stays unmergeable and can be closed as superseded. No `--force`, no `--legacy-peer-deps`, no override. |
+| #142 | @guidepup/playwright 0.19.1 -> 0.21.0 (peer @guidepup/guidepup >= 0.38) | On development (merged with #144). Peers met (`tests/playwright` lockfile). |
+| #144 | @guidepup/guidepup 0.33.0 -> 0.41.0 (engines: Node >= 24) | On development. This build: Node 24 in the Playwright job that installs `tests/playwright` and in the NVDA workflow, where `@guidepup/setup` goes 0.24.1 -> 0.30.0 (engines Node >= 24), the combination of the Guidepup Playwright project's own NVDA CI (integration 0.21.0, library 0.40, setup 0.30.0, Node 24). On Node 22 `npm ci` warned EBADENGINE. The NVDA run itself is Windows-only and the owner's (#103 AK13); the names of some toolbar buttons change (#143), so one targeted run is recommended, not a new pipeline. |
+| #143 | @axe-core/playwright 4.13.0 -> 4.14.1 (axe-core 4.14: `label-content-name-mismatch`, WCAG 2.5.3, on) | On development. This build repairs the finding: a toolbar button's accessible name holds the text on its face as words (`amd/src/button_name.js`): "Sine, sin", "Power, xⁿ", "Fraction, a⁄b"; a tooltip that already holds it, and a face of one character or of symbols only, stay as they are. The tooltip's word stays first (what NVDA says first, `a11y-nvda.spec.js`). `a11y.spec.js` passes with axe 4.14.1, no rule disabled. |
+| #145 | actions group: checkout 7.0.1, setup-node 7.2.0, cache 6.1.0, download-artifact 8.0.2, action-gh-release 3.0.6, codeql upload-sarif 4.39.7 | Taken in build 2026121801 (full SHA pins, R1); the merge on development changed nothing further. The majors (checkout, setup-node, cache, download-artifact) are reviewed path by path in CHANGES 2026121801; from now on a major comes in a PR of its own. |
+| #146 | semgrep 1.188.0 -> 1.189.0 (hash-locked requirements) | Taken in build 2026121801; the blocking rules, the rule tests and the SAST behaviour are unchanged (B1 stays BLOCKED for the reasons in `docs/SAST.md`). |
 
 ## Permissions
 

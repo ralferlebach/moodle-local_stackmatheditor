@@ -72,8 +72,13 @@
    "capture-flush.spec.js :: #100: the capture-phase flush and the visible answer > multi-line: old step in the editor, switched off, new visible chain - before, after, request",
    "capture-flush.spec.js :: #100: the capture-phase flush and the visible answer > single line: old answer in the editor, switched off, new visible answer - before, after, request"
   ],
+  "chain-150.spec.js": [
+   "chain-150.spec.js :: #150 chain with CAS text in the start > control (editor off): the rendered start goes as STACK shows it, and STACK refuses the chain",
+   "chain-150.spec.js :: #150 chain with CAS text in the start > rendered start shown; untouched no answer; completed \"first = result\", full marks; Check and reload"
+  ],
   "configure-access.spec.js": [
    "configure-access.spec.js :: \"Edit STACK input settings\" opens the question editor and returns to the configuration (owner, 18.12.2026)",
+   "configure-access.spec.js :: #149 AK02: \"Save changes\" in the question editor also returns to the configuration, with its own return URL",
    "configure-access.spec.js :: Back returns to the page the configuration was opened from; an outside return URL does not (#96)",
    "configure-access.spec.js :: another quiz's question is refused, like one that does not exist",
    "configure-access.spec.js :: the quiz's own question opens with its preview"

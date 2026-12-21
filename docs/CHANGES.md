@@ -8,6 +8,67 @@ Version numbers follow `version.php`: the release name (`1.4.0`) and the build
 (`YYYYMMDDNN`).
 
 
+1.4.0 (2026122100) - stable
+----------------------------
+
+Build 2026122100 continues on development 81099ad (build 2026121801 as 523db1c and the Dependabot
+merges #142, #143, #144, #145) with #150, #149, #147 and #137. No database change, no new strings.
+
+### #150: the mode "chain" with CAS text in the start
+
+* A syntax hint with CAS text (`w = {#p2#} - {#p1#} =`, `z = {@kz_s(kf*vv, ww)@} =`) is filled per
+  variant; the field shows STACK's rendering, and the editor compared it with the stored text, never
+  found its start and sent the whole chain, which STACK refuses ("chained inequalities", "Found
+  LOGICAL expression"). The template is now the hint STACK rendered for that slot of the page's own
+  question usage (`output\rendered_hints`, `editor_injector::build_slot_input_modes()` with the
+  usage of `resolve_rendered_questions()`); the rendering has to be a start itself. Not applied
+  without a usage (the preview), where the slot shows another question than the one the mode was
+  checked against, or where the hint still holds CAS text (the owner's patch, same checks). A start
+  without CAS text is unchanged and reads no usage (`stack_inputs::has_castext()`).
+* PHPUnit with STACK and Maxima (`test_chain_template_with_castext_150`, fixture
+  `stack_chain_150.xml`); Playwright on 4.5 and 5.3 (`chain-150.spec.js`, quiz "SME Chain CAS Quiz",
+  user `sme_chaincas_student`, `SME_CHAINCAS_CMID`): the rendered start shown, untouched no answer
+  (AK03), completed `s = 10` and `w = matrix([2],[1])` with full marks (AK01), the whole calculation
+  after Check and after a reload (AK02); editor off: STACK refuses the chain. With the fix switched
+  off the spec fails (the untouched start is sent whole).
+
+### #149: "Save changes" returns as well
+
+* Already fixed in build 2026121801. New: `configure-access.spec.js` saves the question in Moodle's
+  editor and checks that it returns to the configuration page of the same question with its own
+  return URL (AK02, so far only "Cancel" was tested).
+
+### #147: the Dependabot round as one set (#139-#146)
+
+* Babel 8 (#140): `@babel/plugin-transform-modules-amd` 8.1.5 needs `@babel/core` 8; Jest 30 runs on
+  Babel 7. Babel 8 is now a package of its own, `tests/jest/amd-transform` (`@babel/core` 8.1.9 and the
+  plugin 8.1.5, own lockfile, no advisories). Jest's globalSetup `tests/jest/amd_prepare.js` prepares
+  the ES modules of `amd/src` and, for coverage, every source once per run in plain Node (Babel 8 is
+  published as ES modules only); `amd_loader.js` reads the result and refuses one made from another
+  state of the source. Both lockfiles install with plain `npm ci`, every peer met
+  (`babel_toolchain_147.test.js`, which flags 15 unmet peers in the mixed tree of #140). CI: the
+  "Install Jest" steps of both workflows install both packages, the npm cache keys on both lockfiles,
+  the release evidence audits both. Same coverage scope, same figures (90.53/90.57/83.21 %).
+* axe-core 4.14.1 (#143) turns WCAG 2.5.3 "Label in Name" on: toolbar buttons whose accessible
+  name did not hold their visible text as words ("Sine (sin)", "Power (xⁿ)", "Fraction" for a⁄b). The
+  name is now built by `amd/src/button_name.js`: the tooltip where it already holds the face, else
+  the tooltip with its brackets opened ("Sine, sin", "Power, xⁿ"), else the tooltip and the face
+  ("Fraction, a⁄b", "Point with two coordinates, P(x|y)"). A face of one character or of symbols
+  only keeps the tooltip. The tooltip's word stays first. The `title` is unchanged. `a11y.spec.js`
+  passes, no rule disabled; 31 Jest cases.
+* Guidepup 0.41.0 (#144) needs Node 24: Node 24 in the Playwright job and in the NVDA workflow,
+  `@guidepup/setup` 0.24.1 -> 0.30.0 there (the Guidepup Playwright project's own combination). On
+  Node 22 `npm ci` warned EBADENGINE. The NVDA run stays the owner's (#103); since button names
+  changed, one targeted run of `a11y-nvda.spec.js` is recommended.
+* Dependabot groups (AK05): jest, babel, guidepup, axe; Actions minor and patch together, a major on
+  its own; security updates not grouped. Disposition of every PR in `docs/SUPPLY-CHAIN.md`.
+
+### #132: CLI coverage
+
+* `cli/` on development is 95.65 % (22/23 lines; Coveralls build of 81099ad). The one line left is
+  `cli_error()`, which ends the process; `tests/security/cli_entries_smoke.sh` runs it in CI. The
+  0 % in the report of main is RC1 (build 2026121800), before the entry tests of build 2026121801.
+
 1.4.0 (2026121801) - stable
 ----------------------------
 

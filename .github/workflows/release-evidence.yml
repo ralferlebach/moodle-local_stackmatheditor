@@ -68,7 +68,7 @@ jobs:
       - name: Dependency audit
         continue-on-error: true
         run: |
-          for dir in tests/jest tests/playwright; do
+          for dir in tests/jest tests/jest/amd-transform tests/playwright; do
             if [ -f "$dir/package-lock.json" ]; then
               echo "=== $dir" | tee -a evidence/dependency-audit.txt
               # What would ship: nothing under tests/ is in the release archive, so in practice

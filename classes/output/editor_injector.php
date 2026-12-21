@@ -93,7 +93,7 @@ class editor_injector {
         // Every input's insertstars, for the products a stored value writes with "*" (#131).
         $slotinsertstars = self::build_slot_insertstars($rendered['slots'], $semantics);
         // The author's input modes (#135, #136), checked against the shown question versions.
-        $slotinputmodes = self::build_slot_input_modes($slotconfigs, $rendered['slots']);
+        $slotinputmodes = self::build_slot_input_modes($slotconfigs, $rendered['slots'], $rendered['usage']);
 
         $instancevarmode = config_manager::get_instance_variable_mode();
 
@@ -476,11 +476,19 @@ class editor_injector {
      * a calculation for "chain" - the template is that syntax hint, read from the same version.
      * Anything else keeps the input's normal behaviour.
      *
+     * A syntax hint with CAS text (`{#p2#}`, `{@f@}`) is filled per variant: the field shows what
+     * STACK rendered for this attempt, not the stored text. Its template is therefore the hint
+     * STACK rendered for the slot of the page's own question usage (#150), and it has to be the
+     * start of a calculation itself. Without that usage (a preview, no attempt) or when it cannot be
+     * read, the mode is not applied to the input, as for a hint that is no start.
+     *
      * @param mixed[] $slotconfigs Slot => effective config.
      * @param int[] $slotquestions Slot => question id.
+     * @param int|null $usageid The question usage the page renders (resolve_rendered_questions()).
      * @return array<mixed> Slot => input name => mode (and template).
      */
-    public static function build_slot_input_modes(array $slotconfigs, array $slotquestions): array {
+    public static function build_slot_input_modes(array $slotconfigs, array $slotquestions, ?int $usageid = null): array {
+        global $CFG;
         $wanted = [];
         foreach ($slotconfigs as $slot => $cfg) {
             $modes = definitions::clean_input_modes(is_array($cfg) ? ($cfg['_inputModes'] ?? null) : null);
@@ -493,6 +501,8 @@ class editor_injector {
         }
         $contracts = stack_inputs::get_input_contracts(array_values(array_intersect_key($slotquestions, $wanted)));
         $result = [];
+        // Read only when a template needs it: loading a question usage evaluates its questions.
+        $hints = null;
         foreach ($wanted as $slot => $modes) {
             $questionid = (int) $slotquestions[$slot];
             foreach ($modes as $name => $mode) {
@@ -502,7 +512,18 @@ class editor_injector {
                 }
                 $entry = ['mode' => $mode];
                 if ($mode === definitions::INPUT_MODE_CHAIN) {
-                    $entry['template'] = (string) $contract['template'];
+                    $template = (string) $contract['template'];
+                    if (stack_inputs::has_castext($template)) {
+                        if ($hints === null) {
+                            require_once($CFG->libdir . '/questionlib.php');
+                            $hints = new rendered_hints($usageid);
+                        }
+                        $template = $hints->syntax_hint($slot, $questionid, $name);
+                        if ($template === null || stack_inputs::chain_first_member($template) === null) {
+                            continue;
+                        }
+                    }
+                    $entry['template'] = $template;
                 }
                 $result[$slot][$name] = $entry;
             }

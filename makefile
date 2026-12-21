@@ -192,8 +192,9 @@ amd:
 # ---------------------------------------------------------------------------
 jest-setup:
 	@echo ""
-	@echo "=== Jest setup (npm ci in tests/jest) ==="
+	@echo "=== Jest setup (npm ci in tests/jest and tests/jest/amd-transform, #147) ==="
 	cd $(JEST_DIR) && $(NPM) ci --no-audit --no-fund
+	cd $(JEST_DIR) && $(NPM) ci --prefix amd-transform --no-audit --no-fund
 
 jest:
 	@echo ""
@@ -201,6 +202,9 @@ jest:
 	@if [ ! -d $(JEST_DIR)/node_modules ]; then \
 		echo "First run: installing Jest..."; \
 		cd $(JEST_DIR) && $(NPM) ci --no-audit --no-fund; \
+	fi
+	@if [ ! -d $(JEST_DIR)/amd-transform/node_modules ]; then \
+		cd $(JEST_DIR) && $(NPM) ci --prefix amd-transform --no-audit --no-fund; \
 	fi
 	cd $(JEST_DIR) && $(NPM) test
 

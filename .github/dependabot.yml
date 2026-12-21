@@ -4,6 +4,12 @@
 #
 # The plugin itself has no runtime package dependencies: amd/build and thirdparty/mathquill are
 # committed builds (thirdparty/readme_moodle.txt). The ecosystems below are development tooling.
+#
+# Groups (#147 AK05): packages that only work as a set come as one pull request - Jest with its
+# environment, Babel core with its plugin, Guidepup with its Playwright binding, axe-core with its
+# Playwright binding - so that a set is never proposed half (#139/#141, #140, #142/#144). The
+# groups apply to version updates only: security updates stay enabled and come on their own. A
+# major update of a GitHub Action comes on its own, apart from the routine minor and patch updates.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -14,7 +20,9 @@ updates:
     open-pull-requests-limit: 5
     groups:
       actions:
+        applies-to: version-updates
         patterns: ['*']
+        update-types: [minor, patch]
 
   - package-ecosystem: npm
     directory: /tests/jest
@@ -22,6 +30,22 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 3
+    groups:
+      jest:
+        applies-to: version-updates
+        patterns: ['jest', 'jest-*', '@jest/*', 'babel-jest']
+
+  # Babel 8 for the ES modules of amd/src (tests/jest/amd_prepare.js, #147): its own lockfile.
+  - package-ecosystem: npm
+    directory: /tests/jest/amd-transform
+    target-branch: development
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      babel:
+        applies-to: version-updates
+        patterns: ['@babel/*']
 
   - package-ecosystem: npm
     directory: /tests/playwright
@@ -29,6 +53,13 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 3
+    groups:
+      guidepup:
+        applies-to: version-updates
+        patterns: ['@guidepup/*']
+      axe:
+        applies-to: version-updates
+        patterns: ['axe-core', '@axe-core/*']
 
   - package-ecosystem: composer
     directory: /.github/sast

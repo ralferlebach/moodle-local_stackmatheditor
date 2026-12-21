@@ -26,6 +26,14 @@ removed as a dependency, and the NVDA workflow and a local run call it through `
 version. With `@guidepup/guidepup` 0.33.0 and `@guidepup/playwright` 0.19.1 the tree has ten
 packages and no finding.
 
+### tests/jest/amd-transform - 0 findings (19 December 2026, #147)
+
+`@babel/core` 8.1.9 and `@babel/plugin-transform-modules-amd` 8.1.5, 44 packages: `npm audit`
+reports nothing. Istanbul's plugin is deliberately not in this package (it would add
+babel-plugin-istanbul 8 -> test-exclude 7 -> glob 10 / minimatch 9, moderate advisories);
+`tests/jest/amd_prepare.js` takes the one Jest already has. `@guidepup/setup` 0.30.0, called
+through `npx` in the NVDA workflow: 0 findings.
+
 ### tests/jest - 18 findings, accepted (7 December 2026)
 
 `npm audit fix` without `--force` updated two transitive packages (`cross-spawn` 7.0.6 → 7.1.2,

@@ -450,6 +450,16 @@ class stack_inputs {
     }
 
     /**
+     * Does a syntax hint hold CAS text that STACK fills per variant (`{#p2#}`, `{@f@}`, #150)?
+     *
+     * @param string $hint STACK's syntax hint as stored.
+     * @return bool True when the field shows a rendered text, not this one.
+     */
+    public static function has_castext(string $hint): bool {
+        return strpos($hint, '{#') !== false || strpos($hint, '{@') !== false;
+    }
+
+    /**
      * The first member of the start of a calculation, or null when the text is none (#136).
      *
      * A start of a calculation is a chain of equalities whose last member is still empty: "s =",

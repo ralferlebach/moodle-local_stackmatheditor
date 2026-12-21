@@ -152,7 +152,9 @@ list of files, except the one rule about the PHP version.
 Build 2026121505 (#132): the configuration page moved from `configure.php` into
 `classes/configure_controller.php`. Its findings moved with it, so the three PHPStan entries and
 the Psalm `UnresolvableInclude` scope name the class now. With the include that
-`stack_inputs::consolidates_subscripts()` needs on its own, there are 11 includes in the 7 files.
+`stack_inputs::consolidates_subscripts()` needs on its own, there are 11 includes in the 7 files;
+with the one `editor_injector::build_slot_input_modes()` needs for the rendered syntax hints (#150),
+12.
 The casts of the page's typed parameters were redundant (Psalm `RedundantCast`) and are gone.
 
 Until build 2026120801 the four docblock and comparison rules and `UnresolvableInclude` were

@@ -12,7 +12,7 @@
         -->
         <MissingClassConstType errorLevel="suppress" />
         <!--
-            UnresolvableInclude (11 includes in 7 files): Moodle's include idiom
+            UnresolvableInclude (12 includes in 7 files): Moodle's include idiom
             require_once($CFG->libdir . '/...') / ($CFG->dirroot . '/...') is resolved at runtime;
             the declarations behind it reach Psalm through the bootstrap, the extraFiles and the
             library stubs. Only the files that use the idiom; every listed include is of that form.

@@ -166,10 +166,12 @@ jobs:
           ini-values: max_input_vars=5000
           # No xdebug/pcov: they disable the JIT and distort every timing measured here.
           coverage: none
+      # Node 24 (#147): tests/playwright installs @guidepup/guidepup 0.41, which needs Node >= 24
+      # (engines); on 22 npm ci warns EBADENGINE. Playwright and axe support both.
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22'
+          node-version: '24'
       # STACK's install.php talks to Maxima while the site is installed.
       - name: Install Maxima and gnuplot (STACK CAS)
         run: |

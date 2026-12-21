@@ -125,6 +125,19 @@ product) is not `w = ab =`.
   usual. Only the unchanged start and an editor the student emptied are no answer.
   Without the mode, `x=2=3`, `x=1==2`, `x==` and `x= =3` are sent as typed in every case.
 
+**A start with CAS text (#150):** a syntax hint may hold CAS text that STACK fills in for each
+variant - `w = {#p2#} - {#p1#} =`, `D = determinant(matrix([{#u1[1][1]#}, w_1],[{#u1[2][1]#}, w_2])) =`,
+`z = {@kz_s(kf*vv, ww)@} =`. The field shows STACK's rendering for the attempt
+(`w = matrix([4],[2]) - matrix([2],[1]) =`), not the stored text. The mode can be chosen as for any
+other start (the stored hint is checked); on the attempt page the template the editor compares with
+is the hint STACK rendered for that slot of the page's own question usage
+(`output\rendered_hints`, the usage `resolve_rendered_questions()` already finds for #126), and that
+rendering has to be a start of a calculation itself. Everything above then holds as for a fixed
+start. The mode is **not applied** where the rendering cannot be read: the question preview (no
+attempt), a slot that shows another question than the one the mode was checked against, a hint that
+still holds CAS text. The input then behaves as without the mode. A start without CAS text is
+unchanged and needs no usage: the question usage is loaded only when a template holds CAS text.
+
 **Off / no JavaScript:** the input holds the syntax hint as STACK rendered it. Submitted unchanged,
 STACK refuses the open chain (`s = 3*4 - 2 =` is invalid) - the plain STACK input, unchanged (#100).
 
@@ -178,6 +191,13 @@ whole line (no data lost). The strict rule of the mode "systems" above is not ap
   `tests/fixtures/stack_systems_135.xml` and `tests/fixtures/stack_chain_136.xml`: validation and the
   fixtures' own PRTs, editor on and off; what the editor sends for a structure it cannot write yet is
   invalid for a required and an optional (`allowempty`) input, never `EMPTYANSWER`, never graded.
+- #150: `tests/unit/input_modes_135_136_cas_test.php` (`test_chain_template_with_castext_150`,
+  fixture `tests/fixtures/stack_chain_150.xml`: the field's value is STACK's rendering, the template
+  is that rendering read from a saved usage; no usage, another slot, a usage whose slot shows another
+  question: not applied; without CAS text no usage is read; graded as #136) and
+  `tests/playwright/chain-150.spec.js` (quiz "SME Chain CAS Quiz": the rendered start in the field,
+  untouched no answer, completed `s = 10` / `w = matrix([2],[1])` with full marks, the whole
+  calculation after Check and after a reload; editor off: STACK refuses the chain).
 - `tests/playwright/input-modes.spec.js` - real typing, Check, request, stored step, reload, grade,
   and the editor-off controls; the round trip of a row typed into `y` (Check, draft, reload,
   correction, #135 AK03) and the keyboard's undo/redo with a draft (#136 AK04).

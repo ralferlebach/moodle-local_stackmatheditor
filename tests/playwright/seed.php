@@ -244,6 +244,8 @@ $users['sme_modes_off'] = 'student';
 $users['sme_integrity_student'] = 'student';
 // Issue #131 (owner, 18.12.2026): joins in textarea lines and algebraic inputs, end to end.
 $users['sme_joins_student'] = 'student';
+// Issue #150: the start of a calculation with CAS text, filled per variant, mode "chain".
+$users['sme_chaincas_student'] = 'student';
 // Issues #128/#129/#130: vectors and matrices built and changed with the toolbar, copied lines.
 $users['sme_struct_student'] = 'student';
 $users['sme_struct_touch'] = 'student';
@@ -546,6 +548,30 @@ if ($joinscm) {
         '_inputModes' => array_fill_keys(['t1', 't2', 't3', 't4', 't5', 't6', 't7'], 'systems'),
     ]);
 }
+// Issue #150: two algebraic inputs whose syntax hint is the start of a calculation with CAS text,
+// "s = {#a1#}*4 - 2 =" and "w = {#p2#} - {#p1#} =" (tests/fixtures/stack_chain_150.xml), mode "chain".
+// STACK renders them as the hints of stack_chain_136.xml. Written on every run.
+$chaincascm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Chain CAS Quiz',
+    ['stack_chain_150.xml']
+);
+if ($chaincascm) {
+    $chaincasentries = $DB->get_fieldset_sql(
+        "SELECT qr.questionbankentryid
+           FROM {quiz_slots} qs
+           JOIN {question_references} qr ON qr.itemid = qs.id
+                AND qr.component = 'mod_quiz' AND qr.questionarea = 'slot'
+          WHERE qs.quizid = :quizid
+       ORDER BY qs.slot",
+        ['quizid' => get_coursemodule_from_id('quiz', $chaincascm)->instance]
+    );
+    \local_stackmatheditor\config_manager::save_config($chaincascm, (int) $chaincasentries[0], [
+        '_inputModes' => ['ans1' => 'chain', 'ans2' => 'chain'],
+    ]);
+}
 // Issues #128/#129/#130: a column vector, a row vector, a sum of two vectors, a matrix, a vector as a
 // list and two matrices in a textarea (tests/fixtures/structures_128_130/), each graded
 // against its teacher answer. The matrix group is on for the quiz.
@@ -781,6 +807,7 @@ $exports = [
     'SME_MODES_CMID' => $modescm,
     'SME_INTEGRITY_CMID' => $integritycm,
     'SME_JOINS_CMID' => $joinscm,
+    'SME_CHAINCAS_CMID' => $chaincascm,
     'SME_STRUCT_CMID' => $structurescm,
     'SME_FROZEN_CMID' => $frozencm,
     'SME_FROZEN_QBE' => $frozenqbe,

@@ -10,7 +10,6 @@
     "coverage:mathquill": "rm -rf coverage-mathquill && SME_MQ_COVERAGE=1 SME_JS_COVERAGE=1 jest --coverage && node mathquill_fork_coverage.js coverage-mathquill/raw --plugin-summary=coverage/coverage-summary.json --json=coverage-mathquill/fork-summary.json --raw=coverage-mathquill/fork-raw.json --min-statements=85 --min-lines=85 --min-branches=80"
   },
   "devDependencies": {
-    "@babel/plugin-transform-modules-amd": "7.29.7",
     "jest": "^30.5.2",
     "jest-environment-jsdom": "^30.5.2",
     "jquery": "3.7.1"

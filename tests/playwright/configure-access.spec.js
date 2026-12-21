@@ -119,3 +119,21 @@ test('"Edit STACK input settings" opens the question editor and returns to the c
     await expect(page).toHaveURL(new RegExp(`/local/stackmatheditor/configure\\.php\\?cmid=${cmid}&qbeid=${qbeid}`));
     await expect(page.locator('form[action*="configure.php"]')).toHaveCount(1);
 });
+
+test('#149 AK02: "Save changes" in the question editor also returns to the configuration, with its own return URL', async({page}) => {
+    test.setTimeout(120000);
+    const cmid = env('SME_SETTINGS_CMID');
+    const qbeid = env('SME_SETTINGS_QBE1');
+    await loginAs(page, env('SME_ADMIN_USER', 'admin'), env('SME_ADMIN_PASS'));
+    const from = new URL(`/mod/quiz/view.php?id=${cmid}`, page.url()).href;
+    await page.goto(`/local/stackmatheditor/configure.php?cmid=${cmid}&qbeid=${qbeid}&returnurl=${encodeURIComponent(from)}`);
+    await page.locator('a[href*="/question/bank/editquestion/question.php"]').click();
+    await expect(page.locator('input[name="name"]')).toBeVisible();
+    await expect(page.locator('.errormessage')).toHaveCount(0);
+    // Saved unchanged: STACK validates the question, Moodle stores it and follows the return URL.
+    await page.locator('input[name="submitbutton"], button[name="submitbutton"]').first().click();
+    await expect(page).toHaveURL(new RegExp(`/local/stackmatheditor/configure\\.php\\?cmid=${cmid}&qbeid=${qbeid}`), {timeout: 60000});
+    await expect(page.locator('form[action*="configure.php"]')).toHaveCount(1);
+    // The configuration page keeps its own return URL (the quiz it was opened from).
+    expect(new URL(page.url()).searchParams.get('returnurl')).toBe(from);
+});

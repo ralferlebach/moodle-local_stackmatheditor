@@ -339,7 +339,9 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: plugin/tests/jest/package-lock.json
+          cache-dependency-path: |
+            plugin/tests/jest/package-lock.json
+            plugin/tests/jest/amd-transform/package-lock.json
       - name: Cache Composer downloads
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -374,10 +376,14 @@ jobs:
       - name: stylelint (CSS)
         if: ${{ always() }}
         run: moodle-plugin-ci grunt --max-lint-warnings 0 -t stylelint 2>&1 | tee ci-logs/stylelint.log
+      # Two lockfiles (#147): Jest 30 on Babel 7, and Babel 8 for the ES modules of amd/src
+      # (tests/jest/amd-transform, loaded by tests/jest/amd_prepare.js). Plain npm ci each.
       - name: Install Jest
         if: ${{ always() }}
         working-directory: plugin/tests/jest
-        run: npm ci --no-audit --no-fund
+        run: |
+          npm ci --no-audit --no-fund
+          npm ci --prefix amd-transform --no-audit --no-fund
       # One run: the tests and their coverage (#132) - every source in amd/src, 85 % statements and
       # lines, 80 % branches (jest.config.js coverageThreshold); below that the step fails.
       - name: Jest with coverage

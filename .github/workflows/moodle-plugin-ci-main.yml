@@ -325,10 +325,16 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: tests/jest/package-lock.json
+          cache-dependency-path: |
+            tests/jest/package-lock.json
+            tests/jest/amd-transform/package-lock.json
+      # Two lockfiles (#147): Jest 30 on Babel 7, and Babel 8 for the ES modules of amd/src
+      # (tests/jest/amd-transform, loaded by tests/jest/amd_prepare.js). Plain npm ci each.
       - name: Install Jest
         working-directory: tests/jest
-        run: npm ci --no-audit --no-fund
+        run: |
+          npm ci --no-audit --no-fund
+          npm ci --prefix amd-transform --no-audit --no-fund
       # The tests and their coverage in one run (#132): 85 % statements and lines, 80 % branches
       # over every source in amd/src (jest.config.js coverageThreshold).
       - name: Jest tests with coverage
