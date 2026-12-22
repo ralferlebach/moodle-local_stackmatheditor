@@ -340,6 +340,39 @@ class configure_form extends \moodleform {
             );
         }
 
+        // Input modes as a default of the activity (#148): one switch per mode, inherited from the
+        // site, on, or explicitly normal. Questions and inputs can override it.
+        if ($mode === 'quiz') {
+            $mform->addElement(
+                'header',
+                'inputmodedefaultssection',
+                get_string('inputmodedefaults', 'local_stackmatheditor')
+            );
+            $mform->setExpanded('inputmodedefaultssection', true);
+            $site = $customdata['inputmodesite'] ?? \local_stackmatheditor\definitions::get_instance_input_mode_defaults();
+            foreach (\local_stackmatheditor\definitions::input_modes() as $inputmode) {
+                $sitevalue = $site[$inputmode] ?? \local_stackmatheditor\definitions::INPUT_MODE_NORMAL;
+                $mform->addElement(
+                    'select',
+                    'inputmodedefault_' . $inputmode,
+                    get_string('inputmodedefault_' . $inputmode, 'local_stackmatheditor'),
+                    [
+                        '' => get_string(
+                            'inputmodedefault_inherit',
+                            'local_stackmatheditor',
+                            get_string('inputmode_name_' . $sitevalue, 'local_stackmatheditor')
+                        ),
+                        $inputmode => get_string('inputmode_name_' . $inputmode, 'local_stackmatheditor'),
+                        \local_stackmatheditor\definitions::INPUT_MODE_NORMAL =>
+                            get_string('inputmode_name_normal', 'local_stackmatheditor'),
+                    ],
+                    ['id' => 'id_sme_inputmodedefault_' . $inputmode]
+                );
+                $mform->setType('inputmodedefault_' . $inputmode, PARAM_ALPHA);
+                $mform->addHelpButton('inputmodedefault_' . $inputmode, 'inputmodedefaults', 'local_stackmatheditor');
+            }
+        }
+
         // STACK input semantics. Read-only: STACK stores "insert stars" per input, and
         // that is where it is edited. The editor only makes the value visible where the toolbar
         // is configured.
@@ -370,8 +403,14 @@ class configure_form extends \moodleform {
                     );
                 }
                 if (!empty($input['modes'])) {
-                    // The author's contract for this input (#135, #136): off unless chosen here.
-                    $options = ['' => get_string('inputmode_none', 'local_stackmatheditor')];
+                    // The author's contract for this input (#135, #136): inherited from the quiz or
+                    // the site, said explicitly as "normal", or a mode (#148).
+                    $info = $customdata['inputmodeinfo'][$input['name']] ?? null;
+                    $options = ['' => $info
+                        ? get_string('inputmode_inherit', 'local_stackmatheditor', self::mode_and_origin($info['inherited']))
+                        : get_string('inputmode_none', 'local_stackmatheditor')];
+                    $options[\local_stackmatheditor\definitions::INPUT_MODE_NORMAL] =
+                        get_string('inputmode_normal', 'local_stackmatheditor');
                     foreach ($input['modes'] as $inputmode) {
                         $options[$inputmode] = get_string(
                             'inputmode_' . $inputmode,
@@ -388,6 +427,22 @@ class configure_form extends \moodleform {
                     );
                     $mform->setType('inputmode_' . $input['name'], PARAM_ALPHA);
                     $mform->addHelpButton('inputmode_' . $input['name'], 'inputmode', 'local_stackmatheditor');
+                    if ($info) {
+                        // What applies now and which level says so (#148 AK03).
+                        $mform->addElement(
+                            'static',
+                            'inputmodeeffective_' . $input['name'],
+                            '',
+                            \html_writer::span(
+                                get_string(
+                                    'inputmode_effective',
+                                    'local_stackmatheditor',
+                                    self::mode_and_origin($info['effective'])
+                                ),
+                                'text-muted sme-inputmode-effective'
+                            )
+                        );
+                    }
                 }
                 if (!empty($input['missingwords'])) {
                     // Without these allowed words STACK answers every use of the button with
@@ -449,6 +504,20 @@ class configure_form extends \moodleform {
 
         $mform->addGroup($buttons, 'buttonar', '', ' ', false);
         $mform->closeHeaderBefore('buttonar');
+    }
+
+    /**
+     * The values of the input mode strings for a resolved mode (#148).
+     *
+     * @param mixed[] $resolved The mode and its origin, as definitions::resolve_input_mode() gives them.
+     * @return \stdClass The mode's name as "mode" and where it comes from as "origin".
+     */
+    private static function mode_and_origin(array $resolved): \stdClass {
+        $mode = $resolved['mode'] ?? \local_stackmatheditor\definitions::INPUT_MODE_NORMAL;
+        $values = new \stdClass();
+        $values->mode = get_string('inputmode_name_' . $mode, 'local_stackmatheditor');
+        $values->origin = get_string('inputmode_origin_' . $resolved['origin'], 'local_stackmatheditor');
+        return $values;
     }
 
     /**

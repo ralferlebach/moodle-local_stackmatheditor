@@ -78,6 +78,8 @@
   ],
   "configure-access.spec.js": [
    "configure-access.spec.js :: \"Edit STACK input settings\" opens the question editor and returns to the configuration (owner, 18.12.2026)",
+   "configure-access.spec.js :: #149 AK02 from a teacher's preview attempt: cancel returns, Back lands on the same attempt",
+   "configure-access.spec.js :: #149 AK02 from the quiz edit page: save returns, Back lands on the edit page",
    "configure-access.spec.js :: #149 AK02: \"Save changes\" in the question editor also returns to the configuration, with its own return URL",
    "configure-access.spec.js :: Back returns to the page the configuration was opened from; an outside return URL does not (#96)",
    "configure-access.spec.js :: another quiz's question is refused, like one that does not exist",
@@ -157,6 +159,11 @@
    "freetext_unwritten.spec.js :: #108: an edit the answer cannot hold is never lost > autosave sends the last saved answer and claims nothing; the plain-text switch asks, too",
    "freetext_unwritten.spec.js :: #108: an edit the answer cannot hold is never lost > two answers that cannot be written: one dialog names both questions"
   ],
+  "input-modes-148.spec.js": [
+   "input-modes-148.spec.js :: #148 the configuration pages show where a mode comes from > quiz page: the quiz default; question page: t1 from the quiz default, t8 \"normal\" of its own",
+   "input-modes-148.spec.js :: #148 the site default reaches a quiz nobody configured > \"normal\" for the site again: every line one row, as without the mode (#135 AK04)",
+   "input-modes-148.spec.js :: #148 the site default reaches a quiz nobody configured > \"systems\" for the site: systems as rows on load, after Check, a page change and a reload; sent as rendered"
+  ],
   "input-modes.spec.js": [
    "input-modes.spec.js :: #135/#136 input modes > #135 AK03 (re-audit 2026121701): a row typed into \"y\" keeps the three rows - Check, reload, draft, correction",
    "input-modes.spec.js :: #135/#136 input modes > #135 R1/R2 (re-audit 2026121800): \"and\" typed after an integral and a LaTeX space at the end keep the rows exactly",
@@ -192,7 +199,9 @@
   ],
   "joins-131.spec.js": [
    "joins-131.spec.js :: #131: joins as syntax hints, untouched and edited, Check, page change, reload > edited: one equation of each system and each alternative typed; the editor's spelling is sent and comes back",
-   "joins-131.spec.js :: #131: joins as syntax hints, untouched and edited, Check, page change, reload > untouched: shown as the rules say on load, after Check, a page change and a reload; sent as STACK rendered it"
+   "joins-131.spec.js :: #131: joins as syntax hints, untouched and edited, Check, page change, reload > untouched: shown as the rules say on load, after Check, a page change and a reload; sent as STACK rendered it",
+   "joins-131.spec.js :: #148/#131: the same joins with \"systems\" from the quiz default, t8 explicitly normal > edited: one equation of each system and each alternative typed; the editor's spelling is sent and comes back",
+   "joins-131.spec.js :: #148/#131: the same joins with \"systems\" from the quiz default, t8 explicitly normal > untouched: shown as the rules say on load, after Check, a page change and a reload; sent as STACK rendered it"
   ],
   "jsxgraph.spec.js": [
    "jsxgraph.spec.js :: alternating changes do not drift",

@@ -78,9 +78,13 @@ final class backup_restore_test extends \advanced_testcase {
         foreach (['Q1', 'Q2'] as $name) {
             $question = $questions->create_question('stack', 'test3', ['category' => $category->id, 'name' => $name]);
             quiz_add_quiz_question($question->id, $quiz, 0, 1);
-            $config(config_manager::resolve_qbeid((int) $question->id), ['_enabled' => true, 'marker' => $name]);
+            // Input modes of the inputs, an explicit "normal" among them (#148).
+            $config(config_manager::resolve_qbeid((int) $question->id), ['_enabled' => true, 'marker' => $name,
+                '_inputModes' => ['ans1' => $name === 'Q1' ? 'normal' : 'systems']]);
         }
-        $config(null, ['_enabled' => true, 'marker' => 'quiz']);
+        // The quiz default of the input modes (#148).
+        $config(null, ['_enabled' => true, 'marker' => 'quiz',
+            '_inputModeDefaults' => ['systems' => 'systems', 'chain' => 'normal']]);
         // A row whose entry the quiz does not use (left over from a removed slot).
         $config(987654, ['marker' => 'stale']);
     }
@@ -222,6 +226,17 @@ final class backup_restore_test extends \advanced_testcase {
             [$cm->id]
         );
         $this->assertSame([], array_intersect($sourceqbeids, $newqbeids));
+        // The input modes travel as stored: the quiz default and the inputs' own settings (#148 AK05).
+        $this->assertSame(
+            ['systems' => 'systems', 'chain' => 'normal'],
+            config_manager::get_own_config((int) $cm->id)['_inputModeDefaults']
+        );
+        $modes = [];
+        foreach ($newqbeids as $qbeid) {
+            $modes[] = config_manager::get_own_config((int) $cm->id, (int) $qbeid)['_inputModes'];
+        }
+        sort($modes);
+        $this->assertSame([['ans1' => 'normal'], ['ans1' => 'systems']], $modes);
         // The source is untouched.
         $this->assertSame($before, $this->configs_by_name($this->cm->id));
         $this->assertSame([], data_maintenance::find_orphans());

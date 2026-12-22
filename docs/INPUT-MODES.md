@@ -1,16 +1,68 @@
 # Input modes: equation systems in lines and the start of a calculation (#135, #136)
 
 Two kinds of STACK questions need the editor to treat an input differently from its type's normal
-behaviour. The editor never guesses this from what a student types: **the author chooses it per
-input** on the plugin's configuration page of the question (section "STACK input settings",
-"How the editor treats this input"). Without a choice the input behaves as before. Without
-JavaScript, or with the editor switched off by the student, every input is STACK's own field and
-STACK validates what is in it.
+behaviour. The editor never guesses this from what a student types: **the author chooses it** - for
+the site, for a quiz, or per input on the plugin's configuration page of the question (section
+"STACK input settings", "How the editor treats this input"). Without a choice the input behaves as
+before. Without JavaScript, or with the editor switched off by the student, every input is STACK's
+own field and STACK validates what is in it.
 
 The page offers a mode only where the question allows it (`stack_inputs::get_input_contracts()`),
 and the page runtime gets it only where the question version shown in the attempt still allows it
 (`editor_injector::build_slot_input_modes()`). A stored mode of an input the question no longer has
-is dropped with the next save of the question's configuration. The quiz level has no input modes.
+is dropped with the next save of the question's configuration.
+
+## Where the mode comes from (#148)
+
+A mode can be set once for many questions instead of question by question:
+
+| Level | Where | What can be chosen |
+|---|---|---|
+| Site | Site administration > Plugins > Local plugins > STACK MathQuill Editor: "Default for textarea inputs", "Default for algebraic inputs with a start of a calculation" | the mode, or "Normal" (the default on installation and upgrade) |
+| Quiz (and adaptive quiz) | the plugin's configuration page of the activity, section "Input modes (default for the questions of this activity)" | "Inherit from the site", the mode, or "Normal" |
+| Input | the configuration page of the question, per input | "Inherit", "Normal" (also where a default switches the mode on), or the mode |
+
+**The most specific level that says something wins:** the input's own setting, then the quiz
+default for its kind of input, then the site default (`definitions::resolve_input_mode()`). "Normal"
+is something to say: on the quiz level it switches the site default off for the activity, on the
+input level any default off for that input. "Inherit" stores nothing. A level that says nothing
+about a mode passes the question up; with nothing anywhere the input is normal - every page behaves
+as before #148.
+
+**The contract decides where a mode can apply at all.** A default is never a reason to treat an input
+differently from what its question allows: "Equation systems in lines" reaches textarea inputs only,
+"Start of a calculation" only algebraic inputs whose syntax hint is shown as the value and is the
+start of a calculation - never an algebraic input without one, and never units, equiv (which has
+its own systems per step) or free-text inputs. A start with CAS text needs the attempt's rendering
+as for an own setting (#150). An own mode the shown version no longer allows says nothing, and the
+input inherits.
+
+**The configuration page of a question shows, per input, what applies and where it comes from**:
+"Applies: Equation systems in lines (default of the quiz)", "Applies: Normal (own setting of this
+input)"; the "Inherit" option names what would be inherited. The quiz page shows the quiz default
+and what the site would give.
+
+**Stored:** the site defaults as plugin settings `inputmode_systems` and `inputmode_chain`
+(`normal` or the mode); the quiz default in the quiz's configuration row (`questionbankentryid = 0`)
+as `_inputModeDefaults` (`{"systems": "systems"}`, `{"chain": "normal"}`); the input's setting as
+before in `_inputModes` (`{"ans1": "normal"}`). No new table. Backup and restore carry both levels
+as stored; the privacy export contains them with the configuration; `cli/diagnose_legacy_config.php`
+counts quiz defaults and input settings and the values a read ignores (`data_maintenance::
+input_mode_diagnosis()`). The upgrade to 2026122200 sets both site defaults to "normal" where the
+site has not chosen, and changes nothing in the table: the inputs' stored modes keep their meaning,
+and no quiz has a default yet. Nothing is written when a page loads (#101).
+
+**At runtime** the page gets the same `slotInputModes` map as before. An adaptive quiz has no
+per-slot configuration; its quiz default applies to every slot. Without an own mode and without a
+default that is on, the page reads no contract (no query); with one, the one contract query of the
+page, as for an own mode (`tests/unit/query_count_102_test.php`).
+
+**Tested:** `tests/unit/input_modes_148_test.php` (all 24 combinations of the three levels,
+contracts, the configuration pages, the adaptive quiz, the data maintenance),
+`backup_restore_test`, `privacy_provider_test`, `query_count_102_test`, `settings_test`,
+`upgrade_step_test`; in the browser `joins-131.spec.js` on "SME Inherit Quiz" (the #131 matrix with
+"systems" from the quiz default and one input explicitly "normal") and `input-modes-148.spec.js`
+(the site default in a quiz nobody configured, on and off; the origin on the configuration pages).
 
 ## Equation systems in lines (`systems`, textarea inputs, #135)
 
@@ -72,8 +124,8 @@ finished yet, but each row is one plain `=` with either side possibly still empt
 **Not for:** equiv inputs (they have their own systems per step), algebraic inputs.
 
 **Without the mode** a textarea line like the hint above stays one row (the owner's question of 18
-December 2026 had no mode set). The mode is chosen per input today; defaults on the quiz and site
-level are planned for 1.4 (#148).
+December 2026 had no mode set). A quiz or site default (#148) sets it once for every textarea input
+of the questions; an input can still say "Normal".
 
 **Products in a state** (#131, 18 December 2026): where STACK inserts no star for an implied product
 (insertstars 0 or 3), `2*x_2` is shown as `2\cdot x_{2}` and written with its star, so an edit of a

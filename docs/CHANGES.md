@@ -8,6 +8,72 @@ Version numbers follow `version.php`: the release name (`1.4.0`) and the build
 (`YYYYMMDDNN`).
 
 
+1.4.0 (2026122200) - stable
+----------------------------
+
+Build 2026122200 continues on development 24a1bfc (build 2026122100) with the consolidated
+completion order of the re-audit of 21.12.2026: #148, #131, #149, #132, #147, #71.
+
+No database schema change. New strings (en, de). One upgrade step (2026122200): the two new site
+settings get "normal" where the site has not chosen.
+
+### #148: input modes as defaults of the site and the quiz (with #131)
+
+* Two site settings, "Default for textarea inputs" (`inputmode_systems`) and "Default for algebraic
+  inputs with a start of a calculation" (`inputmode_chain`), "Normal" on installation and upgrade.
+  The configuration page of a quiz or adaptive quiz has a section "Input modes (default for the
+  questions of this activity)": inherit from the site, the mode, or "Normal". An input's own setting
+  can now also be "Normal" explicitly, besides "Inherit" (nothing stored) and its mode.
+* The most specific level that says something wins (input > quiz > site,
+  `definitions::resolve_input_mode()`); a mode applies only where the contract of the shown question
+  version allows it - never to an algebraic input without a start of a calculation, units, equiv or
+  free-text inputs; a start with CAS text as in #150. The configuration page of a question shows per
+  input what applies and where it comes from.
+* Runtime: the same `slotInputModes` map; an adaptive quiz takes its quiz default for every slot.
+  Without an own mode and without a default that is on, no contract is read; with one, the one
+  contract query of the page (`query_count_102_test`). Nothing is written when a page loads.
+* Data: `_inputModeDefaults` in the quiz's configuration row, `_inputModes` as before (now also
+  "normal"); backup/restore and the privacy export carry both; `cli/diagnose_legacy_config.php`
+  reports them (`data_maintenance::input_mode_diagnosis()`). `docs/INPUT-MODES.md` ships in the
+  release now: the admin help names it.
+* Tests: `input_modes_148_test.php` (24 combinations of the levels, contracts, both configuration
+  pages, adaptive quiz, maintenance), backup/restore, privacy, query count, settings, upgrade step;
+  in the browser the whole #131 matrix of `joins-131.spec.js` once more on "SME Inherit Quiz"
+  ("systems" from the quiz default, t8 explicitly "Normal": and/or, nounand/nounor with and without
+  spaces, the hint built in castext, untouched and edited, Check, page change, reload, grading), and
+  `input-modes-148.spec.js` (the site default in a quiz nobody configured, on and off; the origin on
+  the configuration pages). With the inheritance switched off in the runtime, both fail.
+
+### #149: the real entries of the configuration page
+
+* `configure-access.spec.js`: opened from a teacher's preview attempt (Cancel in the question editor,
+  Back lands on the same attempt) and from the quiz edit page (Save, Back lands on the edit page); the
+  configuration keeps its own return URL in both.
+* CI (Playwright 5.3, run 50871248737): the two question-editor cases failed because the fresh 5.x
+  site had not run Moodle's ad hoc tasks `mod_qbank\task\transfer_question_categories` and
+  `transfer_questions`, and Moodle refuses to edit questions until they have. `seed.php` now runs
+  them through `admin/cli/adhoc_task.php` (outside `public/` on 5.x), as cron would, and fails with
+  `--strict` if one is left.
+
+### #132: risk-oriented rest paths
+
+* `tiny_configuration.js` and `tiny_plugin.js` tested from `amd/src` (0 % -> 100 % each).
+* The fork's branches read arm by arm: IME and Unicode entry, compositions, deletions' input events,
+  the fork's options, deletions in a matrix, the matrix insertion API
+  (`mathquill_fork_input_132.test.js`). Fork changes 92.06/91.79/66.94 % -> 96.29/96.37/80.99 %.
+* `docs/TEST-ARCHITECTURE.md`: the raw counters of builds 2026121801, 2026122100 and 2026122200, the
+  arms still not run, and the public (Coveralls) against the internal figures.
+
+### #147: the advisory inventory
+
+* `docs/DEPENDENCY-AUDIT.md`: one inventory of every lock file (npm, PyPI, Composer) with advisory,
+  version, path, reachability, fixed version, why not taken and re-check. semver 6.3.1 -> 6.3.2
+  (GHSA-rfgr-cjwv-66j6, inside Jest's ranges); `tests/jest` declares the two modules the harness uses
+  directly (`babel-plugin-istanbul`, `semver`). The rest (glob, minimatch; mcp, wcmatch of Semgrep) has
+  no fix inside the tools' ranges and is not reachable on the CI paths: documented residual risk,
+  owner decision.
+* The NVDA run on 24a1bfc (Node 24, setup 0.30.0, the new toolbar names): 6/6 passed.
+
 1.4.0 (2026122100) - stable
 ----------------------------
 

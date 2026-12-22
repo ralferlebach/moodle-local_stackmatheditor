@@ -65,10 +65,13 @@ makefile   text eol=lf
 # The change log ships: the README links to it, and a site administrator reading the plugin's
 # README after installing it should find the history there too.
 /docs/CHANGES.md        -export-ignore
-# The README links these two user documents (interop rules, Unicode inventory); they ship so that
-# the links work in the installed package as well (#71, #125 D01: tests/jest/docs_package_smoke_125).
+# The README links these user documents (interop rules, Unicode inventory, input modes); they ship
+# so that the links work in the installed package as well (#71, #125 D01:
+# tests/jest/docs_package_smoke_125). The admin help of the input mode defaults names INPUT-MODES.md
+# (#148 AK03).
 /docs/INTEROP.md        -export-ignore
 /docs/UNICODE.md        -export-ignore
+/docs/INPUT-MODES.md    -export-ignore
 
 # Developer tooling.
 /tools                  export-ignore

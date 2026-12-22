@@ -261,6 +261,27 @@ class configure_controller {
             }
         }
 
+        // The input modes (#135, #136, #148): what the inputs of this question allow, what this level
+        // stored, what the quiz and the site default to - and so what applies and where it comes from.
+        $sitemodes = definitions::get_instance_input_mode_defaults();
+        $quizmodes = definitions::clean_input_mode_defaults(
+            ($quizmode ? $own : (config_manager::get_own_config($cmid) ?? []))['_inputModeDefaults'] ?? null
+        );
+        $contracts = $quizmode ? [] : (stack_inputs::get_input_contracts([$questionid])[$questionid] ?? []);
+        $inputmodes = definitions::clean_input_modes($own['_inputModes'] ?? null);
+        $inputmodeinfo = [];
+        foreach ($contracts as $name => $contract) {
+            $inputmodeinfo[$name] = [
+                'inherited' => definitions::resolve_input_mode($contract['modes'], null, $quizmodes, $sitemodes),
+                'effective' => definitions::resolve_input_mode(
+                    $contract['modes'],
+                    $inputmodes[$name] ?? null,
+                    $quizmodes,
+                    $sitemodes
+                ),
+            ];
+        }
+
         // Create form.
         $mform = new configure_form($pageurl->out(false), [
             'mode'           => $quizmode ? 'quiz' : 'question',
@@ -276,6 +297,8 @@ class configure_controller {
             'previewhtml'    => $questionpreviewhtml,
             'returnurl'      => $returnurl,
             'instancemode'   => $instancemode,
+            'inputmodeinfo'  => $inputmodeinfo,
+            'inputmodesite'  => $sitemodes,
             'dependencies'   => dependency_resolver::get_group_status($questionid),
             'stacksemantics' => stack_inputs::get_semantics_summary(
                 $questionid,
@@ -309,10 +332,6 @@ class configure_controller {
             }
         }
 
-        // The input modes of this question (#135, #136): what its inputs allow, what is stored.
-        $contracts = $quizmode ? [] : (stack_inputs::get_input_contracts([$questionid])[$questionid] ?? []);
-        $inputmodes = definitions::clean_input_modes($own['_inputModes'] ?? null);
-
         $formdata = [
             'maxdimension'       => $own['_maxStructuredDimension'] ?? '',
             'freetexteditor'     => definitions::clean_freetext_editor($own['_freetextEditor'] ?? null) ?? '',
@@ -322,6 +341,11 @@ class configure_controller {
         ];
         foreach (array_keys($contracts) as $name) {
             $formdata['inputmode_' . $name] = $inputmodes[$name] ?? '';
+        }
+        if ($quizmode) {
+            foreach (definitions::input_modes() as $mode) {
+                $formdata['inputmodedefault_' . $mode] = $quizmodes[$mode] ?? '';
+            }
         }
         $mform->set_data($formdata);
 
@@ -366,15 +390,16 @@ class configure_controller {
                 $elements['_freetextEditor'] = $freetexteditor;
             }
 
-            // Input modes (#135, #136): only what an input of this question allows, only where chosen.
-            // On the quiz level there are none; a stored mode of an input the question no longer
-            // has, or no longer allows, is dropped with the next save of the question.
+            // Input modes (#135, #136, #148). A question stores, per input, only what that input
+            // allows or an explicit "normal"; "inherit" stores nothing. A stored mode of an input the
+            // question no longer has, or no longer allows, is dropped with the next save of the
+            // question. The quiz level stores one default per mode: on, "normal", or nothing.
             if (!$quizmode) {
                 $chosen = [];
                 foreach ($contracts as $name => $contract) {
                     $field = 'inputmode_' . $name;
                     $value = property_exists($data, $field) ? (string) $data->$field : ($inputmodes[$name] ?? '');
-                    if (in_array($value, $contract['modes'], true)) {
+                    if ($value === definitions::INPUT_MODE_NORMAL || in_array($value, $contract['modes'], true)) {
                         $chosen[$name] = $value;
                     }
                 }
@@ -383,6 +408,18 @@ class configure_controller {
                     $elements['_inputModes'] = $chosen;
                 } else {
                     unset($elements['_inputModes']);
+                }
+            } else {
+                $defaults = [];
+                foreach (definitions::input_modes() as $mode) {
+                    $field = 'inputmodedefault_' . $mode;
+                    $defaults[$mode] = property_exists($data, $field) ? (string) $data->$field : ($quizmodes[$mode] ?? '');
+                }
+                $defaults = definitions::clean_input_mode_defaults($defaults);
+                if ($defaults) {
+                    $elements['_inputModeDefaults'] = $defaults;
+                } else {
+                    unset($elements['_inputModeDefaults']);
                 }
             }
 

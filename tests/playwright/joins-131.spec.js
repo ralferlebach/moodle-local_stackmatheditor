@@ -23,6 +23,10 @@
  * same hint as t1 without a mode. Slot 2 (tests/fixtures/stack_joins_algebraic_131.xml): eight
  * algebraic inputs with the same joins, spaced and unspaced.
  *
+ * The same matrix runs a second time on the quiz "SME Inherit Quiz" (SME_INHERIT_CMID, #148): there
+ * t1-t7 have no setting of their own and get "systems" from the quiz default, and t8 says "normal"
+ * explicitly - what is shown, sent and graded is the same as with the inputs' own settings.
+ *
  * Untouched: what is shown on load, after Check, after a page change (Finish attempt -> summary ->
  * Return to attempt) and after a reload; the requests carry exactly what STACK rendered (nothing is
  * written on load, #101). Edited: one equation of each system and each alternative, typed; the
@@ -176,11 +180,12 @@ async function ready(page) {
  * Submit all and finish the open attempt.
  *
  * @param {import('@playwright/test').Page} page Page on the attempt.
+ * @param {string} cmid Course module of the quiz.
  * @returns {Promise<void>}
  */
-async function finish(page) {
+async function finish(page, cmid) {
     const id = new URL(page.url()).searchParams.get('attempt');
-    await open(page, `/mod/quiz/summary.php?attempt=${id}&cmid=${env('SME_JOINS_CMID')}`);
+    await open(page, `/mod/quiz/summary.php?attempt=${id}&cmid=${cmid}`);
     await submitAllAndFinish(page);
 }
 
@@ -188,16 +193,16 @@ async function finish(page) {
  * Start a fresh attempt (finishing a running one).
  *
  * @param {import('@playwright/test').Page} page Page.
+ * @param {string} cmid Course module of the quiz.
  * @returns {Promise<void>}
  */
-async function freshAttempt(page) {
-    const cmid = env('SME_JOINS_CMID');
+async function freshAttempt(page, cmid) {
     await open(page, `/mod/quiz/view.php?id=${cmid}`);
     const resume = page.getByRole('button', {name: /Continue your attempt|Continue the last attempt/});
     if (await resume.count()) {
         await resume.click();
         await page.waitForURL(/attempt\.php/);
-        await finish(page);
+        await finish(page, cmid);
         await open(page, `/mod/quiz/view.php?id=${cmid}`);
     }
     await page.getByRole('button', {name: /Attempt quiz|Re-attempt quiz/}).click();
@@ -287,115 +292,133 @@ async function typeAtEnd(page, locator, text) {
 
 const rowField = (page, key, row, sub = 0) => rowsOf(page, key).nth(row).locator('.sme-equiv-mqwrap .mq-editable-field').nth(sub);
 
-test.describe('#131: joins as syntax hints, untouched and edited, Check, page change, reload', () => {
-    let page;
-    const runs = {};
+/**
+ * The matrix for one quiz.
+ *
+ * @param {string} title Title of the suite.
+ * @param {string} key Seed key of the quiz's course module.
+ * @param {string} tag Name of the attachment.
+ * @returns {void}
+ */
+function joinsSuite(title, key, tag) {
+    test.describe(title, () => {
+        let page;
+        const runs = {};
 
-    test.beforeAll(async({browser}) => {
-        requireFixture(test, Number(process.env.SME_JOINS_CMID || 0), 'the joins quiz (SME_JOINS_CMID)');
-        page = await openPage(browser);
-        await loginAs(page, STUDENT, env('SME_USER_PASS'));
-    });
-
-    test.afterAll(async() => {
-        await test.info().attach('joins-131-runs', {body: JSON.stringify(runs, null, 2), contentType: 'application/json'});
-        await closePage(page);
-    });
-
-    test('untouched: shown as the rules say on load, after Check, a page change and a reload; sent as STACK rendered it',
-        async() => {
-            await freshAttempt(page);
-            const run = {load: await snapshot(page)};
-            expectDisplay(run.load);
-            let request = await check(page, 1);
-            run.posted = Object.fromEntries(TA.map((k) => [k, posted(request, k)]));
-            request = await check(page, 2);
-            Object.assign(run.posted, Object.fromEntries(AL.map((k) => [k, posted(request, k)])));
-            for (const key of TA.concat(AL)) {
-                expect(run.posted[key], key).toBe(run.load[key].value);
-                run.validation = run.validation || {};
-                run.validation[key] = await validation(page, key);
-                expect(run.validation[key], key).not.toMatch(REFUSED);
-            }
-            run.afterCheck = await snapshot(page);
-            expectDisplay(run.afterCheck);
-            request = await saveDraft(page);
-            run.draft = Object.fromEntries(TA.concat(AL).map((k) => [k, posted(request, k)]));
-            for (const key of TA.concat(AL)) {
-                expect(run.draft[key], key).toBe(run.load[key].value);
-            }
-            run.afterPageChange = await snapshot(page);
-            expectDisplay(run.afterPageChange);
-            await page.reload({waitUntil: 'domcontentloaded'});
-            await ready(page);
-            run.afterReload = await snapshot(page);
-            expectDisplay(run.afterReload);
-            runs.untouched = run;
+        test.beforeAll(async({browser}) => {
+            requireFixture(test, Number(process.env[key] || 0), `the quiz ${key}`);
+            page = await openPage(browser);
+            await loginAs(page, STUDENT, env('SME_USER_PASS'));
         });
 
-    test('edited: one equation of each system and each alternative typed; the editor\'s spelling is sent and comes back',
-        async() => {
-            await freshAttempt(page);
-            const run = {typed: {}};
-            // Textarea systems (mode): the first equation becomes x+y=3+1.
-            for (const key of ['1:t1', '1:t2', '1:t3', '1:t4']) {
-                await typeAtEnd(page, rowField(page, key, 0, 0), '+1');
-            }
-            await typeAtEnd(page, rowField(page, '1:t7', 0, 2), '+1');
-            // Alternatives and the line without a mode: one field each.
-            for (const key of ['1:t5', '1:t6', '1:t8']) {
-                await typeAtEnd(page, rowField(page, key, 0, 0), '+1');
-            }
-            // Algebraic: a row of the nounand system, the single field of the others.
-            for (const key of ['2:a1', '2:a2']) {
-                await typeAtEnd(page, page.locator(`${lineOf(key)} .sme-system-row .mq-editable-field`).first(), '+1');
-            }
-            for (const key of ['2:a3', '2:a4', '2:a5', '2:a6', '2:a7', '2:a8']) {
-                await typeAtEnd(page, page.locator(`${lineOf(key)} .mq-editable-field`).first(), '+1');
-            }
-            await page.waitForTimeout(800);
-            run.shownBefore = await snapshot(page);
-            let request = await check(page, 1);
-            run.posted = Object.fromEntries(TA.map((k) => [k, posted(request, k)]));
-            request = await check(page, 2);
-            Object.assign(run.posted, Object.fromEntries(AL.map((k) => [k, posted(request, k)])));
-            // Systems: the editor's spelling, no spaces at the join (#127, #131); the edited row as
-            // the editor writes it, a row nobody edited as STACK rendered it in the hint.
-            for (const key of ['1:t1', '1:t2', '1:t3', '1:t4']) {
-                expect(run.posted[key], key).toBe('(x+y=3+1)nounand(x-y = 1)');
-            }
-            for (const key of ['2:a1', '2:a2']) {
-                expect(run.posted[key], key).toBe('(x+y=3+1)nounand(x-y=1)');
-            }
-            expect(run.posted['1:t7']).toBe('(x_1+2*x_2-x_3 = 2)nounand(-2*x_1+2*x_2+7*x_3 = -1)nounand(3* x_1-4* x_3=1+1)');
-            run.validation = {};
-            for (const key of TA.concat(AL)) {
-                run.validation[key] = await validation(page, key);
-                expect(run.validation[key], key).not.toMatch(REFUSED);
-                expect(run.validation[key], key).not.toMatch(/invalid|ungültig/i);
-            }
-            run.afterCheck = await snapshot(page);
-            await page.reload({waitUntil: 'domcontentloaded'});
-            await ready(page);
-            run.afterReload = await snapshot(page);
-            for (const shot of [run.afterCheck, run.afterReload]) {
+        test.afterAll(async() => {
+            await test.info().attach(tag, {body: JSON.stringify(runs, null, 2), contentType: 'application/json'});
+            await closePage(page);
+        });
+
+        test('untouched: shown as the rules say on load, after Check, a page change and a reload; sent as STACK rendered it',
+            async() => {
+                await freshAttempt(page, env(key));
+                const run = {load: await snapshot(page)};
+                expectDisplay(run.load);
+                let request = await check(page, 1);
+                run.posted = Object.fromEntries(TA.map((k) => [k, posted(request, k)]));
+                request = await check(page, 2);
+                Object.assign(run.posted, Object.fromEntries(AL.map((k) => [k, posted(request, k)])));
+                for (const key of TA.concat(AL)) {
+                    expect(run.posted[key], key).toBe(run.load[key].value);
+                    run.validation = run.validation || {};
+                    run.validation[key] = await validation(page, key);
+                    expect(run.validation[key], key).not.toMatch(REFUSED);
+                }
+                run.afterCheck = await snapshot(page);
+                expectDisplay(run.afterCheck);
+                request = await saveDraft(page);
+                run.draft = Object.fromEntries(TA.concat(AL).map((k) => [k, posted(request, k)]));
+                for (const key of TA.concat(AL)) {
+                    expect(run.draft[key], key).toBe(run.load[key].value);
+                }
+                run.afterPageChange = await snapshot(page);
+                expectDisplay(run.afterPageChange);
+                await page.reload({waitUntil: 'domcontentloaded'});
+                await ready(page);
+                run.afterReload = await snapshot(page);
+                expectDisplay(run.afterReload);
+                runs.untouched = run;
+            });
+
+        test('edited: one equation of each system and each alternative typed; the editor\'s spelling is sent and comes back',
+            async() => {
+                await freshAttempt(page, env(key));
+                const run = {typed: {}};
+                // Textarea systems (mode): the first equation becomes x+y=3+1.
                 for (const key of ['1:t1', '1:t2', '1:t3', '1:t4']) {
-                    expect(shot[key].rows, key).toEqual([['x+y=3+1', 'x-y=1']]);
+                    await typeAtEnd(page, rowField(page, key, 0, 0), '+1');
                 }
-                expect(shot['1:t7'].rows).toEqual([[OWNER[0], OWNER[1], '3\\cdot x_{1}-4\\cdot x_{3}=1+1']]);
-                for (const key of ['2:a1', '2:a2']) {
-                    expect([shot[key].system, shot[key].fields], key).toEqual([true, ['x+y=3+1', 'x-y=1']]);
-                }
-                // One row or field each, as it was typed: nothing split, nothing merged.
+                await typeAtEnd(page, rowField(page, '1:t7', 0, 2), '+1');
+                // Alternatives and the line without a mode: one field each.
                 for (const key of ['1:t5', '1:t6', '1:t8']) {
-                    expect(shot[key].rows, key).toHaveLength(1);
-                    expect(shot[key].rows[0], key).toHaveLength(1);
-                    expect(shot[key].rows[0][0], key).toBe(run.shownBefore[key].rows[0][0]);
+                    await typeAtEnd(page, rowField(page, key, 0, 0), '+1');
                 }
-                for (const key of ['2:a5', '2:a6', '2:a7', '2:a8']) {
-                    expect(shot[key].fields, key).toEqual(run.shownBefore[key].fields);
+                // Algebraic: a row of the nounand system, the single field of the others.
+                for (const key of ['2:a1', '2:a2']) {
+                    await typeAtEnd(page, page.locator(`${lineOf(key)} .sme-system-row .mq-editable-field`).first(), '+1');
                 }
-            }
-            runs.edited = run;
-        });
-});
+                for (const key of ['2:a3', '2:a4', '2:a5', '2:a6', '2:a7', '2:a8']) {
+                    await typeAtEnd(page, page.locator(`${lineOf(key)} .mq-editable-field`).first(), '+1');
+                }
+                await page.waitForTimeout(800);
+                run.shownBefore = await snapshot(page);
+                let request = await check(page, 1);
+                run.posted = Object.fromEntries(TA.map((k) => [k, posted(request, k)]));
+                request = await check(page, 2);
+                Object.assign(run.posted, Object.fromEntries(AL.map((k) => [k, posted(request, k)])));
+                // Systems: the editor's spelling, no spaces at the join (#127, #131); the edited row as
+                // the editor writes it, a row nobody edited as STACK rendered it in the hint.
+                for (const key of ['1:t1', '1:t2', '1:t3', '1:t4']) {
+                    expect(run.posted[key], key).toBe('(x+y=3+1)nounand(x-y = 1)');
+                }
+                for (const key of ['2:a1', '2:a2']) {
+                    expect(run.posted[key], key).toBe('(x+y=3+1)nounand(x-y=1)');
+                }
+                expect(run.posted['1:t7']).toBe('(x_1+2*x_2-x_3 = 2)nounand(-2*x_1+2*x_2+7*x_3 = -1)nounand(3* x_1-4* x_3=1+1)');
+                run.validation = {};
+                for (const key of TA.concat(AL)) {
+                    run.validation[key] = await validation(page, key);
+                    expect(run.validation[key], key).not.toMatch(REFUSED);
+                    expect(run.validation[key], key).not.toMatch(/invalid|ungültig/i);
+                }
+                run.afterCheck = await snapshot(page);
+                await page.reload({waitUntil: 'domcontentloaded'});
+                await ready(page);
+                run.afterReload = await snapshot(page);
+                for (const shot of [run.afterCheck, run.afterReload]) {
+                    for (const key of ['1:t1', '1:t2', '1:t3', '1:t4']) {
+                        expect(shot[key].rows, key).toEqual([['x+y=3+1', 'x-y=1']]);
+                    }
+                    expect(shot['1:t7'].rows).toEqual([[OWNER[0], OWNER[1], '3\\cdot x_{1}-4\\cdot x_{3}=1+1']]);
+                    for (const key of ['2:a1', '2:a2']) {
+                        expect([shot[key].system, shot[key].fields], key).toEqual([true, ['x+y=3+1', 'x-y=1']]);
+                    }
+                    // One row or field each, as it was typed: nothing split, nothing merged.
+                    for (const key of ['1:t5', '1:t6', '1:t8']) {
+                        expect(shot[key].rows, key).toHaveLength(1);
+                        expect(shot[key].rows[0], key).toHaveLength(1);
+                        expect(shot[key].rows[0][0], key).toBe(run.shownBefore[key].rows[0][0]);
+                    }
+                    for (const key of ['2:a5', '2:a6', '2:a7', '2:a8']) {
+                        expect(shot[key].fields, key).toEqual(run.shownBefore[key].fields);
+                    }
+                }
+                runs.edited = run;
+            });
+    });
+}
+
+// The author's own settings: t1-t7 "systems" per input, t8 without a setting (#131, #135).
+joinsSuite('#131: joins as syntax hints, untouched and edited, Check, page change, reload',
+    'SME_JOINS_CMID', 'joins-131-runs');
+// The same matrix with the mode inherited (#148): the quiz default "systems", no setting on t1-t7,
+// t8 explicitly "normal" - the display, the requests and the grading are the same.
+joinsSuite('#148/#131: the same joins with "systems" from the quiz default, t8 explicitly normal',
+    'SME_INHERIT_CMID', 'joins-148-runs');

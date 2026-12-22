@@ -125,6 +125,16 @@ STACK free-text answers: "Formatted" (Moodle's text editor with formula objects,
 enabled and the student's editor, and the answer can be shown without a change) or
 "Plain text with formula buttons".
 
+The input modes (#135, #136) can be set once instead of question by question (#148).
+"Default for textarea inputs" ("Equation systems in lines" or "Normal") and
+"Default for algebraic inputs with a start of a calculation" ("Start of a calculation" or "Normal")
+are site defaults, both
+"Normal" on installation and upgrade. A quiz or adaptive quiz can inherit them, switch the mode on
+or say "Normal" for its questions; an input can inherit, say "Normal" or choose its mode on the
+configuration page of its question, which shows the mode that applies and where it comes from. The
+most specific level wins, and a mode only ever applies to an input that allows it
+([docs/INPUT-MODES.md](docs/INPUT-MODES.md), "Where the mode comes from").
+
 There is no setting for implicit multiplication. STACK decides that per input, and the
 configuration page shows its current value read-only with a link into the question.
 

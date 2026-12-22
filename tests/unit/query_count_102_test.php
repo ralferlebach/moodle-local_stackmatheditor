@@ -163,6 +163,68 @@ final class query_count_102_test extends \advanced_testcase {
         );
     }
 
+    /**
+     * #148 AK06: a default of the quiz or the site costs what an input's own mode costs - the one
+     * contract query of the page - and a page where no level says anything reads no contract.
+     *
+     * @return void
+     */
+    public function test_input_mode_defaults_cost_what_an_own_mode_costs(): void {
+        global $CFG;
+        require_once($CFG->dirroot . '/mod/quiz/locallib.php');
+        if (!function_exists('quiz_add_quiz_question')) {
+            $this->markTestSkipped('this Moodle version adds questions to a quiz differently');
+        }
+        $this->resetAfterTest();
+        $this->course = $this->getDataGenerator()->create_course();
+        [$cmw, $attemptw, , $userw] = $this->attempt_with(1);
+        [$cm, $attempt, $ids, $user] = $this->attempt_with(3);
+
+        $measure = function () use ($cm, $attempt, $user, $cmw, $attemptw, $userw): int {
+            \cache_helper::purge_all();
+            $this->setUser($userw);
+            $this->reads_of_attempt_page($cmw, $attemptw);
+            $this->setUser($user);
+            return $this->reads_of_attempt_page($cm, $attempt)[0];
+        };
+        $own = function (array $modes) use ($cm, $ids): void {
+            $this->setAdminUser();
+            foreach ($ids as $id) {
+                $elements = ['basic_operators' => 1] + ($modes ? ['_inputModes' => $modes] : []);
+                config_manager::save_config((int) $cm->id, (int) config_manager::resolve_qbeid($id), $elements);
+            }
+        };
+        $quiz = function (array $defaults) use ($cm): void {
+            $this->setAdminUser();
+            config_manager::save_quiz_default((int) $cm->id, $defaults ? ['_inputModeDefaults' => $defaults] : []);
+        };
+
+        $quiz([]);
+        $measure();
+        $none = $measure();
+        $own(['ans1' => 'systems']);
+        $measure();
+        $ownmode = $measure();
+        $own([]);
+        $quiz(['systems' => 'systems']);
+        $measure();
+        $quizmode = $measure();
+        $quiz([]);
+        set_config('inputmode_chain', 'chain', 'local_stackmatheditor');
+        $measure();
+        $sitemode = $measure();
+        $quiz(['chain' => 'normal']);
+        $measure();
+        $quiznormal = $measure();
+        fwrite(STDERR, "query_count_102 #148: none {$none}, own {$ownmode}, quiz {$quizmode}, site {$sitemode}, "
+            . "quiz normal {$quiznormal}\n");
+
+        $this->assertSame($ownmode, $quizmode, 'a quiz default costs what an own mode costs');
+        $this->assertSame($ownmode, $sitemode, 'a site default costs what an own mode costs');
+        $this->assertSame($none + 1, $ownmode, 'the one contract query');
+        $this->assertSame($none, $quiznormal, 'the quiz says "normal" to the site default: no contract query');
+    }
+
     public function test_the_batched_lookups_answer_as_the_single_ones(): void {
         global $CFG, $DB;
         require_once($CFG->dirroot . '/mod/quiz/locallib.php');

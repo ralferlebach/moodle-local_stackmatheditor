@@ -356,9 +356,13 @@ test.describe('#107/#108: several free-text answers on one page, lifecycle', () 
         await page.keyboard.type('a+1');
         await page.keyboard.press('Enter');
         await expect.poll(() => answer(page, 0).inputValue()).toBe('Saved by the quiz `a+1`');
-        let sent = sentValues(await request);
+        const plainsave = await request;
+        let sent = sentValues(plainsave);
         expect(sent['1_ans1']).toBe(await answer(page, 0).inputValue());
         expect(sent['2_ans1']).toBe('');
+        // Stored only once the quiz answered: a reload before that can cut the save off (the request
+        // alone is no proof that it was stored; local runs of build 2026122200, m45 and m53 once each).
+        expect((await plainsave.response()).ok()).toBe(true);
         await page.reload();
         await moodleJsReady(page);
         await expect(plainBars(page)).toHaveCount(2, {timeout: 60000});
@@ -381,6 +385,7 @@ test.describe('#107/#108: several free-text answers on one page, lifecycle', () 
         expect(sent['2_ans1']).toBe('Kept **bold**');
         expect(sent['1_ans1']).toBe('');
         expect(saved.postData() || '').not.toMatch(/sme-tiny/);
+        expect((await saved.response()).ok()).toBe(true);
         await page.reload();
         await moodleJsReady(page);
         await expect(tox(page)).toHaveCount(2, {timeout: 60000});

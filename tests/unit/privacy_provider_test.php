@@ -149,7 +149,15 @@ final class privacy_provider_test extends \advanced_testcase {
      * @return void
      */
     public function test_export_user_data(): void {
+        global $DB;
         $context = \context_module::instance($this->cm1->id);
+        // The quiz default holds input mode defaults (#148): exported with the configuration.
+        $DB->set_field(
+            'local_stackmatheditor',
+            'allowed_elements',
+            '{"basic_operators":true,"_inputModeDefaults":{"systems":"systems"}}',
+            ['cmid' => $this->cm1->id, 'questionbankentryid' => config_manager::QUIZ_DEFAULT, 'usermodified' => $this->teacher->id]
+        );
         provider::export_user_data(new approved_contextlist(
             $this->teacher,
             'local_stackmatheditor',
@@ -167,7 +175,12 @@ final class privacy_provider_test extends \advanced_testcase {
         // The readable scope comes from the language pack, not from the code (#92).
         foreach ($data->configurations as $item) {
             $this->assertSame(get_string('privacy:scope_' . $item->scope_key, 'local_stackmatheditor'), $item->scope);
+            if ($item->scope_key === 'quiz') {
+                $this->assertStringContainsString('"_inputModeDefaults":{"systems":"systems"}', $item->allowed_elements);
+            }
         }
+        // The metadata names what the configuration holds, the input modes among it (#148 AK05).
+        $this->assertStringContainsString('input mode', get_string('privacy:metadata:allowed_elements', 'local_stackmatheditor'));
 
         // The other teacher's configuration in cm2 is not part of this export.
         $context2 = \context_module::instance($this->cm2->id);

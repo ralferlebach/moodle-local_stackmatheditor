@@ -137,3 +137,69 @@ test('#149 AK02: "Save changes" in the question editor also returns to the confi
     // The configuration page keeps its own return URL (the quiz it was opened from).
     expect(new URL(page.url()).searchParams.get('returnurl')).toBe(from);
 });
+
+/**
+ * #149 AK02 from the real entries of a configuration page: its link on a teacher's preview attempt
+ * and on the quiz edit page. Cancel or save in Moodle's question editor returns to the configuration
+ * of the same question, which keeps its own return URL - and "Back" there lands on the page the
+ * configuration was opened from.
+ *
+ * @param {import('@playwright/test').Page} page Page on the entry, logged in as administrator.
+ * @param {import('@playwright/test').Locator} entry The configure link of the entry.
+ * @param {string} button "cancel" or "submitbutton" in the question editor.
+ * @returns {Promise<{from: string, returnurl: string, after: string, back: string}>} What was seen.
+ */
+async function roundTrip(page, entry, button) {
+    const from = page.url();
+    await Promise.all([page.waitForURL(/\/local\/stackmatheditor\/configure\.php/), entry.click()]);
+    const configure = new URL(page.url());
+    const returnurl = configure.searchParams.get('returnurl');
+    await page.locator('a[href*="/question/bank/editquestion/question.php"]').click();
+    await expect(page.locator('input[name="name"]')).toBeVisible();
+    await expect(page.locator('.errormessage')).toHaveCount(0);
+    await page.locator(`input[name="${button}"], button[name="${button}"]`).first().click();
+    await page.waitForURL(/\/local\/stackmatheditor\/configure\.php/, {timeout: 60000});
+    const after = new URL(page.url());
+    expect(after.searchParams.get('cmid')).toBe(configure.searchParams.get('cmid'));
+    expect(after.searchParams.get('qbeid')).toBe(configure.searchParams.get('qbeid'));
+    await page.locator('input[name="cancel"], button[name="cancel"]').first().click();
+    await page.waitForLoadState('domcontentloaded');
+    return {from, returnurl, after: after.searchParams.get('returnurl'), back: page.url()};
+}
+
+test('#149 AK02 from a teacher\'s preview attempt: cancel returns, Back lands on the same attempt', async({page}) => {
+    test.setTimeout(150000);
+    const cmid = env('SME_SETTINGS_CMID');
+    await loginAs(page, env('SME_ADMIN_USER', 'admin'), env('SME_ADMIN_PASS'));
+    await page.goto(`/mod/quiz/view.php?id=${cmid}`);
+    await page.getByRole('button', {name: /Preview quiz|Continue the last preview|Continue your preview/}).first().click();
+    const start = page.getByRole('button', {name: /Start attempt/});
+    if (await start.count()) {
+        await start.click();
+    }
+    await page.waitForURL(/attempt\.php/);
+    const link = page.locator('.sme-configure-wrapper a.sme-configure-link').first();
+    await expect(link).toBeVisible({timeout: 30000});
+    const attempt = new URL(page.url()).searchParams.get('attempt');
+    const seen = await roundTrip(page, link, 'cancel');
+    // The configuration was opened with the attempt as its return URL, and kept it.
+    expect(new URL(seen.returnurl, page.url()).pathname).toBe('/mod/quiz/attempt.php');
+    expect(new URL(seen.returnurl, page.url()).searchParams.get('attempt')).toBe(attempt);
+    expect(seen.after).toBe(seen.returnurl);
+    expect(new URL(seen.back).pathname).toBe('/mod/quiz/attempt.php');
+    expect(new URL(seen.back).searchParams.get('attempt')).toBe(attempt);
+});
+
+test('#149 AK02 from the quiz edit page: save returns, Back lands on the edit page', async({page}) => {
+    test.setTimeout(150000);
+    const cmid = env('SME_SETTINGS_CMID');
+    await loginAs(page, env('SME_ADMIN_USER', 'admin'), env('SME_ADMIN_PASS'));
+    await page.goto(`/mod/quiz/edit.php?cmid=${cmid}`);
+    const link = page.locator('a.sme-configure-edit-link').first();
+    await expect(link).toBeVisible({timeout: 30000});
+    const seen = await roundTrip(page, link, 'submitbutton');
+    expect(new URL(seen.returnurl, page.url()).pathname).toBe('/mod/quiz/edit.php');
+    expect(seen.after).toBe(seen.returnurl);
+    expect(new URL(seen.back).pathname).toBe('/mod/quiz/edit.php');
+    expect(new URL(seen.back).searchParams.get('cmid')).toBe(String(cmid));
+});

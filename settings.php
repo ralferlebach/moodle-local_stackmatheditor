@@ -103,6 +103,30 @@ if ($hassiteconfig) {
         ]
     ));
 
+    // Input modes (#135, #136) as site defaults (#148): for every input whose contract allows the
+    // mode, unless the quiz or the input says otherwise. "normal" - the default on installation
+    // and upgrade - is the behaviour without the setting.
+    $settings->add(new admin_setting_configselect(
+        'local_stackmatheditor/inputmode_systems',
+        get_string('setting_inputmode_systems', 'local_stackmatheditor'),
+        get_string('setting_inputmode_systems_desc', 'local_stackmatheditor'),
+        \local_stackmatheditor\definitions::INPUT_MODE_NORMAL,
+        [
+            \local_stackmatheditor\definitions::INPUT_MODE_NORMAL => get_string('inputmode_name_normal', 'local_stackmatheditor'),
+            \local_stackmatheditor\definitions::INPUT_MODE_SYSTEMS => get_string('inputmode_name_systems', 'local_stackmatheditor'),
+        ]
+    ));
+    $settings->add(new admin_setting_configselect(
+        'local_stackmatheditor/inputmode_chain',
+        get_string('setting_inputmode_chain', 'local_stackmatheditor'),
+        get_string('setting_inputmode_chain_desc', 'local_stackmatheditor'),
+        \local_stackmatheditor\definitions::INPUT_MODE_NORMAL,
+        [
+            \local_stackmatheditor\definitions::INPUT_MODE_NORMAL => get_string('inputmode_name_normal', 'local_stackmatheditor'),
+            \local_stackmatheditor\definitions::INPUT_MODE_CHAIN => get_string('inputmode_name_chain', 'local_stackmatheditor'),
+        ]
+    ));
+
     // May students switch the editor off while answering? Subordinate to the activation
     // above: with no editor there is no switch, whatever this says.
     $settings->add(new admin_setting_configcheckbox(

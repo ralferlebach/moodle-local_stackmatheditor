@@ -102,8 +102,8 @@ async function tools() {
     }
     const babel = await import(pathToFileURL(core).href);
     const amd = (await import(pathToFileURL(resolve.resolve('@babel/plugin-transform-modules-amd')).href)).default;
-    // Jest's own instrumenter (tests/jest, @jest/transform), as before #147; it supports
-    // Babel ^7 and ^8 (api.assertVersion in babel-plugin-istanbul 8).
+    // Jest's own instrumenter (declared in tests/jest at the version @jest/transform uses), as
+    // before #147; it supports Babel ^7 and ^8 (api.assertVersion in babel-plugin-istanbul 8).
     const istanbul = require('babel-plugin-istanbul');
     return {babel, amd, istanbul: istanbul.default || istanbul};
 }

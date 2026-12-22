@@ -108,8 +108,13 @@ describe('#147 Babel toolchain', () => {
         Object.entries(jest).filter(([at]) => /node_modules\/@babel\/core$/.test(at)).forEach(([at, pkg]) => {
             expect(`${at} ${semver.major(pkg.version)}`).toBe(`${at} 7`);
         });
-        // Istanbul's plugin, which amd_prepare.js takes from Jest's tree, supports both majors.
+        // Istanbul's plugin, which amd_prepare.js takes from tests/jest, supports both majors; it and
+        // semver (this test) are declared there, pinned to what Jest's tree resolves - no hoisting
+        // is relied on (re-audit 2026122100).
         expect(jest['node_modules/babel-plugin-istanbul'].version).toMatch(/^8\./);
+        for (const name of ['babel-plugin-istanbul', 'semver']) {
+            expect(root[name]).toBe(jest['node_modules/' + name].version);
+        }
     });
 
     test('the lookup follows Node: nested first, then upwards', () => {

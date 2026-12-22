@@ -548,6 +548,41 @@ if ($joinscm) {
         '_inputModes' => array_fill_keys(['t1', 't2', 't3', 't4', 't5', 't6', 't7'], 'systems'),
     ]);
 }
+// Issue #148: the joins quiz of #131 once more, with the mode from the quiz default instead of
+// the inputs: "systems" for every textarea input, and t8 explicitly "normal". The textarea inputs
+// t1-t7 have no setting of their own. Written on every run.
+$inheritcm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Inherit Quiz',
+    ['stack_joins_textarea_131.xml', 'stack_joins_algebraic_131.xml']
+);
+if ($inheritcm) {
+    $inheritentries = $DB->get_fieldset_sql(
+        "SELECT qr.questionbankentryid
+           FROM {quiz_slots} qs
+           JOIN {question_references} qr ON qr.itemid = qs.id
+                AND qr.component = 'mod_quiz' AND qr.questionarea = 'slot'
+          WHERE qs.quizid = :quizid
+       ORDER BY qs.slot",
+        ['quizid' => get_coursemodule_from_id('quiz', $inheritcm)->instance]
+    );
+    \local_stackmatheditor\config_manager::save_quiz_default($inheritcm, [
+        '_inputModeDefaults' => ['systems' => 'systems'],
+    ]);
+    \local_stackmatheditor\config_manager::save_config($inheritcm, (int) $inheritentries[0], [
+        '_inputModes' => ['t8' => 'normal'],
+    ]);
+}
+// Issue #148: the textarea joins of #131 in a quiz nobody configured - the site default reaches it.
+$sitedefaultcm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Site Default Quiz',
+    ['stack_joins_textarea_131.xml']
+);
 // Issue #150: two algebraic inputs whose syntax hint is the start of a calculation with CAS text,
 // "s = {#a1#}*4 - 2 =" and "w = {#p2#} - {#p1#} =" (tests/fixtures/stack_chain_150.xml), mode "chain".
 // STACK renders them as the hints of stack_chain_136.xml. Written on every run.
@@ -808,6 +843,9 @@ $exports = [
     'SME_INTEGRITY_CMID' => $integritycm,
     'SME_JOINS_CMID' => $joinscm,
     'SME_CHAINCAS_CMID' => $chaincascm,
+    'SME_INHERIT_CMID' => $inheritcm,
+    'SME_INHERIT_QBE1' => $inheritcm ? (int) $inheritentries[0] : 0,
+    'SME_SITEDEFAULT_CMID' => $sitedefaultcm,
     'SME_STRUCT_CMID' => $structurescm,
     'SME_FROZEN_CMID' => $frozencm,
     'SME_FROZEN_QBE' => $frozenqbe,
@@ -815,6 +853,40 @@ $exports = [
     'SME_USER_PASS' => $password,
     'SME_STUDENTS' => $students,
 ];
+// Moodle 5.x moves the question categories of courses into question banks by ad hoc tasks
+// (mod_qbank transfer_question_categories, transfer_questions). Until they have run, Moodle refuses
+// to edit any question ("Questions can't be managed or shared until these tasks are complete"):
+// a site built for the tests has no cron, so the seed runs them, as cron would - with the CLI
+// Moodle documents for it, its output on stderr. Nothing to do on 4.5, which has no such tasks.
+$transfertasks = ['\\mod_qbank\\task\\transfer_question_categories', '\\mod_qbank\\task\\transfer_questions'];
+// Moodle 5.1+ keeps admin/cli outside the web root (public/): $CFG->root, the dirroot's parent.
+$adhoccli = $CFG->dirroot . '/admin/cli/adhoc_task.php';
+if (!is_file($adhoccli)) {
+    $adhoccli = ($CFG->root ?? dirname($CFG->dirroot)) . '/admin/cli/adhoc_task.php';
+}
+for ($round = 0; $round < 3; $round++) {
+    $pending = 0;
+    foreach ($transfertasks as $taskclass) {
+        $pending += $DB->count_records('task_adhoc', ['classname' => $taskclass]);
+    }
+    if (!$pending) {
+        break;
+    }
+    foreach ($transfertasks as $taskclass) {
+        $output = [];
+        exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($adhoccli)
+            . ' --execute --force --classname=' . escapeshellarg($taskclass) . ' 2>&1', $output, $taskrc);
+        fwrite(STDERR, "Ad hoc tasks {$taskclass}: exit {$taskrc}\n" . implode("\n", array_slice($output, -5)) . "\n");
+    }
+}
+$leftover = 0;
+foreach ($transfertasks as $taskclass) {
+    $leftover += $DB->count_records('task_adhoc', ['classname' => $taskclass]);
+}
+if ($leftover) {
+    $seedfailed[] = "{$leftover} question bank transfer task(s) still queued: questions cannot be edited";
+}
+
 $exports['SME_SEED_NA_TYPES'] = implode(',', $seedna);
 foreach ($exports as $key => $value) {
     echo "export {$key}='{$value}'\n";

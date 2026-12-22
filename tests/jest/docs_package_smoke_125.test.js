@@ -184,7 +184,7 @@ describe('#125 D01 / #71 package', () => {
     test('the archive carries none of the harnesses or CI plumbing', () => {
         const leaked = SHIPPED.filter((f) => /^(\.github|tools|node_modules|vendor)\//.test(f)
             || /^tests\/(playwright|jest|load|upgrade|concurrency|release|security|a11y-nvda)\//.test(f)
-            || /^docs\/(?!CHANGES\.md$|INTEROP\.md$|UNICODE\.md$)/.test(f)
+            || /^docs\/(?!CHANGES\.md$|INTEROP\.md$|UNICODE\.md$|INPUT-MODES\.md$)/.test(f)
             || /^\.(gitattributes|gitignore|moodle-plugin-ci\.yml|eslintrc|stylelintrc|semgrepignore)$/.test(f)
             || /^(makefile|phpcs\.xml|db\/removed_files\.txt)$/.test(f));
         expect(leaked).toEqual([]);

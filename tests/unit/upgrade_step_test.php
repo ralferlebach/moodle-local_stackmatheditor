@@ -115,8 +115,13 @@ final class upgrade_step_test extends \advanced_testcase {
 
             // The site is on the published release; the savepoints move it to this build.
             set_config('version', 2026100700, 'local_stackmatheditor');
+            unset_config('inputmode_systems', 'local_stackmatheditor');
+            set_config('inputmode_chain', 'chain', 'local_stackmatheditor');
             $this->assertTrue(xmldb_local_stackmatheditor_upgrade(2026100700));
-            $this->assertSame('2026100801', (string) get_config('local_stackmatheditor', 'version'));
+            $this->assertSame('2026122200', (string) get_config('local_stackmatheditor', 'version'));
+            // Issue #148: a site without the input mode defaults gets "normal", one that chose keeps it.
+            $this->assertSame('normal', get_config('local_stackmatheditor', 'inputmode_systems'));
+            $this->assertSame('chain', get_config('local_stackmatheditor', 'inputmode_chain'));
             $this->assertTrue($this->current_schema(), 'NOT NULL column and unique scope index');
             $this->assertSame(0, $DB->count_records_select(config_manager::TABLE, 'questionbankentryid IS NULL'));
 
@@ -142,7 +147,10 @@ final class upgrade_step_test extends \advanced_testcase {
                 $this->assertSame($expected, $again, "second run from {$from}");
                 $this->assertTrue($this->current_schema());
             }
+            set_config('version', 2026100801, 'local_stackmatheditor');
             $this->assertTrue(xmldb_local_stackmatheditor_upgrade(2026100801));
+            $this->assertSame('chain', get_config('local_stackmatheditor', 'inputmode_chain'));
+            $this->assertSame('normal', get_config('local_stackmatheditor', 'inputmode_systems'));
         } finally {
             if (!$this->current_schema()) {
                 set_config('version', 2026100800, 'local_stackmatheditor');
