@@ -230,17 +230,23 @@ flag, a flag that is none of the plugin's, an absolute path, a missing or malfor
 missing commit file, a report without a recorded commit and no commit to publish. `tools/coverage_gate.php` (Clover floor, #123) and its test stay as they
 are; the workflows use `coverage_report.php`.
 
-### Figures (build 2026122200, local, Moodle 4.5.17, PHP 8.3.6, Xdebug 3.5.3; Jest 30.5.2 with Babel 8 in globalSetup; 21 December 2026)
+### Figures (CI run 50975066153 on development 51cc8d0, build 2026122200, 22 December 2026)
 
-Raw counters of the runs of each build (local `cov-php` and `npm run coverage:mathquill`). Build
-2026122100 is the content of development 24a1bfc; its CI run 50870820093 counted the same PHP and
-JavaScript figures (re-audit 2026122100).
+Raw counters of each build. The column 2026122200 is the CI run 50975066153 on development
+51cc8d0, whose content is build 2026122200: the PHPUnit cell 4.5 / PHP 8.2 / PostgreSQL with
+Xdebug 3.5.3 (job 157369612628, artefact 17511199609) and the JS/CSS job (job 157369476015,
+artefact 17512172892). The local run of build 2026122200 (Moodle 4.5.17, PHP 8.3.6, Xdebug 3.5.3,
+21 December 2026) counted PHP lines 94.11 % (2945/3129): it ran before the type fix of
+`configure_form::mode_and_origin()`, whose two lines more CI counts; its branches and its
+JavaScript figures are the CI's. The columns 2026121801 and 2026122100 are the local runs of those
+builds; CI run 50870820093 on 24a1bfc counted the same figures as the column 2026122100. Build
+2026122201 changes no code in scope, only a Playwright test and documentation.
 
-| | 2026121801 | 2026122100 (24a1bfc) | 2026122200 |
+| | 2026121801 | 2026122100 (24a1bfc) | 2026122200 (CI, 51cc8d0) |
 |---|---|---|---|
-| PHP lines (statements) | 93.96 % (2757/2934) | 93.83 % (2787/2970) | 94.11 % (2945/3129) |
+| PHP lines (statements) | 93.96 % (2757/2934) | 93.83 % (2787/2970) | 94.12 % (2947/3131) |
 | PHP branches | 81.73 % (1222/1495) | 81.73 % (1253/1533) | 81.80 % (1331/1627) |
-| PHP `cli/` lines | 95.65 % (22/23) | 95.65 % (22/23) | 95.65 % (22/23) |
+| PHP `cli/` lines | 95.65 % (22/23) | 95.65 % (22/23) | 95.65 % (22/23), local |
 | JavaScript statements | 90.50 % (6180/6828) | 90.54 % (6212/6861) | 90.78 % (6229/6861) |
 | JavaScript lines | 90.54 % (6149/6791) | 90.57 % (6180/6823) | 90.81 % (6196/6823) |
 | JavaScript branches | 83.17 % (4296/5165) | 83.21 % (4317/5188) | 83.28 % (4321/5188) |
@@ -270,12 +276,25 @@ an option the plugin does not set (`typingAsteriskWritesTimesSymbol`). The PHP d
 
 **Public and internal figures.** Coveralls shows one build per push with two flags: `phpunit-moodle45`
 (the PHP lines of the PHPUnit cell 4.5 / PHP 8.2 / PostgreSQL, the report's `<line>` entries) and
-`jest` (the plugin's JavaScript, `npm run coverage`, without the fork). Its headline is both together
-(on development 81099ad: 8906/9725 = JS 6149/6791 + PHP 2757/2934, 91.6 %), weighted by lines; the
-gates here are per language and per kind (85 % statements and lines, 80 % branches, 1.4). The fork's
-counters are not uploaded: they are gated in the JS/CSS job and kept as its artefact
-(`mathquill-fork.json`). The Coveralls figure of main shows main's code (RC1, build 2026121800) until
-the next merge.
+`jest` (the plugin's JavaScript, `npm run coverage`, without the fork: its lines and its branches).
+Its headline counts lines and branches together. Build 83865277 (CI run 50975066153, development
+51cc8d0, 22 December 2026, 69 files in two jobs):
+
+| Coveralls build 83865277 | Figure |
+|---|---|
+| Headline (badge) | 88.92 % = (9143 lines + 4321 branches) / (9954 + 5188) |
+| Lines alone | 91.85 % (9143/9954) = PHP 2947/3131 + JavaScript 6196/6823 |
+| Branches | 83.28 % (4321/5188), JavaScript only |
+| Flag `phpunit-moodle45` | 94.12 % (31 files) |
+| Flag `jest` | 87.56 % (38 files, lines and branches) |
+
+The headline is therefore neither the line coverage nor a gate: the gates here are per language and
+per kind (85 % statements and lines, 80 % branches, 1.4), and PHP's branches (Xdebug's path
+coverage) and the fork's counters are measured and gated in CI, but not published. The fork's
+counters are kept as the JS/CSS job's artefact (`mathquill-fork.json`). The figure 91.6 % that this
+section gave until build 2026122200 (development 81099ad: 8906/9725 = JS 6149/6791 + PHP 2757/2934)
+was the line rate alone, not the headline, which also counts the branches. The Coveralls figure of main shows main's code (RC1, build 2026121800) until
+the next merge; the badge and this section are compared again after it.
 
 Build 2026121801 (re-audit 2026121800): the PHP denominator grows by 27 lines of new code
 (`stack_inputs::local_return_url()`, `question_bank_cmid()`, `editor_injector::build_slot_insertstars()`)

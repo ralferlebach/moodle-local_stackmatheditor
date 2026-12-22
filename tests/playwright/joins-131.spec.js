@@ -223,7 +223,13 @@ async function freshAttempt(page, cmid) {
  */
 async function check(page, slot) {
     const button = page.locator(`[type="submit"][name$=":${slot}_-submit"]`);
-    await expect(page.locator('.que .waiting, .que .loading')).toHaveCount(0, {timeout: 30000});
+    // STACK holds back the Check of a question while it validates that question's inputs; the
+    // validations of the other question on the page do not hold it back, so only this one's count.
+    // (Waiting for both made the edited case wait for 16 CAS validations instead of 8; on a cold CAS
+    // cache that took longer than 30 s, Playwright run of 22.12.2026, Moodle 4.5 Chromium part 1.)
+    const question = page.locator('.que').filter({has: button});
+    await expect(question.locator('.waiting, .loading')).toHaveCount(0, {timeout: 30000});
+    await expect(button).toBeEnabled();
     const requested = page.waitForRequest((r) => r.method() === 'POST' && /\/mod\/quiz\//.test(r.url()), {timeout: 60000});
     const navigated = page.waitForNavigation({waitUntil: 'domcontentloaded', timeout: 90000});
     await button.click();

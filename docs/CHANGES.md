@@ -8,6 +8,28 @@ Version numbers follow `version.php`: the release name (`1.4.0`) and the build
 (`YYYYMMDDNN`).
 
 
+1.4.0 (2026122201) - stable
+----------------------------
+
+Build 2026122201 continues on development 51cc8d0 (build 2026122200) with the re-audit of
+22.12.2026. No code change of the plugin, no database change, no new strings.
+
+* #131, Playwright run 50975117666 (Moodle 4.5, Chromium part 1): the edited case of
+  `joins-131.spec.js` waited before Check until STACK had validated the inputs of both questions on
+  the page. STACK holds back the Check of a question only while it validates that question's
+  inputs; its validation calls hold the session lock while the CAS runs, so they are answered one
+  after another. With 16 inputs typed and a cold CAS cache they took longer than the 30 s the test
+  allows. The test now waits for the question it checks and for its Check button, with the same
+  timeout. A diagnostic run that answers STACK's validations one at a time, 2.5 s each, reproduces
+  the failure with the old condition and passes with the new one (Moodle 4.5 and 5.3).
+* #132 AK06: `docs/TEST-ARCHITECTURE.md` gives the CI counters of build 2026122200 (run
+  50975066153: PHP 2947/3131 lines, 1331/1627 branches) and the public Coveralls build 83865277
+  (headline 88.92 % of lines and branches together, lines alone 91.85 %, the flags
+  `phpunit-moodle45` 94.12 % and `jest` 87.56 %). The earlier example of 91.6 % was the line rate
+  alone, not the headline.
+* #71: the 13 executable modes.
+
+
 1.4.0 (2026122200) - stable
 ----------------------------
 
