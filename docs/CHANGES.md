@@ -8,6 +8,23 @@ Version numbers follow `version.php`: the release name (`1.4.0`) and the build
 (`YYYYMMDDNN`).
 
 
+1.4.0 (2026122202) - stable
+----------------------------
+
+Build 2026122202 continues on development 3f9675d (build 2026122201) with the re-audit of
+22.12.2026 and the main premerge run 51142051439 (PR #151). No code change of the plugin, no
+database change, no new strings.
+
+* #71, main workflow, job "Release artefact contents": its list of the documents under `docs/`
+  that may ship still named three (CHANGES, INTEROP, UNICODE). `docs/INPUT-MODES.md` ships since
+  build 2026122200, because the README and the admin help of the input mode defaults link it
+  (#148 AK03, `.gitattributes`, `tests/jest/docs_package_smoke_125.test.js`), so the job refused
+  the archive. The list and its comment now name the four documents; every other file under
+  `docs/` and all developer tooling stay forbidden. The job's own steps, run against the archive
+  of this build: clean, 317 entries, the four documents in it; with the old list the same archive
+  fails as in CI; internal documents added to the list still fail.
+
+
 1.4.0 (2026122201) - stable
 ----------------------------
 

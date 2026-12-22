@@ -393,9 +393,11 @@ jobs:
       - name: No developer tooling, CI plumbing or test harnesses may ship
         run: |
           rc=0
-          # Three documents under docs/ ship because the README links them: the change log, the
-          # interop rules and the Unicode inventory (.gitattributes, #71/#125).
-          allowed='^stackmatheditor/docs/$|^stackmatheditor/docs/(CHANGES|INTEROP|UNICODE)\.md$'
+          # Four documents under docs/ ship because the README links them: the change log, the
+          # interop rules, the Unicode inventory and the input modes, which the admin help of the
+          # input mode defaults also names (.gitattributes, #71/#125, #148 AK03). Every other file
+          # under docs/ stays forbidden; tests/jest/docs_package_smoke_125 keeps the same four.
+          allowed='^stackmatheditor/docs/$|^stackmatheditor/docs/(CHANGES|INTEROP|UNICODE|INPUT-MODES)\.md$'
           while read -r forbidden; do
             hits=$(grep -E "^stackmatheditor/${forbidden}" /tmp/release.list | grep -vE "$allowed" || true)
             if [ -n "$hits" ]; then
