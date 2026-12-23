@@ -1,0 +1,346 @@
+// This file is part of Moodle - https://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+/**
+ * Issue #154: an editor that cannot be started leaves the student the STACK input, and the answer
+ * typed there is validated, stored, graded and shown as without the plugin.
+ * Issue #153: a configuration with invalid entries does not cost a question its editor.
+ *
+ * Real attempts at "SME Mount Quiz" (seed.php, SME_MOUNT_CMID): slot 1 and 3 an algebraic input
+ * (teacher's answer a*b), slot 2 a textarea input, slot 4 eight algebraic inputs of which a1 is
+ * prefilled with a relation system. The failure is made in the page, by the only means a test has:
+ * MathQuill's MathField() throws for the inputs of slots 1, 2 and a1 of slot 4. Everything after it is
+ * the plugin, STACK and Moodle: visible and typed into is the original input, Check sends it, the
+ * question engine stores and grades it (attempt-state.php).
+ *
+ * The third question's configuration was written past the plugin with keys and values no form
+ * produces.
+ *
+ * @copyright  2026 Ralf Erlebach
+ * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+
+const {test, expect} = require('@playwright/test');
+const {execFileSync} = require('child_process');
+const {env, loginAs, open, openPage, closePage, requireFixture, submitAllAndFinish} = require('./helpers');
+
+test.describe.configure({mode: 'serial', timeout: 240000});
+
+const STUDENT = 'sme_mount_student';
+const NOTICE = 'The formula editor is not available for this field. Type your answer as text.';
+const TEXTAREA_ANSWER = 'x=1#pm#a\nx=2 nounor x=-2';
+
+const field = (slot, name = 'ans1') => `[name$=":${slot}_${name}"]`;
+const que = (slot) => `.que:has(${field(slot, slot === 4 ? 'a1' : 'ans1')})`;
+/** The editor of an input: the wrapper right before it. */
+const editorOf = (slot, name) => `:is(.sme-input-wrap, .sme-equiv-wrap):has(+ ${field(slot, name)})`;
+
+/**
+ * Runs in the page before any script: MathQuill's fields fail for the chosen inputs.
+ *
+ * A one-line editor's wrapper stands before its input when the field is made, so the input's name
+ * tells which one it is; a multi-line editor is built before it is put into the page.
+ */
+function breakMathQuill() {
+    const fails = (el) => {
+        const wrap = el.closest('.sme-input-wrap');
+        const input = wrap && wrap.nextElementSibling;
+        return input ? /:1_ans1$|:4_a1$/.test(input.name) : !!el.closest('.sme-equiv-lines, .sme-equiv-step-lines');
+    };
+    let mathquill;
+    window.smeBroken = 0;
+    Object.defineProperty(window, 'MathQuill', {
+        configurable: true,
+        get: () => mathquill,
+        set: (value) => {
+            const getInterface = value.getInterface;
+            value.getInterface = function(version) {
+                const MQ = getInterface.call(this, version);
+                const MathField = MQ.MathField;
+                if (!MathField.smeWrapped) {
+                    MQ.MathField = Object.assign(function(el) {
+                        if (el && el.closest && fails(el)) {
+                            window.smeBroken++;
+                            throw new Error('injected: MathField() failed');
+                        }
+                        return MathField.apply(this, arguments);
+                    }, MathField, {smeWrapped: true});
+                }
+                return MQ;
+            };
+            mathquill = value;
+        },
+    });
+}
+
+/**
+ * What the question engine stored for the student's latest attempt.
+ *
+ * @returns {Object} attempt-state.php output.
+ */
+function stored() {
+    return JSON.parse(execFileSync('php', [__dirname + '/attempt-state.php', STUDENT, env('SME_MOUNT_CMID')]).toString());
+}
+
+const lines = (value) => String(value).replace(/\r\n?/g, '\n');
+
+/** An answer without its spaces: the editor writes a typed product as "a* b". */
+const compact = (value) => String(value).replace(/ /g, '');
+
+/**
+ * Wait until the editors that can start have started and the others have stepped back.
+ *
+ * @param {import('@playwright/test').Page} page Page.
+ * @returns {Promise<void>}
+ */
+async function ready(page) {
+    await expect(page.locator(`${que(3)} ${field(3)}`)).toHaveAttribute('data-sme-init', '1', {timeout: 60000});
+    await expect(page.locator(field(4, 'a8'))).toHaveAttribute('data-sme-init', '1', {timeout: 60000});
+    await expect(page.locator(field(2))).toHaveAttribute('data-sme-init', /1|failed/, {timeout: 60000});
+    await page.waitForTimeout(500);
+}
+
+/**
+ * A new attempt; a running one is finished first.
+ *
+ * @param {import('@playwright/test').Page} page Page.
+ * @returns {Promise<void>}
+ */
+async function freshAttempt(page) {
+    const cmid = env('SME_MOUNT_CMID');
+    await open(page, `/mod/quiz/view.php?id=${cmid}`);
+    const resume = page.getByRole('button', {name: /Continue your attempt|Continue the last attempt/});
+    if (await resume.count()) {
+        await resume.click();
+        await page.waitForURL(/attempt\.php/);
+        const id = new URL(page.url()).searchParams.get('attempt');
+        await open(page, `/mod/quiz/summary.php?attempt=${id}&cmid=${cmid}`);
+        await submitAllAndFinish(page);
+        await open(page, `/mod/quiz/view.php?id=${cmid}`);
+    }
+    await page.getByRole('button', {name: /Attempt quiz|Re-attempt quiz/}).click();
+    const start = page.getByRole('button', {name: /Start attempt/});
+    if (await start.count()) {
+        await start.click();
+    }
+    await page.waitForURL(/attempt\.php/);
+    await ready(page);
+}
+
+/**
+ * Press a question's Check button; the values the request carries for some fields.
+ *
+ * @param {import('@playwright/test').Page} page Page.
+ * @param {number} slot Slot.
+ * @returns {Promise<Function>} (slot, name) => value in the request.
+ */
+async function check(page, slot) {
+    const button = page.locator(`[type="submit"][name$=":${slot}_-submit"]`);
+    await expect(page.locator(que(slot)).locator('.waiting, .loading')).toHaveCount(0, {timeout: 30000});
+    await expect(button).toBeEnabled();
+    const requested = page.waitForRequest((r) => r.method() === 'POST' && /\/mod\/quiz\//.test(r.url()), {timeout: 60000});
+    const navigated = page.waitForNavigation({waitUntil: 'domcontentloaded', timeout: 90000});
+    await button.click();
+    const body = (await requested).postData() || '';
+    await navigated;
+    await ready(page);
+    return (s, name = 'ans1') => {
+        const part = new RegExp(`name="[^"]*:${s}_${name}"\\r\\n\\r\\n([\\s\\S]*?)\\r\\n--`).exec(body);
+        return part ? lines(part[1]) : null;
+    };
+}
+
+/**
+ * The original input is what the student has: seen, usable, explained - and no part of an editor.
+ *
+ * @param {import('@playwright/test').Page} page Page.
+ * @param {number} slot Slot.
+ * @param {string} [name] Input name.
+ * @returns {Promise<void>}
+ */
+async function expectNative(page, slot, name = 'ans1') {
+    const input = page.locator(field(slot, name));
+    await expect(input).toBeVisible();
+    await expect(input).toBeEditable();
+    const box = await input.boundingBox();
+    expect(box.width).toBeGreaterThan(40);
+    expect(box.height).toBeGreaterThan(15);
+    await expect(input).toHaveAttribute('data-sme-init', 'failed');
+    await expect(page.locator(editorOf(slot, name))).toHaveCount(0);
+    const notice = page.locator(`.sme-mount-notice:has(+ ${field(slot, name)})`);
+    await expect(notice).toHaveText(NOTICE);
+    await expect(input).toHaveAccessibleDescription(new RegExp(NOTICE.replace(/\./g, '\\.')));
+}
+
+test.describe('#154: an editor that cannot be started', () => {
+    /** @type {import('@playwright/test').Page} */
+    let page;
+
+    test.beforeAll(async({browser}) => {
+        requireFixture(test, Number(process.env.SME_MOUNT_CMID || 0), 'the mount quiz (SME_MOUNT_CMID)');
+        page = await openPage(browser);
+        await loginAs(page, STUDENT, env('SME_USER_PASS'));
+    });
+    test.afterAll(async() => closePage(page));
+
+    test('the student answers in the STACK inputs: typed, validated, stored, graded', async() => {
+        await page.addInitScript(breakMathQuill);
+        await freshAttempt(page);
+        // One field each of the one-line, the multi-line and the system editor failed; no second try.
+        expect(await page.evaluate(() => window.smeBroken)).toBe(3);
+        await expectNative(page, 1);
+        await expectNative(page, 2);
+        await expectNative(page, 4, 'a1');
+        await expect(page.locator('.sme-mount-notice')).toHaveCount(3);
+        // The prefilled system is what STACK rendered; the inputs beside it have their editors.
+        await expect(page.locator(field(4, 'a1'))).toHaveValue(/^\(x\+y=3\) ?nounand ?\(x-y=1\)$/);
+        for (const name of ['a2', 'a3', 'a8']) {
+            await expect(page.locator(`${editorOf(4, name)} .mq-editable-field`).first()).toBeVisible();
+        }
+
+        // A wrong answer first: STACK's own validation shows it as typed, and grades it.
+        await page.locator(field(1)).fill('a+b');
+        await expect(page.locator(`${que(1)} .stackinputfeedback`).first()).toContainText(/Your last answer was interpreted/i,
+            {timeout: 30000});
+        let sent = await check(page, 1);
+        expect(sent(1)).toBe('a+b');
+        let slots = stored().slots;
+        expect([slots[1].vars.ans1, slots[1].fraction]).toEqual(['a+b', 0]);
+
+        // The page after Check: again the native input, with the stored answer; now the right one.
+        await expectNative(page, 1);
+        await expect(page.locator(field(1))).toHaveValue('a+b');
+        await page.locator(field(1)).fill('a*b');
+        await page.locator(field(2)).fill(TEXTAREA_ANSWER);
+        const system = '(x+y=5)nounand(x-y=1)';
+        await page.locator(field(4, 'a1')).fill(system);
+        // The question beside them is answered in its editor, on the same page.
+        await page.locator(`${editorOf(3, 'ans1')} .mq-editable-field`).click();
+        await page.keyboard.type('a*b');
+        await expect(page.locator(field(3))).toHaveValue(/^a ?\* ?b$/);
+
+        for (const slot of [1, 2, 3, 4]) {
+            sent = await check(page, slot);
+        }
+        expect([sent(1), sent(2), compact(sent(3)), sent(4, 'a1')]).toEqual(['a*b', TEXTAREA_ANSWER, 'a*b', system]);
+        slots = stored().slots;
+        expect([lines(slots[1].vars.ans1), lines(slots[2].vars.ans1), compact(slots[3].vars.ans1), slots[4].vars.a1])
+            .toEqual(['a*b', TEXTAREA_ANSWER, 'a*b', system]);
+        // Right on the second try, and the other two at once (0.1 penalty for the wrong answer before).
+        expect(slots[1].state).toBe('complete');
+        expect([slots[1].fraction, slots[2].fraction, slots[3].fraction]).toEqual([0.9, 1, 1]);
+        await expect(page.locator(`${que(1)} .stackprtfeedback`).first()).toContainText(/Correct answer/i);
+    });
+
+    test('the same attempt with working editors shows these answers; finished, they are graded', async({browser}) => {
+        const normal = await openPage(browser);
+        try {
+            await loginAs(normal, STUDENT, env('SME_USER_PASS'));
+            await open(normal, `/mod/quiz/attempt.php?attempt=${stored().attempt}&cmid=${env('SME_MOUNT_CMID')}`);
+            await ready(normal);
+            await expect(normal.locator('.sme-mount-notice')).toHaveCount(0);
+            for (const [slot, name, value] of [[1, 'ans1', 'a*b'], [2, 'ans1', TEXTAREA_ANSWER], [4, 'a1', '(x+y=5)nounand(x-y=1)']]) {
+                await expect(normal.locator(field(slot, name))).toHaveClass(/sme-original-hidden/);
+                expect(lines(await normal.locator(field(slot, name)).inputValue())).toBe(value);
+                await expect(normal.locator(`${editorOf(slot, name)} .mq-editable-field`).first()).toBeVisible();
+            }
+            const latex = (sel) => normal.locator(sel).evaluateAll(
+                (els) => els.map((el) => window.MathQuill.getInterface(2)(el).latex()));
+            expect(await latex(`${editorOf(4, 'a1')} .mq-editable-field`)).toEqual(['x+y=5', 'x-y=1']);
+            // Off, on, reload: the switch works as before, and nothing is written by looking.
+            const box = normal.locator(`${que(1)} .sme-toggle-input`);
+            await normal.locator(`${que(1)} .sme-toggle-label`).click();
+            await expect(box).not.toBeChecked();
+            await expect(normal.locator(field(1))).toBeVisible();
+            await normal.locator(`${que(1)} .sme-toggle-label`).click();
+            await expect(box).toBeChecked();
+            await expect(normal.locator(field(1))).toHaveValue('a*b');
+            await normal.reload();
+            await ready(normal);
+            await expect(normal.locator(field(1))).toHaveValue('a*b');
+
+            const {attempt} = stored();
+            await open(normal, `/mod/quiz/summary.php?attempt=${attempt}&cmid=${env('SME_MOUNT_CMID')}`);
+            await submitAllAndFinish(normal);
+        } finally {
+            await closePage(normal);
+        }
+        const {state, slots} = stored();
+        expect(state).toBe('finished');
+        expect([slots[1].state, slots[2].state, slots[3].state]).toEqual(['gradedright', 'gradedright', 'gradedright']);
+        expect([slots[1].fraction, slots[2].fraction, slots[3].fraction]).toEqual([0.9, 1, 1]);
+    });
+});
+
+test.describe('#153: a configuration with invalid entries', () => {
+    test('the page gets the valid part only, and the question its editor and its answer', async({browser}) => {
+        requireFixture(test, Number(process.env.SME_MOUNT_CMID || 0), 'the mount quiz (SME_MOUNT_CMID)');
+        const page = await openPage(browser);
+        try {
+            await loginAs(page, STUDENT, env('SME_USER_PASS'));
+            await freshAttempt(page);
+            const config = await page.evaluate(() =>
+                JSON.parse(document.getElementById('sme-runtime').textContent).slotConfigs[3]);
+            expect(Object.keys(config)).not.toEqual(expect.arrayContaining(['constructor']));
+            expect(Object.keys(config).includes('hasOwnProperty')).toBe(false);
+            // The valid entry applies; the invalid one inherits the site's value.
+            expect([config.logic, config.trigonometry]).toEqual([true, true]);
+            const groups = page.locator(`${editorOf(3, 'ans1')} .sme-tb-group`);
+            await expect(groups.and(page.locator('[data-group="logic"]'))).toHaveCount(1);
+            await expect(groups.and(page.locator('[data-group="trigonometry"]'))).toHaveCount(1);
+            await page.locator(`${editorOf(3, 'ans1')} .mq-editable-field`).click();
+            await page.keyboard.type('a*b');
+            const sent = await check(page, 3);
+            expect(compact(sent(3))).toBe('a*b');
+            expect(stored().slots[3].fraction).toBe(1);
+        } finally {
+            await closePage(page);
+        }
+    });
+
+    test('such keys in the page itself cost no question its editor', async({browser}) => {
+        requireFixture(test, Number(process.env.SME_MOUNT_CMID || 0), 'the mount quiz (SME_MOUNT_CMID)');
+        const page = await openPage(browser);
+        try {
+            await loginAs(page, STUDENT, env('SME_USER_PASS'));
+            // What an older cache, another plugin or a tampered response could deliver: the browser is
+            // handed the keys the server leaves out.
+            await page.addInitScript(() => {
+                const parse = JSON.parse;
+                JSON.parse = function(...args) {
+                    const value = parse.apply(this, args);
+                    if (value && typeof value === 'object' && value.slotConfigs) {
+                        Object.values(value.slotConfigs).forEach((config) => Object.assign(config, {
+                            hasOwnProperty: true, valueOf: 1, toString: 'x', unknown: true}));
+                        window.smeHostile = true;
+                    }
+                    return value;
+                };
+            });
+            await open(page, `/mod/quiz/attempt.php?attempt=${stored().attempt}&cmid=${env('SME_MOUNT_CMID')}`);
+            await ready(page);
+            expect(await page.evaluate(() => window.smeHostile)).toBe(true);
+            await expect(page.locator('.sme-mount-notice')).toHaveCount(0);
+            for (const [slot, name] of [[1, 'ans1'], [2, 'ans1'], [3, 'ans1'], [4, 'a1']]) {
+                await expect(page.locator(`${editorOf(slot, name)} .sme-tb-group`).first()).toBeVisible();
+            }
+            await page.locator(`${editorOf(1, 'ans1')} .mq-editable-field`).click();
+            await page.keyboard.type('a+1');
+            await expect(page.locator(field(1))).toHaveValue('a+1');
+        } finally {
+            await closePage(page);
+        }
+    });
+});

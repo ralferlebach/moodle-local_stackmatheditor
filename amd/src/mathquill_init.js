@@ -290,13 +290,10 @@ define([
             Object.keys(slotConfigs).length;
         dbg('Slot configs: ' + slotCount + ' slots');
 
-        var sk;
-        for (sk in slotConfigs) {
-            if (slotConfigs.hasOwnProperty(sk)) {
-                dbg('  Slot ' + sk + ' : '
-                    + JSON.stringify(slotConfigs[sk]));
-            }
-        }
+        Object.keys(slotConfigs).forEach(function(sk) {
+            dbg('  Slot ' + sk + ' : '
+                + JSON.stringify(slotConfigs[sk]));
+        });
 
         // Per-slot enabled map: true = activate MathQuill, false = skip.
         var slotEnabled = runtime.slotEnabled || {};

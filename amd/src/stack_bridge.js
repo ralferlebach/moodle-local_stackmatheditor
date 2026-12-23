@@ -424,9 +424,10 @@ define([], function() {
      * Re-request validation when an "invalid" result may belong to an older value.
      *
      * @param {HTMLElement} el Original STACK input.
+     * @returns {Function} Stops it.
      */
     function guardStaleValidation(el) {
-        el.addEventListener('stack-validation', function(e) {
+        var recheck = function(e) {
             var detail = e.detail || {};
             var s = stateOf(el);
             var value;
@@ -446,7 +447,11 @@ define([], function() {
             }
             s.revalidated = value;
             el.dispatchEvent(new Event('input', {bubbles: true, cancelable: true}));
-        });
+        };
+        el.addEventListener('stack-validation', recheck);
+        return function() {
+            el.removeEventListener('stack-validation', recheck);
+        };
     }
 
     return /** @alias module:local_stackmatheditor/stack_bridge */ {

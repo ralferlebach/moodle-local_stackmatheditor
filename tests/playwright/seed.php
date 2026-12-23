@@ -18,11 +18,12 @@
  * CLI seed for the local_stackmatheditor browser and load tests (disposable test sites only).
  *
  * Verifies that the plugin and qtype_stack are installed, then creates - idempotently - a course
- * with a teacher, students and two quizzes whose STACK questions are imported from the Moodle XML
+ * with a teacher, students and quizzes whose STACK questions are imported from the Moodle XML
  * fixtures in tests/fixtures (no PHPUnit generator needed):
  * - "SME Settings Quiz": two algebraic questions on one page (settings matrix);
- * - "SME Load Quiz": eight algebraic and two textarea questions on one page (load tests and
- *   many editors on one page).
+ * - "SME Load Quiz": eight algebraic and two textarea questions on one page (many editors on one
+ *   page);
+ * - "SME Load Plan Quiz": the same ten, each with a configuration of its own (k6 and JMeter, #155).
  * Prints the values as shell "export" lines, so the CI runner and the make targets can source them.
  *
  * @package    local_stackmatheditor
@@ -246,6 +247,8 @@ $users['sme_integrity_student'] = 'student';
 $users['sme_joins_student'] = 'student';
 // Issue #150: the start of a calculation with CAS text, filled per variant, mode "chain".
 $users['sme_chaincas_student'] = 'student';
+// Issues #153/#154: an editor that cannot be started, a configuration with invalid entries.
+$users['sme_mount_student'] = 'student';
 // Issues #128/#129/#130: vectors and matrices built and changed with the toolbar, copied lines.
 $users['sme_struct_student'] = 'student';
 $users['sme_struct_touch'] = 'student';
@@ -305,6 +308,40 @@ $loadcm = local_stackmatheditor_seed_quiz(
     'SME Load Quiz',
     array_merge(array_fill(0, 8, 'stack_algebraic.xml'), array_fill(0, 2, 'stack_textarea.xml'))
 );
+// The load plans' own quiz (#155): each question has a configuration only it has, a chooser limit
+// from 12 down to 3. The plans ask for all ten and check that every question gets its own. Not the
+// quiz above: the browser tests on it expect the site's and the quiz's values to be inherited.
+// Handed over as "question id:limit,...".
+$loadplancm = local_stackmatheditor_seed_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Load Plan Quiz',
+    array_merge(array_fill(0, 8, 'stack_algebraic.xml'), array_fill(0, 2, 'stack_textarea.xml'))
+);
+$loadquestions = [];
+$loadslots = $DB->get_records_sql(
+    "SELECT qs.slot, qr.questionbankentryid
+       FROM {quiz_slots} qs
+       JOIN {question_references} qr ON qr.itemid = qs.id
+            AND qr.component = 'mod_quiz' AND qr.questionarea = 'slot'
+      WHERE qs.quizid = :quizid
+   ORDER BY qs.slot",
+    ['quizid' => get_coursemodule_from_id('quiz', $loadplancm, 0, false, MUST_EXIST)->instance]
+);
+foreach ($loadslots as $loadslot) {
+    $limit = 13 - (int) $loadslot->slot;
+    \local_stackmatheditor\config_manager::save_config(
+        $loadplancm,
+        (int) $loadslot->questionbankentryid,
+        ['_maxStructuredDimension' => $limit]
+    );
+    $loadquestions[] = $DB->get_field_sql(
+        "SELECT questionid FROM {question_versions} WHERE questionbankentryid = :qbeid ORDER BY version DESC",
+        ['qbeid' => $loadslot->questionbankentryid],
+        IGNORE_MULTIPLE
+    ) . ':' . $limit;
+}
 
 // The question the bidirectional sync was reported with (#77): four algebraic inputs bound to
 // four JSXGraph sliders. Its own quiz, because a slider question is slow to instantiate and the
@@ -607,6 +644,35 @@ if ($chaincascm) {
         '_inputModes' => ['ans1' => 'chain', 'ans2' => 'chain'],
     ]);
 }
+// Issues #153/#154 (safe-mount-154.spec.js): an algebraic and a textarea input whose editor the spec
+// breaks, an algebraic one beside them, and eight algebraic inputs with joins, the first of them a
+// relation system. The third question's row is written past the plugin on every run: entries no
+// form can produce, beside a valid one (the logic group, off by default).
+$mountcm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Mount Quiz',
+    ['stack_algebraic.xml', 'stack_textarea.xml', 'stack_algebraic.xml', 'stack_joins_algebraic_131.xml']
+);
+if ($mountcm) {
+    $DB->delete_records('local_stackmatheditor', ['cmid' => $mountcm]);
+    $DB->insert_record('local_stackmatheditor', (object) [
+        'cmid' => $mountcm,
+        'questionbankentryid' => $DB->get_field_sql(
+            "SELECT qr.questionbankentryid
+               FROM {quiz_slots} qs
+               JOIN {question_references} qr ON qr.itemid = qs.id
+                    AND qr.component = 'mod_quiz' AND qr.questionarea = 'slot'
+              WHERE qs.quizid = :quizid AND qs.slot = 3",
+            ['quizid' => get_coursemodule_from_id('quiz', $mountcm)->instance]
+        ),
+        'allowed_elements' => '{"hasOwnProperty":true,"constructor":{"x":1},"trigonometry":"no","logic":true}',
+        'usermodified' => get_admin()->id,
+        'timecreated' => time(),
+        'timemodified' => time(),
+    ]);
+}
 // Issues #128/#129/#130: a column vector, a row vector, a sum of two vectors, a matrix, a vector as a
 // list and two matrices in a textarea (tests/fixtures/structures_128_130/), each graded
 // against its teacher answer. The matrix group is on for the quiz.
@@ -817,6 +883,8 @@ $exports = [
     'SME_COURSE_ID' => $course->id,
     'SME_SETTINGS_CMID' => $settingscm,
     'SME_LOAD_CMID' => $loadcm,
+    'SME_LOAD_PLAN_CMID' => $loadplancm,
+    'SME_LOAD_QUESTIONS' => implode(',', $loadquestions),
     'SME_JSXGRAPH_CMID' => $jsxgraphcm,
     'SME_UNITS_CMID' => $unitscm,
     'SME_EQUIV_CMID' => $equivcm,
@@ -846,6 +914,7 @@ $exports = [
     'SME_INHERIT_CMID' => $inheritcm,
     'SME_INHERIT_QBE1' => $inheritcm ? (int) $inheritentries[0] : 0,
     'SME_SITEDEFAULT_CMID' => $sitedefaultcm,
+    'SME_MOUNT_CMID' => $mountcm,
     'SME_STRUCT_CMID' => $structurescm,
     'SME_FROZEN_CMID' => $frozencm,
     'SME_FROZEN_QBE' => $frozenqbe,

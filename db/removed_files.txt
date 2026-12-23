@@ -30,3 +30,8 @@ tests/behat/multiline_editor.feature
 .github/workflows/release-guard.yml
 .github/check-signoff.py
 docs/RELEASE-SIGNOFF.json
+
+# 2026122300 (#156): the MathQuill patches ship with the plugin, in thirdparty/mathquill/patches/.
+docs/mathquill/mathquill-0002-typed-unicode-characters.patch
+docs/mathquill/mathquill-0003-typed-times-sign.patch
+docs/mathquill/mathquill-0004-composition.patch

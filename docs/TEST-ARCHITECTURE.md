@@ -115,7 +115,7 @@ The MathQuill fork (`thirdparty/mathquill`, 0.10.1-sme.9, fork commit f7a7ddce, 
 their SHA-256 in `thirdparty/readme_moodle.txt`) is shipped as its build. Its own changes - the
 matrix environments and the `insertMatrix`/vector API, `matrixAtCursor`/`resizeMatrix`,
 `autoOperatorNamesOnlyWholeWord`, the typed space, the soft-keyboard paths (sme.4, sme.6), typed
-Unicode (sme.7, `docs/mathquill/mathquill-0002-...patch`), the typed times sign (sme.8, 0003) and
+Unicode (sme.7, `thirdparty/mathquill/patches/mathquill-0002-...patch`), the typed times sign (sme.8, 0003) and
 the IME composition (sme.9, 0004) - are measured on the shipped bundle since build 2026121506
 (#132 AK01, re-audit of 2026121505):
 

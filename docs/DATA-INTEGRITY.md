@@ -67,6 +67,41 @@ Each part checks the state first; running the step again changes nothing.
 - `tests/upgrade/*`: the upgrade from the build the plugins directory published, on PostgreSQL
   and MariaDB, checks the schema and the rows afterwards.
 
+## The structure of one configuration (#153)
+
+A row's `allowed_elements` is a JSON object: what this level says itself, every key optional, an
+absent key inherits. `classes/config_schema.php` is the one place that knows its structure:
+
+| Key | Value |
+|---|---|
+| a toolbar group (`definitions::get_element_groups()`) | true/false; `0`, `1`, `"0"`, `"1"` as earlier versions stored them |
+| a group of an earlier version (`hyperbolic`, `analysis_operators`, `constants_nature`, `statistical_operators`) | the same; kept where it is stored, not delivered |
+| `_enabled`, `_allowStudentToggle` | true/false, as above |
+| `_variableMode` | one of the known modes (the runtime uses STACK's own setting) |
+| `_maxStructuredDimension` | a whole number from 2 to 20 |
+| `_freetextEditor` | `formatted`, `text` |
+| `_inputModes` | input name => `systems`, `chain`, `normal` |
+| `_inputModeDefaults` | `systems`, `chain` => the mode itself or `normal` |
+
+At most 65535 bytes; anything else - an unknown key, another type, another value - breaks the
+contract. What then happens depends on where:
+
+| Boundary | An object that breaks the contract |
+|---|---|
+| saving (`config_manager::save_config()`, `save_quiz_default()`) | refused with the names of the entries; the stored row stays as it is |
+| restore, import, duplication | the valid entries are restored, the others are named in the restore log as a warning; something that is no JSON object, or too long, is not restored, and a configuration the scope already has stays |
+| reading (pages, browser, web service) | the invalid entries are left out and inherit; the row is not changed |
+| `cli/diagnose_legacy_config.php` | the row and its entries are listed; the next save of that level replaces them |
+
+A dimension above the range is the one value that is not dropped but used at its nearest end, as
+every read always did; saving refuses it and a restore names it. A valid configuration is restored
+byte for byte. In the browser the toolbar asks only for groups the definitions have, by name, so a
+key spelt like a member of JavaScript's `Object` is just an unknown key.
+
+Tests: `tests/unit/config_schema_153_test.php` (the contract, saving, real backups and restores,
+reads, diagnosis), `tests/jest/safe_mount_154.test.js` (toolbar), `tests/playwright/safe-mount-154.spec.js`
+(a quiz with such a row, and a page that delivers such keys).
+
 ## The previous decision (build 2026100800)
 
 It kept `questionbankentryid` nullable and enforced one row per scope with lock, transaction and

@@ -26,6 +26,32 @@ STACK-JS script - that field does get an editor: the editor shows the value the 
 (external values, #64), and sends it unchanged unless the student edits it in the editor
 (#100). Typing into such an editor moves the JSXGraph object: the binding is two-way.
 
+## An editor that cannot be started (#154)
+
+An editor takes the place of a STACK input completely, or not at all. Building it is a transaction
+(`amd/src/safe_mount.js`): the input is hidden and marked `data-sme-init="1"` only when the editor
+stands. If any step throws - MathQuill, the toolbar, the switch, drawing the stored answer a tick
+later, or later showing a value a script wrote -, everything done is undone: the wrapper, the
+listeners, the flush callback and every pending timer. The input is what STACK rendered, visible and
+usable with its value, marked `data-sme-init="failed"`, and a sentence above it says that the answer
+is typed as text here (`.sme-mount-notice`, part of the input's accessible description). STACK
+validates, stores and grades that answer as without the plugin. Nothing is written and no event is
+raised by the failure; the other inputs of the page get their editors.
+
+The input is not tried again: the reason would be the same, on every change of the page. A question
+rendered anew - the next page, a replaced fragment - has a new input and gets a new try.
+
+| Editor | Before | A failure leaves |
+|---|---|---|
+| one-line input, relation system, multi-line input | input hidden after the editor stands | the input |
+| free-text bar (#107) | the textarea is always shown | the textarea without a bar; a formula field that fails later is said in the bar and tried again on the next click |
+| formatted free-text editor (#108) | textarea hidden after TinyMCE is ready | the textarea with its bar (`freetext_kept_failed`) |
+
+Tests: `tests/jest/safe_mount_154.test.js` makes each step throw in turn (24 of its 33 cases fail
+against the modules of build 2026122202); `tests/playwright/safe-mount-154.spec.js` breaks MathQuill
+on a real attempt and follows the typed answers through STACK's validation, the Check request, the
+stored step and the grade, then the same attempt with working editors.
+
 ## What is tested
 
 `tests/playwright/interop.spec.js` plays each scenario twice in a real quiz: with the editor

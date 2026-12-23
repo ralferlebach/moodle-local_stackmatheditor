@@ -32,6 +32,12 @@ final class backup_restore_test extends \advanced_testcase {
     /** @var \stdClass Source quiz course module. */
     private \stdClass $cm;
 
+    /**
+     * Which row a configuration is: a chooser limit no two of them share. A real key, because a
+     * restore takes nothing else (#153).
+     */
+    private const LIMIT = ['Q1' => 11, 'Q2' => 12, 'quiz' => 13, 'stale' => 14];
+
     /** @var \stdClass Teacher who made the configuration. */
     private \stdClass $teacher;
 
@@ -79,21 +85,24 @@ final class backup_restore_test extends \advanced_testcase {
             $question = $questions->create_question('stack', 'test3', ['category' => $category->id, 'name' => $name]);
             quiz_add_quiz_question($question->id, $quiz, 0, 1);
             // Input modes of the inputs, an explicit "normal" among them (#148).
-            $config(config_manager::resolve_qbeid((int) $question->id), ['_enabled' => true, 'marker' => $name,
-                '_inputModes' => ['ans1' => $name === 'Q1' ? 'normal' : 'systems']]);
+            $config(config_manager::resolve_qbeid((int) $question->id), [
+                '_enabled' => true,
+                '_maxStructuredDimension' => self::LIMIT[$name],
+                '_inputModes' => ['ans1' => $name === 'Q1' ? 'normal' : 'systems'],
+            ]);
         }
         // The quiz default of the input modes (#148).
-        $config(null, ['_enabled' => true, 'marker' => 'quiz',
+        $config(null, ['_enabled' => true, '_maxStructuredDimension' => self::LIMIT['quiz'],
             '_inputModeDefaults' => ['systems' => 'systems', 'chain' => 'normal']]);
         // A row whose entry the quiz does not use (left over from a removed slot).
-        $config(987654, ['marker' => 'stale']);
+        $config(987654, ['_maxStructuredDimension' => self::LIMIT['stale']]);
     }
 
     /**
      * Configurations of a course module, keyed by question name ('quiz' for the default).
      *
      * @param int $cmid Course module id.
-     * @return array name => [marker, usermodified]
+     * @return array name => [name of the row it came from, usermodified]
      */
     private function configs_by_name(int $cmid): array {
         global $DB;
@@ -112,7 +121,8 @@ final class backup_restore_test extends \advanced_testcase {
                 ) ?: 'unknown:' . $row->questionbankentryid;
             }
             $this->assertArrayNotHasKey($name, $result, "one row per scope ({$name})");
-            $result[$name] = [json_decode($row->allowed_elements, true)['marker'] ?? null, (int) $row->usermodified];
+            $limit = json_decode($row->allowed_elements, true)['_maxStructuredDimension'] ?? null;
+            $result[$name] = [array_search($limit, self::LIMIT, true), (int) $row->usermodified];
         }
         ksort($result);
         return $result;

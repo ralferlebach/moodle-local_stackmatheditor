@@ -929,24 +929,22 @@ define([
                 || defs.elementGroups
                 || {};
 
-            var key;
             var elements;
             var i;
             var $btn;
             var buttonCount = 0;
 
-            for (key in config) {
-                if (!config.hasOwnProperty(key)) {
-                    continue;
-                }
-                if (!config[key]
-                    || key.charAt(0) === '_') {
-                    continue;
+            // Only groups the definitions have, asked for by name (#153): a configuration is data, and
+            // a key in it may be spelt like one of Object's own members.
+            var isObject = !!config && typeof config === 'object';
+            Object.keys(isObject ? config : {}).forEach(function(key) {
+                if (!config[key] || !Object.prototype.hasOwnProperty.call(groups, key)) {
+                    return;
                 }
 
                 elements = extractElements(groups[key]);
                 if (!elements.length) {
-                    continue;
+                    return;
                 }
 
                 var $grp = $('<span>')
@@ -966,7 +964,7 @@ define([
                     clusterGroup($grp);
                     $bar.append($grp);
                 }
-            }
+            });
 
             dbg('built: ' + buttonCount
                 + ' buttons');

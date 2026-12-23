@@ -26,22 +26,61 @@ built-in server at ramp-up, while every request the plugin is measured on passed
 reported as recovered and does not fail the run. A thread that never logs in still does, and so
 does any failure of anything other than the login.
 
-Usage: python3 tests/load/check_jtl.py results.jtl
+With --p95 "LABEL=MS" (repeatable) the 95th percentile of the elapsed times of a label has to stay
+below the limit - the thresholds the k6 twin of a plan has. A label without samples fails.
+
+Usage: python3 tests/load/check_jtl.py results.jtl [--p95 "LABEL=MS" ...]
 
 @copyright 2026 Ralf Erlebach
 @license   https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
 """
 
+import argparse
 import csv
 import sys
 from collections import Counter
 
 
-def main(path):
+def percentile95(times):
+    """The 95th percentile, interpolated between neighbours as k6 does.
+
+    :param times: Elapsed times in ms, at least one.
+    :return: The percentile in ms.
+    """
+    ordered = sorted(times)
+    position = 0.95 * (len(ordered) - 1)
+    lower = int(position)
+    upper = min(lower + 1, len(ordered) - 1)
+    return ordered[lower] + (ordered[upper] - ordered[lower]) * (position - lower)
+
+
+def slow_labels(rows, limits):
+    """Report the response times of the limited labels and count those over their limit.
+
+    :param rows: Result rows.
+    :param limits: Label => limit of the 95th percentile in ms.
+    :return: Number of labels that are too slow or have no sample.
+    """
+    slow = 0
+    for label, limit in limits.items():
+        times = [int(row['elapsed']) for row in rows if row.get('label') == label]
+        if not times:
+            print(f'  FAILED {label}: no sample to measure')
+            slow += 1
+            continue
+        p95 = percentile95(times)
+        verdict = 'ok' if p95 < limit else 'FAILED'
+        print(f'  {verdict} {label}: p95 {p95:.0f} ms (limit {limit} ms), max {max(times)} ms, {len(times)} samples')
+        slow += p95 >= limit
+    return slow
+
+
+def main(path, limits):
     """Summarise the result file and return the process exit code.
 
     :param path: Path to the CSV .jtl file.
-    :return: 0 when all samples passed, 1 otherwise.
+    :param limits: Label => limit of the 95th percentile in ms.
+    :return: 0 when all samples passed and no label is too slow, 1 otherwise.
     """
     total = Counter()
     failed = Counter()
@@ -85,7 +124,8 @@ def main(path):
         print(f'  RECOVERED {recovered}x {LOGIN_LABEL}: the same thread logged in on its next try')
     for (label, code, message), count in messages.most_common(10):
         print(f'  FAILED {count}x {label} (HTTP {code}): {message}')
-    return 1 if sum(failed.values()) else 0
+    slow = slow_labels(rows, limits)
+    return 1 if sum(failed.values()) or slow else 0
 
 
 # The only sample whose transient failure is tolerated, and only when the same thread recovers.
@@ -93,7 +133,12 @@ LOGIN_LABEL = 'POST login'
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 2:
-        print('Usage: check_jtl.py <results.jtl>')
-        sys.exit(1)
-    sys.exit(main(sys.argv[1]))
+    parser = argparse.ArgumentParser(description='Evaluate a JMeter CSV result file.')
+    parser.add_argument('results')
+    parser.add_argument('--p95', action='append', default=[], metavar='LABEL=MS')
+    options = parser.parse_args()
+    try:
+        P95 = {label: int(limit) for label, limit in (entry.rsplit('=', 1) for entry in options.p95)}
+    except ValueError:
+        parser.error('--p95 takes LABEL=MS')
+    sys.exit(main(options.results, P95))

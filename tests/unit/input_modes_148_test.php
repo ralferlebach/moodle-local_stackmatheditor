@@ -394,9 +394,16 @@ final class input_modes_148_test extends \advanced_testcase {
         global $DB;
         $this->resetAfterTest();
         $this->setAdminUser();
-        config_manager::save_quiz_default(11, ['_inputModeDefaults' => ['systems' => 'systems', 'chain' => 'other']]);
-        config_manager::save_config(11, 21, ['_inputModes' => ['ans1' => 'normal', 'ans2' => 'chain', 'ans3' => 'x']]);
-        config_manager::save_config(12, 22, ['_inputModes' => ['ans1' => 'systems']]);
+        // Written past the plugin: saving refuses what is ignored here (#153).
+        $rows = [
+            [11, 0, ['_inputModeDefaults' => ['systems' => 'systems', 'chain' => 'other']]],
+            [11, 21, ['_inputModes' => ['ans1' => 'normal', 'ans2' => 'chain', 'ans3' => 'x']]],
+            [12, 22, ['_inputModes' => ['ans1' => 'systems']]],
+        ];
+        foreach ($rows as [$cmid, $qbeid, $config]) {
+            $DB->insert_record(config_manager::TABLE, (object) ['cmid' => $cmid, 'questionbankentryid' => $qbeid,
+                'allowed_elements' => json_encode($config), 'usermodified' => 2, 'timecreated' => 1, 'timemodified' => 1]);
+        }
         $lines = data_maintenance::input_mode_diagnosis();
         $this->assertSame('Input modes: quiz defaults 1, input settings 3 (of them "normal": 1)', $lines[0]);
         $this->assertStringContainsString('1 in quiz defaults, 1 in input settings', $lines[1]);

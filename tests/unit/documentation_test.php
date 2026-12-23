@@ -261,7 +261,18 @@ final class documentation_test extends \advanced_testcase {
             );
         }
         // The build is identified by a commit, not by a branch or a patch on top of one.
-        $this->assertMatchesRegularExpression('/^\s+Fork commit:\s+[0-9a-f]{40}\s*$/m', $provenance);
+        $this->assertSame(1, preg_match('/^\s+Fork commit:\s+([0-9a-f]{40})\s*$/m', $provenance, $commit));
+
+        // Whoever receives the plugin gets the source of this build (#156): a published base commit
+        // and the patches that ship next to the library; the last patch is the commit named above.
+        $this->assertStringContainsString("?v={$version},", $provenance, 'the documented cache key');
+        $this->assertMatchesRegularExpression('/git checkout -b \S+ [0-9a-f]{40}$/m', $provenance);
+        $patches = glob($root . 'thirdparty/mathquill/patches/*.patch');
+        $this->assertNotEmpty($patches);
+        foreach ($patches as $patch) {
+            $this->assertStringContainsString(basename($patch), $provenance);
+        }
+        $this->assertStringStartsWith("From {$commit[1]} ", file_get_contents(end($patches)));
     }
 
     /**

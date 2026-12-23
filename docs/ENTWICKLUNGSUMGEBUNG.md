@@ -275,7 +275,12 @@ GitHub-Lauf der neuen Suiten nachgeschärft.
 | k6 Attempt: `get_config` | p95 52 ms, max 144 ms | p95 < 0,8 s, max < 3 s |
 | k6 Attempt: Anmeldung + Versuchsstart (einmal je VU) | max 43 s beim gleichzeitigen Start der 10 VUs | keine eigene Schwelle (`http_req_duration` bewertet nur die Schleife) |
 | JMeter Smoke: Login-Seite / AMD-Modul | max 83 ms / 5 ms | 3000 ms (kalter erster Aufruf bis ~2 s) / 500 ms |
-| JMeter Attempt: Seite / `get_config` / Start | max 243 ms / 50 ms / 743 ms | 8000 / 3000 / 20000 ms |
+| JMeter Attempt: Seite / `get_config` / Start | max 243 ms / 50 ms / 743 ms | 8000 / 3000 / 20000 ms; p95 wie k6 (`check_jtl.py --p95`) |
+
+Die `get_config`-Werte dieser Tabelle stammen aus Läufen mit leerer Fragenliste (vor Build
+2026122300) und messen die Konfigurationsauflösung nicht. Seitdem fragen beide Pläne die zehn Fragen
+der Seite ab und prüfen je Frage deren eigene Konfiguration (#155, `tests/load/README.md`); neue
+GitHub-Werte kommen mit dem nächsten Lauf. Lokale Messwerte: Abschlussmatrix des Builds.
 
 ### Artefakte
 

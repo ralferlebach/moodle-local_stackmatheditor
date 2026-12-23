@@ -26,7 +26,7 @@ Two kinds of generated files are tracked. Both stay, as a documented deviation f
 | Files | Generated from | Why they are tracked | How they are kept honest |
 |---|---|---|---|
 | `amd/build/*.min.js(.map)` | `amd/src/*.js` with Moodle's `grunt amd` | Moodle loads AMD modules only from `amd/build`; a plugin installed from git or from the plugins directory has no build step, and Moodle's plugin guidelines require the build output to be committed | CI rebuilds (`moodle-plugin-ci grunt -t amd`) and fails when the result differs from the committed files; Semgrep scans `amd/src`, the source of these files |
-| `thirdparty/mathquill/mathquill.{js,min.js,css}` | the fork https://github.com/ralferlebach/mathquill (TypeScript, `make`) | Moodle's third-party library convention (`thirdpartylibs.xml`): the plugin ships the built library | `thirdparty/readme_moodle.txt` names the fork commit and the sha256 of each built file; the fork builds them reproducibly (same hashes), and its patches are in `docs/mathquill/` |
+| `thirdparty/mathquill/mathquill.{js,min.js,css}` | the fork https://github.com/ralferlebach/mathquill (TypeScript, `make`) | Moodle's third-party library convention (`thirdpartylibs.xml`): the plugin ships the built library | `thirdparty/readme_moodle.txt` names the fork commit and the sha256 of each built file; the fork builds them reproducibly (same hashes), and the patches on top of its published base commit ship in `thirdparty/mathquill/patches/` |
 
 Removing them would make the plugin uninstallable from its repository and from the Moodle
 plugins directory's git source; the minified files are not "unreviewable" because their source

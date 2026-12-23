@@ -37,7 +37,8 @@ define([
     'local_stackmatheditor/subscripts',
     'local_stackmatheditor/text_commit',
     'local_stackmatheditor/chain_template',
-    'local_stackmatheditor/held_latex'
+    'local_stackmatheditor/held_latex',
+    'local_stackmatheditor/safe_mount'
 ], function(
     $,
     tex2max,
@@ -51,7 +52,8 @@ define([
     Subscripts,
     TextCommit,
     ChainTemplate,
-    HeldLatex
+    HeldLatex,
+    SafeMount
 ) {
     'use strict';
 
@@ -470,14 +472,14 @@ define([
                 }
                 handedOver = spec.$input.val();
             },
-            toEditor: function() {
+            toEditor: spec.mount.guard(function() {
                 var current = spec.$input.val();
                 if (current !== handedOver) {
                     rebuildSystemRows(spec, current);
                     spec.changed = false;
                 }
                 spec.$input.val(current);
-            }
+            })
         });
 
         if (spec.mayToggle) {
@@ -540,7 +542,7 @@ define([
             autoOperatorNamesOnlyWholeWord: true,
             handlers: {
                 edit: function() {
-                    if (row.prefilling) {
+                    if (row.prefilling || !rows.mount.alive()) {
                         return;
                     }
                     if (rows.changed) {
@@ -601,7 +603,7 @@ define([
         }
 
         if (row.prefilling) {
-            setTimeout(function() {
+            rows.mount.later(function() {
                 if (HeldLatex.isHeld(maximaPart)) {
                     // A row the editor held as LaTeX (#137) is shown as it was typed.
                     row.mqField.latex(HeldLatex.shown(maximaPart));
@@ -611,7 +613,7 @@ define([
                 setTimeout(function() {
                     row.prefilling = false;
                 }, 0);
-            }, 0);
+            });
         }
 
         return row;
@@ -649,7 +651,10 @@ define([
                 mqField.latex(maxima);
                 dbg('Pre-fill fallback with raw value: "' + maxima + '"');
             } catch (fallbackError) {
+                // The field takes no content at all: the caller's mount steps back (#154), so the
+                // answer is not left behind an empty editor.
                 dbg('Pre-fill fallback error: ' + fallbackError.message);
+                throw fallbackError;
             }
         }
     }
@@ -718,13 +723,14 @@ define([
      * @param {Element} element The STACK input.
      * @param {Object} convOpts Conversion options of the editor.
      * @param {jQuery} $container Element that carries the hint.
+     * @param {Object} mount Transaction of the editor (safe_mount).
      */
-    function rebindSubscripts(ctx, slot, name, element, convOpts, $container) {
+    function rebindSubscripts(ctx, slot, name, element, convOpts, $container, mount) {
         var subs = convOpts.subscripts;
         if (!subs || !subs.unknown) {
             return;
         }
-        Subscripts.rebind(ctx, slot, name, element, function(rule) {
+        Subscripts.rebind(ctx, slot, name, element, mount.guard(function(rule) {
             subs.consolidate = rule.consolidate;
             subs.insertstars = rule.insertstars;
             subs.active = rule.active;
@@ -734,7 +740,7 @@ define([
             subscriptFields(subs).forEach(function(field) {
                 attachIndices(field, convOpts);
             });
-        });
+        }));
     }
 
     /**
@@ -944,7 +950,7 @@ define([
         var name = $input.attr('name') || '';
         var inputid = $input.attr('id') || '';
 
-        if ($input.attr('data-sme-init') === '1') {
+        if (SafeMount.seen($input[0])) {
             return true;
         }
 
@@ -1006,6 +1012,25 @@ define([
             return;
         }
 
+        SafeMount.mount(input, ctx, function(mount) {
+            buildEditor($input, ctx, slot, mount);
+        });
+    }
+
+    /**
+     * Build the editor of one field: a formula, or the rows of a relation system.
+     *
+     * Runs inside a mount (#154): it may throw anywhere. The original input is hidden and marked
+     * by the mount, after this function.
+     *
+     * @param {jQuery} $input Original input.
+     * @param {Object} ctx Shared context.
+     * @param {number|string} slot Slot.
+     * @param {Object} mount Transaction (safe_mount): undo(), own(), listen(), guard(), later(), alive().
+     */
+    function buildEditor($input, ctx, slot, mount) {
+        var input = $input[0];
+        var name = $input.attr('name') || '';
         var config = ctx.slotConfigs[slot]
             || ctx.instanceDefaults;
         var varMode = ctx.slotVarModes[slot]
@@ -1052,7 +1077,7 @@ define([
         $container.append($mqSpan);
         $wrap.append($container);
         explainSubscripts($container, convOpts.subscripts, ctx);
-        rebindSubscripts(ctx, slot, name, input, convOpts, $container);
+        rebindSubscripts(ctx, slot, name, input, convOpts, $container, mount);
 
         $container.on('click', function() {
             if (mqField) {
@@ -1066,8 +1091,7 @@ define([
         // A jQuery element, not a string (#122).
         // nosemgrep: jquery-insecure-method
         $input.before($wrap);
-        Toggle.hideOriginal($input[0]);
-        $input.attr('data-sme-init', '1');
+        mount.own($wrap[0]);
 
         // The answer the editor starts from is what the input holds now (#101). Earlier versions
         // preferred the value attribute, which brought an old answer back over a value the
@@ -1095,6 +1119,7 @@ define([
             var rows = [];
             // Each row's field routes typed template symbols to this toolbar (#106).
             rows.$tb = $tb;
+            rows.mount = mount;
             var $systemWrap = $('<div>').addClass('sme-system-wrap');
             var $brace = $('<div>').addClass('sme-system-brace')
                 .append($('<span>').addClass('sme-system-brace-top'))
@@ -1176,6 +1201,7 @@ define([
             // On/off switch for the system editor; see attachSystemToggle().
             var systemSpec = {
                 ctx: ctx,
+                mount: mount,
                 $input: $input,
                 $wrap: $wrap,
                 $tb: $tb,
@@ -1206,8 +1232,8 @@ define([
             // the answer. Writing their round trip - "(a) nounand (b)" - over it would change an
             // answer nobody touched and ask STACK to validate it. The switch is applied after the
             // rows have settled (two ticks, as for the single-line pre-fill).
-            setTimeout(function() {
-                setTimeout(function() {
+            mount.later(function() {
+                mount.later(function() {
                     if (!attachedAndEditable($input[0])) {
                         return;
                     }
@@ -1215,18 +1241,18 @@ define([
                         mayToggleEditor(ctx, slot) ? !Toggle.startsOff() : true,
                         true
                     );
-                }, 0);
-            }, 0);
+                });
+            });
 
             // Check / Submit send the visible system - but only while the editor is visible and
             // has been changed since it last took its rows from the input. Switched off, the
             // plain input is what the student sees and edits; its value is the answer (#100).
-            Bridge.register(function() {
+            mount.undo(Bridge.register(function() {
                 if (systemSpec.mayWrite()) {
                     syncSystemToInput(rows, $input, convOpts, ctx.dbg, true);
                 }
-            }, $input[0]);
-            Bridge.guardStaleValidation($input[0]);
+            }, $input[0]));
+            mount.undo(Bridge.guardStaleValidation($input[0]));
             return;
         }
 
@@ -1244,7 +1270,7 @@ define([
             autoOperatorNamesOnlyWholeWord: true,
             handlers: {
                 edit: function() {
-                    if (prefilling) {
+                    if (prefilling || !mount.alive()) {
                         return;
                     }
                     syncingToInput = true;
@@ -1437,8 +1463,7 @@ define([
             }, 0);
         }
 
-        $input[0].addEventListener('input', adoptExternalValue);
-        $input[0].addEventListener('change', adoptExternalValue);
+        mount.listen(['input', 'change'], adoptExternalValue);
 
         /**
          * May a callback that runs after creation still touch this field? (#112)
@@ -1516,7 +1541,7 @@ define([
                 // Called while the editor is still visible.
                 writeEditorState();
             },
-            toEditor: function() {
+            toEditor: mount.guard(function() {
                 var current = $input.val();
                 lastwritten = current;
                 prefilling = true;
@@ -1530,7 +1555,7 @@ define([
                 setTimeout(function() {
                     prefilling = false;
                 }, 0);
-            }
+            })
         });
         if (mayToggle) {
             $wrap.prepend(toggle.element);
@@ -1540,29 +1565,30 @@ define([
         // while it is off (#100).
         // A typed integral sign starts the integral template where the toolbar offers it (#106).
         toolbar.bindTypedStructures(mqField, $tb);
-        Bridge.register(flushForSubmit, $input[0]);
-        Bridge.guardStaleValidation($input[0]);
+        mount.undo(Bridge.register(flushForSubmit, $input[0]));
+        mount.undo(Bridge.guardStaleValidation($input[0]));
 
         // Typeset toolbar (delayed for MathJax).
         toolbar.typeset($tb);
 
         // Apply the remembered choice after the pre-fill has settled, so that switching off
         // right away still hands the answer over correctly.
-        setTimeout(function() {
+        mount.later(function() {
             if (!mayWriteLate()) {
                 return;
             }
             // Without the permission the editor stays as the author configured it, whatever
             // the browser remembers.
             toggle.apply(mayToggle ? !Toggle.startsOff() : true, true);
-        }, 0);
+        });
 
-        // Pre-fill: two nested setTimeout(0) calls are used intentionally.
+        // Pre-fill: two nested ticks are used intentionally. Both belong to the mount (#154): an
+        // answer the editor cannot draw brings the original input back.
         //
-        // Outer setTimeout(0): lets MathQuill finish building its internal DOM
+        // Outer tick: lets MathQuill finish building its internal DOM
         //   after MathField() returns, before we write LaTeX into it.
         //
-        // Inner setTimeout(0): clears the prefilling flag only AFTER all
+        // Inner tick: clears the prefilling flag only AFTER all
         //   synchronous and microtask-queued MathQuill edit events from the
         //   latex() setter have fired and been suppressed. If we cleared the
         //   flag synchronously inside the outer callback, a MathQuill-internal
@@ -1574,7 +1600,7 @@ define([
         // replaced since (#112). syncToInput() would round-trip through tex2max and could
         // produce a slightly different Maxima string.
         if (initialMaxima && initialMaxima.trim()) {
-            setTimeout(function() {
+            mount.later(function() {
                 if (!mayWriteLate()) {
                     prefilling = false;
                     initialPending = false;
@@ -1594,7 +1620,7 @@ define([
                 // async MathQuill edit events triggered by the latex() call above
                 // (which MathQuill can fire on a deferred internal setTimeout) are
                 // still suppressed before normal user-edit handling resumes.
-                setTimeout(function() {
+                mount.later(function() {
                     prefilling = false;
                     if (!mayWriteLate()) {
                         return;
@@ -1625,8 +1651,8 @@ define([
                         // something else: take the new value into the editor, write nothing out.
                         adoptLateValue(now);
                     }
-                }, 0);
-            }, 0);
+                });
+            });
         }
     }
 

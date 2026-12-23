@@ -271,7 +271,7 @@ skipped silently. `--max-target-bytes=0` scans large files too.
   own constant patterns; prototype-pollution patterns (13) on MathQuill's command tables keyed by
   its own command names; `unsafe-dynamic-method` (10) on its command dispatch. Typed input reaches
   MathQuill as LaTeX commands and text blocks, which MathQuill escapes. Changes to MathQuill are
-  made in the fork (`docs/mathquill/`), not here.
+  made in the fork (`thirdparty/mathquill/patches/`), not here.
 
 ### Inline exceptions
 

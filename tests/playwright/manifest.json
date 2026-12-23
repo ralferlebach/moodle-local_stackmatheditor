@@ -270,6 +270,12 @@
    "rtl.spec.js :: the editor in a right-to-left page",
    "rtl.spec.js :: the matrix and vector choosers in a right-to-left page"
   ],
+  "safe-mount-154.spec.js": [
+   "safe-mount-154.spec.js :: #153: a configuration with invalid entries > such keys in the page itself cost no question its editor",
+   "safe-mount-154.spec.js :: #153: a configuration with invalid entries > the page gets the valid part only, and the question its editor and its answer",
+   "safe-mount-154.spec.js :: #154: an editor that cannot be started > the same attempt with working editors shows these answers; finished, they are graded",
+   "safe-mount-154.spec.js :: #154: an editor that cannot be started > the student answers in the STACK inputs: typed, validated, stored, graded"
+  ],
   "settings.spec.js": [
    "settings.spec.js :: settings matrix: level x setting -> result > admin: on/off",
    "settings.spec.js :: settings matrix: level x setting -> result > admin: toolbar groups",

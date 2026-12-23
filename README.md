@@ -342,8 +342,8 @@ Function names (sqrt, sin, log, …), constants and Greek letter names are never
   commit; pasted text is left as it is). The rule is bound to the attempt the page was rendered
   for. An input the page did not render (a question fragment replaced later) first has no
   automatic index; the editor then asks the attempt's question usage what that slot holds now
-  (web service `local_stackmatheditor_get_subscripts`, for the attempt's owner or a reviewer) and
-  applies that rule. Where it gets no answer (another user's attempt, a page without a quiz
+  (web service `local_stackmatheditor_get_subscripts`, for the attempt's owner or someone whom the
+  activity lets review that attempt, group modes included) and applies that rule. Where it gets no answer (another user's attempt, a page without a quiz
   attempt) the input stays without automatic index, with a hint that the rule is unknown there.
   The optional toolbar group
   *Variable decorations* (off by default) has an index button xₙ.
@@ -510,7 +510,8 @@ MathQuill 0.10.1-sme.9 (https://mathquill.com), Mozilla Public License 2.0 – s
 `thirdpartylibs.xml`. This is a build of the fork
 https://github.com/ralferlebach/mathquill, which adds editable matrix and vector
 environments and keeps soft-keyboard input on Android; `thirdparty/readme_moodle.txt` records the
-base commit, the patch on top of it, the build steps and the checksums.
+published base commit, the patches on top of it (`thirdparty/mathquill/patches/`), the build steps
+and the checksums, so that the shipped files can be rebuilt byte for byte.
 
 
 Development

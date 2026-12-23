@@ -742,6 +742,7 @@ class definitions {
             'lines_hint_equiv',
             'lines_hint_systems',
             'chain_hint',
+            'mount_failed',
             'toggle_editor',
             'toggle_editor_off',
             'toggle_editor_on',

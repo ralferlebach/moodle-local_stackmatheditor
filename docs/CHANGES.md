@@ -8,6 +8,42 @@ Version numbers follow `version.php`: the release name (`1.4.0`) and the build
 (`YYYYMMDDNN`).
 
 
+1.4.0 (2026122300) - stable
+----------------------------
+
+Build 2026122300 continues on development 066fb6c (build 2026122202) with the stable audit of
+23.12.2026: #152 to #156. No database change. Two new strings (en, de): `error_invalidconfiguration`,
+`mount_failed`.
+
+* **#152, security:** the web service `local_stackmatheditor_get_subscripts` decided about another
+  user's attempt by a capability in the course module alone. It now asks the activity: for a quiz
+  `quiz_attempt::is_review_allowed()`, so a teacher in separate groups gets nothing about an
+  attempt of a group that is not theirs; for an adaptive quiz the rule of its own review page. The
+  attempt's owner is answered as before.
+* **#153:** one description of a stored configuration (`classes/config_schema.php`) applies when
+  it is saved, restored and read. Saving refuses an invalid one and leaves the stored row alone;
+  a restore keeps the valid entries and names the others in the restore log; reading leaves
+  invalid entries out, so that they inherit. `cli/diagnose_legacy_config.php` lists rows that break
+  the contract. The toolbar and the configure links no longer call `hasOwnProperty` on delivered data:
+  a key of that name stopped every editor of the page. See `docs/DATA-INTEGRITY.md`.
+* **#154:** an editor replaces STACK's input only when it stands (`amd/src/safe_mount.js`). If
+  MathQuill, the toolbar, the switch or the drawing of the stored answer fails, everything is
+  undone: the native input stays visible and usable with its value, and a short notice above it says
+  that the answer is typed as text. This covers the one-line input, the relation system, the
+  multi-line input and the free-text bar. Before, a failure half-way left a hidden input. See `docs/INTEROP.md`.
+* **#155:** `get_config` and `get_subscripts` refuse lists of more than 1000 entries before any
+  database access, and answer a question that is asked for twice once. `get_config` resolves the
+  question bank entries in one query instead of one per question. The k6 and JMeter attempt plans ask for
+  the ten real questions of the page and check each answer against that question's own
+  configuration; `LOAD_QUESTIONS` / `load_questions` is required. The empty list stays as a quick
+  functional check, once per user.
+* **#156:** the source of the MathQuill bundle ships with it: `thirdparty/mathquill/patches/` holds
+  the three patches on the public commit d094d8a4 (moved from `docs/mathquill/`, which did not
+  ship). `thirdparty/readme_moodle.txt` gives the commands; a rebuild from a clean clone gives the
+  three files byte for byte. Version, cache key and checksums agree in all documents, and
+  `documentation_test` compares them. The bundle itself is unchanged.
+
+
 1.4.0 (2026122202) - stable
 ----------------------------
 

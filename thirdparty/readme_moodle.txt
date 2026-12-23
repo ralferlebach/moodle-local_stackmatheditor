@@ -16,9 +16,10 @@ MathQuill is included here as a build of a fork, not as an upstream release.
           release since 2017, so the banner is not a usable version marker.)
   Fork:   ralferlebach/mathquill
   Fork commit: f7a7ddce (sme.9, see "Build provenance" below for the full id)
-          (three commits on top of d094d8a4, sme.6: 0df67d6a = sme.7,
-           58052b15 = sme.8 and f7a7ddce = sme.9; see "Build provenance" below
-           for how they reach the fork repository)
+          (three commits on top of d094d8a4 = sme.6, which the fork repository
+           publishes: 0df67d6a = sme.7, 58052b15 = sme.8, f7a7ddce = sme.9.
+           The three are the patches in thirdparty/mathquill/patches/ of this
+           package; "Reproduce with" below makes exactly these commits.)
   Change: editable LaTeX matrix environments (matrix, pmatrix, bmatrix,
           Bmatrix, vmatrix, Vmatrix), the public API insertMatrix /
           insertColumnVector / insertRowVector, the configuration option
@@ -98,16 +99,25 @@ Build provenance of 0.10.1-sme.9
                        ("Take no text from the textarea while an IME composes
                        (sme.9)", parent 58052b15 = sme.8, whose parent is
                        0df67d6a = sme.7, whose parent is d094d8a4 = sme.6)
-  Delivered as:        a git bundle with the three commits (mathquill-sme9.bundle,
-                       next to the release archive) and the three patches in
-                       docs/mathquill/. Fetching the bundle keeps the commit ids:
-                         git fetch mathquill-sme9.bundle sme-9-composition
-                         git push origin FETCH_HEAD:refs/heads/sme-9-composition
-                       (git am of the patches makes new commits with other ids.)
+  Source of the build: the public fork commit
+                       d094d8a418696ab8b3e4201a2cace40e3f5ce2c6 (sme.6) and the
+                       three patches in thirdparty/mathquill/patches/, which
+                       ship with this plugin:
+                         mathquill-0002-typed-unicode-characters.patch  sme.7
+                         mathquill-0003-typed-times-sign.patch          sme.8
+                         mathquill-0004-composition.patch               sme.9
+                       The commit f7a7ddce itself is not in the fork repository
+                       (its branch main carries sme.7 as another commit). With
+                       the author and the date of each patch, "git am" gives the
+                       same commit ids, so the checkout can be verified.
   Built with:          Node 22.23.5, npm 10.9.9
   Build command:       npm ci && make
   Imported:            2026-12-10
-  Verified:            f7a7ddce built gives the three files below byte for byte.
+  Verified:            2026-12-23, "Reproduce with" below in an empty directory,
+                       from the public repository, the npm registry and the
+                       patches of this package only: HEAD is f7a7ddce..., and the
+                       three files below and the five Symbola fonts are byte for
+                       byte the shipped ones (Node 22.23.5, npm 10.9.9).
                        The fork's Mocha suite (test/unit.html) in Chromium: 848
                        passing, 0 failing; on the sources of sme.8 the new case
                        fails (847 passing, 1 failing).
@@ -119,25 +129,32 @@ Build provenance of 0.10.1-sme.9
     mathquill.min.js  23a4459015ded837b79493af4a2e3655d39487a1168f4f4bc69f5b701ddd0776
     mathquill.css     25af0d2b872ae38cb2024599787d4617dbecfb3a0228301a8b296ed60c59cb78
 
-  Reproduce with:
+  Reproduce with (PLUGIN is the directory of this plugin):
     git clone https://github.com/ralferlebach/mathquill
     cd mathquill
-    git fetch <path>/mathquill-sme9.bundle sme-9-composition   # until pushed to the fork
-    git checkout f7a7ddceb62eaf22ef75b3a8dac054823caf27c4
+    git checkout -b sme-9 d094d8a418696ab8b3e4201a2cace40e3f5ce2c6
+    git -c user.name=Claude -c user.email=noreply@anthropic.com \
+        am --committer-date-is-author-date PLUGIN/thirdparty/mathquill/patches/*.patch
+    git rev-parse HEAD      # f7a7ddceb62eaf22ef75b3a8dac054823caf27c4
     npm ci
     make
+    sha256sum build/mathquill.js build/mathquill.min.js build/mathquill.css
+
+  (The name and address are those of the patches' author: git computes a commit
+  id from them. With others the ids differ, the built files do not.)
 
   Not with "git checkout feature/matrix-environments": a branch name is not a
   release pin, and a later build of it can produce different artefacts.
 
-  The library URLs carry the build as cache key (?v=0.10.1-sme.8, constant
+  The library URLs carry the build as cache key (?v=0.10.1-sme.9, constant
   editor_injector::MATHQUILL_VERSION), so a browser does not keep the previous
   build when only the library changes. Raise it together with the version
   here and in thirdpartylibs.xml.
 
 MPL-2.0 requires modified files to be identifiable as modified. The
 modification is not applied to the distributed build by hand: it lives in the
-fork's source tree, and the fork's history is the record of what was changed.
+fork's source tree and in thirdparty/mathquill/patches/, and they are the record
+of what was changed. License text: https://mozilla.org/MPL/2.0/.
 
 Installation / update procedure
 -------------------------------
@@ -165,9 +182,13 @@ To update this library:
    The basic build (mathquill-basic.*) and the Symbola-basic fonts are not
    used by this plugin and are not imported.
 
-3. Raise the -sme.N suffix here, in thirdpartylibs.xml and in
+3. Where the commit is not in the fork repository, put its patches on top of
+   a published commit into thirdparty/mathquill/patches/ and follow "Reproduce
+   with" once in an empty directory: whoever receives the plugin must be able
+   to get the source of the shipped build (MPL-2.0, section 3.2).
+4. Raise the -sme.N suffix here, in thirdpartylibs.xml and in
    editor_injector::MATHQUILL_VERSION, and update the SHA-256 values above.
-4. Run the plugin's own test suites: a MathQuill upgrade changes the DOM the
+5. Run the plugin's own test suites: a MathQuill upgrade changes the DOM the
    Behat and Playwright selectors depend on.
 
 Note on the font directory

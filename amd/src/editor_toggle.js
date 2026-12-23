@@ -140,7 +140,8 @@ define([], function() {
      * @param {HTMLElement} spec.input Original STACK input.
      * @param {Array} spec.editor Elements that make up the editor and are hidden with it.
      * @param {Function} spec.toInput Write the editor's answer into the input, as Maxima.
-     * @param {Function} spec.toEditor Read the input's answer back into the editor.
+     * @param {Function} spec.toEditor Read the input's answer back into the editor. Returning false
+     *     means it could not: the input stays shown (#154).
      * @param {Object} spec.strings Language strings.
      * @returns {Object} The element and an apply(on, initial) function.
      */
@@ -183,8 +184,8 @@ define([], function() {
                 // On the first application the editor already holds the answer - it was just
                 // built from it. Reading it back would rebuild the field for nothing, and in
                 // the system editor it would throw away rows that were created a moment ago.
-                if (!initial) {
-                    spec.toEditor();
+                if (!initial && spec.toEditor() === false) {
+                    return;
                 }
                 hideOriginal(spec.input);
             } else {
@@ -225,6 +226,7 @@ define([], function() {
         STORAGE_KEY: STORAGE_KEY,
         HIDDEN_CLASS: HIDDEN_CLASS,
         HIDDEN_INPUT_CLASS: HIDDEN_INPUT_CLASS,
+        text: text,
         startsOff: startsOff,
         remember: remember,
         hideOriginal: hideOriginal,
