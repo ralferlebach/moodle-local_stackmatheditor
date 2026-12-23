@@ -29,22 +29,28 @@ STACK-JS script - that field does get an editor: the editor shows the value the 
 ## An editor that cannot be started (#154)
 
 An editor takes the place of a STACK input completely, or not at all. Building it is a transaction
-(`amd/src/safe_mount.js`): the input is hidden and marked `data-sme-init="1"` only when the editor
-stands. If any step throws - MathQuill, the toolbar, the switch, drawing the stored answer a tick
-later, or later showing a value a script wrote -, everything done is undone: the wrapper, the
-listeners, the flush callback and every pending timer. The input is what STACK rendered, visible and
-usable with its value, marked `data-sme-init="failed"`, and a sentence above it says that the answer
-is typed as text here (`.sme-mount-notice`, part of the input's accessible description). STACK
-validates, stores and grades that answer as without the plugin. Nothing is written and no event is
-raised by the failure; the other inputs of the page get their editors.
+(`amd/src/safe_mount.js`): while it is built, the input is shown and usable, marked
+`data-sme-init="building"`, and the editor is laid out but invisible (`.sme-mounting`). When the
+editor has shown the stored answer, it stands: in one step the input is hidden and marked
+`data-sme-init="1"`, and the editor appears. If any step throws - MathQuill, the toolbar, the
+switch, drawing the stored answer a tick later, or later showing a value a script wrote -,
+everything done is undone: the wrapper, the listeners, the flush callback and every pending timer.
+The input is what STACK rendered, visible and usable with its value, marked
+`data-sme-init="failed"`, and a sentence above it says that the answer is typed as text here
+(`.sme-mount-notice`, part of the input's accessible description). STACK validates, stores and
+grades that answer as without the plugin. Nothing is written and no event is raised by the failure;
+the other inputs of the page get their editors.
 
 MathQuill does not throw for LaTeX it cannot parse; the field stays empty. An answer such as `x^` or
 `a\b`, stored without JavaScript for example, would be hidden behind an empty editor. So what an
-editor takes over has to be visible in it: a one-line input after a second try, each row of a relation
-system and each line of a multi-line input. If not, the editor steps back as above. This holds at the
-start and when the student switches the editor on; an editor that starts switched off hides
-nothing and keeps its switch. A value a script writes later into the input of a running editor is a
-different case: the editor stays, the value is kept and never overwritten by the empty editor.
+editor takes over has to be visible in it: a one-line input after a second try, each row of a
+relation system and each line of a multi-line input. If not, the editor steps back as above. This
+holds at the start and when the student switches the editor on, whether or not the answer was
+changed while it was off; an editor that starts switched off hides nothing and keeps its switch. An
+editor whose answer is unchanged is checked, not rebuilt. An input that is locked while its editor
+is being built keeps its field, without a notice. A value a script writes later into the input of a
+running editor is a different case: the editor stays, the value is kept and never overwritten by the
+empty editor.
 
 The input is not tried again: the reason would be the same, on every change of the page. A question
 rendered anew - the next page, a replaced fragment - has a new input and gets a new try.
@@ -60,7 +66,9 @@ MathQuill silently refuses; `tests/playwright/safe-mount-154.spec.js` breaks Mat
 attempt and follows the typed answers through STACK's validation, the Check request, the stored step
 and the grade, then the same attempt with working editors. A second attempt has answers with a
 missing exponent, stored without JavaScript, one of them where the switch is not allowed: they are
-seen, corrected, checked and graded in the STACK input.
+seen, corrected, checked and graded in the STACK input. In a third attempt the editor is switched
+off: a relation system and a multi-line answer of that kind are switched on without a change, and
+never hidden.
 
 ## What is tested
 

@@ -425,6 +425,8 @@ define([
         spec.rows.length = 0;
         spec.$rowsWrap.empty();
         spec.getActiveField(null);
+        // The caller checks the rows before the input is hidden, so they are filled at once.
+        spec.rows.fillNow = true;
 
         parts.forEach(function(part) {
             createSystemRow(
@@ -438,6 +440,7 @@ define([
                 spec.getActiveField
             );
         });
+        spec.rows.fillNow = false;
 
         if (spec.rows.length) {
             spec.getActiveField(spec.rows[0].mqField);
@@ -457,12 +460,13 @@ define([
      */
     function attachSystemToggle(spec) {
         var handedOver = null;
+        // Rows that were filled and stayed empty (#154). A row the student emptied is not one of them.
         var requireRowsShown = function() {
-            if (!spec.$container.hasClass(Toggle.HIDDEN_CLASS)) {
-                spec.rows.forEach(function(row) {
+            spec.rows.forEach(function(row) {
+                if (row.unshown) {
                     requireShown(row.mqField, row.loaded);
-                });
-            }
+                }
+            });
         };
         var strings = (spec.ctx.defs && spec.ctx.defs.strings) || {};
         var toggle = Toggle.create({
@@ -484,9 +488,10 @@ define([
                 if (current !== handedOver) {
                     rebuildSystemRows(spec, current);
                     spec.changed = false;
-                    // The rows take their content in the next tick.
-                    spec.mount.later(requireRowsShown);
                 }
+                // Also when nothing changed: an editor that started switched off has not been
+                // asked yet.
+                requireRowsShown();
                 spec.$input.val(current);
             })
         });
@@ -522,7 +527,9 @@ define([
             getActiveField) {
         var row = {
             prefilling: !!(maximaPart && maximaPart.trim()),
-            loaded: maximaPart
+            loaded: maximaPart,
+            // True when the field stayed empty although it was given something (#154).
+            unshown: false
         };
         var $row = $('<div>').addClass('sme-system-row');
         var $mqWrap = $('<div>').addClass('sme-system-mqwrap');
@@ -556,6 +563,7 @@ define([
                     if (row.prefilling || !rows.mount.alive()) {
                         return;
                     }
+                    row.unshown = false;
                     if (rows.changed) {
                         rows.changed();
                     }
@@ -613,18 +621,26 @@ define([
             toolbar.bindTypedStructures(row.mqField, rows.$tb);
         }
 
-        if (row.prefilling) {
-            rows.mount.later(function() {
-                if (HeldLatex.isHeld(maximaPart)) {
-                    // A row the editor held as LaTeX (#137) is shown as it was typed.
-                    row.mqField.latex(HeldLatex.shown(maximaPart));
-                } else {
-                    prefill(row.mqField, maximaPart, ctx.defs, varMode, ctx.dbg);
-                }
-                setTimeout(function() {
-                    row.prefilling = false;
-                }, 0);
-            });
+        /**
+         * Put the row's part of the answer into its field.
+         */
+        function fill() {
+            if (HeldLatex.isHeld(maximaPart)) {
+                // A row the editor held as LaTeX (#137) is shown as it was typed.
+                row.mqField.latex(HeldLatex.shown(maximaPart));
+            } else {
+                prefill(row.mqField, maximaPart, ctx.defs, varMode, ctx.dbg);
+            }
+            row.unshown = !row.mqField.latex().trim();
+            setTimeout(function() {
+                row.prefilling = false;
+            }, 0);
+        }
+
+        if (row.prefilling && rows.fillNow) {
+            fill();
+        } else if (row.prefilling) {
+            rows.mount.later(fill);
         }
 
         return row;
@@ -1048,13 +1064,14 @@ define([
     /**
      * Build the editor of one field: a formula, or the rows of a relation system.
      *
-     * Runs inside a mount (#154): it may throw anywhere. The original input is hidden and marked
-     * by the mount, after this function.
+     * Runs inside a mount (#154): it may throw anywhere. The original input stays shown until the
+     * answer has been drawn, some ticks after this function; mount.stand() hides it then.
      *
      * @param {jQuery} $input Original input.
      * @param {Object} ctx Shared context.
      * @param {number|string} slot Slot.
-     * @param {Object} mount Transaction (safe_mount): undo(), own(), listen(), guard(), later(), alive().
+     * @param {Object} mount Transaction (safe_mount): undo(), own(), listen(), guard(), later(), alive(),
+     *     stand(), withdraw().
      */
     function buildEditor($input, ctx, slot, mount) {
         var input = $input[0];
@@ -1262,14 +1279,17 @@ define([
             // rows have settled (two ticks, as for the single-line pre-fill).
             mount.later(function() {
                 mount.later(function() {
+                    var off = mayToggleEditor(ctx, slot) && Toggle.startsOff();
                     if (!attachedAndEditable($input[0])) {
+                        mount.withdraw();
                         return;
                     }
-                    systemToggle.apply(
-                        mayToggleEditor(ctx, slot) ? !Toggle.startsOff() : true,
-                        true
-                    );
-                    systemToggle.requireRowsShown();
+                    // Switched off, the editor hides nothing; switching it on asks.
+                    if (!off) {
+                        systemToggle.requireRowsShown();
+                    }
+                    systemToggle.apply(!off, true);
+                    mount.stand(off);
                 });
             });
 
@@ -1605,11 +1625,16 @@ define([
         // right away still hands the answer over correctly.
         mount.later(function() {
             if (!mayWriteLate()) {
+                mount.withdraw();
                 return;
             }
             // Without the permission the editor stays as the author configured it, whatever
             // the browser remembers.
             toggle.apply(mayToggle ? !Toggle.startsOff() : true, true);
+            if (!initialPending) {
+                // An empty answer: nothing to draw first.
+                mount.stand(editorHidden());
+            }
         });
 
         // Pre-fill: two nested ticks are used intentionally. Both belong to the mount (#154): an
@@ -1635,6 +1660,7 @@ define([
                 if (!mayWriteLate()) {
                     prefilling = false;
                     initialPending = false;
+                    mount.withdraw();
                     return;
                 }
                 // The value now, not the one at creation: a late external write wins.
@@ -1654,6 +1680,7 @@ define([
                 mount.later(function() {
                     prefilling = false;
                     if (!mayWriteLate()) {
+                        mount.withdraw();
                         return;
                     }
                     // The value the retry works from is the one the input holds now (#112 AK04).
@@ -1674,11 +1701,6 @@ define([
                             $input.val(now);
                         }
                         lastwritten = now;
-                        // Still nothing: the student gets the input back (#154). Switched off,
-                        // the editor hides nothing; switching it on asks again.
-                        if (!editorHidden()) {
-                            requireShown(mqField, now);
-                        }
                         setTimeout(function() {
                             prefilling = false;
                         }, 0);
@@ -1687,6 +1709,12 @@ define([
                         // something else: take the new value into the editor, write nothing out.
                         adoptLateValue(now);
                     }
+                    // Still nothing: the student keeps the input (#154). Switched off, the editor
+                    // hides nothing; switching it on asks again.
+                    if (!editorHidden()) {
+                        requireShown(mqField, now);
+                    }
+                    mount.stand(editorHidden());
                 });
             });
         }

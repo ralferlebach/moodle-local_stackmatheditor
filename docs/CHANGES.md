@@ -8,6 +8,26 @@ Version numbers follow `version.php`: the release name (`1.4.0`) and the build
 (`YYYYMMDDNN`).
 
 
+1.4.0 (2026122302) - stable
+----------------------------
+
+Build 2026122302 continues on development 06b806e (build 2026122301) with the second stable re-audit
+of 23.12.2026: the rest of #154. No database change, no new strings.
+
+* **#154:** an editor that starts switched off and is switched on checks that the stored answer is
+  visible in it, also when the answer was not changed meanwhile. Before, the check was skipped
+  together with the rebuild for relation systems and multi-line inputs, and an incomplete answer
+  (`x=2^`) disappeared behind an empty editor. An editor whose answer is unchanged is still not
+  rebuilt.
+* **#154:** the STACK input is hidden only when the editor has shown what it took over. Before, it was
+  hidden as soon as the editor was built, and came back a moment later if the check failed. Until
+  then the editor is laid out but invisible; the change is one step. An input that is locked while its
+  editor is being built keeps its field, without a notice.
+* Tests: what `page_helper` puts into the page comes back unchanged and cannot end its script
+  element (end tag, quotes, backslashes, Unicode); every `@package` tag of the plugin names
+  the plugin.
+
+
 1.4.0 (2026122301) - stable
 ----------------------------
 

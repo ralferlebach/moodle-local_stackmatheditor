@@ -689,6 +689,15 @@
     display: none;
 }
 
+/*
+ * An editor that is still being built (#154): laid out, because MathQuill measures what it draws,
+ * but neither shown nor reachable. The answer field has its place until the editor is complete.
+ */
+.sme-mounting {
+    position: absolute;
+    visibility: hidden;
+}
+
 /* Above an answer field whose editor could not be started: the field itself takes the answer. */
 .sme-mount-notice {
     font-size: 0.875em;

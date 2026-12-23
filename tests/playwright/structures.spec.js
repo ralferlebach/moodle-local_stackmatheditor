@@ -248,7 +248,10 @@ async function check(page, slot, on = true) {
         const lines = input.value.split(/\r?\n/).map(strip).filter((l) => l !== '');
         return [strip(input.value), '[' + lines.join(',') + ']'].includes(strip(val.value));
     }, field(slot)), {message: `slot ${slot}: STACK validated the current answer`, timeout: 20000}).toBe(true);
-    await expect(page.locator('.que .waiting, .que .loading')).toHaveCount(0, {timeout: 30000});
+    // No request is under way on the page, and this question waits for none. Another question may keep
+    // STACK's "waiting" mark: when its student went back to the validated answer and a slow reply to
+    // the answer in between comes afterwards, STACK sets the mark and starts nothing.
+    await expect(page.locator(`.que .loading, ${que(slot)} .waiting`)).toHaveCount(0, {timeout: 30000});
     const requested = page.waitForRequest((r) => r.method() === 'POST' && /processattempt\.php/.test(r.url()), {timeout: 90000});
     const button = page.locator(`${que(slot)} [type="submit"][name$="-submit"]`);
     await button.scrollIntoViewIfNeeded();
@@ -846,6 +849,9 @@ test.describe('#128: touch on a 380 px screen', () => {
                 await expect(popup).toHaveCount(0);
                 expect(await structuresOf(page, 2)).toEqual([[1, 4]]);
             }
+            // The width the editor needs. STACK quotes an unfinished vector in its feedback on one line
+            // that cannot wrap, wider than this screen, about a second later.
+            await page.addStyleTag({content: '.stackinputfeedback { display: none !important; }'});
             const scroll = await page.evaluate(() => document.documentElement.scrollWidth);
             expect(scroll).toBeLessThanOrEqual(400);
         } finally {

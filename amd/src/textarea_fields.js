@@ -1320,8 +1320,10 @@ define([
                 var current = self.$ta.val();
                 if (current !== handedover) {
                     self.rebuildFrom(current);
-                    self.requireShown();
                 }
+                // Also when nothing changed: an editor that started switched off has not been
+                // asked yet.
+                self.requireShown();
                 self.$ta.val(current);
             })
         });
@@ -1331,10 +1333,19 @@ define([
         }
 
         this.mount.later(function() {
-            self.toggle.apply(maytoggle ? !Toggle.startsOff() : true, true);
-            if (!self.isHidden()) {
+            var off = maytoggle && Toggle.startsOff();
+            if (self.locked || isLocked(self.$ta[0])) {
+                // Locked before it stood (#112): the textarea is all there is.
+                self.retire();
+                self.mount.withdraw();
+                return;
+            }
+            // Switched off, the editor hides nothing; switching it on asks.
+            if (!off) {
                 self.requireShown();
             }
+            self.toggle.apply(!off, true);
+            self.mount.stand(off);
         });
     };
 
@@ -1343,7 +1354,8 @@ define([
      *
      * MathQuill refuses LaTeX it cannot parse without an error: a stored "x^" is an empty line.
      * The textarea is hidden behind the editor, so nobody would see that the line has content.
-     * Throwing here makes the mount step back, and the student has the textarea.
+     * Throwing here makes the mount step back, and the student has the textarea. A line the student
+     * emptied is a different matter: it showed something when it was read.
      *
      * @returns {void}
      * @throws {Error} When a line is empty although its stored value is not.
@@ -1351,7 +1363,8 @@ define([
     EquivEditor.prototype.requireShown = function() {
         this.rows.forEach(function(step) {
             step.fields.forEach(function(field) {
-                if (field.loadedMaxima && field.loadedMaxima.trim() && isEmptyLatex(field.loadedLatex)) {
+                if (field.loadedMaxima && field.loadedMaxima.trim() && isEmptyLatex(field.loadedLatex)
+                        && isEmptyLatex(field.mq.latex())) {
                     throw new Error('the editor shows nothing of a stored line');
                 }
             });

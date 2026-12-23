@@ -166,6 +166,38 @@ function context(more = {}) {
 const settle = (ms = 300) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
+ * Every moment at which an input was hidden, and what its editor showed then.
+ *
+ * @param {HTMLElement} input Original input.
+ * @returns {Object[]} Filled as it happens: {marker, building, latex: string[]}.
+ */
+function watchHiding(input) {
+    const moments = [];
+    const add = input.classList.add.bind(input.classList);
+    input.classList.add = (...names) => {
+        add(...names);
+        if (names.includes(HIDDEN)) {
+            const que = input.closest('.que');
+            moments.push({
+                marker: input.getAttribute('data-sme-init'),
+                building: que.querySelectorAll('.sme-mounting').length,
+                latex: Array.from(que.querySelectorAll('.mq-editable-field'))
+                    .map((el) => window.MathQuill.getInterface(2)(el).latex()),
+            });
+        }
+    };
+    return moments;
+}
+
+/** Turn the editor switch of a question, as a click does. */
+const turn = (input, on) => {
+    const box = input.closest('.que').querySelector('.sme-toggle-input');
+    expect(box.checked).toBe(!on);
+    box.checked = on;
+    box.dispatchEvent(new Event('change'));
+};
+
+/**
  * The page: one response form with STACK inputs, one question each.
  *
  * @param {string[]} inputs Markup of the inputs.
@@ -492,11 +524,14 @@ describe('#154 AK01/AK02: MathQuill draws nothing of the answer and does not say
         const [input, other] = page([markup(1, value), algebraic(2, 'c')]);
         const events = [];
         ['input', 'change', 'stackmatheditor:input'].forEach((type) => input.addEventListener(type, () => events.push(type)));
+        const hidden = watchHiding(input);
 
         attachAll(context({allowStudentToggle}));
         await settle();
 
         expectNative(input, value);
+        // Not for a moment either.
+        expect(hidden).toEqual([]);
         expect(events).toEqual([]);
         // No flush callback is left: Check sends what the student sees.
         expect(Bridge.registeredCount()).toBe(1);
@@ -527,24 +562,89 @@ describe('#154 AK01/AK02: MathQuill draws nothing of the answer and does not say
         await expectEditorWorks(input, 'x^3', 'x^3');
     });
 
-    test('switched off, nothing is hidden: the switch stays, and switching on gives the field back', async() => {
-        for (const [markup, value] of Object.values(answers)) {
-            window.localStorage.setItem(Toggle.STORAGE_KEY, '1');
-            loadModules();
-            const [input] = page([markup(1, value)]);
-            attachAll(context());
-            await settle();
-            expect(input.classList.contains(HIDDEN)).toBe(false);
-            expect(input.getAttribute('data-sme-init')).toBe('1');
-            expect(document.querySelectorAll('.sme-mount-notice').length).toBe(0);
-            input.value = value + ' ';
-            const box = document.querySelector('.sme-toggle-input');
-            expect(box.checked).toBe(false);
-            box.checked = true;
-            box.dispatchEvent(new Event('change'));
-            await settle();
-            expectNative(input, value + ' ');
-        }
+    // The stored value as it is, and one the student typed before switching on: the first is not
+    // read again, and has to be asked about all the same.
+    test.each(Object.entries(answers).flatMap(([name, [markup, value]]) => [
+        [name, 'unchanged', markup, value, value], [name, 'changed', markup, value, value + ' '],
+    ]))('%s, started switched off, switched on %s: the field stays', async(name, how, markup, value, now) => {
+        window.localStorage.setItem(Toggle.STORAGE_KEY, '1');
+        const [input, other] = page([markup(1, value), algebraic(2, 'c')]);
+        const events = [];
+        ['input', 'change', 'stackmatheditor:input'].forEach((type) => input.addEventListener(type, () => events.push(type)));
+        const hidden = watchHiding(input);
+        attachAll(context());
+        await settle();
+        // Switched off, nothing is hidden: no notice, and the switch is there.
+        expect(input.classList.contains(HIDDEN)).toBe(false);
+        expect(input.getAttribute('data-sme-init')).toBe('1');
+        expect(document.querySelectorAll('.sme-mount-notice, .sme-mounting').length).toBe(0);
+        expect(Bridge.registeredCount()).toBe(2);
+
+        input.value = now;
+        turn(input, true);
+        // At once, not after a moment behind an empty editor.
+        expectNative(input, now);
+        await settle();
+        expectNative(input, now);
+        expect(hidden).toEqual([]);
+        expect(events).toEqual([]);
+        expect(Bridge.registeredCount()).toBe(1);
+        Bridge.flushAll();
+        expect(input.value).toBe(now);
+
+        turn(other, true);
+        await settle();
+        await expectEditorWorks(other, 'a+b', 'a+b');
+        await typeAndCheck(input, 'x^2');
+    });
+
+    test.each([
+        ['one line', algebraic, 'x+1', 'x+13'],
+        ['system', algebraic, '(x=1) nounand (y=2)', '(x=13)nounand(y=2)'],
+        ['lines', textarea, 'x=1\nx=2', 'x=13\nx=2'],
+    ])('%s, started switched off, switched on unchanged: a drawable answer has its editor', async(
+        name, markup, value, expected
+    ) => {
+        window.localStorage.setItem(Toggle.STORAGE_KEY, '1');
+        const [input] = page([markup(1, value)]);
+        attachAll(context());
+        await settle();
+        const before = Array.from(document.querySelectorAll('.mq-editable-field'));
+        turn(input, true);
+        await settle();
+        // The fields that were built, not new ones.
+        expect(Array.from(document.querySelectorAll('.mq-editable-field'))).toEqual(before);
+        expect(input.value).toBe(value);
+        expect(document.querySelectorAll('.sme-mount-notice').length).toBe(0);
+        window.MathQuill.getInterface(2)(before[0]).typedText('3');
+        await settle();
+        expect(input.value).toBe(expected);
+        // Off and on again, still without a change in between.
+        turn(input, false);
+        turn(input, true);
+        await settle();
+        expect(input.value).toBe(expected);
+        expect(input.getAttribute('data-sme-init')).toBe('1');
+    });
+
+    test.each([
+        ['system', algebraic, '(x=1) nounand (y=2)'], ['lines', textarea, 'x=1\nx=2'],
+    ])('%s: a row the student emptied is no failure when the switch goes off and on', async(name, markup, value) => {
+        const [input] = page([markup(1, value)]);
+        attachAll(context());
+        await settle();
+        const last = Array.from(document.querySelectorAll('.mq-editable-field')).pop();
+        window.MathQuill.getInterface(2)(last).latex('');
+        await settle();
+        turn(input, false);
+        const now = input.value;
+        expect(now).not.toBe(value);
+        turn(input, true);
+        await settle();
+        expect(input.getAttribute('data-sme-init')).toBe('1');
+        expect(input.classList.contains(HIDDEN)).toBe(true);
+        expect(input.value).toBe(now);
+        expect(document.querySelectorAll('.sme-mount-notice').length).toBe(0);
     });
 
     test('a script writes such a value later: kept, never overwritten by the empty editor', async() => {
@@ -564,15 +664,59 @@ describe('#154: a normal mount is what it was', () => {
     test.each([['one line', algebraic, 'x^2'], ['system', algebraic, '(x=1) nounand (y=2)'], ['lines', textarea, 'x=1\nx=2']])(
         '%s: hidden original, its value untouched, no notice', async(name, markup, value) => {
             const [input] = page([markup(1, value)]);
+            const hidden = watchHiding(input);
             attachAll(context());
-            // Hidden as soon as the editor stands, not a tick later.
-            expect(input.classList.contains(HIDDEN)).toBe(true);
+            // The student has the input until the editor shows the answer; what is built is not shown.
+            expect(input.classList.contains(HIDDEN)).toBe(false);
+            expect(input.getAttribute('data-sme-init')).toBe('building');
+            expect(document.querySelector('.sme-input-wrap, .sme-equiv-wrap').classList.contains('sme-mounting')).toBe(true);
+            // A second pass while it is being built does not build a second one.
+            attachAll(context());
             await settle();
+            expect(document.querySelectorAll('.sme-input-wrap, .sme-equiv-wrap').length).toBe(1);
+            // Hidden once, when every field showed its part of the answer.
+            expect(hidden.length).toBe(1);
+            expect(hidden[0].latex.length).toBe(name === 'one line' ? 1 : 2);
+            expect(hidden[0].latex.every((latex) => latex.trim() !== '')).toBe(true);
+            expect(input.classList.contains(HIDDEN)).toBe(true);
+            expect(document.querySelectorAll('.sme-mounting').length).toBe(0);
             expect(input.value).toBe(value);
             expect(input.getAttribute('data-sme-init')).toBe('1');
             expect(document.querySelectorAll('.sme-mount-notice').length).toBe(0);
             expect(Bridge.registeredCount()).toBe(1);
         });
+
+    test.each([['one line', algebraic], ['lines', textarea]])('%s: an empty answer has its editor', async(name, markup) => {
+        const [input] = page([markup(1, '')]);
+        attachAll(context());
+        expect(input.classList.contains(HIDDEN)).toBe(false);
+        await settle();
+        expect(document.querySelectorAll('.sme-mounting, .sme-mount-notice').length).toBe(0);
+        await expectEditorWorks(input, 'x+1', 'x+1');
+    });
+
+    test.each([
+        ['one line', algebraic, 'x^2'], ['one line, empty', algebraic, ''], ['system', algebraic, '(x=1) nounand (y=2)'],
+        ['lines', textarea, 'x=1\nx=2'], ['lines, empty', textarea, ''],
+    ])('%s: locked while the editor is being built - the locked input stays, nothing is said', async(name, markup, value) => {
+        const [input] = page([markup(1, value)]);
+        attachAll(context());
+        input.readOnly = true;
+        await settle();
+        expect(input.classList.contains(HIDDEN)).toBe(false);
+        expect(input.value).toBe(value);
+        expect(input.hasAttribute('data-sme-init')).toBe(false);
+        expect(document.querySelectorAll('.sme-input-wrap, .sme-equiv-wrap, .sme-mount-notice').length).toBe(0);
+        expect(Bridge.registeredCount()).toBe(0);
+    });
+
+    test('a value written while the editor is being built survives its failure', async() => {
+        const [input] = page([algebraic(1, 'x')]);
+        attachAll(context());
+        input.value = 'y^';
+        await settle();
+        expectNative(input, 'y^');
+    });
 });
 
 describe('#154 AK03: free-text answers', () => {

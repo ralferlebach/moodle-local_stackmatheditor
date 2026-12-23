@@ -368,6 +368,104 @@ test.describe('#154: a stored answer MathQuill cannot draw', () => {
     });
 });
 
+test.describe('#154: a stored answer MathQuill cannot draw, with the editor switched off', () => {
+    test('switching on without a change leaves the STACK input; an answer that can be drawn gets the editor', async({browser}) => {
+        requireFixture(test, Number(process.env.SME_MOUNT_CMID || 0), 'the mount quiz (SME_MOUNT_CMID)');
+        const cmid = env('SME_MOUNT_CMID');
+        const before = {system: '(x+y=3)nounand(x-y=1^)', lines: 'x=1\nx=2^\nx=3'};
+        const switchOf = (slot, name = 'ans1') => page.locator(`${editorOf(slot, name)} .sme-toggle-input`);
+        const page = await openPage(browser);
+        try {
+            await loginAs(page, STUDENT, env('SME_USER_PASS'));
+            await freshAttempt(page);
+            const {attempt} = stored();
+            // The student's choice, remembered by the browser for every field.
+            await switchOf(3).uncheck();
+            await open(page, '/my/');
+            const plain = await openPage(browser, {javaScriptEnabled: false, storageState: await page.context().storageState()});
+            try {
+                await open(plain, `/mod/quiz/attempt.php?attempt=${attempt}&cmid=${cmid}`);
+                await plain.locator(field(4, 'a1')).fill(before.system);
+                await plain.locator(field(2)).fill(before.lines);
+                await plain.locator('[type="submit"][name="next"]').first().focus();
+                await plain.keyboard.press('Enter');
+                await plain.waitForURL(/summary\.php/);
+            } finally {
+                await closePage(plain);
+            }
+
+            await open(page, `/mod/quiz/attempt.php?attempt=${attempt}&cmid=${cmid}`);
+            await ready(page);
+            await page.evaluate((selectors) => {
+                window.smeHidden = [];
+                selectors.forEach((selector) => new MutationObserver((records) => records.forEach(({target}) => {
+                    if (target.classList.contains('sme-original-hidden')) {
+                        window.smeHidden.push(target.name);
+                    }
+                })).observe(document.querySelector(selector), {attributes: true, attributeFilter: ['class']}));
+            }, [field(4, 'a1'), field(2)]);
+            for (const [slot, name, value] of [[4, 'a1', before.system], [2, 'ans1', before.lines]]) {
+                const input = page.locator(field(slot, name));
+                await expect(input).toBeVisible();
+                await expect(input).toHaveAttribute('data-sme-init', '1');
+                await expect(switchOf(slot, name)).not.toBeChecked();
+                await switchOf(slot, name).click();
+                await expectNative(page, slot, name);
+                expect(lines(await input.inputValue())).toBe(value);
+            }
+            await expect(page.locator('.sme-mount-notice')).toHaveCount(2);
+            expect(await page.evaluate(() => window.smeHidden)).toEqual([]);
+
+            // Beside them the switch does what it always did.
+            await switchOf(3).check();
+            await expect(page.locator(field(3))).toHaveClass(/sme-original-hidden/);
+            await page.locator(`${editorOf(3, 'ans1')} .mq-editable-field`).click();
+            await page.keyboard.type('a*b');
+            let sent = await check(page, 3);
+            expect([compact(sent(3)), sent(4, 'a1'), sent(2)]).toEqual(['a*b', before.system, before.lines]);
+
+            // Corrected in the STACK inputs, checked, stored.
+            const system = '(x+y=3)nounand(x-y=1)';
+            await expectNative(page, 4, 'a1');
+            await page.locator(field(4, 'a1')).fill(system);
+            await expect(page.locator(`${que(4)} .stackinputfeedback`).first())
+                .toContainText(/Your last answer was interpreted/i, {timeout: 30000});
+            await page.locator(field(2)).fill(TEXTAREA_ANSWER);
+            sent = await check(page, 4);
+            expect([sent(4, 'a1'), sent(2)]).toEqual([system, TEXTAREA_ANSWER]);
+            sent = await check(page, 2);
+            expect([sent(4, 'a1'), sent(2)]).toEqual([system, TEXTAREA_ANSWER]);
+            const {slots} = stored();
+            expect([slots[4].vars.a1, lines(slots[2].vars.ans1)]).toEqual([system, TEXTAREA_ANSWER]);
+            expect([slots[2].fraction, slots[3].fraction]).toEqual([1, 1]);
+
+            // Now both have their editors; off and on without a change keeps them and the answer.
+            for (const [slot, name, value] of [[4, 'a1', system], [2, 'ans1', TEXTAREA_ANSWER]]) {
+                const input = page.locator(field(slot, name));
+                await expect(input).toHaveClass(/sme-original-hidden/);
+                await switchOf(slot, name).uncheck();
+                await expect(input).not.toHaveClass(/sme-original-hidden/);
+                await switchOf(slot, name).check();
+                await expect(input).toHaveClass(/sme-original-hidden/);
+                await expect(input).toHaveAttribute('data-sme-init', '1');
+                await expect(page.locator(`${editorOf(slot, name)} .mq-editable-field`).nth(1)).toBeVisible();
+                expect(lines(await input.inputValue())).toBe(value);
+            }
+            await expect(page.locator('.sme-mount-notice')).toHaveCount(0);
+
+            await open(page, `/mod/quiz/summary.php?attempt=${attempt}&cmid=${cmid}`);
+            await submitAllAndFinish(page);
+        } finally {
+            await closePage(page);
+        }
+        const {state, slots} = stored();
+        expect(state).toBe('finished');
+        expect([slots[4].vars.a1, lines(slots[2].vars.ans1)]).toEqual(['(x+y=3)nounand(x-y=1)', TEXTAREA_ANSWER]);
+        expect([slots[2].state, slots[3].state, slots[4].state]).toEqual(['gradedright', 'gradedright', 'gradedright']);
+        expect([slots[2].fraction, slots[3].fraction, slots[4].fraction]).toEqual([1, 1, 1]);
+    });
+});
+
 test.describe('#153: a configuration with invalid entries', () => {
     test('the page gets the valid part only, and the question its editor and its answer', async({browser}) => {
         requireFixture(test, Number(process.env.SME_MOUNT_CMID || 0), 'the mount quiz (SME_MOUNT_CMID)');

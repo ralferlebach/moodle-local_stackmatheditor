@@ -482,8 +482,8 @@ async function widgetFrame(page, n) {
  *
  * @param {import('@playwright/test').Page} page Page.
  * @param {number} n Board (iframe) index.
- * @param {number|string} pick Index among the board's draggable objects, or 'inner': the first one
- *     clear of the board's edges (a board that places its points at random can put one under its
+ * @param {number|string} pick Index among the board's draggable objects, or 'inner': the one
+ *     with the most room to the board's edges (a board that places its points at random can put one under its
  *     own navigation bar or coordinate label, where no pointer reaches it).
  * @param {number} dx Pixels right.
  * @param {number} dy Pixels down.
@@ -511,18 +511,21 @@ async function dragJsx(page, n, pick, dx, dy, pause = 500) {
             const objects = board.objectsList.filter((o) => ['point', 'glider', 'slider'].includes(o.elType)
                 && o.isDraggable && o.visPropCalc && o.visPropCalc.visible);
             const rect = board.containerObj.getBoundingClientRect();
-            const clear = (o) => o.coords.scrCoords[1] > 40 && o.coords.scrCoords[1] < rect.width - 40
-                && o.coords.scrCoords[2] > 40 && o.coords.scrCoords[2] < rect.height - 60;
-            const o = i === 'inner' ? objects.find(clear) : objects[i];
+            // How far a point is from the edges and from the navigation bar at the bottom.
+            const room = ({coords: {scrCoords: [, x, y]}}) => Math.min(x, rect.width - x, y, rect.height - 20 - y);
+            const index = i === 'inner'
+                ? objects.reduce((best, o, k) => (room(o) > room(objects[best]) ? k : best), 0) : i;
+            const o = objects[index];
             return {x: rect.left + o.coords.scrCoords[1], y: rect.top + o.coords.scrCoords[2],
-                wx: o.X(), wy: o.Y(), count: objects.length};
+                wx: o.X(), wy: o.Y(), count: objects.length, index};
         };
         const at = await frame.evaluate(draggable, pick);
         await page.mouse.move(box.x + at.x, box.y + at.y);
         await page.mouse.down();
         await page.mouse.move(box.x + at.x + dx, box.y + at.y + dy, {steps: pause ? 10 : 3});
         await page.mouse.up();
-        const now = await frame.evaluate(draggable, pick);
+        // The same object again: which one has the most room can be another one after the drag.
+        const now = await frame.evaluate(draggable, at.index);
         if (now.wx !== at.wx || now.wy !== at.wy) {
             moved = true;
             break;

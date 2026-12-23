@@ -348,4 +348,49 @@ final class documentation_test extends \advanced_testcase {
             $this->assertStringNotContainsString('-dev', $plugin->release);
         }
     }
+
+    /**
+     * The package names a PHP source gives that are not this plugin's.
+     *
+     * @param string $source PHP source.
+     * @return string[]
+     */
+    private function foreign_packages(string $source): array {
+        $found = [];
+        foreach (token_get_all($source) as $token) {
+            if (is_array($token) && $token[0] === T_DOC_COMMENT) {
+                preg_match_all('/^[\s*\/]*@package[ \t]*(\S*)/m', $token[1], $m);
+                $found = array_merge($found, array_diff($m[1], ['local_stackmatheditor']));
+            }
+        }
+        return array_values($found);
+    }
+
+    /**
+     * Every PHP file belongs to this package, and a wrong name is noticed.
+     *
+     * @return void
+     */
+    public function test_package_tags_name_this_plugin(): void {
+        global $CFG;
+        $this->assertSame(
+            ['qtype_stack', '', 'local_stackmatheditor_old'],
+            $this->foreign_packages("<?php\n/**\n * @package    qtype_stack\n */\n/**\n * @package\n */\n"
+                . "/**\n * @package local_stackmatheditor_old\n */\n/** @package local_stackmatheditor */\n// @package other\n")
+        );
+        $root = $CFG->dirroot . '/local/stackmatheditor';
+        $skipped = ['node_modules', 'thirdparty', 'vendor', '.git'];
+        $files = new \RecursiveIteratorIterator(new \RecursiveCallbackFilterIterator(
+            new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS),
+            fn($file) => !in_array($file->getFilename(), $skipped, true)
+        ));
+        $checked = 0;
+        foreach ($files as $file) {
+            if ($file->getExtension() === 'php') {
+                $this->assertSame([], $this->foreign_packages(file_get_contents($file->getPathname())), $file->getPathname());
+                $checked++;
+            }
+        }
+        $this->assertGreaterThan(50, $checked);
+    }
 }

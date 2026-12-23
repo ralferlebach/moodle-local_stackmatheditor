@@ -16,10 +16,13 @@
 /**
  * An editor takes the place of a STACK input completely, or not at all (#154).
  *
- * Building an editor is a transaction. The original input is hidden only when the editor stands;
- * if any step throws - MathQuill, the toolbar, drawing the stored answer a tick later, or the check
- * that MathQuill drew anything of it -, everything done so far is undone and the original input is
- * what it was: visible, usable, with its value.
+ * Building an editor is a transaction. It takes a few ticks, because MathQuill draws the stored
+ * answer after the field is made. All that time the original input is shown and usable, and what is
+ * built is laid out but invisible. stand() ends the transaction: the editor has shown what it took
+ * over, and in one step the input is hidden and the editor appears. If any step throws - MathQuill,
+ * the toolbar, drawing the stored answer a tick later, or the check that MathQuill drew anything of
+ * it -, everything done so far is undone and the original input is what it was: visible, usable, with
+ * its value.
  * The student answers in plain text, STACK validates and grades as without the plugin, and the
  * other inputs of the page get their editors.
  *
@@ -37,8 +40,15 @@
 define(['local_stackmatheditor/editor_toggle'], function(Toggle) {
     'use strict';
 
-    /** @type {string} Attribute that marks an input: "1" has an editor, "failed" keeps its own field. */
+    /**
+     * Attribute that marks an input: "building" gets an editor, "1" has one, "failed" keeps its own field.
+     *
+     * @type {string}
+     */
     var MARKER = 'data-sme-init';
+
+    /** @type {string} Class of the editor's elements until it stands: laid out, but not shown. */
+    var BUILDING_CLASS = 'sme-mounting';
 
     /** @type {number} Counter for the ids of the notices. */
     var noticeCount = 0;
@@ -48,15 +58,19 @@ define(['local_stackmatheditor/editor_toggle'], function(Toggle) {
      *
      * @param {HTMLElement} input Original STACK input or textarea.
      * @param {Object} ctx Shared context.
-     * @param {string} marker Attribute that marks the input.
+     * @param {string} [marker] Attribute that marks the input, for an editor beside it.
      */
     function Mount(input, ctx, marker) {
         this.input = input;
         this.ctx = ctx;
-        this.marker = marker;
+        this.marker = marker || MARKER;
+        // Beside the input there is nothing to hide and nothing to wait for.
+        this.beside = !!marker;
         this.valueBefore = input.value;
         this.steps = [];
         this.elements = [];
+        // True once the builder has returned. Later the input can hold somebody else's value.
+        this.built = false;
         this.standing = false;
         this.failed = false;
     }
@@ -80,12 +94,15 @@ define(['local_stackmatheditor/editor_toggle'], function(Toggle) {
     };
 
     /**
-     * An element of the editor that goes with it.
+     * An element of the editor that goes with it, and is not shown before it stands.
      *
      * @param {HTMLElement} element Element.
      */
     Mount.prototype.own = function(element) {
         this.elements.push(element);
+        if (!this.beside && !this.standing) {
+            element.classList.add(BUILDING_CLASS);
+        }
         this.undo(function() {
             if (element.parentNode) {
                 element.parentNode.removeChild(element);
@@ -144,17 +161,63 @@ define(['local_stackmatheditor/editor_toggle'], function(Toggle) {
     };
 
     /**
-     * Give the place back to the original input.
+     * The editor is complete and shows what it took over: from now on it has the input's place.
+     *
+     * The builder calls this last, after its own check that the answer is visible. Until then the
+     * student has the original input.
+     *
+     * @param {boolean} [off] True when the student's switch is off: the input stays shown.
+     */
+    Mount.prototype.stand = function(off) {
+        if (this.failed || this.standing) {
+            return;
+        }
+        if (!this.beside && !off) {
+            Toggle.hideOriginal(this.input);
+        }
+        this.elements.forEach(function(element) {
+            element.classList.remove(BUILDING_CLASS);
+        });
+        this.input.setAttribute(this.marker, '1');
+        this.standing = true;
+    };
+
+    /**
+     * End the editor because the input left the page or was locked while it was being built (#112).
+     * Nothing failed, so nothing is said: the input is what STACK rendered.
+     */
+    Mount.prototype.withdraw = function() {
+        if (!this.failed) {
+            this.takeBack();
+            this.input.removeAttribute(this.marker);
+        }
+    };
+
+    /**
+     * Give the place back to the original input, and say so.
      *
      * @param {Error} error What went wrong; only for the developer log.
      */
     Mount.prototype.fail = function(error) {
         var input = this.input;
-        var focused;
 
         if (this.failed) {
             return;
         }
+        this.takeBack();
+        input.setAttribute(this.marker, 'failed');
+        this.notice();
+        this.ctx.dbg('Editor of ' + (input.getAttribute('name') || '') + ' not available, the original input stays: '
+            + (error && error.message));
+    };
+
+    /**
+     * Undo everything: the original input is what it was, shown and with its value.
+     */
+    Mount.prototype.takeBack = function() {
+        var input = this.input;
+        var focused;
+
         this.failed = true;
         focused = this.elements.some(function(element) {
             return element.contains(document.activeElement);
@@ -167,19 +230,15 @@ define(['local_stackmatheditor/editor_toggle'], function(Toggle) {
                 return;
             }
         });
-        // Nothing may have been written while the editor was built. Later the input holds the
-        // answer - the student's or a script's - and stays as it is.
-        if (!this.standing && input.value !== this.valueBefore) {
+        // The builder itself writes nothing into the input. Once it has returned, the input holds
+        // the answer - the student's or a script's - and stays as it is.
+        if (!this.built && input.value !== this.valueBefore) {
             input.value = this.valueBefore;
         }
         Toggle.showOriginal(input);
-        input.setAttribute(this.marker, 'failed');
-        this.notice();
         if (focused) {
             input.focus();
         }
-        this.ctx.dbg('Editor of ' + (input.getAttribute('name') || '') + ' not available, the original input stays: '
-            + (error && error.message));
     };
 
     /**
@@ -206,13 +265,13 @@ define(['local_stackmatheditor/editor_toggle'], function(Toggle) {
         MARKER: MARKER,
 
         /**
-         * Was this input dealt with already - with an editor, or without because it failed?
+         * Was this input dealt with already - with an editor, one being built, or without because it failed?
          *
          * @param {HTMLElement} input Original STACK input.
          * @returns {boolean}
          */
         seen: function(input) {
-            return input.getAttribute(MARKER) === '1' || this.gaveUp(input);
+            return ['building', '1', 'failed'].indexOf(input.getAttribute(MARKER)) !== -1;
         },
 
         /**
@@ -231,20 +290,24 @@ define(['local_stackmatheditor/editor_toggle'], function(Toggle) {
          *
          * @param {HTMLElement} input Original STACK input or textarea.
          * @param {Object} ctx Shared context.
-         * @param {Function} build Builds the editor; gets the Mount.
+         * @param {Function} build Builds the editor; gets the Mount. It - or what it does later() -
+         *     calls stand() when the answer is shown.
          * @param {string} [marker] For an editor beside the input instead of in its place (free text):
-         *     its own marker attribute. The original input stays shown then.
-         * @returns {boolean} True when the editor stands.
+         *     its own marker attribute. The original input stays shown then, and the editor stands as
+         *     soon as it is built.
+         * @returns {boolean} False when it failed already.
          */
         mount: function(input, ctx, build, marker) {
-            var mount = new Mount(input, ctx, marker || MARKER);
+            var mount = new Mount(input, ctx, marker);
             mount.guard(function() {
-                build(mount);
-                if (!marker) {
-                    Toggle.hideOriginal(input);
+                if (!mount.beside) {
+                    input.setAttribute(mount.marker, 'building');
                 }
-                input.setAttribute(mount.marker, '1');
-                mount.standing = true;
+                build(mount);
+                mount.built = true;
+                if (mount.beside) {
+                    mount.stand();
+                }
             })();
             return mount.alive();
         }
