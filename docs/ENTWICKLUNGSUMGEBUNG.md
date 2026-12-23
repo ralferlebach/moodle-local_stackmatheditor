@@ -151,13 +151,14 @@ Alles aus `local/stackmatheditor/`:
 
 | Befehl | Was passiert |
 |---|---|
-| `make check` | PHPCS, PHPDoc, Mustache, Gherkin, PHPCPD, ESLint, AMD-Build, Jest, PHPUnit |
+| `make check` | PHPCS, PHPDoc, Mustache, Gherkin, PHPCPD, ESLint, AMD-Build, Jest, PHPUnit, Concurrent writes |
 | `make fix` | PHPDoc- und Style-Autofix, danach AMD-Rebuild und ESLint |
 | `make lint-php` | nur PHPCS, Moodle-Standard |
 | `make lint-js` | ESLint über `amd/src/` |
 | `make amd` | AMD-Build (Ergebnis committen!) |
 | `make jest` | Jest-Tests der Konvertierungsmodule (mit den echten Server-Definitionen) |
 | `make phpunit` | PHPUnit-Testsuite dieses Plugins |
+| `make concurrency` | gleichzeitige Schreibzugriffe wie im Main-CI-Job *Concurrent writes*, auf der Datenbank dieser Site |
 | `make behat-stack` / `make behat` | STACK-CAS im Behat-Site vorbereiten / Behat-Szenarien |
 | `make playwright SME_ADMIN_PASS=…` | Browser-Smoke gegen die laufende Instanz |
 | `make k6` / `make jmeter` | Last-Smoke (BASE_URL = `$CFG->wwwroot`) |

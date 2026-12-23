@@ -23,7 +23,7 @@
  */
 
 const {test, expect} = require('@playwright/test');
-const {env, loginAs, open, openPage, closeLeftovers, requireFixture} = require('./helpers');
+const {env, loginAs, open, openPage, closeLeftovers, requireFixture, settledBox} = require('./helpers');
 
 test.describe.configure({mode: 'default', timeout: 120000});
 
@@ -221,7 +221,15 @@ test.describe('#130 D02: copying steps by touch (equiv)', () => {
                 area.dispatchEvent(new Event('change'));
             }, TEXTAREA);
             await expectState(page, 'reset', 1, '');
-            await rows.first().locator('.mq-editable-field').first().tap();
+            // MathJax replaces the preview of the formula in the question text, and everything below
+            // moves. Once that happened between measuring and tapping, and the tap met the toolbar's
+            // button K (4.5, 23.12.).
+            const field = rows.first().locator('.mq-editable-field').first();
+            await page.locator(QUESTION).first().locator('.formulation').locator('.MathJax, mjx-container').first()
+                .waitFor({timeout: 30000});
+            await page.evaluate(() => new Promise((resolve) => window.MathJax.Hub.Queue(resolve)));
+            await settledBox(page, field);
+            await field.tap();
             await page.keyboard.type('x+y=3');
             // The row "+" by touch: equiv gives the step a second relation, a copy of the first.
             await rows.first().locator('.sme-equiv-subadd').tap();

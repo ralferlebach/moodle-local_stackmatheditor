@@ -8,6 +8,30 @@ Version numbers follow `version.php`: the release name (`1.4.0`) and the build
 (`YYYYMMDDNN`).
 
 
+1.4.0 (2026122301) - stable
+----------------------------
+
+Build 2026122301 continues on development d9c190f (build 2026122300) with the stable re-audit of
+23.12.2026: the rest of #153 and #154. No database change, no new strings.
+
+* **#153:** a restored row of which nothing valid is left is not stored. Before, it was restored as an
+  empty configuration, and in a backup with two rows for one scope the newer, unusable one could
+  replace the valid one. An empty configuration (`{}`, and `[]` of earlier versions) is still a
+  configuration: it inherits everything, and the newer one wins.
+* **#153:** the writers of `tests/concurrency/concurrent_save.php` store configurations the schema
+  allows; with their old invented keys every one of them was refused (main CI, *Concurrent writes*). The
+  test now also checks that each row holds, complete, what one writer stored last, and that the write
+  path refuses an invalid configuration. `make concurrency` runs it, and `make check` includes it.
+* **#154:** MathQuill does not report LaTeX it cannot parse, it stays empty: for a stored `x^`, for
+  example. The editor then stood empty in front of the answer, and without the switch the student could
+  not reach it. Now the editors of one-line inputs, relation systems and multi-line inputs check that
+  what they took over is visible in them, at the start and when they are switched on; if not, the
+  STACK input comes back with its value and the notice. A value a script writes later is treated as
+  before.
+* CI: the Coverage and SAST jobs restore the Composer cache like the other jobs. Without it, one clone
+  that GitHub refused (HTTP 403) ended the Coverage job.
+
+
 1.4.0 (2026122300) - stable
 ----------------------------
 

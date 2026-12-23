@@ -80,7 +80,7 @@ SME_ADMIN_PASS ?=
 .PHONY: all fix check clear \
         lint-php lint-phpdoc lint-js lint-gherkin lint-mustache lint-cpd lint-md \
         fix-lint-php fix-phpdoc amd \
-        jest jest-setup phpunit behat behat-stack \
+        jest jest-setup phpunit concurrency behat behat-stack \
         playwright playwright-setup k6 jmeter jmeter-setup
 
 # ---------------------------------------------------------------------------
@@ -94,7 +94,7 @@ fix: clear fix-phpdoc fix-lint-php amd lint-js
 	@echo ""
 	@echo "=== All fixes complete. ==="
 
-check: clear lint-php lint-phpdoc lint-mustache lint-gherkin lint-cpd lint-js amd jest phpunit
+check: clear lint-php lint-phpdoc lint-mustache lint-gherkin lint-cpd lint-js amd jest phpunit concurrency
 	@echo ""
 	@echo "=== All checks complete. Review output above for errors. ==="
 
@@ -238,6 +238,17 @@ phpunit:
 		rm -f "$$tmpout"; \
 		exit $$phpunit_exit; \
 	fi
+
+# ---------------------------------------------------------------------------
+# Concurrent writes, as the main CI job "Concurrent writes" runs them, on the database of this site:
+# the naive control path first, then the plugin's. Uses a course module id no activity has and
+# removes its rows again.
+# ---------------------------------------------------------------------------
+concurrency:
+	@echo ""
+	@echo "=== Concurrent writes ==="
+	$(PHP) $(PLUGIN_DIR)/tests/concurrency/concurrent_save.php $(MOODLE_ROOT) --control --workers=12 --rounds=30
+	$(PHP) $(PLUGIN_DIR)/tests/concurrency/concurrent_save.php $(MOODLE_ROOT) --workers=12 --rounds=30
 
 # ---------------------------------------------------------------------------
 # Behat

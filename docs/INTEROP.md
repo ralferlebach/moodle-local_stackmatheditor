@@ -38,6 +38,14 @@ is typed as text here (`.sme-mount-notice`, part of the input's accessible descr
 validates, stores and grades that answer as without the plugin. Nothing is written and no event is
 raised by the failure; the other inputs of the page get their editors.
 
+MathQuill does not throw for LaTeX it cannot parse; the field stays empty. An answer such as `x^` or
+`a\b`, stored without JavaScript for example, would be hidden behind an empty editor. So what an
+editor takes over has to be visible in it: a one-line input after a second try, each row of a relation
+system and each line of a multi-line input. If not, the editor steps back as above. This holds at the
+start and when the student switches the editor on; an editor that starts switched off hides
+nothing and keeps its switch. A value a script writes later into the input of a running editor is a
+different case: the editor stays, the value is kept and never overwritten by the empty editor.
+
 The input is not tried again: the reason would be the same, on every change of the page. A question
 rendered anew - the next page, a replaced fragment - has a new input and gets a new try.
 
@@ -47,10 +55,12 @@ rendered anew - the next page, a replaced fragment - has a new input and gets a 
 | free-text bar (#107) | the textarea is always shown | the textarea without a bar; a formula field that fails later is said in the bar and tried again on the next click |
 | formatted free-text editor (#108) | textarea hidden after TinyMCE is ready | the textarea with its bar (`freetext_kept_failed`) |
 
-Tests: `tests/jest/safe_mount_154.test.js` makes each step throw in turn (24 of its 33 cases fail
-against the modules of build 2026122202); `tests/playwright/safe-mount-154.spec.js` breaks MathQuill
-on a real attempt and follows the typed answers through STACK's validation, the Check request, the
-stored step and the grade, then the same attempt with working editors.
+Tests: `tests/jest/safe_mount_154.test.js` makes each step throw in turn and stores answers
+MathQuill silently refuses; `tests/playwright/safe-mount-154.spec.js` breaks MathQuill on a real
+attempt and follows the typed answers through STACK's validation, the Check request, the stored step
+and the grade, then the same attempt with working editors. A second attempt has answers with a
+missing exponent, stored without JavaScript, one of them where the switch is not allowed: they are
+seen, corrected, checked and graded in the STACK input.
 
 ## What is tested
 

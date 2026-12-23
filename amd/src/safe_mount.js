@@ -17,8 +17,9 @@
  * An editor takes the place of a STACK input completely, or not at all (#154).
  *
  * Building an editor is a transaction. The original input is hidden only when the editor stands;
- * if any step throws - MathQuill, the toolbar, drawing the stored answer a tick later -, everything
- * done so far is undone and the original input is what it was: visible, usable, with its value.
+ * if any step throws - MathQuill, the toolbar, drawing the stored answer a tick later, or the check
+ * that MathQuill drew anything of it -, everything done so far is undone and the original input is
+ * what it was: visible, usable, with its value.
  * The student answers in plain text, STACK validates and grades as without the plugin, and the
  * other inputs of the page get their editors.
  *

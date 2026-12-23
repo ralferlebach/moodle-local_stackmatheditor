@@ -33,7 +33,7 @@
 
 const {test, expect} = require('@playwright/test');
 const {execFileSync} = require('child_process');
-const {env, loginAs, open, openPage, closePage, closeLeftovers, requireFixture} = require('./helpers');
+const {env, loginAs, open, openPage, closePage, closeLeftovers, requireFixture, settledBox} = require('./helpers');
 
 test.describe.configure({mode: 'serial', timeout: 240000});
 
@@ -112,31 +112,6 @@ async function attempt(page) {
 }
 
 /**
- * The bounding box of an element once the page has stopped moving.
- *
- * Two readings 150 ms apart, of the box and of the document scroll, must agree: a smooth scroll
- * or a late reflow above the element would otherwise move the target between measuring it and
- * using the coordinates.
- *
- * @param {import('@playwright/test').Page} page Page.
- * @param {import('@playwright/test').Locator} locator Element.
- * @returns {Promise<Object>} The settled bounding box.
- */
-async function settledBox(page, locator) {
-    const read = async() => JSON.stringify([await locator.boundingBox(), await page.evaluate(() => window.scrollY)]);
-    let before = await read();
-    for (let i = 0; i < 40; i++) {
-        await page.waitForTimeout(150);
-        const now = await read();
-        if (now === before) {
-            return JSON.parse(now)[0];
-        }
-        before = now;
-    }
-    throw new Error('The page did not stop moving: ' + before);
-}
-
-/**
  * Empty the editor of a slot and open one of its choosers.
  *
  * @param {import('@playwright/test').Page} page Page.
@@ -148,6 +123,10 @@ async function openChooser(page, slot, kind) {
     await page.locator(`${que(slot)} .sme-mq-container`).click();
     await page.keyboard.press('Control+a');
     await page.keyboard.press('Backspace');
+    // STACK takes the feedback of the emptied field away about a second later, and everything below
+    // moves up. Once that happened between measuring a cell and pressing the button, which
+    // then was over the toolbar (5.3, 23.12.).
+    await expect(page.locator(`[name$=":${slot}_ans1_val"]`)).toHaveCount(0, {timeout: 30000});
     await page.locator(`${que(slot)} .sme-tb-btn[data-command="${kind}"]`).click();
     await page.locator(kind === 'matrix' ? '.sme-matrix-grid' : '.sme-vector-popup').waitFor();
 }

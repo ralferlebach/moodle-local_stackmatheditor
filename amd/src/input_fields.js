@@ -457,6 +457,13 @@ define([
      */
     function attachSystemToggle(spec) {
         var handedOver = null;
+        var requireRowsShown = function() {
+            if (!spec.$container.hasClass(Toggle.HIDDEN_CLASS)) {
+                spec.rows.forEach(function(row) {
+                    requireShown(row.mqField, row.loaded);
+                });
+            }
+        };
         var strings = (spec.ctx.defs && spec.ctx.defs.strings) || {};
         var toggle = Toggle.create({
             input: spec.$input[0],
@@ -477,10 +484,13 @@ define([
                 if (current !== handedOver) {
                     rebuildSystemRows(spec, current);
                     spec.changed = false;
+                    // The rows take their content in the next tick.
+                    spec.mount.later(requireRowsShown);
                 }
                 spec.$input.val(current);
             })
         });
+        toggle.requireRowsShown = requireRowsShown;
 
         if (spec.mayToggle) {
             spec.$wrap.prepend(toggle.element);
@@ -511,7 +521,8 @@ define([
             varMode,
             getActiveField) {
         var row = {
-            prefilling: !!(maximaPart && maximaPart.trim())
+            prefilling: !!(maximaPart && maximaPart.trim()),
+            loaded: maximaPart
         };
         var $row = $('<div>').addClass('sme-system-row');
         var $mqWrap = $('<div>').addClass('sme-system-mqwrap');
@@ -617,6 +628,23 @@ define([
         }
 
         return row;
+    }
+
+    /**
+     * The answer an editor takes over has to be visible in it (#154).
+     *
+     * MathQuill refuses LaTeX it cannot parse without an error: the field is just empty, for a
+     * stored "x^" as for "a\\b". The input is hidden behind the editor, so nobody would see that
+     * there is an answer. Throwing here makes the mount step back.
+     *
+     * @param {Object} mqField MathQuill field.
+     * @param {string} value What the field was given.
+     * @throws {Error} When the field is empty although the value is not.
+     */
+    function requireShown(mqField, value) {
+        if (value && value.trim() && !mqField.latex().trim()) {
+            throw new Error('the editor shows nothing of the stored answer');
+        }
     }
 
     /**
@@ -1241,6 +1269,7 @@ define([
                         mayToggleEditor(ctx, slot) ? !Toggle.startsOff() : true,
                         true
                     );
+                    systemToggle.requireRowsShown();
                 });
             });
 
@@ -1550,6 +1579,7 @@ define([
                 } else {
                     mqField.latex('');
                 }
+                requireShown(mqField, current);
                 markShown();
                 $input.val(current);
                 setTimeout(function() {
@@ -1583,7 +1613,8 @@ define([
         });
 
         // Pre-fill: two nested ticks are used intentionally. Both belong to the mount (#154): an
-        // answer the editor cannot draw brings the original input back.
+        // answer the editor cannot draw brings the original input back, whether MathQuill throws
+        // or silently stays empty.
         //
         // Outer tick: lets MathQuill finish building its internal DOM
         //   after MathField() returns, before we write LaTeX into it.
@@ -1643,6 +1674,11 @@ define([
                             $input.val(now);
                         }
                         lastwritten = now;
+                        // Still nothing: the student gets the input back (#154). Switched off,
+                        // the editor hides nothing; switching it on asks again.
+                        if (!editorHidden()) {
+                            requireShown(mqField, now);
+                        }
                         setTimeout(function() {
                             prefilling = false;
                         }, 0);

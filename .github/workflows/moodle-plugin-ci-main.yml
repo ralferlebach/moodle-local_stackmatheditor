@@ -473,6 +473,15 @@ jobs:
           # Xdebug: lines and branches (#132); pcov records no branches.
           coverage: xdebug
           ini-values: max_input_vars=5000
+      # As in the other jobs: with the cache, Composer has the public packages it clones
+      # (moodle-local_moodlecheck) and does not ask GitHub again. One refused clone (HTTP 403)
+      # ended the Coverage job of run 51279865333 before it started.
+      - name: Restore Composer downloads
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/composer
+          key: composer-${{ runner.os }}-${{ github.sha }}
+          restore-keys: composer-${{ runner.os }}-
       - name: Install Maxima and gnuplot (STACK CAS)
         run: |
           bash plugin/.github/install-maxima.sh
@@ -840,6 +849,15 @@ jobs:
           php-version: '8.3'
           ini-values: max_input_vars=5000, memory_limit=2G
           coverage: none
+      # As in the other jobs: with the cache, Composer has the public packages it clones
+      # (moodle-local_moodlecheck) and does not ask GitHub again. One refused clone (HTTP 403)
+      # ended the Coverage job of run 51279865333 before it started.
+      - name: Restore Composer downloads
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/composer
+          key: composer-${{ runner.os }}-${{ github.sha }}
+          restore-keys: composer-${{ runner.os }}-
       - name: Install the SAST tools from the lock file
         working-directory: plugin/.github/sast
         run: composer install --no-interaction --no-progress --prefer-dist

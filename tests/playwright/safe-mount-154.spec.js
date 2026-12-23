@@ -18,9 +18,12 @@
  * typed there is validated, stored, graded and shown as without the plugin.
  * Issue #153: a configuration with invalid entries does not cost a question its editor.
  *
- * Real attempts at "SME Mount Quiz" (seed.php, SME_MOUNT_CMID): slot 1 and 3 an algebraic input
+ * Real attempts at "SME Mount Quiz" (seed.php, SME_MOUNT_CMID): slot 1, 3 and 5 an algebraic input
  * (teacher's answer a*b), slot 2 a textarea input, slot 4 eight algebraic inputs of which a1 is
- * prefilled with a relation system. The failure is made in the page, by the only means a test has:
+ * prefilled with a relation system; in slot 5 students may not switch the editor off. The last #154
+ * test needs no injected fault: a student without JavaScript stored answers with a missing exponent,
+ * which MathQuill cannot draw and does not complain about. In the others, the failure is made in the
+ * page, by the only means a test has:
  * MathQuill's MathField() throws for the inputs of slots 1, 2 and a1 of slot 4. Everything after it is
  * the plugin, STACK and Moodle: visible and typed into is the original input, Check sends it, the
  * question engine stores and grades it (attempt-state.php).
@@ -108,6 +111,7 @@ const compact = (value) => String(value).replace(/ /g, '');
 async function ready(page) {
     await expect(page.locator(`${que(3)} ${field(3)}`)).toHaveAttribute('data-sme-init', '1', {timeout: 60000});
     await expect(page.locator(field(4, 'a8'))).toHaveAttribute('data-sme-init', '1', {timeout: 60000});
+    await expect(page.locator(field(5))).toHaveAttribute('data-sme-init', /1|failed/, {timeout: 60000});
     await expect(page.locator(field(2))).toHaveAttribute('data-sme-init', /1|failed/, {timeout: 60000});
     await page.waitForTimeout(500);
 }
@@ -281,6 +285,86 @@ test.describe('#154: an editor that cannot be started', () => {
         expect(state).toBe('finished');
         expect([slots[1].state, slots[2].state, slots[3].state]).toEqual(['gradedright', 'gradedright', 'gradedright']);
         expect([slots[1].fraction, slots[2].fraction, slots[3].fraction]).toEqual([0.9, 1, 1]);
+    });
+});
+
+test.describe('#154: a stored answer MathQuill cannot draw', () => {
+    test('is seen and corrected in the STACK input, also where the editor may not be switched off', async({browser}) => {
+        requireFixture(test, Number(process.env.SME_MOUNT_CMID || 0), 'the mount quiz (SME_MOUNT_CMID)');
+        const cmid = env('SME_MOUNT_CMID');
+        const before = {one: 'a*b^', lines: 'x=1\nx=2^'};
+        const page = await openPage(browser);
+        await loginAs(page, STUDENT, env('SME_USER_PASS'));
+        await freshAttempt(page);
+        const {attempt} = stored();
+        await open(page, '/my/');
+        // Without JavaScript the student has STACK's inputs, and sends what is typed there.
+        const plain = await openPage(browser, {javaScriptEnabled: false, storageState: await page.context().storageState()});
+        try {
+            await open(plain, `/mod/quiz/attempt.php?attempt=${attempt}&cmid=${cmid}`);
+            await plain.locator(field(5)).fill(before.one);
+            await plain.locator(field(2)).fill(before.lines);
+            // By keyboard: click() first waits for animation frames, which a page without JavaScript may
+            // not deliver.
+            await plain.locator('[type="submit"][name="next"]').first().focus();
+            await plain.keyboard.press('Enter');
+            await plain.waitForURL(/summary\.php/);
+        } finally {
+            await closePage(plain);
+        }
+        let {slots} = stored();
+        expect([slots[5].vars.ans1, lines(slots[2].vars.ans1)]).toEqual([before.one, before.lines]);
+        // Stored as typed; STACK grades nothing it cannot read.
+        expect([slots[5].state, slots[5].fraction, slots[2].state, slots[2].fraction]).toEqual(['todo', null, 'todo', null]);
+
+        try {
+            await open(page, `/mod/quiz/attempt.php?attempt=${attempt}&cmid=${cmid}`);
+            await ready(page);
+            // No switch by the author's setting, and the answer is there all the same.
+            const setting = await page.evaluate(() => JSON.parse(document.getElementById('sme-runtime').textContent)
+                .slotConfigs[5]._allowStudentToggle);
+            expect(Number(setting)).toBe(0);
+            await expectNative(page, 5);
+            await expectNative(page, 2);
+            await expect(page.locator('.sme-mount-notice')).toHaveCount(2);
+            await expect(page.locator(`${que(5)} .sme-toggle`)).toHaveCount(0);
+            await expect(page.locator(field(5))).toHaveValue(before.one);
+            expect(lines(await page.locator(field(2)).inputValue())).toBe(before.lines);
+
+            // The other question's editor works, and its Check writes nothing over these answers.
+            await page.locator(`${editorOf(3, 'ans1')} .mq-editable-field`).click();
+            await page.keyboard.type('a*b');
+            let sent = await check(page, 3);
+            expect([compact(sent(3)), sent(5), sent(2)]).toEqual(['a*b', before.one, before.lines]);
+            await expectNative(page, 5);
+
+            await page.locator(field(5)).fill('a*b');
+            await expect(page.locator(`${que(5)} .stackinputfeedback`).first())
+                .toContainText(/Your last answer was interpreted/i, {timeout: 30000});
+            await page.locator(field(2)).fill(TEXTAREA_ANSWER);
+            await check(page, 5);
+            sent = await check(page, 2);
+            expect([sent(5), sent(2)]).toEqual(['a*b', TEXTAREA_ANSWER]);
+            ({slots} = stored());
+            expect([slots[5].vars.ans1, lines(slots[2].vars.ans1)]).toEqual(['a*b', TEXTAREA_ANSWER]);
+            expect([slots[2].fraction, slots[3].fraction, slots[5].fraction]).toEqual([1, 1, 1]);
+
+            // An answer that can be drawn has its editor again; there is still no switch.
+            await expect(page.locator(field(5))).toHaveAttribute('data-sme-init', '1');
+            await expect(page.locator(`${editorOf(5, 'ans1')} .mq-editable-field`)).toBeVisible();
+            await expect(page.locator(`${que(5)} .sme-toggle`)).toHaveCount(0);
+            await expect(page.locator(field(5))).toHaveValue('a*b');
+
+            await open(page, `/mod/quiz/summary.php?attempt=${attempt}&cmid=${cmid}`);
+            await submitAllAndFinish(page);
+        } finally {
+            await closePage(page);
+        }
+        let state;
+        ({state, slots} = stored());
+        expect(state).toBe('finished');
+        expect([slots[2].state, slots[3].state, slots[5].state]).toEqual(['gradedright', 'gradedright', 'gradedright']);
+        expect([slots[2].fraction, slots[3].fraction, slots[5].fraction]).toEqual([1, 1, 1]);
     });
 });
 

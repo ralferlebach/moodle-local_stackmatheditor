@@ -18,7 +18,7 @@ These scripts start with `if (PHP_SAPI !== 'cli') { http_response_code(403); exi
 | `tools/fix_phpdoc.php` | does not load Moodle; rewrites PHP files under a directory from argv | no |
 | `tools/mustache_check.php` | does not load Moodle; reads a directory from argv | no |
 | `tests/release/smoke.php` | config.php path from argv | no |
-| `tests/concurrency/concurrent_save.php` | config.php path from argv; starts writers | no |
+| `tests/concurrency/concurrent_save.php` | config.php path from argv; starts writers. Loads `payload.php` beside it, which only defines a function | no |
 | `tests/upgrade/seed_before.php` | config.php path from argv; writes a state file | no |
 | `tests/upgrade/verify_after.php` | config.php path from argv | no |
 | `.github/setup-stack-cas.php` | config.php from the working directory | no |

@@ -1320,6 +1320,7 @@ define([
                 var current = self.$ta.val();
                 if (current !== handedover) {
                     self.rebuildFrom(current);
+                    self.requireShown();
                 }
                 self.$ta.val(current);
             })
@@ -1331,6 +1332,29 @@ define([
 
         this.mount.later(function() {
             self.toggle.apply(maytoggle ? !Toggle.startsOff() : true, true);
+            if (!self.isHidden()) {
+                self.requireShown();
+            }
+        });
+    };
+
+    /**
+     * Every line the editor took over has to be visible in it (#154).
+     *
+     * MathQuill refuses LaTeX it cannot parse without an error: a stored "x^" is an empty line.
+     * The textarea is hidden behind the editor, so nobody would see that the line has content.
+     * Throwing here makes the mount step back, and the student has the textarea.
+     *
+     * @returns {void}
+     * @throws {Error} When a line is empty although its stored value is not.
+     */
+    EquivEditor.prototype.requireShown = function() {
+        this.rows.forEach(function(step) {
+            step.fields.forEach(function(field) {
+                if (field.loadedMaxima && field.loadedMaxima.trim() && isEmptyLatex(field.loadedLatex)) {
+                    throw new Error('the editor shows nothing of a stored line');
+                }
+            });
         });
     };
 

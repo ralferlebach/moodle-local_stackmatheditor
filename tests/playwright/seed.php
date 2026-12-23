@@ -647,26 +647,30 @@ if ($chaincascm) {
 // Issues #153/#154 (safe-mount-154.spec.js): an algebraic and a textarea input whose editor the spec
 // breaks, an algebraic one beside them, and eight algebraic inputs with joins, the first of them a
 // relation system. The third question's row is written past the plugin on every run: entries no
-// form can produce, beside a valid one (the logic group, off by default).
+// form can produce, beside a valid one (the logic group, off by default). The fifth question is one
+// more algebraic input, whose students may not switch the editor off.
 $mountcm = local_stackmatheditor_seed_optional_quiz(
     $gen,
     $course,
     $category,
     'SME Mount Quiz',
-    ['stack_algebraic.xml', 'stack_textarea.xml', 'stack_algebraic.xml', 'stack_joins_algebraic_131.xml']
+    ['stack_algebraic.xml', 'stack_textarea.xml', 'stack_algebraic.xml', 'stack_joins_algebraic_131.xml',
+        'stack_algebraic.xml']
 );
 if ($mountcm) {
     $DB->delete_records('local_stackmatheditor', ['cmid' => $mountcm]);
+    $mountentry = fn(int $slot): int => (int) $DB->get_field_sql(
+        "SELECT qr.questionbankentryid
+           FROM {quiz_slots} qs
+           JOIN {question_references} qr ON qr.itemid = qs.id
+                AND qr.component = 'mod_quiz' AND qr.questionarea = 'slot'
+          WHERE qs.quizid = :quizid AND qs.slot = :slot",
+        ['quizid' => get_coursemodule_from_id('quiz', $mountcm)->instance, 'slot' => $slot]
+    );
+    \local_stackmatheditor\config_manager::save_config($mountcm, $mountentry(5), ['_allowStudentToggle' => 0]);
     $DB->insert_record('local_stackmatheditor', (object) [
         'cmid' => $mountcm,
-        'questionbankentryid' => $DB->get_field_sql(
-            "SELECT qr.questionbankentryid
-               FROM {quiz_slots} qs
-               JOIN {question_references} qr ON qr.itemid = qs.id
-                    AND qr.component = 'mod_quiz' AND qr.questionarea = 'slot'
-              WHERE qs.quizid = :quizid AND qs.slot = 3",
-            ['quizid' => get_coursemodule_from_id('quiz', $mountcm)->instance]
-        ),
+        'questionbankentryid' => $mountentry(3),
         'allowed_elements' => '{"hasOwnProperty":true,"constructor":{"x":1},"trigonometry":"no","logic":true}',
         'usermodified' => get_admin()->id,
         'timecreated' => time(),

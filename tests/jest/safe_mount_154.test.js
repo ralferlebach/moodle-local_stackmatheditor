@@ -455,6 +455,111 @@ describe('#154 AK02: after a failure', () => {
     });
 });
 
+describe('#154 AK01/AK02: MathQuill draws nothing of the answer and does not say so', () => {
+    /**
+     * A MathQuill interface that ignores content without an error, as it does with LaTeX it cannot parse.
+     *
+     * @param {Function} ignores (n-th field, n-th content of that field) => boolean.
+     * @returns {Object} Interface 2 look-alike.
+     */
+    function silentMathQuill(ignores) {
+        const real = window.MathQuill.getInterface(2);
+        let made = 0;
+        return Object.assign(Object.create(real), {
+            MathField: (el, options) => {
+                const nth = ++made;
+                const field = real.MathField(el, options);
+                const latex = field.latex.bind(field);
+                let given = 0;
+                field.latex = (...args) => latex(...(args.length && args[0] && ignores(nth, ++given) ? [''] : args));
+                return field;
+            },
+        });
+    }
+
+    // Stored answers a student can have: typed without JavaScript, or into a field without an editor.
+    // MathQuill's parser refuses what they convert to.
+    const answers = {
+        'one line, an exponent is missing': [algebraic, 'x^'],
+        'one line, a backslash': [algebraic, 'a\\b'],
+        'one line, an open set': [algebraic, '1+{2'],
+        'relation system, second row': [algebraic, '(x=1) nounand (y=2^)'],
+        'textarea, second line': [textarea, 'x=1\nx=2^\nx=3'],
+    };
+    test.each(Object.entries(answers).flatMap(([name, [markup, value]]) => [
+        [name, 'no switch', false, markup, value], [name, 'with the switch', true, markup, value],
+    ]))('%s, %s', async(name, how, allowStudentToggle, markup, value) => {
+        const [input, other] = page([markup(1, value), algebraic(2, 'c')]);
+        const events = [];
+        ['input', 'change', 'stackmatheditor:input'].forEach((type) => input.addEventListener(type, () => events.push(type)));
+
+        attachAll(context({allowStudentToggle}));
+        await settle();
+
+        expectNative(input, value);
+        expect(events).toEqual([]);
+        // No flush callback is left: Check sends what the student sees.
+        expect(Bridge.registeredCount()).toBe(1);
+        await expectEditorWorks(other, 'a+b', 'a+b');
+        await typeAndCheck(input, 'x^2');
+        expect(log.join('\n')).toContain('Editor of q1:1_ans1 not available');
+        // The reason in the log is no answer.
+        expect(log.filter((line) => line.includes('not available')).join()).not.toContain(value);
+    });
+
+    test.each([
+        ['one line', algebraic, 'x^2/2', 1], ['system', algebraic, '(x=1) nounand (y=2)', 2], ['lines', textarea, 'x=1\nx=2', 2],
+    ])('%s: the setter ignores a drawable answer too', async(name, markup, value, nth) => {
+        const [input] = page([markup(1, value)]);
+        attachAll(context({allowStudentToggle: false, MQ: silentMathQuill((field) => field === nth)}));
+        await settle();
+        expectNative(input, value);
+    });
+
+    test('one line: the second try shows the answer, and the editor stays', async() => {
+        const [input] = page([algebraic(1, 'x^2')]);
+        attachAll(context({MQ: silentMathQuill((field, given) => field === 1 && given === 1)}));
+        await settle();
+        expect(log.join('\n')).toContain('Pre-fill retry');
+        expect(input.classList.contains(HIDDEN)).toBe(true);
+        expect(input.value).toBe('x^2');
+        expect(window.MathQuill.getInterface(2)(document.querySelector('.mq-editable-field')).latex()).toBe('x^{2}');
+        await expectEditorWorks(input, 'x^3', 'x^3');
+    });
+
+    test('switched off, nothing is hidden: the switch stays, and switching on gives the field back', async() => {
+        for (const [markup, value] of Object.values(answers)) {
+            window.localStorage.setItem(Toggle.STORAGE_KEY, '1');
+            loadModules();
+            const [input] = page([markup(1, value)]);
+            attachAll(context());
+            await settle();
+            expect(input.classList.contains(HIDDEN)).toBe(false);
+            expect(input.getAttribute('data-sme-init')).toBe('1');
+            expect(document.querySelectorAll('.sme-mount-notice').length).toBe(0);
+            input.value = value + ' ';
+            const box = document.querySelector('.sme-toggle-input');
+            expect(box.checked).toBe(false);
+            box.checked = true;
+            box.dispatchEvent(new Event('change'));
+            await settle();
+            expectNative(input, value + ' ');
+        }
+    });
+
+    test('a script writes such a value later: kept, never overwritten by the empty editor', async() => {
+        const [input] = page([algebraic(1, 'x')]);
+        attachAll(context());
+        await settle();
+        input.value = 'x^';
+        input.dispatchEvent(new Event('change'));
+        await settle();
+        Bridge.flushAll();
+        expect(input.value).toBe('x^');
+        expect(input.getAttribute('data-sme-init')).toBe('1');
+    });
+});
+
 describe('#154: a normal mount is what it was', () => {
     test.each([['one line', algebraic, 'x^2'], ['system', algebraic, '(x=1) nounand (y=2)'], ['lines', textarea, 'x=1\nx=2']])(
         '%s: hidden original, its value untouched, no notice', async(name, markup, value) => {

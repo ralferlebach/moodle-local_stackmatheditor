@@ -31,6 +31,9 @@ use local_stackmatheditor\external\get_config;
  * @covers     \restore_local_stackmatheditor_plugin
  */
 final class config_schema_153_test extends \advanced_testcase {
+    /** @var int How many rows of the backup got a second one. */
+    private int $doubled = 0;
+
     /**
      * Stored texts: what a read gives, what a restore stores, what is wrong.
      *
@@ -81,13 +84,16 @@ final class config_schema_153_test extends \advanced_testcase {
                 ['_maxStructuredDimension out of range'],
             ],
             'values that are no dimension' => [
-                '{"_maxStructuredDimension":"7; x"}', [], '{}', ['"_maxStructuredDimension"'],
+                '{"_maxStructuredDimension":"7; x"}', [], null, ['"_maxStructuredDimension"'],
             ],
-            'a negative dimension' => ['{"_maxStructuredDimension":-3}', [], '{}', ['"_maxStructuredDimension"']],
+            'a negative dimension' => ['{"_maxStructuredDimension":-3}', [], null, ['"_maxStructuredDimension"']],
             'entries of the maps' => [
                 '{"_inputModes":{"ans1":"chain","ans2":"x","' . $longname . '":"chain"},"_inputModeDefaults":{"chain":"systems"}}',
                 ['_inputModes' => ['ans1' => 'chain']], '{"_inputModes":{"ans1":"chain"}}',
                 ['_inputModes."ans2"', '_inputModes."' . substr($longname, 0, 40) . '"', '_inputModeDefaults."chain"'],
+            ],
+            'nothing but foreign entries' => [
+                '{"writer":1,"round":2,"_enabled":null}', [], null, ['"writer"', '"round"'],
             ],
             'a list' => ['["brackets"]', null, null, ['not a JSON object']],
             'a number' => ['5', null, null, ['not a JSON object']],
@@ -225,10 +231,11 @@ final class config_schema_153_test extends \advanced_testcase {
      * Back up a course and restore it into a new one, through Moodle's own backup and restore.
      *
      * @param \stdClass $course Course.
+     * @param callable|null $change Changes the quiz's module.xml in between: gets and returns its text.
      * @return array{int, array<int, string>, string[]} The restored quiz's course module, its rows by
      *     question bank entry (0: the quiz), and this plugin's warnings in the restore log.
      */
-    private function backup_and_restore(\stdClass $course): array {
+    private function backup_and_restore(\stdClass $course, ?callable $change = null): array {
         global $DB, $USER;
         $bc = new \backup_controller(
             \backup::TYPE_1COURSE,
@@ -242,7 +249,12 @@ final class config_schema_153_test extends \advanced_testcase {
         $file = $bc->get_results()['backup_destination'];
         $backupid = $bc->get_backupid();
         $bc->destroy();
-        $file->extract_to_pathname(get_file_packer('application/vnd.moodle.backup'), make_backup_temp_directory($backupid));
+        $directory = make_backup_temp_directory($backupid);
+        $file->extract_to_pathname(get_file_packer('application/vnd.moodle.backup'), $directory);
+        if ($change) {
+            $xml = glob($directory . '/activities/quiz_*/module.xml')[0];
+            file_put_contents($xml, $change(file_get_contents($xml)));
+        }
         $target = \restore_dbops::create_new_course('Restored', 'R' . random_string(8), $course->category);
         $rc = new \restore_controller(
             $backupid,
@@ -334,6 +346,98 @@ final class config_schema_153_test extends \advanced_testcase {
         $this->assertStringContainsString('configuration of the activity not restored: not a JSON object', $log);
         $this->assertStringContainsString('not restored: longer than 65535 bytes', $log);
         $this->assertNull(config_manager::get_own_config($cmid));
+    }
+
+    /**
+     * A second row for a scope that has a valid one: a backup of a site that still had two.
+     *
+     * @return array[] [second configuration, its time, position, what the scope holds then, what the log names]
+     */
+    public static function second_rows(): array {
+        $valid = '{"brackets":true,"_maxStructuredDimension":7}';
+        $foreign = '{"writer":1,"round":2}';
+        return [
+            'newer, nothing but foreign entries' => [$foreign, 30, 'after', $valid, 'not restored: "writer"; "round"'],
+            'as old, nothing but foreign entries' => [$foreign, 20, 'after', $valid, 'not restored: "writer"; "round"'],
+            'newer, nothing but foreign entries, read first' => [$foreign, 30, 'before', $valid, 'not restored: "writer"'],
+            'newer, only a wrong value' => ['{"brackets":"yes"}', 30, 'after', $valid, 'not restored: "brackets"'],
+            'newer, no configuration' => ['[1,2]', 30, 'after', $valid, 'not restored: not a JSON object'],
+            'newer, partly valid' => ['{"brackets":false,"x":1}', 30, 'after', '{"brackets":false}', 'restored without: "x"'],
+            'newer, inherits everything' => ['{}', 30, 'after', '{}', null],
+            'newer, inherits everything, as PHP wrote it' => ['[]', 30, 'after', '[]', null],
+            'older, valid' => ['{"brackets":false}', 10, 'after', $valid, null],
+        ];
+    }
+
+    /**
+     * Two rows of the backup for one scope: the newer one wins, but only if it is a configuration.
+     * An unusable one never replaces a valid one, and the log says that it was not restored.
+     *
+     * @dataProvider second_rows
+     * @param string $second Second configuration.
+     * @param int $time When it was modified; the valid one: 20.
+     * @param string $position Whether it stands before or after the valid one in the backup.
+     * @param string $expected What the scope holds after the restore.
+     * @param string|null $named What the restore log names, null for no warning.
+     * @return void
+     */
+    public function test_restore_of_two_rows_for_a_scope(
+        string $second,
+        int $time,
+        string $position,
+        string $expected,
+        ?string $named
+    ): void {
+        $this->resetAfterTest();
+        $valid = '{"brackets":true,"_maxStructuredDimension":7}';
+        [$course] = $this->quiz($valid, $valid);
+        $add = function (string $xml) use ($second, $time, $position): string {
+            return preg_replace_callback(
+                '~<stackmatheditor_config id="\d+">.*?</stackmatheditor_config>\s*~s',
+                function (array $match) use ($second, $time, $position): string {
+                    $row = preg_replace('~id="\d+"~', 'id="999999"', $match[0], 1);
+                    $row = preg_replace('~(<allowed_elements>).*(</allowed_elements>)~s', '${1}' . s($second) . '$2', $row);
+                    $row = preg_replace('~(<timemodified>)\d+~', '${1}' . $time, $row);
+                    return $position === 'after' ? $match[0] . $row : $row . $match[0];
+                },
+                $xml,
+                -1,
+                $this->doubled
+            );
+        };
+        [, $rows, $warnings] = $this->backup_and_restore($course, $add);
+        $this->assertSame(2, $this->doubled, 'the quiz and the question each have two rows in the backup');
+        $this->assertCount(2, $rows, 'one row per scope');
+        $this->assertSame([$expected, $expected], array_values($rows));
+        $this->assertCount($named === null ? 0 : 2, $warnings);
+        foreach ($warnings as $warning) {
+            $this->assertStringContainsString((string) $named, $warning);
+        }
+    }
+
+    /**
+     * What the concurrency test's writers store is valid; otherwise they are all refused and race
+     * for nothing (tests/concurrency, main CI job "Concurrent writes").
+     *
+     * @return void
+     */
+    public function test_concurrency_payload_is_valid(): void {
+        $file = __DIR__ . '/../concurrency/payload.php';
+        if (!is_file($file)) {
+            $this->markTestSkipped('tests/concurrency is not part of the release archive');
+        }
+        require_once($file);
+        $seen = [];
+        for ($writer = 0; $writer < 12; $writer++) {
+            for ($round = 0; $round < 30; $round++) {
+                $config = local_stackmatheditor_concurrency_payload($writer, $round);
+                $json = config_schema::require_valid($config);
+                $this->assertSame(json_encode($config), $json);
+                $this->assertSame(['json' => $json, 'problems' => []], config_schema::import($json));
+                $seen[$json] = true;
+            }
+        }
+        $this->assertCount(12 * 30, $seen, 'every writer and round is told apart');
     }
 
     /**

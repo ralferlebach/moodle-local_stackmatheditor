@@ -24,7 +24,8 @@ namespace local_stackmatheditor;
  * crosses a boundary:
  *   - saving (require_valid()): an object that breaks it is refused, nothing is written;
  *   - restoring a backup (import()): the parts that keep it are restored, the others are left out and
- *     named in the restore log; something that is no configuration at all is not restored;
+ *     named in the restore log; something that is no configuration at all, or of which nothing is
+ *     left, is not restored;
  *   - reading (read()): only what keeps it reaches the pages, the browser and the web service.
  *     Nothing in the database is changed by reading.
  *
@@ -76,7 +77,9 @@ final class config_schema {
      *
      * @param string|null $json JSON of the backup.
      * @return array{json: ?string, problems: string[]} What to store - the original text when nothing
-     *     is wrong with it, null when nothing can be stored - and what was left out.
+     *     is wrong with it, null when nothing can be stored - and what was left out. An object of
+     *     which nothing valid is left is not an empty configuration: '{}' says "inherit
+     *     everything", this says nothing, and must not replace a configuration that does.
      */
     public static function import(?string $json): array {
         if ($json === null || $json === '') {
@@ -95,7 +98,7 @@ final class config_schema {
             return ['json' => $json, 'problems' => []];
         }
         return [
-            'json' => json_encode((object) $checked['config'], JSON_THROW_ON_ERROR),
+            'json' => $checked['config'] ? json_encode((object) $checked['config'], JSON_THROW_ON_ERROR) : null,
             'problems' => $checked['problems'],
         ];
     }

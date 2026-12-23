@@ -22,7 +22,8 @@
  * counts the rows: there must be exactly one per scope.
  *
  * Without --control the writers use the plugin's write path (lock, transaction, unique index):
- * no writer may fail.
+ * no writer may fail, and each row holds, complete, what one writer stored in its last round.
+ * Before that, the same path has to refuse a configuration that breaks the schema (#153).
  *
  * --control writes through a naive path instead - read, then insert, no lock, no transaction -
  * the path that left duplicates behind before the unique index existed. Now the database has to
@@ -58,6 +59,7 @@ foreach (array_slice($argv, 2) as $arg) {
 }
 $config = is_file($moodle . '/config.php') ? $moodle . '/config.php' : $moodle . '/../config.php';
 require($config);
+require(__DIR__ . '/payload.php');
 
 use local_stackmatheditor\config_manager;
 
@@ -78,7 +80,7 @@ if (!empty($options['child'])) {
     $id = (int) ($options['id'] ?? 0);
     $refused = 0;
     for ($round = 0; $round < $rounds; $round++) {
-        $config = ['_enabled' => (bool) (($id + $round) % 2), 'writer' => $id, 'round' => $round];
+        $config = local_stackmatheditor_concurrency_payload($id, $round);
         if ($control) {
             $refused += local_stackmatheditor_concurrency_naive_upsert(SME_CONCURRENCY_CMID, SME_CONCURRENCY_QBEID, $config);
             $refused += local_stackmatheditor_concurrency_naive_upsert(SME_CONCURRENCY_CMID, config_manager::QUIZ_DEFAULT, $config);
@@ -141,9 +143,69 @@ function local_stackmatheditor_concurrency_count(): array {
     ];
 }
 
+/**
+ * The plugin's write path refuses a configuration that breaks the schema, and writes nothing.
+ *
+ * @return string[] What went wrong.
+ */
+function local_stackmatheditor_concurrency_refusal(): array {
+    $invalid = ['_enabled' => true, 'writer' => 1, 'round' => 1];
+    $errors = [];
+    $saves = [
+        'question scope' => fn() => config_manager::save_config(SME_CONCURRENCY_CMID, SME_CONCURRENCY_QBEID, $invalid),
+        'quiz default' => fn() => config_manager::save_quiz_default(SME_CONCURRENCY_CMID, $invalid),
+    ];
+    foreach ($saves as $scope => $save) {
+        try {
+            $save();
+            $errors[] = "{$scope}: an invalid configuration was saved";
+        } catch (moodle_exception $e) {
+            if ($e->errorcode !== 'error_invalidconfiguration') {
+                $errors[] = "{$scope}: " . $e->getMessage();
+            }
+        }
+    }
+    if (array_sum(local_stackmatheditor_concurrency_count()) !== 0) {
+        $errors[] = 'the refused configuration left a row';
+    }
+    return $errors;
+}
+
+/**
+ * Is a row exactly what one of the writers stored in its last round?
+ *
+ * The last write to a scope is the last write of the writer that finished last.
+ *
+ * @param int $qbeid Question bank entry id, 0 for the quiz default.
+ * @param int $workers Number of writers.
+ * @param int $rounds Rounds of each.
+ * @return bool
+ */
+function local_stackmatheditor_concurrency_row_is_whole(int $qbeid, int $workers, int $rounds): bool {
+    global $DB;
+    $stored = (string) $DB->get_field(
+        'local_stackmatheditor',
+        'allowed_elements',
+        ['cmid' => SME_CONCURRENCY_CMID, 'questionbankentryid' => $qbeid]
+    );
+    for ($writer = 0; $writer < $workers; $writer++) {
+        if ($stored === json_encode(local_stackmatheditor_concurrency_payload($writer, $rounds - 1))) {
+            return true;
+        }
+    }
+    echo "  stored: {$stored}\n";
+    return false;
+}
+
 $workers = max(2, (int) ($options['workers'] ?? 8));
 $rounds = max(1, (int) ($options['rounds'] ?? 25));
 $DB->delete_records('local_stackmatheditor', ['cmid' => SME_CONCURRENCY_CMID]);
+
+if (!$control && ($errors = local_stackmatheditor_concurrency_refusal())) {
+    $DB->delete_records('local_stackmatheditor', ['cmid' => SME_CONCURRENCY_CMID]);
+    echo 'FAIL: ' . implode('; ', $errors) . ".\n";
+    exit(1);
+}
 
 $start = microtime(true) + 2.0;
 $processes = [];
@@ -178,6 +240,10 @@ foreach ($processes as $i => [$process, $pipes]) {
 }
 
 $counts = local_stackmatheditor_concurrency_count();
+$whole = $control || $failed || (
+    local_stackmatheditor_concurrency_row_is_whole(SME_CONCURRENCY_QBEID, $workers, $rounds)
+    && local_stackmatheditor_concurrency_row_is_whole(config_manager::QUIZ_DEFAULT, $workers, $rounds)
+);
 $DB->delete_records('local_stackmatheditor', ['cmid' => SME_CONCURRENCY_CMID]);
 
 $mode = $control ? 'naive write path (control: no lock, no transaction)' : 'plugin write path';
@@ -199,5 +265,11 @@ if ($counts['question'] !== 1 || $counts['default'] !== 1) {
     echo "FAIL: exactly one row per scope expected.\n";
     exit(1);
 }
-echo "OK: one row per scope.\n";
+if (!$whole) {
+    echo "FAIL: a row is not what a writer stored in its last round.\n";
+    exit(1);
+}
+echo $control
+    ? "OK: one row per scope.\n"
+    : "OK: one row per scope, whole; an invalid configuration was refused.\n";
 exit(0);
