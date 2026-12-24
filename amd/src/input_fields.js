@@ -398,53 +398,74 @@ define([
         var oldVal = $input.val();
 
         $input.val(maxima);
+        // The rows and the input agree again: the events raised below are our own echo (#77).
+        rows.source = $input.val();
 
         if (maxima !== oldVal && !silent) {
-            triggerStackValidation($input);
+            rows.syncing = true;
+            try {
+                triggerStackValidation($input);
+            } finally {
+                rows.syncing = false;
+            }
             dbg('System sync: Maxima="' + maxima + '"');
         }
     }
 
     /**
-     * Rebuild the rows of the system editor from a Maxima string.
+     * Show a Maxima string in the rows of the system editor.
      *
-     * Used when the editor comes back after the student has typed into the plain input: the
-     * rows on screen are stale then, and what counts is what the input holds. A value that is
-     * not a system becomes one row rather than nothing.
+     * Used when the input holds a value that did not come from the rows: the student typed into the
+     * plain input, or a script wrote into it (#77). A value that is not a system becomes one row
+     * rather than nothing. A row that shows its part already is left alone, so a script that changes
+     * one row disturbs neither the others nor the student's place in them.
      *
      * @param {Object} spec Same object attachSystemToggle() works with.
      * @param {string} maxima Current value of the input.
      */
-    function rebuildSystemRows(spec, maxima) {
+    function showInSystemRows(spec, maxima) {
+        var rows = spec.rows;
         var parts = getRelationSystemParts(maxima);
+        var hadFocus = spec.$rowsWrap[0].contains(document.activeElement);
+        var active = spec.getActiveField();
+        var activeRow;
 
         if (!parts || !parts.length) {
-            parts = (maxima && maxima.trim()) ? [maxima.trim()] : [''];
+            // A system of one row is written "(x=1)"; the brackets are the join's, not the row's.
+            parts = [unwrapOuterParens((maxima || '').trim())];
         }
 
-        spec.rows.length = 0;
-        spec.$rowsWrap.empty();
-        spec.getActiveField(null);
-        // The caller checks the rows before the input is hidden, so they are filled at once.
-        spec.rows.fillNow = true;
-
-        parts.forEach(function(part) {
-            createSystemRow(
+        parts.forEach(function(part, index) {
+            var row = rows[index] || createSystemRow(
                 spec.$rowsWrap,
-                spec.rows,
+                rows,
                 spec.ctx,
                 spec.$input,
                 spec.convOpts,
-                part,
+                '',
                 spec.varMode,
                 spec.getActiveField
             );
+            if (row.prefilling || row.unshown || latexFieldToMaxima(row.mqField, spec.convOpts).trim() !== part.trim()) {
+                // At once: the caller checks the rows before it hides the input.
+                row.fill(part);
+            }
         });
-        spec.rows.fillNow = false;
+        rows.splice(parts.length).forEach(function(row) {
+            row.$row.remove();
+        });
 
-        if (spec.rows.length) {
-            spec.getActiveField(spec.rows[0].mqField);
-            spec.rows[0].$row.addClass('sme-system-row-active');
+        activeRow = rows.filter(function(row) {
+            return row.mqField === active;
+        })[0];
+        if (!activeRow) {
+            activeRow = rows[rows.length - 1];
+            activeRow.$row.addClass('sme-system-row-active');
+            spec.getActiveField(activeRow.mqField);
+        }
+        if (hadFocus && !spec.$rowsWrap[0].contains(document.activeElement)) {
+            // The row the student was in is gone.
+            activeRow.mqField.focus();
         }
     }
 
@@ -460,14 +481,14 @@ define([
      */
     function attachSystemToggle(spec) {
         // The rows stand for what the input holds (#154): a value that came without them is read
-        // into new rows. spec.source is the value they were read from or written as last.
+        // into the rows. rows.source is the value they were read from or written as last.
         var takeRows = function() {
             var current = spec.$input.val();
-            if (current === spec.source) {
+            if (current === spec.rows.source) {
                 return;
             }
-            rebuildSystemRows(spec, current);
-            spec.source = current;
+            showInSystemRows(spec, current);
+            spec.rows.source = current;
             spec.changed = false;
             if (spec.$input.val() !== current) {
                 spec.$input.val(current);
@@ -493,7 +514,6 @@ define([
                 if (spec.mayWrite()) {
                     syncSystemToInput(spec.rows, spec.$input, spec.convOpts, spec.ctx.dbg, true);
                     spec.changed = false;
-                    spec.source = spec.$input.val();
                 }
             },
             toEditor: spec.mount.guard(function() {
@@ -538,7 +558,9 @@ define([
             prefilling: !!(maximaPart && maximaPart.trim()),
             loaded: maximaPart,
             // True when the field stayed empty although it was given something (#154).
-            unshown: false
+            unshown: false,
+            // The timer that ends the last fill().
+            settling: null
         };
         var $row = $('<div>').addClass('sme-system-row');
         var $mqWrap = $('<div>').addClass('sme-system-mqwrap');
@@ -631,25 +653,32 @@ define([
         }
 
         /**
-         * Put the row's part of the answer into its field.
+         * Show a part of the answer in the row. Nothing is written into the input.
+         *
+         * @param {string} part Maxima.
          */
-        function fill() {
-            if (HeldLatex.isHeld(maximaPart)) {
+        row.fill = function(part) {
+            row.loaded = part;
+            row.prefilling = true;
+            LocalValidation.show(row.mqField.el(), []);
+            row.mqField.latex('');
+            if (HeldLatex.isHeld(part)) {
                 // A row the editor held as LaTeX (#137) is shown as it was typed.
-                row.mqField.latex(HeldLatex.shown(maximaPart));
-            } else {
-                prefill(row.mqField, maximaPart, ctx.defs, varMode, ctx.dbg);
+                row.mqField.latex(HeldLatex.shown(part));
+            } else if (part.trim()) {
+                prefill(row.mqField, part, ctx.defs, varMode, ctx.dbg);
             }
-            row.unshown = !row.mqField.latex().trim();
-            setTimeout(function() {
+            row.unshown = !!part.trim() && !row.mqField.latex().trim();
+            clearTimeout(row.settling);
+            row.settling = setTimeout(function() {
                 row.prefilling = false;
             }, 0);
-        }
+        };
 
-        if (row.prefilling && rows.fillNow) {
-            fill();
-        } else if (row.prefilling) {
-            rows.mount.later(fill);
+        if (row.prefilling) {
+            rows.mount.later(function() {
+                row.fill(maximaPart);
+            });
         }
 
         return row;
@@ -1269,19 +1298,44 @@ define([
                 mayToggle: mayToggleEditor(ctx, slot),
                 // Set by every change in the rows, cleared when the rows are read from the input.
                 changed: false,
-                // The input's value the rows stand for; see attachSystemToggle().
-                source: initialMaxima,
+                // Not over a value that is newer than the rows, with or without an event (#77).
                 mayWrite: function() {
                     var settling = rows.some(function(row) {
                         return row.prefilling;
                     });
-                    return systemSpec.changed && !settling && !$container.hasClass(Toggle.HIDDEN_CLASS);
+                    return systemSpec.changed && !settling && !$container.hasClass(Toggle.HIDDEN_CLASS)
+                        && $input.val() === rows.source;
                 }
             };
+            // The input's value the rows stand for; see attachSystemToggle().
+            rows.source = initialMaxima;
             rows.changed = function() {
                 systemSpec.changed = true;
             };
             var systemToggle = attachSystemToggle(systemSpec);
+
+            /**
+             * Take a value somebody else wrote into the input into the rows (#77), as the one-line
+             * editor does below. Told, not asked: nothing is written back and no event is raised.
+             */
+            var adoptIntoRows = function() {
+                if (!mount.standing || $input.val() === rows.source || $container.hasClass(Toggle.HIDDEN_CLASS)) {
+                    // Not in charge yet, our own echo, or switched off: the switch and the last step
+                    // of the mount read the input themselves.
+                    return;
+                }
+                if (rows.syncing) {
+                    // A script answers the student's edit from inside its events. MathQuill is still
+                    // in that edit; the answer is shown when it is through.
+                    mount.later(adoptIntoRows);
+                    return;
+                }
+                ctx.dbg('External change on ' + ($input.attr('name') || '') + ': "' + $input.val() + '"');
+                systemToggle.takeRows();
+                // A value the rows cannot show ends the editor; the student gets the input (#154).
+                systemToggle.requireRowsShown();
+            };
+            mount.listen(['input', 'change'], adoptIntoRows);
 
             toolbar.typeset($tb);
             // Nothing is written at start (#112): the rows were read from the input, which holds
@@ -1442,10 +1496,13 @@ define([
          * Never while the editor is hidden: the student is editing the input itself then, and a
          * stale editor value written over it would replace the visible answer (#100). Never while
          * the pre-fill is settling or the input holds a value the editor could not show, and not
-         * when the editor still shows what it read from the input.
+         * when the editor still shows what it read from the input. Every edit has been written
+         * already, so an input that holds something else was written later by somebody else, without
+         * an event: that value stays (#77).
          */
         function writeEditorState() {
-            if (editorHidden() || prefilling || holdsUnshownValue() || mqField.latex() === shownLatex) {
+            if (editorHidden() || prefilling || holdsUnshownValue() || mqField.latex() === shownLatex
+                    || $input.val() !== lastwritten) {
                 return;
             }
             syncingToInput = true;

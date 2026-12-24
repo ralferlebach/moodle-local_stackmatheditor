@@ -481,8 +481,9 @@ Thank you for supporting the global Moodle community!
 Right-to-left support
 ---------------------
 
-This plugin has not been tested with Moodle's support for right-to-left (RTL) languages.
-If you want to use this plugin with a RTL language and it doesn't work as-is, you are free to send us a pull request on Github with modifications.
+Every release candidate is checked automatically on a right-to-left (RTL) page: the toolbar follows the page, formulas stay left to right, the choosers and the switch work, and the configuration page opens.
+The check uses a minimal language pack. The plugin has not been tried with a complete RTL translation or by people who use one, so RTL languages are not a supported promise.
+If something doesn't work as-is, you are free to send us a pull request on Github with modifications.
 
 
 Privacy

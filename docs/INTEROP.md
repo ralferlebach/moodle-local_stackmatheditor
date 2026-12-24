@@ -23,8 +23,8 @@ and keeps its focus.
 
 Where a widget writes into an algebraic field - a JSXGraph `bind_point`, a GeoGebra `watch`, a
 STACK-JS script - that field does get an editor: the editor shows the value the widget wrote
-(external values, #64), and sends it unchanged unless the student edits it in the editor
-(#100). Typing into such an editor moves the JSXGraph object: the binding is two-way.
+(external values, #77), and sends it unchanged unless the student edits it in the editor (#100).
+Typing into such an editor moves the JSXGraph object: the binding is two-way.
 
 ## An editor that cannot be started (#154)
 
@@ -122,10 +122,15 @@ the activity's grade item has the maximum 100, mod_geogebra writes the applet's 
 
 Write authority (#102 AK05): a field belongs to whoever wrote it last. A widget (GeoGebra `watch`,
 JSXGraph binding, STACK-JS) writes the field and fires its event; the editor adopts that value and
-shows it, and from then on sends it unchanged unless the student edits it in the editor. The
-editor writes the field only for an edit made in it (and on submit, its own latest edit); a flush
-whose value is older than the field's is dropped (#100). The free-text editors of #107/#108 follow
-the same rule (docs/FREETEXT-FORMULAS.md).
+shows it, and from then on sends it unchanged unless the student edits it in the editor. The editor
+writes the field only for an edit made in it (and on submit, its own latest edit); a flush whose
+value is older than the field's is dropped (#100). This holds for the one-line editor, the relation
+system and the multi-line editor alike (#77): in a relation system only the rows whose part changed
+are drawn again, the student keeps the place in the others, and an edit of one row keeps what the
+widget wrote into the rest. A value the rows cannot show ends the editor, and the student has the
+STACK input (#154). The event need not bubble. Without any event the editor cannot know of the new
+value and goes on showing the old one, but neither Check nor the switch writes over it. The
+free-text editors of #107/#108 follow the same rule (docs/FREETEXT-FORMULAS.md).
 
 ## Fixtures
 

@@ -8,6 +8,26 @@ Version numbers follow `version.php`: the release name (`1.4.0`) and the build
 (`YYYYMMDDNN`).
 
 
+1.4.0 (2026122400) - stable
+----------------------------
+
+Build 2026122400 continues on development d841217 (build 2026122303) with the stable re-audit of
+24.12.2026: the way back from the STACK input for relation systems (#77). No database change, no
+new strings.
+
+* **#77:** a relation system whose editor is running follows what a script writes into its STACK input,
+  as the one-line and the multi-line editor do. Before, the rows kept the old answer, and Check wrote
+  it over the newer one. Only rows whose part changed are drawn again; the student keeps the place,
+  nothing is written back and nothing is validated twice. A value the rows cannot show gives the
+  student the STACK input.
+* **#77:** Check and the switch no longer write the state of a relation system or a one-line editor over
+  a value that was written later without an event.
+* A relation system reduced to one row is shown without the brackets it is written with.
+* Documentation: the residual risks, the manual acceptance and the note on right-to-left languages
+  say what is the case now (Firefox runs on GitHub, no manual acceptance is owed for 1.4.0, an
+  automated right-to-left check exists).
+
+
 1.4.0 (2026122303) - stable
 ----------------------------
 

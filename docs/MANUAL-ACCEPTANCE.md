@@ -1,5 +1,9 @@
 # Manual acceptance - what a person has to do and write down
 
+**Status for 1.4.0:** neither section is a condition of the release. The automated NVDA run on Windows
+and the automated input tests are the evidence (#69, #106); the sections below describe how a person
+can go further.
+
 Two checks of the release cannot be made by a workflow: whether what a screen reader says can be
 worked with (#69), and whether real Android keyboards type into a fresh field (#72). Both are
 done once per release candidate, on the commit that the release evidence certifies, and the

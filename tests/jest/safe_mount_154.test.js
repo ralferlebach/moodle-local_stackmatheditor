@@ -865,6 +865,213 @@ describe('#154 AK01/AK02: the input changes while its editor is being built', ()
     });
 });
 
+describe('#77: a script writes into the input of a running editor', () => {
+    const SYSTEM = '(x=1) nounand (y=2)';
+    const elements = () => Array.from(document.querySelectorAll('.sme-system-row .mq-editable-field'));
+    const mq = (el) => window.MathQuill.getInterface(2)(el);
+    const shown = () => elements().map((el) => mq(el).latex().replace(/\s/g, ''));
+    /** As an external library does it: the event does not bubble. */
+    const write = (input, value, type) => {
+        input.value = value;
+        if (type) {
+            input.dispatchEvent(new Event(type));
+        }
+    };
+    /** Count what the editor raises on the input from now on. */
+    const count = (input) => {
+        const seen = {'input': 0, 'change': 0, 'stackmatheditor:input': 0};
+        Object.keys(seen).forEach((type) => input.addEventListener(type, () => {
+            seen[type]++;
+        }));
+        return seen;
+    };
+    /** A running relation system the student has edited, and a second input. */
+    const running = async(stored = SYSTEM) => {
+        const [input, other] = page([algebraic(1, stored), algebraic(2, 'c')]);
+        attachAll(context());
+        await settle();
+        mq(elements()[0]).typedText('5');
+        await settle();
+        expect(input.value).toBe('(x=15)nounand(y=2)');
+        return [input, other];
+    };
+
+    test.each(['input', 'change'])('%s: the rows follow at once, and Check sends what the script wrote', async(type) => {
+        const [input, other] = await running();
+        const seen = count(input);
+        write(input, '(x=7) nounand (y=8)', type);
+        expect(shown()).toEqual(['x=7', 'y=8']);
+        // Check in the same moment, and later: the script's value, character by character.
+        Bridge.flushAll();
+        expect(input.value).toBe('(x=7) nounand (y=8)');
+        await settle();
+        Bridge.flushAll();
+        expect(input.value).toBe('(x=7) nounand (y=8)');
+        // Nothing but the script's own event: no echo, no second validation.
+        expect(seen).toEqual({'input': 0, 'change': 0, 'stackmatheditor:input': 0, [type]: 1});
+        expect(input.classList.contains('sme-original-hidden')).toBe(true);
+        expect(document.querySelectorAll('.sme-mount-notice').length).toBe(0);
+
+        // The student edits one row: the other new row stays, one validation.
+        mq(elements()[0]).typedText('1');
+        expect(input.value).toBe('(x=71)nounand(y=8)');
+        Bridge.flushAll();
+        expect(input.value).toBe('(x=71)nounand(y=8)');
+        await settle();
+        expect(seen).toEqual({'input': 1, 'change': 1, 'stackmatheditor:input': 1, [type]: 2});
+        expect(other.value).toBe('c');
+        await expectEditorWorks(other, 'a+b', 'a+b');
+        expect(input.value).toBe('(x=71)nounand(y=8)');
+    });
+
+    test.each([
+        ['a row more', '(x=15)nounand(y=2)nounand(z=3)', ['x=15', 'y=2', 'z=3'], '(x=15)nounand(y=2)nounand(z=31)'],
+        ['a row less', '(x=15)', ['x=15'], '(x=151)'],
+        ['another row', '(x=15)nounand(y=9)', ['x=15', 'y=9'], '(x=15)nounand(y=91)'],
+        ['no system', 'x+4', ['x+4'], '(x+41)'],
+        ['nothing', '', [''], '(1)'],
+    ])('%s: only what changed is drawn again, and the last row can be edited', async(name, value, rows, edited) => {
+        const [input] = await running();
+        const before = elements();
+        const content = (el) => el.querySelector('.mq-root-block').firstChild;
+        const drawing = before.map(content);
+        write(input, value, 'change');
+        expect(shown()).toEqual(rows);
+        // The same fields; a row whose part is the same has not even been drawn again.
+        elements().slice(0, 2).forEach((el, index) => {
+            expect(el).toBe(before[index]);
+            expect(content(el) === drawing[index]).toBe(rows[index] === ['x=15', 'y=2'][index]);
+        });
+        expect(input.value).toBe(value);
+        expect(document.querySelectorAll('.sme-system-row-active').length).toBe(1);
+        await settle();
+        mq(elements()[rows.length - 1]).typedText('1');
+        expect(input.value).toBe(edited);
+    });
+
+    test('the student keeps the place: in the same row, or in the last one when the row is gone', async() => {
+        const [input] = await running();
+        mq(elements()[1]).focus();
+        const place = document.activeElement;
+        expect(elements()[1].contains(place)).toBe(true);
+        write(input, '(x=7)nounand(y=8)', 'change');
+        expect(document.activeElement).toBe(place);
+        await settle();
+        write(input, '(x=7)', 'change');
+        expect(elements()[0].contains(document.activeElement)).toBe(true);
+        // An input the student is not in does not take the focus.
+        document.activeElement.blur();
+        write(input, '(x=8)nounand(y=1)', 'change');
+        expect(document.activeElement).toBe(document.body);
+    });
+
+    test('a fast drag ends on its last value', async() => {
+        const [input] = await running();
+        for (let i = 1; i <= 20; i++) {
+            write(input, `(x=${i})nounand(y=${20 - i})`, i % 2 ? 'input' : 'change');
+        }
+        expect(shown()).toEqual(['x=20', 'y=0']);
+        await settle();
+        mq(elements()[1]).typedText('3');
+        expect(input.value).toBe('(x=20)nounand(y=03)');
+    });
+
+    test('ten changes in turn do not drift and raise one validation each', async() => {
+        const [input] = await running();
+        const seen = count(input);
+        for (let i = 1; i <= 5; i++) {
+            write(input, `(x=${i})nounand(y=2)`, 'change');
+            await settle();
+            expect(shown()).toEqual([`x=${i}`, 'y=2']);
+            mq(elements()[0]).typedText('0');
+            await settle();
+            expect(input.value).toBe(`(x=${i}0)nounand(y=2)`);
+        }
+        expect(seen).toEqual({'input': 5, 'change': 10, 'stackmatheditor:input': 5});
+    });
+
+    test('a script that answers the edit from inside its event is heard, without a loop', async() => {
+        const [input] = await running();
+        const seen = count(input);
+        input.addEventListener('change', () => {
+            if (input.value !== '(x=3)nounand(y=4)') {
+                write(input, '(x=3)nounand(y=4)', 'change');
+            }
+        });
+        mq(elements()[0]).typedText('1');
+        Bridge.flushAll();
+        expect(input.value).toBe('(x=3)nounand(y=4)');
+        await settle();
+        expect(shown()).toEqual(['x=3', 'y=4']);
+        expect(input.value).toBe('(x=3)nounand(y=4)');
+        expect(seen).toEqual({'input': 1, 'change': 2, 'stackmatheditor:input': 1});
+    });
+
+    test.each([
+        ['system', algebraic, SYSTEM, '(x=7) nounand (y=8)'],
+        ['one line', algebraic, 'x', 'y+2'],
+        ['one line, cleared by the script', algebraic, 'x', ''],
+        ['lines', textarea, 'x=1\nx=2', 'x=3\nx=4'],
+    ])('%s: written without an event after an edit - neither Check nor the switch writes the older answer over it', async(
+        name, markup, stored, now
+    ) => {
+        const [input] = page([markup(1, stored)]);
+        attachAll(context());
+        await settle();
+        mq(document.querySelector('.mq-editable-field')).typedText('5');
+        await settle();
+        expect(input.value).not.toBe(stored);
+        write(input, now);
+        Bridge.flushAll();
+        expect(input.value).toBe(now);
+        turn(input, false);
+        expect(input.value).toBe(now);
+        turn(input, true);
+        await settle();
+        Bridge.flushAll();
+        expect(input.value).toBe(now);
+        expect(Array.from(document.querySelectorAll('.mq-editable-field')).map((el) => mq(el).latex()).join('\n')
+            .replace(/[^\S\n]/g, '')).toBe(name === 'system' ? 'x=7\ny=8' : now);
+    });
+
+    test('switched off, the script writes into the input the student sees; switched on, the rows follow', async() => {
+        const [input] = await running();
+        turn(input, false);
+        write(input, '(x=7) nounand (y=8)', 'change');
+        Bridge.flushAll();
+        expect(input.value).toBe('(x=7) nounand (y=8)');
+        turn(input, true);
+        expect(shown()).toEqual(['x=7', 'y=8']);
+        expect(input.value).toBe('(x=7) nounand (y=8)');
+    });
+
+    test('a value the rows cannot show: the student gets the input, and the editor is gone', async() => {
+        const [input, other] = await running();
+        write(input, '(x=7)nounand(y=8^)', 'change');
+        await settle();
+        expectNative(input, '(x=7)nounand(y=8^)');
+        expect(Bridge.registeredCount()).toBe(1);
+        // Its listeners are gone with it.
+        const seen = count(input);
+        write(input, '(x=1)nounand(y=1)', 'change');
+        Bridge.flushAll();
+        expect(input.value).toBe('(x=1)nounand(y=1)');
+        expect(seen).toEqual({'input': 0, 'change': 1, 'stackmatheditor:input': 0});
+        expect(document.querySelectorAll('.sme-system-row').length).toBe(0);
+        await expectEditorWorks(other, 'a+b', 'a+b');
+    });
+
+    test('a question that has left the page is not written to', async() => {
+        const [input] = await running();
+        input.closest('.que').remove();
+        write(input, '(x=7)nounand(y=8)');
+        Bridge.flushAll();
+        write(input, input.value, 'change');
+        Bridge.flushAll();
+        expect(input.value).toBe('(x=7)nounand(y=8)');
+    });
+});
+
 describe('#154 AK03: free-text answers', () => {
     const freetext = (slot, value) =>
         `<textarea name="q1:${slot}_ans1" id="q1:${slot}_ans1" data-stack-input-type="freetext">${value}</textarea>`;

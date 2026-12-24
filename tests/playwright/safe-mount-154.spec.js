@@ -16,6 +16,8 @@
 /**
  * Issue #154: an editor that cannot be started leaves the student the STACK input, and the answer
  * typed there is validated, stored, graded and shown as without the plugin.
+ * Issue #77: a script that writes into the input of a running relation system is followed, and its answer
+ * is sent, stored and graded as without the editor.
  * Issue #153: a configuration with invalid entries does not cost a question its editor.
  *
  * Real attempts at "SME Mount Quiz" (seed.php, SME_MOUNT_CMID): slot 1, 3 and 5 an algebraic input
@@ -38,7 +40,7 @@
 
 const {test, expect} = require('@playwright/test');
 const {execFileSync} = require('child_process');
-const {env, loginAs, open, openPage, closePage, requireFixture, submitAllAndFinish} = require('./helpers');
+const {env, loginAs, open, openPage, closePage, requireFixture, submitAllAndFinish, moodleJsReady} = require('./helpers');
 
 test.describe.configure({mode: 'serial', timeout: 240000});
 
@@ -118,12 +120,24 @@ async function ready(page) {
 }
 
 /**
- * A new attempt; a running one is finished first.
+ * The same page without the editor's scripts: STACK's inputs as STACK runs them.
  *
  * @param {import('@playwright/test').Page} page Page.
  * @returns {Promise<void>}
  */
-async function freshAttempt(page) {
+async function nativeReady(page) {
+    await moodleJsReady(page);
+    await expect(page.locator('.que :is(.sme-input-wrap, .sme-equiv-wrap, [data-sme-init])')).toHaveCount(0);
+}
+
+/**
+ * A new attempt; a running one is finished first.
+ *
+ * @param {import('@playwright/test').Page} page Page.
+ * @param {Function} [settled] Waits for the attempt page; without an editor, see nativeReady().
+ * @returns {Promise<void>}
+ */
+async function freshAttempt(page, settled = ready) {
     const cmid = env('SME_MOUNT_CMID');
     await open(page, `/mod/quiz/view.php?id=${cmid}`);
     const resume = page.getByRole('button', {name: /Continue your attempt|Continue the last attempt/});
@@ -141,7 +155,7 @@ async function freshAttempt(page) {
         await start.click();
     }
     await page.waitForURL(/attempt\.php/);
-    await ready(page);
+    await settled(page);
 }
 
 /**
@@ -149,9 +163,10 @@ async function freshAttempt(page) {
  *
  * @param {import('@playwright/test').Page} page Page.
  * @param {number} slot Slot.
+ * @param {Function} [settled] Waits for the attempt page; without an editor, see nativeReady().
  * @returns {Promise<Function>} (slot, name) => value in the request.
  */
-async function check(page, slot) {
+async function check(page, slot, settled = ready) {
     const button = page.locator(`[type="submit"][name$=":${slot}_-submit"]`);
     await expect(page.locator(que(slot)).locator('.waiting, .loading')).toHaveCount(0, {timeout: 30000});
     await expect(button).toBeEnabled();
@@ -160,7 +175,7 @@ async function check(page, slot) {
     await button.click();
     const body = (await requested).postData() || '';
     await navigated;
-    await ready(page);
+    await settled(page);
     return (s, name = 'ans1') => {
         const part = new RegExp(`name="[^"]*:${s}_${name}"\\r\\n\\r\\n([\\s\\S]*?)\\r\\n--`).exec(body);
         return part ? lines(part[1]) : null;
@@ -579,6 +594,106 @@ test.describe('#154: the input changes while its editor is being built', () => {
         expect([slots[4].vars.a1, slots[4].state, slots[4].fraction]).toEqual(['(x+y=3)nounand(x-y=1)', 'gradedright', 0.9]);
         expect([compact(slots[1].vars.ans1), slots[1].state]).toEqual(['a*b', 'gradedright']);
         expect(lines(slots[2].vars.ans1)).toBe('x=30\nx=4');
+    });
+});
+
+test.describe('#77: a script writes into the input of a running relation system', () => {
+    test('the rows follow, Check sends the newer answer, and it is stored as without the editor', async({browser}) => {
+        test.setTimeout(480000);
+        requireFixture(test, Number(process.env.SME_MOUNT_CMID || 0), 'the mount quiz (SME_MOUNT_CMID)');
+        const cmid = env('SME_MOUNT_CMID');
+
+        /** One attempt; what each Check sent and what the question engine made of it. */
+        const journey = async(withEditor) => {
+            const settled = withEditor ? ready : nativeReady;
+            const record = [];
+            const page = await openPage(browser);
+            const input = page.locator(field(4, 'a1'));
+            const rows = page.locator(`${editorOf(4, 'a1')} .mq-editable-field`);
+            const toggle = page.locator(`${editorOf(4, 'a1')} .sme-toggle-input`);
+            /** As a JSXGraph binding or STACK-JS does it: the value, and an event that does not bubble. */
+            const script = async(value, type, shown) => {
+                await input.evaluate((el, [text, name]) => {
+                    el.value = text;
+                    el.dispatchEvent(new Event(name));
+                }, [value, type]);
+                if (withEditor && shown) {
+                    // At once: no blur, no switch, no reload.
+                    expect(await rows.evaluateAll((els) => els.map((el) =>
+                        window.MathQuill.getInterface(2)(el).latex().replace(/\s/g, '')))).toEqual(shown);
+                }
+                expect(await input.inputValue()).toBe(value);
+            };
+            /** The student types at the end of the first row; without the editor, the whole answer. */
+            const type = async(text, whole) => {
+                if (withEditor) {
+                    await rows.first().click();
+                    await page.keyboard.press('End');
+                    await page.keyboard.type(text);
+                } else {
+                    await input.fill(whole);
+                }
+                await expect(input).toHaveValue(whole);
+            };
+            const press = async() => {
+                const sent = await check(page, 4, settled);
+                const {vars, state, fraction} = stored().slots[4];
+                record.push({sent: sent(4, 'a1'), stored: vars.a1, state, fraction});
+            };
+            try {
+                if (!withEditor) {
+                    await page.route((url) => /stackmatheditor/.test(url.href) && /\.js/.test(url.href), (route) => route.abort());
+                }
+                await loginAs(page, STUDENT, env('SME_USER_PASS'));
+                await freshAttempt(page, settled);
+                const {attempt} = stored();
+
+                // The student edits, a script writes later, Check is pressed: the script's answer counts.
+                await type('1', '(x+y=31)nounand(x-y=1)');
+                await script('(x+y=5) nounand (x-y=2)', 'change', ['x+y=5', 'x-y=2']);
+                await press();
+
+                // A script writes, the student edits one row: the other new row stays.
+                await script('(x+y=7)nounand(x-y=4)', 'input', ['x+y=7', 'x-y=4']);
+                await type('1', '(x+y=71)nounand(x-y=4)');
+                await press();
+
+                // Switched off, the script writes into what the student sees; switched on, the rows follow.
+                if (withEditor) {
+                    await toggle.uncheck();
+                    await expect(input).toBeVisible();
+                }
+                await script('(x+y=3)nounand(x-y=1)', 'change');
+                if (withEditor) {
+                    await toggle.check();
+                    await expect(input).toHaveClass(/sme-original-hidden/);
+                }
+                await press();
+                if (withEditor) {
+                    // Loaded again, the editor shows the stored answer.
+                    await expect.poll(() => rows.evaluateAll((els) => els.map((el) =>
+                        window.MathQuill.getInterface(2)(el).latex().replace(/\s/g, '')))).toEqual(['x+y=3', 'x-y=1']);
+                    await expect(page.locator('.sme-mount-notice')).toHaveCount(0);
+                }
+                await open(page, `/mod/quiz/summary.php?attempt=${attempt}&cmid=${cmid}`);
+                await submitAllAndFinish(page);
+            } finally {
+                await closePage(page);
+            }
+            const {state, slots} = stored();
+            expect(state).toBe('finished');
+            record.push({stored: slots[4].vars.a1, state: slots[4].state, fraction: slots[4].fraction});
+            return record;
+        };
+
+        const editor = await journey(true);
+        expect(editor.map((step) => step.stored)).toEqual([
+            '(x+y=5) nounand (x-y=2)', '(x+y=71)nounand(x-y=4)', '(x+y=3)nounand(x-y=1)', '(x+y=3)nounand(x-y=1)',
+        ]);
+        expect(editor.slice(0, 3).map((step) => step.sent)).toEqual(editor.slice(0, 3).map((step) => step.stored));
+        expect(editor[3].state).toBe('gradedright');
+        // STACK alone, the same answers: sent, stored and graded the same.
+        expect(await journey(false)).toEqual(editor);
     });
 });
 
