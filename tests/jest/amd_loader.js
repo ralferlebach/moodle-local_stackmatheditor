@@ -28,6 +28,7 @@
  * is invisible to Jest's own instrumentation. The five ES-module sources (tiny_*.js) are turned
  * into AMD by Babel as Moodle's build does, instrumented before that, on the original code.
  * Without the variable nothing is instrumented and the loader evaluates the plain source.
+ * Both are done once per run by Babel 8 in Jest's globalSetup (amd_prepare.js, #147).
  *
  * @copyright  2026 Ralf Erlebach
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
@@ -35,6 +36,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const Prepared = require('./amd_prepare');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const AMD_SRC = path.join(ROOT, 'amd', 'src');
@@ -43,40 +45,35 @@ const COVERAGE = process.env.SME_JS_COVERAGE === '1';
 const prepared = new Map();
 
 /**
- * The code a source file is evaluated as: unchanged, or instrumented for coverage; an ES module
- * becomes an AMD module.
+ * The code a source file is evaluated as: unchanged, or as amd_prepare.js (Jest's globalSetup)
+ * prepared it with Babel 8 - instrumented for coverage, an ES module turned into AMD (#147).
  *
  * @param {string} file Absolute path in amd/src.
  * @param {string} source File content.
- * @returns {{code: string, esm: boolean}} Code to evaluate and whether it was an ES module.
+ * @returns {{code: string, esm: boolean, initial: ?Object}} Code to evaluate, whether it was an ES
+ *     module, and the counters as instrumented.
  */
 function prepare(file, source) {
-    const esm = /^\s*(import|export)\s/m.test(source);
+    const esm = Prepared.isEsm(source);
     if (!COVERAGE && !esm) {
-        return {code: source, esm};
+        return {code: source, esm, initial: null};
     }
-    // One transformation per file and test file: modules are loaded many times per suite.
+    // One read per file and test file: modules are loaded many times per suite.
     const cached = prepared.get(file);
     if (cached && cached.source === source) {
         return cached.result;
     }
-    const babel = require('@babel/core');
-    const plugins = [];
-    let initial = null;
-    if (COVERAGE) {
-        plugins.push([require('babel-plugin-istanbul'), {cwd: ROOT, include: ['amd/src/**/*.js'],
-            excludeNodeModules: true, useInlineSourceMaps: false,
-            onCover: (f, fileCoverage) => {
-                initial = fileCoverage;
-            }}]);
+    const entry = path.join(Prepared.dir(COVERAGE), path.basename(file) + '.json');
+    let result;
+    try {
+        result = JSON.parse(fs.readFileSync(entry, 'utf8'));
+    } catch (e) {
+        throw new Error(`${file} was not prepared (${entry}): Jest runs tests/jest/amd_prepare.js as its globalSetup.`);
     }
-    if (esm) {
-        plugins.push(require('@babel/plugin-transform-modules-amd'));
+    // Never code made from another state of the source.
+    if (result.sha256 !== Prepared.sha256(source)) {
+        throw new Error(`${file} changed after it was prepared (${entry}): run Jest again.`);
     }
-    const out = babel.transformSync(source, {filename: file, babelrc: false, configFile: false,
-        sourceType: esm ? 'module' : 'script', compact: false, plugins});
-    // The counters as instrumented, all at zero (for a source no test runs).
-    const result = {code: out.code, esm, initial};
     prepared.set(file, {source, result});
     return result;
 }

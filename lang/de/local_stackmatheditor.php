@@ -225,6 +225,7 @@ $string['enabled_mode_0'] = 'Komplett deaktiviert (kein Override auf Test- oder 
 $string['enabled_mode_1'] = 'Komplett aktiviert (kein Override auf Test- oder Frageebene möglich)';
 $string['enabled_mode_2'] = 'Standardmäßig deaktiviert – kann in einzelnen Tests oder Fragen aktiviert werden';
 $string['enabled_mode_3'] = 'Standardmäßig aktiviert – kann in einzelnen Tests oder Fragen deaktiviert werden';
+$string['error_invalidconfiguration'] = 'Die Konfiguration wurde nicht gespeichert: Sie enthält unbekannte oder unzulässige Einträge ({$a}).';
 $string['error_maxdimension_number'] = 'Bitte eine ganze Zahl eingeben oder das Feld leer lassen, um zu erben.';
 $string['error_maxdimension_range'] = 'Bitte eine Zahl zwischen {$a->min} und {$a->max} eingeben oder das Feld leer lassen, um zu erben.';
 $string['freetext_apply'] = 'Übernehmen';
@@ -309,14 +310,33 @@ $string['implicitmode_space_single'] = 'Leerzeichentrennung, von Einzelzeichen-V
 $string['implicitmode_stack'] = 'unbehandelt lassen, Behandlung durch STACK ("Sternchen-Optionen")';
 $string['inputmode'] = 'Wie der Editor diese Eingabe behandelt';
 $string['inputmode_chain'] = 'Rechenanfang: Studierende ergänzen „{$a}“; STACK erhält erstes Glied = Ergebnis, der unveränderte Anfang gilt als keine Antwort';
-$string['inputmode_help'] = 'Aus, solange hier keine Art gewählt ist.
+$string['inputmode_effective'] = 'Wirksam: {$a->mode} ({$a->origin})';
+$string['inputmode_help'] = '„Übernehmen“ wendet die Voreinstellung des Tests, sonst der Website, für diese Art von Eingabe an; „Normal“ schaltet eine solche Voreinstellung für diese Eingabe ab; ein Modus gilt hier unabhängig von den Voreinstellungen. Ohne Voreinstellung bedeutet „Übernehmen“ normal.
 
 * **Gleichungssysteme in Zeilen** (Textarea-Eingaben): Eine Zeile aus geklammerten Gleichungen, verbunden mit „and“ oder „nounand“, etwa "(x+y=3) and (x-y=1)", ist ein Zustand eines Gleichungssystems. Sie wird als eine nummerierte Zeile mit Klammer und je einer Unterzeile pro Gleichung gezeigt und als eine Zeile "(x+y=3)nounand(x-y=1)" zurückgeschrieben – ein Eintrag von STACKs Liste. Jede andere Zeile bleibt eine Zeile wie sie ist, auch ein logisches „and“ anderer Relationen wie "x>0 and x<3". Gedacht für Fragen, deren Musterlösung und Syntaxhinweis solche Systeme enthalten (ein Listeneintrag je Zustand).
 * **Rechenanfang** (algebraische Eingaben, deren Syntaxhinweis als Wert erscheint): Der Syntaxhinweis ist der Anfang einer Rechnung, der mit „=“ endet, etwa "w = matrix([4],[2]) - matrix([2],[1]) =". Studierende schreiben das Ergebnis dahinter und sehen die ganze Rechnung. STACK erhält das erste Glied und das Ergebnis, "w = matrix([2],[1])"; der PRT bewertet das wie gewohnt. Wird der Anfang unverändert abgeschickt, erhält STACK eine leere Antwort (mit STACKs Option „leere Antwort erlauben“ wird sie als leer bewertet, sonst verlangt STACK eine Antwort). Alles andere – ein geänderter Anfang, ein weiteres „=“, eine andere Relation – geht so an STACK, wie es geschrieben ist, und wird dort geprüft.
 
 Ohne JavaScript oder mit ausgeschaltetem Editor ist die Eingabe das normale STACK-Feld.';
+$string['inputmode_inherit'] = 'Übernehmen ({$a->mode}, {$a->origin})';
+$string['inputmode_name_chain'] = 'Rechenanfang';
+$string['inputmode_name_normal'] = 'Normal';
+$string['inputmode_name_systems'] = 'Gleichungssysteme in Zeilen';
 $string['inputmode_none'] = 'Normal (keine besondere Behandlung)';
+$string['inputmode_normal'] = 'Normal, auch wenn eine Voreinstellung einen Modus einschaltet';
+$string['inputmode_origin_question'] = 'eigene Einstellung dieser Eingabe';
+$string['inputmode_origin_quiz'] = 'Voreinstellung des Tests';
+$string['inputmode_origin_site'] = 'Voreinstellung der Website';
 $string['inputmode_systems'] = 'Gleichungssysteme in Zeilen: (e1) and (e2) als ein Zustand, geschrieben als (e1)nounand(e2)';
+$string['inputmodedefault_chain'] = 'Algebraische Eingaben, deren Syntaxhinweis ein Rechenanfang ist';
+$string['inputmodedefault_inherit'] = 'Von der Website übernehmen ({$a})';
+$string['inputmodedefault_systems'] = 'Textarea-Eingaben';
+$string['inputmodedefaults'] = 'Eingabemodi (Voreinstellung für die Fragen dieser Aktivität)';
+$string['inputmodedefaults_help'] = 'Eine Voreinstellung für jede Eingabe der Fragen hier, die den Modus zulässt, damit er nicht Frage für Frage gewählt werden muss.
+
+* **Textarea-Eingaben**: „Gleichungssysteme in Zeilen“ für jede Textarea-Eingabe.
+* **Algebraische Eingaben, deren Syntaxhinweis ein Rechenanfang ist**: „Rechenanfang“ für jede solche Eingabe – nie für eine algebraische Eingabe ohne einen solchen Syntaxhinweis.
+
+„Übernehmen“ verwendet die Voreinstellung der Website; „Normal“ schaltet sie hier ab. Die eigene Einstellung einer Eingabe auf der Konfigurationsseite ihrer Frage – auch „Normal“ – hat Vorrang. Die Konfigurationsseite einer Frage zeigt für jede Eingabe, welcher Modus wirkt und woher er kommt. Siehe docs/INPUT-MODES.md.';
 $string['insertstars_unknown'] = 'Unbekannte STACK-Einstellung (Wert {$a})';
 $string['integral_integrand_missing'] = 'Unvollständiges Integral: Der Integrand fehlt.';
 $string['integral_limit_missing'] = 'Unvollständiges Integral: Bitte beide Grenzen angeben oder keine.';
@@ -326,6 +346,7 @@ $string['lines_hint_equiv'] = 'Jede Zeile ist ein Umformungsschritt. Mit einer K
 $string['lines_hint_systems'] = 'Jede Zeile ist ein eigener Eintrag der Antwortliste. Eine Zeile mit Klammer ist ein Zustand eines Gleichungssystems: eine Gleichung pro Unterzeile.';
 $string['lines_hint_textarea'] = 'Jede Zeile ist ein eigener Eintrag der Antwortliste (eine Gleichung pro Zeile). Ein logisches „und“ steht innerhalb einer Zeile.';
 $string['matrix_cell_empty'] = 'Unvollständige Matrix: Jede Zelle braucht einen Wert, bevor die Antwort verwendet werden kann.';
+$string['mount_failed'] = 'Der Formeleditor steht für dieses Feld nicht zur Verfügung. Bitte die Antwort als Text eingeben.';
 $string['nested_structure_unparsed'] = 'Dieser Ausdruck ist zu tief verschachtelt, um umgewandelt zu werden. Bitte vereinfachen.';
 $string['notstackquestion'] = 'Diese Frage ist keine STACK-Frage.';
 $string['pluginname'] = 'STACK MathQuill Editor';
@@ -337,7 +358,7 @@ $string['popup_orientation'] = 'Ausrichtung';
 $string['popup_row_vector'] = 'Zeilenvektor';
 $string['popup_vector_size'] = '{a}-dimensionaler {b}';
 $string['popup_vector_title'] = 'Vektor';
-$string['privacy:metadata:allowed_elements'] = 'JSON-Toolbar-Konfiguration inkl. _enabled- und _variableMode-Flag.';
+$string['privacy:metadata:allowed_elements'] = 'JSON-Konfiguration der Ebene: Toolbar-Gruppen, _enabled- und _variableMode-Flag und die übrigen Einstellungen, einschließlich der Eingabemodi von Eingaben und der Eingabemodi-Voreinstellungen eines Tests.';
 $string['privacy:metadata:cmid'] = 'Die Kursmodul-ID des Quiz.';
 $string['privacy:metadata:local_stackmatheditor'] = 'Speichert die Toolbar-Konfiguration pro Quiz und Frage (oder als Quiz-Standard, wenn questionbankentryid 0 ist).';
 $string['privacy:metadata:questionbankentryid'] = 'Die Fragenbank-Eintrags-ID (versionsunabhängig); 0 = Quiz-Standard.';
@@ -375,6 +396,10 @@ $string['setting_freetexteditor_formatted'] = 'Formatiert (Texteditor mit Formel
 $string['setting_freetexteditor_help'] = 'Wie Studierende STACK-Freitextantworten hier bearbeiten: im Texteditor mit Formelobjekten oder als Klartext mit Formelschaltflächen. „Erben“ übernimmt den Wert der übergeordneten Ebene. Die gespeicherte Antwort ist in beiden Fällen dasselbe Markdown.';
 $string['setting_freetexteditor_inherit'] = 'Erben';
 $string['setting_freetexteditor_text'] = 'Klartext mit Formelschaltflächen';
+$string['setting_inputmode_chain'] = 'Voreinstellung für algebraische Eingaben mit Rechenanfang';
+$string['setting_inputmode_chain_desc'] = '„Rechenanfang“ für jede algebraische Eingabe, deren Syntaxhinweis ein Rechenanfang ist („s = 3*4 - 2 =“), sofern Test oder Eingabe nichts anderes festlegen. Gilt nie für eine algebraische Eingabe ohne einen solchen Syntaxhinweis. „Normal“ (Vorgabe) ist das Verhalten ohne diese Einstellung. Siehe docs/INPUT-MODES.md des Plugins.';
+$string['setting_inputmode_systems'] = 'Voreinstellung für Textarea-Eingaben';
+$string['setting_inputmode_systems_desc'] = '„Gleichungssysteme in Zeilen“ für jede STACK-Textarea-Eingabe, sofern Test oder Eingabe nichts anderes festlegen: Eine Zeile „(e1) and (e2)“ erscheint als ein Gleichungssystem und wird als „(e1)nounand(e2)“ zurückgeschrieben. „Normal“ (Vorgabe) ist das Verhalten ohne diese Einstellung: Jede Zeile bleibt eine Zeile. Tests und Eingaben können einen eigenen Wert wählen. Siehe docs/INPUT-MODES.md des Plugins.';
 $string['setting_maxstructureddimension'] = 'Maximale Matrix-/Vektordimension';
 $string['setting_maxstructureddimension_desc'] = 'Größte im Auswahl-Popup angebotene Anzahl von Zeilen, Spalten bzw. Vektorelementen. Standard ist 5; erlaubt sind Werte zwischen 2 und 20. Die Einstellung begrenzt nur die Auswahloberfläche – an STACK ändert sie nichts, und eine bereits vorhandene Antwort kürzt sie nicht. Test und Frage können einen eigenen Wert setzen; dort leer lassen heißt erben. Ohne die Gruppe Matrix oder Vektor bleibt die Einstellung wirkungslos.';
 $string['setting_maxstructureddimension_help'] = 'Größte im Auswahl-Popup angebotene Anzahl von Zeilen, Spalten bzw. Vektorelementen. Standard ist 5. Leer lassen, um den Wert der übergeordneten Ebene zu erben. Ohne die Gruppe Matrix oder Vektor bleibt die Einstellung wirkungslos.';

@@ -19,7 +19,8 @@
  * A test that switches the editor off for the whole site switches it back in a finally block,
  * which does not run when Playwright ends a run at its global time limit (CI run 49596411975:
  * the next run on the site, XKB, found no editor). editor-switch.php --restore puts back a mode
- * such a run left behind and says so in the log. Only where the site is on this machine (the
+ * such a run left behind and says so in the log; inputmode-default.php --restore does the same for
+ * the site defaults of the input modes (#148). Only where the site is on this machine (the
  * plugin sits inside the Moodle tree): the NVDA job on Windows reaches its site through a tunnel
  * and has no PHP of the site.
  *
@@ -37,4 +38,7 @@ module.exports = async() => {
     }
     const said = execFileSync('php', [path.join(__dirname, 'editor-switch.php'), '--restore']).toString().trim();
     process.stdout.write(`Starting conditions: editor switch - ${said}\n`);
+    // The site defaults of the input modes (#148), switched by input-modes-148.spec.js.
+    const modes = execFileSync('php', [path.join(__dirname, 'inputmode-default.php'), '--restore']).toString().trim();
+    process.stdout.write(`Starting conditions: input mode defaults - ${modes}\n`);
 };

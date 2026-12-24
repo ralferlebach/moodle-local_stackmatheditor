@@ -8,7 +8,7 @@ typographic variant must not make an answer the student built invalid.
 
 This page is the versioned inventory: every character of the plugin's mathematical space, what it
 means, and what happens to characters without a contract. The table itself is
-`amd/src/unicode_map.js`; the bundled MathQuill (0.10.1-sme.8) applies the same mapping while the
+`amd/src/unicode_map.js`; the bundled MathQuill (0.10.1-sme.9) applies the same mapping while the
 student types, so the editor shows an exponent, an index, a fraction or a root at once;
 `tests/jest/unicode_106.test.js` checks every character both ways (typed into the editor and as a
 character in the LaTeX) against the LaTeX the corresponding key or button writes.
@@ -176,7 +176,7 @@ up.
 
 | Character | Decision |
 |---|---|
-| × U+00D7 | Typed, MathQuill (0.10.1-sme.8) writes it as `\timessign`, not as `\times`, which only the cross product button writes. With a number on one side it is the product (`2×3` → `2*3`, `2×a` → `2*a`, `(a+b)×3` → `(a+b)*3`): a number is a scalar. Between other operands it is not decided - also where the question offers the cross product, because offering it is no evidence that the student meant it: the sign goes to STACK as typed and the notice `unicode_times` says to use the × button for the cross product. STACK itself reads `×` as multiplication (`maximaparser/unicode/symbols-stack.json`), which its validation shows. The cross product button (`\times`) is unchanged: `express(a ~ b)`. |
+| × U+00D7 | Typed, MathQuill (since 0.10.1-sme.8) writes it as `\timessign`, not as `\times`, which only the cross product button writes. With a number on one side it is the product (`2×3` → `2*3`, `2×a` → `2*a`, `(a+b)×3` → `(a+b)*3`): a number is a scalar. Between other operands it is not decided - also where the question offers the cross product, because offering it is no evidence that the student meant it: the sign goes to STACK as typed and the notice `unicode_times` says to use the × button for the cross product. STACK itself reads `×` as multiplication (`maximaparser/unicode/symbols-stack.json`), which its validation shows. The cross product button (`\times`) is unchanged: `express(a ~ b)`. |
 | µ U+00B5 (micro sign, AltGr+M) | In a STACK units input, where it and the letters after it are one whole unit token, the micro prefix (`µm` → `um`, `µm/s` → `um/s`, `µs` → `us`). A prefix match is no evidence: `µms` and `µmax` are the letter mu followed by `ms` and `max`. In every other input it is the letter mu, as the toolbar's mu button writes it. |
 | μ U+03BC (Greek mu) | Always the letter mu. |
 | Α Β Ε Ζ Η Ι Κ Μ Ν Ο Ρ Τ Χ | The Latin letter, as the toolbar writes them. |

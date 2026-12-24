@@ -43,12 +43,43 @@ define([], function() {
     /** Values of insertstars under which STACK reads x1 and x_1 alike (stack_inputs::SUBSCRIPT_SAFE_INSERTSTARS). */
     var SAFE_INSERTSTARS = [0, 1, 3, 4, 6];
 
+    /**
+     * Values of insertstars under which STACK inserts no star for an implied product, so "2x" is
+     * refused ("You seem to be missing * characters"): 0 (don't insert stars) and 3 (stars for
+     * spaces only). Every other value (1, 2, 4-7) inserts stars for implied multiplication.
+     */
+    var EXPLICIT_INSERTSTARS = [0, 3];
+
     /** Keys that only modify the next one. */
     var MODIFIERS = ['Shift', 'Control', 'Alt', 'Meta', 'AltGraph'];
 
     /** MathQuill's direction keys: left -1, right 1. */
     var L = -1;
     var R = 1;
+
+    /**
+     * The insertstars of an entry of slotSubscripts, or -1.
+     *
+     * @param {Object} entry {c, s}.
+     * @returns {number} insertstars or -1.
+     */
+    function starsOf(entry) {
+        return typeof entry.s === 'number' ? entry.s : -1;
+    }
+
+    /**
+     * The insertstars of an input that slotSubscripts does not list (no consolidatesubscripts):
+     * from slotInsertStars (#131: whether a product's star has to stay), or -1.
+     *
+     * @param {Object} ctx Runtime context.
+     * @param {number|string} slot Slot.
+     * @param {?string} input Input name, or null where the field's rule is unknown.
+     * @returns {number} insertstars or -1.
+     */
+    function listedStars(ctx, slot, input) {
+        var stars = (input && ctx && ctx.slotInsertStars && ctx.slotInsertStars[slot]) || {};
+        return input && typeof stars[input] === 'number' ? stars[input] : -1;
+    }
 
     /**
      * STACK's index semantics of one field.
@@ -60,7 +91,7 @@ define([], function() {
      * as typed, nothing is drawn other than it is written - and says so (unknown: true).
      *
      * @param {Object} ctx Runtime context with slotSubscripts (slot => input name => {c, s}),
-     *     subscriptsUsage and initialFields.
+     *     slotInsertStars (slot => input name => insertstars), subscriptsUsage and initialFields.
      * @param {number|string} slot Slot of the field.
      * @param {string} name Name attribute of the STACK input, e.g. q12:3_ans1.
      * @param {Element} [element] The STACK input itself.
@@ -75,13 +106,26 @@ define([], function() {
             || (element && ctx.initialFields && !ctx.initialFields.has(element))));
         var entry = !unknown && input && Object.prototype.hasOwnProperty.call(bySlot, input) ? bySlot[input] : null;
         var consolidate = !!(entry && entry.c);
-        var insertstars = entry && typeof entry.s === 'number' ? entry.s : -1;
+        var insertstars = entry ? starsOf(entry) : listedStars(ctx, slot, unknown ? null : input);
         return {
             consolidate: consolidate,
             insertstars: insertstars,
             active: consolidate && SAFE_INSERTSTARS.indexOf(insertstars) >= 0,
             unknown: unknown
         };
+    }
+
+    /**
+     * Must a product a stored value writes with "*" keep its star in the editor's LaTeX? Where the
+     * input's insertstars inserts no star for an implied product (EXPLICIT_INSERTSTARS), a value
+     * like "2*x_2" shown as "2x_{2}" would come back as "2x_2" after any edit of the field, which
+     * STACK refuses - the student never touched that product. Unknown rules keep the old display.
+     *
+     * @param {?Object} subs The field's rule (ruleFor()).
+     * @returns {boolean} True when "2*x" has to be shown as "2\cdot x".
+     */
+    function keepsProductStar(subs) {
+        return !!subs && !subs.unknown && EXPLICIT_INSERTSTARS.indexOf(subs.insertstars) >= 0;
     }
 
     /**
@@ -677,6 +721,8 @@ define([], function() {
 
     return {
         SAFE_INSERTSTARS: SAFE_INSERTSTARS,
+        EXPLICIT_INSERTSTARS: EXPLICIT_INSERTSTARS,
+        keepsProductStar: keepsProductStar,
         initialFields: initialFields,
         ruleFor: ruleFor,
         rebind: rebind,

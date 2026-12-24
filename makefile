@@ -80,7 +80,7 @@ SME_ADMIN_PASS ?=
 .PHONY: all fix check clear \
         lint-php lint-phpdoc lint-js lint-gherkin lint-mustache lint-cpd lint-md \
         fix-lint-php fix-phpdoc amd \
-        jest jest-setup phpunit behat behat-stack \
+        jest jest-setup phpunit concurrency behat behat-stack \
         playwright playwright-setup k6 jmeter jmeter-setup
 
 # ---------------------------------------------------------------------------
@@ -94,7 +94,7 @@ fix: clear fix-phpdoc fix-lint-php amd lint-js
 	@echo ""
 	@echo "=== All fixes complete. ==="
 
-check: clear lint-php lint-phpdoc lint-mustache lint-gherkin lint-cpd lint-js amd jest phpunit
+check: clear lint-php lint-phpdoc lint-mustache lint-gherkin lint-cpd lint-js amd jest phpunit concurrency
 	@echo ""
 	@echo "=== All checks complete. Review output above for errors. ==="
 
@@ -192,8 +192,9 @@ amd:
 # ---------------------------------------------------------------------------
 jest-setup:
 	@echo ""
-	@echo "=== Jest setup (npm ci in tests/jest) ==="
+	@echo "=== Jest setup (npm ci in tests/jest and tests/jest/amd-transform, #147) ==="
 	cd $(JEST_DIR) && $(NPM) ci --no-audit --no-fund
+	cd $(JEST_DIR) && $(NPM) ci --prefix amd-transform --no-audit --no-fund
 
 jest:
 	@echo ""
@@ -201,6 +202,9 @@ jest:
 	@if [ ! -d $(JEST_DIR)/node_modules ]; then \
 		echo "First run: installing Jest..."; \
 		cd $(JEST_DIR) && $(NPM) ci --no-audit --no-fund; \
+	fi
+	@if [ ! -d $(JEST_DIR)/amd-transform/node_modules ]; then \
+		cd $(JEST_DIR) && $(NPM) ci --prefix amd-transform --no-audit --no-fund; \
 	fi
 	cd $(JEST_DIR) && $(NPM) test
 
@@ -234,6 +238,17 @@ phpunit:
 		rm -f "$$tmpout"; \
 		exit $$phpunit_exit; \
 	fi
+
+# ---------------------------------------------------------------------------
+# Concurrent writes, as the main CI job "Concurrent writes" runs them, on the database of this site:
+# the naive control path first, then the plugin's. Uses a course module id no activity has and
+# removes its rows again.
+# ---------------------------------------------------------------------------
+concurrency:
+	@echo ""
+	@echo "=== Concurrent writes ==="
+	$(PHP) $(PLUGIN_DIR)/tests/concurrency/concurrent_save.php $(MOODLE_ROOT) --control --workers=12 --rounds=30
+	$(PHP) $(PLUGIN_DIR)/tests/concurrency/concurrent_save.php $(MOODLE_ROOT) --workers=12 --rounds=30
 
 # ---------------------------------------------------------------------------
 # Behat
@@ -316,7 +331,7 @@ jmeter: clear jmeter-setup
 	@echo "HTML dashboard: $(LOAD_DIR)/jmeter-report/index.html"
 
 # ---------------------------------------------------------------------------
-# Attempt load tests - seed.php creates course, 20 students and "SME Load Quiz" (idempotent;
+# Attempt load tests - seed.php creates course, 20 students and "SME Load Plan Quiz" (idempotent;
 # for disposable test sites only). LOAD_VUS <= 20.
 # ---------------------------------------------------------------------------
 LOAD_VUS      ?= 10
@@ -327,7 +342,8 @@ k6-attempt: clear
 	@echo "=== k6 attempt load against $(BASE_URL) ==="
 	@command -v $(K6) >/dev/null 2>&1 || { echo "k6 is not installed."; exit 1; }
 	eval "$$($(PHP) $(PLAYWRIGHT_DIR)/seed.php)" && \
-		$(K6) run -e BASE_URL="$$SME_BASE_URL" -e LOAD_CMID="$$SME_LOAD_CMID" -e USER_PASS="$$SME_USER_PASS" \
+		$(K6) run -e BASE_URL="$$SME_BASE_URL" -e LOAD_CMID="$$SME_LOAD_PLAN_CMID" \
+		-e LOAD_QUESTIONS="$$SME_LOAD_QUESTIONS" -e USER_PASS="$$SME_USER_PASS" \
 		-e VUS='$(LOAD_VUS)' -e DURATION='$(LOAD_DURATION)s' \
 		--summary-export=$(LOAD_DIR)/k6-attempt-summary.json \
 		$(LOAD_DIR)/stackmatheditor-attempt.js
@@ -337,7 +353,9 @@ jmeter-attempt: clear jmeter-setup
 	@echo "=== JMeter attempt load against $(BASE_URL) ==="
 	rm -rf $(LOAD_DIR)/jmeter-attempt-report $(LOAD_DIR)/attempt-results.jtl
 	eval "$$($(PHP) $(PLAYWRIGHT_DIR)/seed.php)" && cd $(LOAD_DIR) && \
-		$(JMETER) -n -t stackmatheditor-attempt.jmx -Jbase_url="$$SME_BASE_URL" -Jload_cmid="$$SME_LOAD_CMID" \
+		$(JMETER) -n -t stackmatheditor-attempt.jmx -Jbase_url="$$SME_BASE_URL" -Jload_cmid="$$SME_LOAD_PLAN_CMID" \
+		-Jload_questions="$$SME_LOAD_QUESTIONS" \
 		-Juser_pass="$$SME_USER_PASS" -Jthreads='$(LOAD_VUS)' -Jduration='$(LOAD_DURATION)' \
 		-l attempt-results.jtl -j jmeter-attempt.log -e -o jmeter-attempt-report
-	python3 $(LOAD_DIR)/check_jtl.py $(LOAD_DIR)/attempt-results.jtl
+	python3 $(LOAD_DIR)/check_jtl.py $(LOAD_DIR)/attempt-results.jtl \
+		--p95 'GET attempt page (10 STACK questions)=3000' --p95 'POST get_config (10 questions)=800'

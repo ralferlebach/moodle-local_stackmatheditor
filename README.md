@@ -4,6 +4,7 @@ moodle-local_stackmatheditor
 [![Moodle Plugin CI](https://github.com/ralferlebach/moodle-local_stackmatheditor/actions/workflows/moodle-plugin-ci-main.yml/badge.svg?branch=main)](https://github.com/ralferlebach/moodle-local_stackmatheditor/actions/workflows/moodle-plugin-ci-main.yml?query=branch%3Amain)
 [![MDL Shield](https://img.shields.io/endpoint?url=https%3A%2F%2Fmdlshield.com%2Fapi%2Fbadge%2Flocal_stackmatheditor)](https://mdlshield.com/plugins/local_stackmatheditor)
 [![Coverage Status](https://coveralls.io/repos/github/ralferlebach/moodle-local_stackmatheditor/badge.svg?branch=main)](https://coveralls.io/github/ralferlebach/moodle-local_stackmatheditor?branch=main)
+[![OpenSSF Baseline](https://www.bestpractices.dev/projects/17699/baseline)](https://www.bestpractices.dev/projects/17699)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17699/badge)](https://www.bestpractices.dev/projects/17699)
 
 STACK Math Editor replaces the plain text answer inputs of **STACK** questions with a visual
@@ -123,6 +124,16 @@ There, you find these settings:
 STACK free-text answers: "Formatted" (Moodle's text editor with formula objects, where TinyMCE is
 enabled and the student's editor, and the answer can be shown without a change) or
 "Plain text with formula buttons".
+
+The input modes (#135, #136) can be set once instead of question by question (#148).
+"Default for textarea inputs" ("Equation systems in lines" or "Normal") and
+"Default for algebraic inputs with a start of a calculation" ("Start of a calculation" or "Normal")
+are site defaults, both
+"Normal" on installation and upgrade. A quiz or adaptive quiz can inherit them, switch the mode on
+or say "Normal" for its questions; an input can inherit, say "Normal" or choose its mode on the
+configuration page of its question, which shows the mode that applies and where it comes from. The
+most specific level wins, and a mode only ever applies to an input that allows it
+([docs/INPUT-MODES.md](docs/INPUT-MODES.md), "Where the mode comes from").
 
 There is no setting for implicit multiplication. STACK decides that per input, and the
 configuration page shows its current value read-only with a link into the question.
@@ -331,8 +342,8 @@ Function names (sqrt, sin, log, …), constants and Greek letter names are never
   commit; pasted text is left as it is). The rule is bound to the attempt the page was rendered
   for. An input the page did not render (a question fragment replaced later) first has no
   automatic index; the editor then asks the attempt's question usage what that slot holds now
-  (web service `local_stackmatheditor_get_subscripts`, for the attempt's owner or a reviewer) and
-  applies that rule. Where it gets no answer (another user's attempt, a page without a quiz
+  (web service `local_stackmatheditor_get_subscripts`, for the attempt's owner or someone whom the
+  activity lets review that attempt, group modes included) and applies that rule. Where it gets no answer (another user's attempt, a page without a quiz
   attempt) the input stays without automatic index, with a hint that the rule is unknown there.
   The optional toolbar group
   *Variable decorations* (off by default) has an index button xₙ.
@@ -470,8 +481,9 @@ Thank you for supporting the global Moodle community!
 Right-to-left support
 ---------------------
 
-This plugin has not been tested with Moodle's support for right-to-left (RTL) languages.
-If you want to use this plugin with a RTL language and it doesn't work as-is, you are free to send us a pull request on Github with modifications.
+Every release candidate is checked automatically on a right-to-left (RTL) page: the toolbar follows the page, formulas stay left to right, the choosers and the switch work, and the configuration page opens.
+The check uses a minimal language pack. The plugin has not been tried with a complete RTL translation or by people who use one, so RTL languages are not a supported promise.
+If something doesn't work as-is, you are free to send us a pull request on Github with modifications.
 
 
 Privacy
@@ -499,7 +511,8 @@ MathQuill 0.10.1-sme.9 (https://mathquill.com), Mozilla Public License 2.0 – s
 `thirdpartylibs.xml`. This is a build of the fork
 https://github.com/ralferlebach/mathquill, which adds editable matrix and vector
 environments and keeps soft-keyboard input on Android; `thirdparty/readme_moodle.txt` records the
-base commit, the patch on top of it, the build steps and the checksums.
+published base commit, the patches on top of it (`thirdparty/mathquill/patches/`), the build steps
+and the checksums, so that the shipped files can be rebuilt byte for byte.
 
 
 Development

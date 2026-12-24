@@ -72,7 +72,15 @@
    "capture-flush.spec.js :: #100: the capture-phase flush and the visible answer > multi-line: old step in the editor, switched off, new visible chain - before, after, request",
    "capture-flush.spec.js :: #100: the capture-phase flush and the visible answer > single line: old answer in the editor, switched off, new visible answer - before, after, request"
   ],
+  "chain-150.spec.js": [
+   "chain-150.spec.js :: #150 chain with CAS text in the start > control (editor off): the rendered start goes as STACK shows it, and STACK refuses the chain",
+   "chain-150.spec.js :: #150 chain with CAS text in the start > rendered start shown; untouched no answer; completed \"first = result\", full marks; Check and reload"
+  ],
   "configure-access.spec.js": [
+   "configure-access.spec.js :: \"Edit STACK input settings\" opens the question editor and returns to the configuration (owner, 18.12.2026)",
+   "configure-access.spec.js :: #149 AK02 from a teacher's preview attempt: cancel returns, Back lands on the same attempt",
+   "configure-access.spec.js :: #149 AK02 from the quiz edit page: save returns, Back lands on the edit page",
+   "configure-access.spec.js :: #149 AK02: \"Save changes\" in the question editor also returns to the configuration, with its own return URL",
    "configure-access.spec.js :: Back returns to the page the configuration was opened from; an outside return URL does not (#96)",
    "configure-access.spec.js :: another quiz's question is refused, like one that does not exist",
    "configure-access.spec.js :: the quiz's own question opens with its preview"
@@ -151,8 +159,14 @@
    "freetext_unwritten.spec.js :: #108: an edit the answer cannot hold is never lost > autosave sends the last saved answer and claims nothing; the plain-text switch asks, too",
    "freetext_unwritten.spec.js :: #108: an edit the answer cannot hold is never lost > two answers that cannot be written: one dialog names both questions"
   ],
+  "input-modes-148.spec.js": [
+   "input-modes-148.spec.js :: #148 the configuration pages show where a mode comes from > quiz page: the quiz default; question page: t1 from the quiz default, t8 \"normal\" of its own",
+   "input-modes-148.spec.js :: #148 the site default reaches a quiz nobody configured > \"normal\" for the site again: every line one row, as without the mode (#135 AK04)",
+   "input-modes-148.spec.js :: #148 the site default reaches a quiz nobody configured > \"systems\" for the site: systems as rows on load, after Check, a page change and a reload; sent as rendered"
+  ],
   "input-modes.spec.js": [
    "input-modes.spec.js :: #135/#136 input modes > #135 AK03 (re-audit 2026121701): a row typed into \"y\" keeps the three rows - Check, reload, draft, correction",
+   "input-modes.spec.js :: #135/#136 input modes > #135 R1/R2 (re-audit 2026121800): \"and\" typed after an integral and a LaTeX space at the end keep the rows exactly",
    "input-modes.spec.js :: #135/#136 input modes > #135 control (editor off): the native \"and\" lines are stored as typed and graded alike",
    "input-modes.spec.js :: #135/#136 input modes > #135 systems: [3] and [3, 3] rows, nothing written at load; typed, Check, reload, stored, graded",
    "input-modes.spec.js :: #135/#136 input modes > #136 AK04 (re-audit 2026121701): the keyboard's undo/redo and a draft keep the held calculation",
@@ -162,6 +176,7 @@
    "input-modes.spec.js :: #135/#136 input modes > F9-1 (re-audit 2026121506): an unfinished result is invalid in STACK, never empty; reload; corrected it is graded"
   ],
   "integrity-137.spec.js": [
+   "integrity-137.spec.js :: #137: unfinished edits in the normal paths (no input mode) > algebraic, R2 (re-audit 2026121800): a held answer ending in a LaTeX space survives STACK's trim -> reload exactly",
    "integrity-137.spec.js :: #137: unfinished edits in the normal paths (no input mode) > algebraic, required and allowempty: valid -> unfinished (invalid, not EMPTYANSWER, not the earlier value) -> draft -> reload -> corrected; emptied is EMPTYANSWER",
    "integrity-137.spec.js :: #137: unfinished edits in the normal paths (no input mode) > equiv sub-rows: an unfinished sub-row keeps the step's system (invalid) -> draft -> reload -> corrected, graded",
    "integrity-137.spec.js :: #137: unfinished edits in the normal paths (no input mode) > plain textarea: an unfinished line stays in the list (invalid, never an empty line) -> draft -> reload -> corrected, graded"
@@ -181,6 +196,12 @@
    "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > JSXGraph: starts_moved fills its input, an untouched point stays empty (#103 AK06)",
    "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > Parsons proof and grid, reveal, adapt, STACK-JS, free text with ASCII extractor and hint",
    "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > every STACK input type: only algebraic and units get an editor; nothing foreign changes"
+  ],
+  "joins-131.spec.js": [
+   "joins-131.spec.js :: #131: joins as syntax hints, untouched and edited, Check, page change, reload > edited: one equation of each system and each alternative typed; the editor's spelling is sent and comes back",
+   "joins-131.spec.js :: #131: joins as syntax hints, untouched and edited, Check, page change, reload > untouched: shown as the rules say on load, after Check, a page change and a reload; sent as STACK rendered it",
+   "joins-131.spec.js :: #148/#131: the same joins with \"systems\" from the quiz default, t8 explicitly normal > edited: one equation of each system and each alternative typed; the editor's spelling is sent and comes back",
+   "joins-131.spec.js :: #148/#131: the same joins with \"systems\" from the quiz default, t8 explicitly normal > untouched: shown as the rules say on load, after Check, a page change and a reload; sent as STACK rendered it"
   ],
   "jsxgraph.spec.js": [
    "jsxgraph.spec.js :: alternating changes do not drift",
@@ -248,6 +269,16 @@
    "rtl.spec.js :: the configuration page in a right-to-left page",
    "rtl.spec.js :: the editor in a right-to-left page",
    "rtl.spec.js :: the matrix and vector choosers in a right-to-left page"
+  ],
+  "safe-mount-154.spec.js": [
+   "safe-mount-154.spec.js :: #153: a configuration with invalid entries > such keys in the page itself cost no question its editor",
+   "safe-mount-154.spec.js :: #153: a configuration with invalid entries > the page gets the valid part only, and the question its editor and its answer",
+   "safe-mount-154.spec.js :: #154: a stored answer MathQuill cannot draw > is seen and corrected in the STACK input, also where the editor may not be switched off",
+   "safe-mount-154.spec.js :: #154: a stored answer MathQuill cannot draw, with the editor switched off > switching on without a change leaves the STACK input; an answer that can be drawn gets the editor",
+   "safe-mount-154.spec.js :: #154: an editor that cannot be started > the same attempt with working editors shows these answers; finished, they are graded",
+   "safe-mount-154.spec.js :: #154: an editor that cannot be started > the student answers in the STACK inputs: typed, validated, stored, graded",
+   "safe-mount-154.spec.js :: #154: the input changes while its editor is being built > the editor stands for the new answer, and an edit of one row keeps the others",
+   "safe-mount-154.spec.js :: #77: a script writes into the input of a running relation system > the rows follow, Check sends the newer answer, and it is stored as without the editor"
   ],
   "settings.spec.js": [
    "settings.spec.js :: settings matrix: level x setting -> result > admin: on/off",

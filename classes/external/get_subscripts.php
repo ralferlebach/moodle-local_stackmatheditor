@@ -35,8 +35,11 @@ use local_stackmatheditor\stack_inputs;
  * question text, no model answer.
  *
  * Only the usage of a quiz attempt or an adaptive quiz attempt is answered, and only to its owner
- * or to someone who may see the attempts' reports. Anything else gets an empty answer: the editor
- * then stays "off" for that field. One query for the slots, one for the inputs.
+ * or to someone whom the activity lets review this attempt (#152): for a quiz Moodle's own rule,
+ * quiz_attempt::is_review_allowed() with its group modes, for an adaptive quiz the capability its
+ * review page asks for. Anything else gets the empty answer an unknown usage gets: the editor then
+ * stays "off" for that field. At most id_list::MAX_ITEMS slots per call; one query for the slots,
+ * one for the inputs.
  *
  * @package    local_stackmatheditor
  * @copyright  2026 Ralf Erlebach
@@ -59,11 +62,12 @@ class get_subscripts extends external_api {
      * The index semantics of the asked slots of one usage.
      *
      * @param int $usageid Question usage id.
-     * @param int[] $slots Slots.
+     * @param int[] $slots Slots, at most id_list::MAX_ITEMS.
      * @return array<mixed> One entry per slot the usage has: {slot, inputs: [{name, consolidate, insertstars}]}.
      */
     public static function execute(int $usageid, array $slots): array {
         global $DB;
+        id_list::require_length($slots, 'slots');
         $params = self::validate_parameters(self::execute_parameters(), ['usageid' => $usageid, 'slots' => $slots]);
 
         $context = self::authorised_context((int) $params['usageid']);
@@ -71,7 +75,7 @@ class get_subscripts extends external_api {
             return [];
         }
 
-        $slots = array_values(array_unique(array_filter(array_map('intval', $params['slots']))));
+        $slots = id_list::distinct($params['slots']);
         if (!$slots) {
             return [];
         }
@@ -110,16 +114,15 @@ class get_subscripts extends external_api {
         global $DB, $USER;
 
         $owners = [
-            // Module, attempt table, its module field, capability for one's own attempt and for
-            // someone else's.
-            ['quiz', 'quiz_attempts', 'quiz', 'mod/quiz:view', 'mod/quiz:viewreports'],
-            ['adaptivequiz', 'adaptivequiz_attempt', 'instance', 'mod/adaptivequiz:attempt', 'mod/adaptivequiz:viewreport'],
+            // Module, attempt table, its module field, capability for one's own attempt.
+            ['quiz', 'quiz_attempts', 'quiz', 'mod/quiz:view'],
+            ['adaptivequiz', 'adaptivequiz_attempt', 'instance', 'mod/adaptivequiz:attempt'],
         ];
-        foreach ($owners as [$modname, $table, $instancefield, $owncap, $reportcap]) {
-            if (!$DB->get_manager()->table_exists($table)) {
+        foreach ($owners as [$modname, $table, $instancefield, $owncap]) {
+            if ($DB->get_manager()->table_exists($table) !== true) {
                 continue;
             }
-            $attempt = $DB->get_record($table, ['uniqueid' => $usageid], "id, userid, {$instancefield} AS instance");
+            $attempt = $DB->get_record($table, ['uniqueid' => $usageid]);
             if ($attempt === false) {
                 continue;
             }
@@ -129,7 +132,7 @@ class get_subscripts extends external_api {
                    FROM {course_modules} cm
                    JOIN {modules} m ON m.id = cm.module
                   WHERE m.name = :modname AND cm.instance = :instance",
-                ['modname' => $modname, 'instance' => (int) $attempt->instance]
+                ['modname' => $modname, 'instance' => (int) $attempt->$instancefield]
             );
             if ($cmid === false) {
                 return null;
@@ -143,12 +146,45 @@ class get_subscripts extends external_api {
                 require_capability($owncap, $context);
                 return $context;
             }
-            if (get_capability_info($reportcap) && has_capability($reportcap, $context)) {
-                return $context;
-            }
-            return null;
+            $allowed = $modname === 'quiz'
+                ? self::may_review_quiz_attempt($attempt, (int) $cmid)
+                : self::may_review_adaptivequiz_attempt($context);
+            return $allowed ? $context : null;
         }
         return null;
+    }
+
+    /**
+     * May the user review someone else's quiz attempt? The quiz's own answer (#152).
+     *
+     * quiz_attempt::is_review_allowed() is what mod/quiz/review.php asks: the report capability,
+     * and with separate groups access to all groups or a group in common with the student within
+     * the activity's grouping. The questions of the attempt are not loaded for it.
+     *
+     * @param \stdClass $attempt Row of quiz_attempts.
+     * @param int $cmid Course module of its quiz.
+     * @return bool
+     */
+    private static function may_review_quiz_attempt(\stdClass $attempt, int $cmid): bool {
+        global $DB;
+        $quiz = $DB->get_record('quiz', ['id' => $attempt->quiz], '*', MUST_EXIST);
+        [$course, $cm] = get_course_and_cm_from_cmid($cmid, 'quiz');
+        return (new \mod_quiz\quiz_attempt($attempt, $quiz, $cm, $course, false))->is_review_allowed();
+    }
+
+    /**
+     * May the user review someone else's adaptive quiz attempt? The module's own rule (#152).
+     *
+     * mod/adaptivequiz/reviewattempt.php shows a whole attempt - questions and answers - to whoever
+     * has the report capability in the module; group modes only filter its lists. The quiz's group
+     * rule is therefore not applied here: this function tells less than that page.
+     *
+     * @param \context $context Module context.
+     * @return bool
+     */
+    private static function may_review_adaptivequiz_attempt(\context $context): bool {
+        $capability = 'mod/adaptivequiz:viewreport';
+        return get_capability_info($capability) !== null && has_capability($capability, $context);
     }
 
     /**

@@ -178,16 +178,12 @@ define(['jquery'], function($) {
      */
     function injectAttemptLinks(data) {
         var slots = data.slots || {};
-        var slot;
         var count = 0;
-        for (slot in slots) {
-            if (!slots.hasOwnProperty(slot)) {
-                continue;
-            }
+        Object.keys(slots).forEach(function(slot) {
             if (doAttemptSlot(data, slot, slots[slot])) {
                 count++;
             }
-        }
+        });
         dbg('attempt: ' + count + ' injected');
     }
 

@@ -152,5 +152,18 @@ function xmldb_local_stackmatheditor_upgrade(int $oldversion): bool {
         upgrade_plugin_savepoint(true, 2026100801, 'local', 'stackmatheditor');
     }
 
+    if ($oldversion < 2026122200) {
+        // Input modes as site defaults (#148): "normal", the behaviour before them, unless the
+        // site has chosen already. Stored here so that the upgrade does not stop at the new-settings
+        // page and so that every page behaves exactly as before. Nothing in the table changes:
+        // the stored settings of questions keep their meaning, and quizzes have no default yet.
+        foreach (['systems', 'chain'] as $inputmode) {
+            if (get_config('local_stackmatheditor', 'inputmode_' . $inputmode) === false) {
+                set_config('inputmode_' . $inputmode, 'normal', 'local_stackmatheditor');
+            }
+        }
+        upgrade_plugin_savepoint(true, 2026122200, 'local', 'stackmatheditor');
+    }
+
     return true;
 }

@@ -43,12 +43,14 @@
 
 define('CLI_SCRIPT', true);
 
-require(__DIR__ . '/../../../config.php');
+// Once only: the script itself is also run inside a PHPUnit process (cli_entries_test.php), where
+// Moodle is set up already; on the command line it is the same as require().
+require_once(__DIR__ . '/../../../config.php');
 // The cli_writeln() helper and the other cli_* functions are not part of Moodle's bootstrap.
 require_once($CFG->libdir . '/clilib.php');
 
-// The report itself is built in data_maintenance::legacy_diagnosis(), where it is tested.
+// The report itself is built in data_maintenance::legacy_diagnosis(), where it is tested. The
+// script ends with exit status 0 after the last line.
 foreach (\local_stackmatheditor\data_maintenance::legacy_diagnosis() as $line) {
     cli_writeln($line);
 }
-exit(0);

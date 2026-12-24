@@ -61,15 +61,17 @@ class get_config extends external_api {
      * Question ids that fail the last test are dropped from the answer - fail closed - rather
      * than resolved against the whole question bank.
      *
-     * Each remaining question ID is resolved to its question bank entry ID, then the full config
-     * lookup chain (question → quiz-default → instance-default) is applied via
-     * config_manager::get_configs().
+     * The remaining question ids are resolved to their question bank entries together, then the full
+     * config lookup chain (question → quiz-default → instance-default) is applied via
+     * config_manager::get_configs(). The number of queries does not depend on the number of ids
+     * (#155). An id asked for twice is answered once; two versions of one entry are two answers.
      *
      * @param int   $cmid        Course module ID of the quiz.
-     * @param int[] $questionids List of question IDs (version-specific).
+     * @param int[] $questionids List of question IDs (version-specific), at most id_list::MAX_ITEMS.
      * @return array<mixed> List of {questionid, config (JSON string)} objects.
      */
     public static function execute(int $cmid, array $questionids): array {
+        id_list::require_length($questionids, 'questionids');
         $params = self::validate_parameters(
             self::execute_parameters(),
             ['cmid' => $cmid, 'questionids' => $questionids]
@@ -91,25 +93,23 @@ class get_config extends external_api {
         // than resolved globally.
         $allowed = quiz_helper::load_quiz_qbeids((int) $cm->instance);
 
-        // Resolve question IDs to question bank entry IDs.
-        $qbeids     = [];
-        $qbeidmap   = [];
-        foreach ($params['questionids'] as $qid) {
-            $qbeid = config_manager::resolve_qbeid($qid);
-            if ($qbeid && isset($allowed[$qbeid])) {
-                $qbeids[]          = $qbeid;
-                $qbeidmap[$qbeid]  = $qid;
+        // Question id => question bank entry id, in the order asked, of the quiz's own questions.
+        $entries = [];
+        $resolved = config_manager::resolve_qbeids($params['questionids']);
+        foreach (id_list::distinct($params['questionids']) as $qid) {
+            if (isset($resolved[$qid], $allowed[$resolved[$qid]])) {
+                $entries[$qid] = $resolved[$qid];
             }
         }
 
         $configs = config_manager::get_configs(
             $params['cmid'],
-            $qbeids,
-            $qbeidmap
+            array_values($entries),
+            array_flip($entries)
         );
 
         $result = [];
-        foreach ($qbeidmap as $qbeid => $qid) {
+        foreach ($entries as $qid => $qbeid) {
             $result[] = [
                 'questionid' => $qid,
                 'config'     => json_encode(

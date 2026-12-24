@@ -9,6 +9,12 @@ dependencies you pass explicitly; an undeclared dependency fails loudly instead 
 (`fixtures/definitions.json`, an export of `definitions::export_for_js()`), and `VARIABLE_MODES`
 lists the five variable modes every conversion rule should be tested in.
 
+The five ES-module sources (`tiny_*.js`) - and, for coverage, every source - need Babel before
+`amd_loader.js` can evaluate them. `amd_prepare.js`, Jest's globalSetup, does that once per run with
+Babel 8 from `amd-transform/` (`@babel/core` and `@babel/plugin-transform-modules-amd`, a package and
+lockfile of their own, #147): Jest 30 itself runs on Babel 7, and Babel 8 is published as ES modules
+only, which load in plain Node but not in Jest's module registry. `npm ci` in both directories.
+
 `tests/unit/jest_fixture_test.php` fails when the fixture no longer matches the PHP definitions.
 Regenerate it from the Moodle root with
 `php local/stackmatheditor/tests/jest/export_definitions.php`.
@@ -69,9 +75,9 @@ Without them the CAS part skips; with `SME_REQUIRE_CAS=1` (set in the main CI) i
 | `foreign_input_types_102_104.test.js` | #102/#103/#104 (jsdom, real modules as above): 13 explicitly typed foreign fields (geogebra, string, json, parsons, freetext, notes, numerical, singlechar, matrix, varmatrix, boolean, dropdown, an unknown type) x 4 name variants never get an editor, wrapper, flush, event or hiding, and keep their value through pointer, keyboard and native submit; a legacy untyped field gets one only with STACK's `algebraic` class in a STACK question; algebraic, units, equiv, textarea do not regress; a mixed page keeps focus and widget-written values. 24 of its 71 tests fail against build 2026110200 |
 
 ```bash
-make jest            # from the plugin root; runs npm ci on first use
+make jest            # from the plugin root; runs npm ci (both packages) on first use
 # or
-cd tests/jest && npm ci && npm test
+cd tests/jest && npm ci && npm ci --prefix amd-transform && npm test
 ```
 
 The package lives here, not in the plugin root, on purpose: a `package.json` in the plugin root

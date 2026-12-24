@@ -108,10 +108,10 @@ quiz_add_quiz_question($questionid, $quiz, 0, 1);
 $qbeid = (int) config_manager::resolve_qbeid($questionid);
 
 // Configuration through the plugin's write path.
-config_manager::save_quiz_default((int) $cm->id, ['_enabled' => true, 'marker' => 'quiz']);
-config_manager::save_config((int) $cm->id, $qbeid, ['_enabled' => false, 'marker' => 'question']);
+config_manager::save_quiz_default((int) $cm->id, ['_enabled' => true, '_maxStructuredDimension' => 11]);
+config_manager::save_config((int) $cm->id, $qbeid, ['_enabled' => false, '_maxStructuredDimension' => 12]);
 $read = config_manager::get_configs((int) $cm->id, [$qbeid]);
-check(($read[$qbeid]['marker'] ?? '') === 'question', 'the question configuration reads back');
+check(($read[$qbeid]['_maxStructuredDimension'] ?? 0) === 12, 'the question configuration reads back');
 // Mode 3 (on by default, a quiz or question may switch it off) lets the override show.
 $mode = get_config('local_stackmatheditor', 'enabled');
 set_config('enabled', 3, 'local_stackmatheditor');

@@ -152,7 +152,9 @@ list of files, except the one rule about the PHP version.
 Build 2026121505 (#132): the configuration page moved from `configure.php` into
 `classes/configure_controller.php`. Its findings moved with it, so the three PHPStan entries and
 the Psalm `UnresolvableInclude` scope name the class now. With the include that
-`stack_inputs::consolidates_subscripts()` needs on its own, there are 11 includes in the 7 files.
+`stack_inputs::consolidates_subscripts()` needs on its own, there are 11 includes in the 7 files;
+with the one `editor_injector::build_slot_input_modes()` needs for the rendered syntax hints (#150),
+12.
 The casts of the page's typed parameters were redundant (Psalm `RedundantCast`) and are gone.
 
 Until build 2026120801 the four docblock and comparison rules and `UnresolvableInclude` were
@@ -196,7 +198,7 @@ output must go into `html_writer` content, not be echoed raw.
 
 ### Tool and rules
 
-* Semgrep CE 1.188.0, installed with `pip install --require-hashes -r
+* Semgrep CE 1.189.0, installed with `pip install --require-hashes -r
   .github/semgrep/requirements.txt` (resolved for Python 3.12, the runner's Python).
 * Local only: `--metrics=off`, `SEMGREP_SEND_METRICS=off`, `--disable-version-check`, no login,
   no `--config auto`, nothing is uploaded.
@@ -269,7 +271,7 @@ skipped silently. `--max-target-bytes=0` scans large files too.
   own constant patterns; prototype-pollution patterns (13) on MathQuill's command tables keyed by
   its own command names; `unsafe-dynamic-method` (10) on its command dispatch. Typed input reaches
   MathQuill as LaTeX commands and text blocks, which MathQuill escapes. Changes to MathQuill are
-  made in the fork (`docs/mathquill/`), not here.
+  made in the fork (`thirdparty/mathquill/patches/`), not here.
 
 ### Inline exceptions
 

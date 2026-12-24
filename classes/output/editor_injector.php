@@ -87,16 +87,26 @@ class editor_injector {
         $slotfreetext = self::build_slot_freetext_editor($slotconfigs);
         // STACK's index semantics of every input on the page, read from the shown question versions (#126).
         $rendered = self::resolve_rendered_questions($cmid);
-        $slotsubscripts = self::build_slot_subscripts($rendered['slots']);
-        // The author's input modes (#135, #136), checked against the shown question versions.
-        $slotinputmodes = self::build_slot_input_modes($slotconfigs, $rendered['slots']);
-
+        $semantics = $rendered['slots']
+            ? stack_inputs::get_subscript_semantics(array_values($rendered['slots'])) : [];
+        $slotsubscripts = self::build_slot_subscripts($rendered['slots'], $semantics);
+        // Every input's insertstars, for the products a stored value writes with "*" (#131).
+        $slotinsertstars = self::build_slot_insertstars($rendered['slots'], $semantics);
         $instancevarmode = config_manager::get_instance_variable_mode();
 
         // For mod_adaptivequiz: use the quiz-level default as instanceDefaults so
         // The JS runtime picks up any quiz-level customisation even though the
         // per-slot maps are empty.
         $instancedefaults = self::resolve_instance_defaults($cmid);
+        // The input modes (#135, #136), checked against the shown question versions; inherited
+        // from the quiz default and the site (#148) - for an adaptive quiz, whose slots have no
+        // configuration of their own, the quiz default.
+        $slotinputmodes = self::build_slot_input_modes(
+            $slotconfigs,
+            $rendered['slots'],
+            $rendered['usage'],
+            $instancedefaults
+        );
         $freetextdefault = self::resolve_freetext_editor($instancedefaults);
 
         // AMD init call.
@@ -132,6 +142,10 @@ class editor_injector {
             // The question usage the map belongs to: a field of another usage (a fragment a
             // consumer swapped in) has no known index rule there and is treated as "off" (#126).
             'subscriptsUsage'  => $rendered['usage'],
+            // Slot => input name => STACK's insertstars, for every input the editor converts
+            // (#131, owner 18.12.2026): where it inserts no star for an implied product (0, 3),
+            // the editor shows "2*x" as "2\cdot x", so an edit of the field keeps the star.
+            'slotInsertStars'  => !empty($slotinsertstars) ? $slotinsertstars : new \stdClass(),
             // Slot => input name => {mode: 'systems'} or {mode: 'chain', template: STACK's syntax
             // hint} (#135, #136). An input that is not listed keeps its normal behaviour.
             'slotInputModes'   => !empty($slotinputmodes) ? $slotinputmodes : new \stdClass(),
@@ -417,13 +431,16 @@ class editor_injector {
      * on are listed; everything else is "off" in the runtime.
      *
      * @param int[] $slotquestions Slot => question id.
+     * @param mixed[]|null $semantics The semantics of these
+     *     questions (stack_inputs::get_subscript_semantics()), when the caller has read it already
+     *     (one query per page).
      * @return array<int, array<string, array{c: int, s: int}>> Slot => input name => semantics.
      */
-    public static function build_slot_subscripts(array $slotquestions): array {
+    public static function build_slot_subscripts(array $slotquestions, ?array $semantics = null): array {
         if (!$slotquestions) {
             return [];
         }
-        $semantics = stack_inputs::get_subscript_semantics(array_values($slotquestions));
+        $semantics = $semantics ?? stack_inputs::get_subscript_semantics(array_values($slotquestions));
         $result = [];
         foreach ($slotquestions as $slot => $questionid) {
             foreach ($semantics[$questionid] ?? [] as $name => $input) {
@@ -436,23 +453,68 @@ class editor_injector {
     }
 
     /**
-     * The input modes the author chose, per slot and input (#135, #136).
+     * STACK's insertstars of every input the editor converts, per slot (#131, owner 18.12.2026).
      *
-     * A mode counts only where the question version shown in the slot still allows it: a textarea
-     * for "systems", an algebraic input whose syntax hint is shown as its value and is the start of
-     * a calculation for "chain" - the template is that syntax hint, read from the same version.
-     * Anything else keeps the input's normal behaviour.
-     *
-     * @param mixed[] $slotconfigs Slot => effective config.
      * @param int[] $slotquestions Slot => question id.
+     * @param mixed[]|null $semantics The semantics of these
+     *     questions (stack_inputs::get_subscript_semantics()), when the caller has read it already.
+     * @return array<int, array<string, int>> Slot => input name => insertstars.
+     */
+    public static function build_slot_insertstars(array $slotquestions, ?array $semantics = null): array {
+        if (!$slotquestions) {
+            return [];
+        }
+        $semantics = $semantics ?? stack_inputs::get_subscript_semantics(array_values($slotquestions));
+        $result = [];
+        foreach ($slotquestions as $slot => $questionid) {
+            foreach ($semantics[$questionid] ?? [] as $name => $input) {
+                $result[(int) $slot][$name] = (int) $input['insertstars'];
+            }
+        }
+        return $result;
+    }
+
+    /**
+     * The input modes that apply, per slot and input (#135, #136, #148).
+     *
+     * Each input gets the mode of the most specific level that says something
+     * (definitions::resolve_input_mode()): its own setting, the quiz default for its kind, the
+     * site default. A mode counts only where the question version shown in the slot allows it: a
+     * textarea for "systems", an algebraic input whose syntax hint is shown as its value and is
+     * the start of a calculation for "chain" - the template is that syntax hint, read from the
+     * same version. Anything else keeps the input's normal behaviour. Without an own setting and
+     * without a default that is on, no contract is read (no query, as before #148).
+     *
+     * A syntax hint with CAS text (`{#p2#}`, `{@f@}`) is filled per variant: the field shows what
+     * STACK rendered for this attempt, not the stored text. Its template is therefore the hint
+     * STACK rendered for the slot of the page's own question usage (#150), and it has to be the
+     * start of a calculation itself. Without that usage (a preview, no attempt) or when it cannot be
+     * read, the mode is not applied to the input, as for a hint that is no start.
+     *
+     * @param mixed[] $slotconfigs Slot => effective config (the quiz layer merged in).
+     * @param int[] $slotquestions Slot => question id.
+     * @param int|null $usageid The question usage the page renders (resolve_rendered_questions()).
+     * @param mixed[]|null $fallback Config of a slot without one in $slotconfigs - the quiz
+     *     default of an adaptive quiz, which has no per-slot configuration.
      * @return array<mixed> Slot => input name => mode (and template).
      */
-    public static function build_slot_input_modes(array $slotconfigs, array $slotquestions): array {
+    public static function build_slot_input_modes(
+        array $slotconfigs,
+        array $slotquestions,
+        ?int $usageid = null,
+        ?array $fallback = null
+    ): array {
+        global $CFG;
+        $site = definitions::get_instance_input_mode_defaults();
         $wanted = [];
-        foreach ($slotconfigs as $slot => $cfg) {
-            $modes = definitions::clean_input_modes(is_array($cfg) ? ($cfg['_inputModes'] ?? null) : null);
-            if ($modes && isset($slotquestions[$slot])) {
-                $wanted[(int) $slot] = $modes;
+        foreach ($slotquestions as $slot => $questionid) {
+            $cfg = $slotconfigs[$slot] ?? $fallback;
+            $cfg = is_array($cfg) ? $cfg : [];
+            $own = definitions::clean_input_modes($cfg['_inputModes'] ?? null);
+            $quiz = definitions::clean_input_mode_defaults($cfg['_inputModeDefaults'] ?? null);
+            $ownon = array_diff($own, [definitions::INPUT_MODE_NORMAL]);
+            if ($ownon || definitions::input_mode_defaults_on($quiz, $site)) {
+                $wanted[(int) $slot] = ['own' => $own, 'quiz' => $quiz];
             }
         }
         if (!$wanted) {
@@ -460,16 +522,34 @@ class editor_injector {
         }
         $contracts = stack_inputs::get_input_contracts(array_values(array_intersect_key($slotquestions, $wanted)));
         $result = [];
-        foreach ($wanted as $slot => $modes) {
+        // Read only when a template needs it: loading a question usage evaluates its questions.
+        $hints = null;
+        foreach ($wanted as $slot => $levels) {
             $questionid = (int) $slotquestions[$slot];
-            foreach ($modes as $name => $mode) {
-                $contract = $contracts[$questionid][$name] ?? null;
-                if ($contract === null || !in_array($mode, $contract['modes'], true)) {
+            foreach ($contracts[$questionid] ?? [] as $name => $contract) {
+                $mode = definitions::resolve_input_mode(
+                    $contract['modes'],
+                    $levels['own'][$name] ?? null,
+                    $levels['quiz'],
+                    $site
+                )['mode'];
+                if ($mode === null) {
                     continue;
                 }
                 $entry = ['mode' => $mode];
                 if ($mode === definitions::INPUT_MODE_CHAIN) {
-                    $entry['template'] = (string) $contract['template'];
+                    $template = (string) $contract['template'];
+                    if (stack_inputs::has_castext($template)) {
+                        if ($hints === null) {
+                            require_once($CFG->libdir . '/questionlib.php');
+                            $hints = new rendered_hints($usageid);
+                        }
+                        $template = $hints->syntax_hint($slot, $questionid, (string) $name);
+                        if ($template === null || stack_inputs::chain_first_member($template) === null) {
+                            continue;
+                        }
+                    }
+                    $entry['template'] = $template;
                 }
                 $result[$slot][$name] = $entry;
             }

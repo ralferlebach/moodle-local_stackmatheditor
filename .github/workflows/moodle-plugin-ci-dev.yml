@@ -80,7 +80,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           path: plugin
@@ -92,7 +92,7 @@ jobs:
           ini-values: max_input_vars=5000
           coverage: none
       - name: Cache Composer downloads
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/composer
           key: composer-${{ runner.os }}-${{ github.sha }}
@@ -131,7 +131,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           path: plugin
@@ -143,7 +143,7 @@ jobs:
           ini-values: max_input_vars=5000
           coverage: none
       - name: Cache Composer downloads
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/composer
           key: composer-${{ runner.os }}-${{ github.sha }}
@@ -197,7 +197,7 @@ jobs:
           - 5432:5432
         options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 3
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           path: plugin
@@ -209,7 +209,7 @@ jobs:
           ini-values: max_input_vars=5000
           coverage: none
       - name: Cache Composer downloads
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/composer
           key: composer-${{ runner.os }}-${{ github.sha }}
@@ -278,6 +278,9 @@ jobs:
           done
           grep -q 'Configuration records:' ci-logs/cli-diagnose_legacy_config.php.log
           grep -q 'Dry run - nothing changed' ci-logs/cli-repair_config.php.log
+          # #132 (re-audit 2026121800): help, an unknown option (exit 2), the dry run's write
+          # protection and the repair of one orphaned row, as real processes on this CI site.
+          bash plugin/tests/security/cli_entries_smoke.sh --web="$web" 2>&1 | tee ci-logs/cli-entries-smoke.log
       # #110: every command line script refuses a web request before it touches anything - the
       # plugin's own guard for scripts that choose their config.php, Moodle's for the others.
       # PHP's built-in server, register_argc_argv on and off, synthetic files and this CI site only.
@@ -321,7 +324,7 @@ jobs:
           - 5432:5432
         options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 3
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           path: plugin
@@ -332,13 +335,15 @@ jobs:
           php-version: '8.3'
           ini-values: max_input_vars=5000
           coverage: none
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: plugin/tests/jest/package-lock.json
+          cache-dependency-path: |
+            plugin/tests/jest/package-lock.json
+            plugin/tests/jest/amd-transform/package-lock.json
       - name: Cache Composer downloads
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/composer
           key: composer-${{ runner.os }}-${{ github.sha }}
@@ -371,10 +376,14 @@ jobs:
       - name: stylelint (CSS)
         if: ${{ always() }}
         run: moodle-plugin-ci grunt --max-lint-warnings 0 -t stylelint 2>&1 | tee ci-logs/stylelint.log
+      # Two lockfiles (#147): Jest 30 on Babel 7, and Babel 8 for the ES modules of amd/src
+      # (tests/jest/amd-transform, loaded by tests/jest/amd_prepare.js). Plain npm ci each.
       - name: Install Jest
         if: ${{ always() }}
         working-directory: plugin/tests/jest
-        run: npm ci --no-audit --no-fund
+        run: |
+          npm ci --no-audit --no-fund
+          npm ci --prefix amd-transform --no-audit --no-fund
       # One run: the tests and their coverage (#132) - every source in amd/src, 85 % statements and
       # lines, 80 % branches (jest.config.js coverageThreshold); below that the step fails.
       - name: Jest with coverage
@@ -471,7 +480,7 @@ jobs:
           - { moodle: MOODLE_503_STABLE, php: '8.3', database: pgsql, pg: '17' }
           - { moodle: MOODLE_503_STABLE, php: '8.4', database: mariadb, mariadb: '11.4' }
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           path: plugin
@@ -483,7 +492,7 @@ jobs:
           ini-values: max_input_vars=5000
           coverage: ${{ matrix.coverage || 'none' }}
       - name: Cache Composer downloads
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/composer
           key: composer-${{ runner.os }}-${{ github.sha }}
@@ -635,7 +644,7 @@ jobs:
           - 3306:3306
         options: --health-cmd="mysqladmin ping" --health-interval 10s --health-timeout 5s --health-retries 3
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           path: plugin
@@ -647,7 +656,7 @@ jobs:
           ini-values: max_input_vars=5000
           coverage: none
       - name: Cache Composer downloads
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/composer
           key: composer-${{ runner.os }}-${{ github.sha }}
@@ -750,16 +759,16 @@ jobs:
       contents: read
     steps:
       - name: Check out plugin
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Fetch the PHP coverage report
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: coverage-plugin-dev
           path: coverage-php
       - name: Fetch the JavaScript coverage report
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: coverage-js-dev
           path: coverage-js
@@ -807,7 +816,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Check out plugin
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Files removed in earlier releases must not still be present
@@ -860,7 +869,7 @@ jobs:
           - { moodle: MOODLE_405_STABLE, pg: '16' }
           - { moodle: MOODLE_503_STABLE, pg: '17' }
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           path: plugin
@@ -871,6 +880,15 @@ jobs:
           php-version: '8.3'
           ini-values: max_input_vars=5000, memory_limit=2G
           coverage: none
+      # As in the other jobs: with the cache, Composer has the public packages it clones
+      # (moodle-local_moodlecheck) and does not ask GitHub again. One refused clone (HTTP 403)
+      # ended the Coverage job of run 51279865333 before it started.
+      - name: Restore Composer downloads
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/composer
+          key: composer-${{ runner.os }}-${{ github.sha }}
+          restore-keys: composer-${{ runner.os }}-
       - name: Install the SAST tools from the lock file
         working-directory: plugin/.github/sast
         run: composer install --no-interaction --no-progress --prefer-dist
@@ -958,7 +976,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Check out plugin
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Install Semgrep (hashes verified) and the pinned registry snapshot
@@ -1006,7 +1024,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Check out plugin
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Install actionlint 1.7.12 and zizmor 1.33.1 (checksums verified)
@@ -1086,7 +1104,7 @@ jobs:
       SCORECARD_SHA256: 3b08ec0a8681806c3e744ec9210742a502c7d66f06f25523b70f7128738235d3
     steps:
       - name: Check out the code
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 

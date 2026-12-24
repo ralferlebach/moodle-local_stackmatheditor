@@ -742,6 +742,7 @@ class definitions {
             'lines_hint_equiv',
             'lines_hint_systems',
             'chain_hint',
+            'mount_failed',
             'toggle_editor',
             'toggle_editor_off',
             'toggle_editor_on',
@@ -1061,29 +1062,149 @@ class definitions {
     public const INPUT_MODE_CHAIN = 'chain';
 
     /**
-     * Read the stored input modes of a question (#135, #136): input name => mode.
+     * No input mode, said explicitly (#148): a level that stores it switches off what a level
+     * above would give the input. Not storing anything inherits.
+     */
+    public const INPUT_MODE_NORMAL = 'normal';
+
+    /** Where an input's mode comes from (#148): its question's own setting. */
+    public const INPUT_MODE_FROM_QUESTION = 'question';
+
+    /** Where an input's mode comes from (#148): the default of the quiz (or adaptive quiz). */
+    public const INPUT_MODE_FROM_QUIZ = 'quiz';
+
+    /** Where an input's mode comes from (#148): the site default. */
+    public const INPUT_MODE_FROM_SITE = 'site';
+
+    /**
+     * The input modes, each the setting of one kind of input (#148): "systems" for textarea
+     * inputs, "chain" for algebraic inputs whose syntax hint is the start of a calculation.
      *
-     * Only modes this build knows and names STACK can have; anything else is left out, which is
-     * the input's normal behaviour.
+     * @return string[] INPUT_MODE_SYSTEMS, INPUT_MODE_CHAIN.
+     */
+    public static function input_modes(): array {
+        return [self::INPUT_MODE_SYSTEMS, self::INPUT_MODE_CHAIN];
+    }
+
+    /**
+     * Read the stored input modes of a question (#135, #136, #148): input name => mode.
+     *
+     * Only modes this build knows, "normal" (explicitly none, #148) and names STACK can have;
+     * anything else is left out, which inherits.
      *
      * @param mixed $value Stored value.
-     * @return array<string, string> Input name => INPUT_MODE_* constant.
+     * @return array<string, string> Input name => INPUT_MODE_* constant (or INPUT_MODE_NORMAL).
      */
     public static function clean_input_modes($value): array {
         $modes = [];
         if (!is_array($value)) {
             return $modes;
         }
+        $known = array_merge(self::input_modes(), [self::INPUT_MODE_NORMAL]);
         foreach ($value as $name => $mode) {
             if (
                 is_string($name) && preg_match('/^[A-Za-z][A-Za-z0-9_]{0,31}$/', $name)
-                    && in_array($mode, [self::INPUT_MODE_SYSTEMS, self::INPUT_MODE_CHAIN], true)
+                    && in_array($mode, $known, true)
             ) {
                 $modes[$name] = $mode;
             }
         }
         ksort($modes);
         return $modes;
+    }
+
+    /**
+     * Read stored input mode defaults (#148): mode => the mode itself (on) or INPUT_MODE_NORMAL.
+     *
+     * The quiz level stores one value per mode; a mode it says nothing about inherits from the
+     * site. Anything else - another mode under a key, an unknown key - is left out.
+     *
+     * @param mixed $value Stored value.
+     * @return array<string, string> INPUT_MODE_SYSTEMS/CHAIN => that mode or INPUT_MODE_NORMAL.
+     */
+    public static function clean_input_mode_defaults($value): array {
+        $defaults = [];
+        if (!is_array($value)) {
+            return $defaults;
+        }
+        foreach (self::input_modes() as $mode) {
+            $stored = $value[$mode] ?? null;
+            if ($stored === $mode || $stored === self::INPUT_MODE_NORMAL) {
+                $defaults[$mode] = $stored;
+            }
+        }
+        return $defaults;
+    }
+
+    /**
+     * The site defaults of the input modes (#148), from the plugin settings.
+     *
+     * A site that never saved them - and every value but the mode itself - is "normal": the
+     * behaviour before #148.
+     *
+     * @return array<string, string> INPUT_MODE_SYSTEMS/CHAIN => that mode or INPUT_MODE_NORMAL.
+     */
+    public static function get_instance_input_mode_defaults(): array {
+        $defaults = [];
+        foreach (self::input_modes() as $mode) {
+            $defaults[$mode] = get_config('local_stackmatheditor', 'inputmode_' . $mode) === $mode
+                ? $mode : self::INPUT_MODE_NORMAL;
+        }
+        return $defaults;
+    }
+
+    /**
+     * The mode that applies to one input, and where it comes from (#148).
+     *
+     * The most specific level that says something wins: the input's own setting, then the quiz
+     * default for the input's kind, then the site default. "normal" is something to say - it
+     * switches the level above off for this input. Only a mode the input's contract allows
+     * (stack_inputs::get_input_contracts() of the shown question version) can apply; a stored
+     * own mode the contract no longer allows says nothing, and the input inherits.
+     *
+     * @param string[] $allowed Modes the input's contract allows.
+     * @param string|null $own The input's own setting (a mode, INPUT_MODE_NORMAL or null).
+     * @param string[] $quiz Quiz defaults, mode => value (clean_input_mode_defaults()).
+     * @param string[] $site Site defaults, mode => value (get_instance_input_mode_defaults()).
+     * @return array{mode: ?string, origin: string} The mode (null: normal) and INPUT_MODE_FROM_*.
+     */
+    public static function resolve_input_mode(array $allowed, ?string $own, array $quiz, array $site): array {
+        if ($own === self::INPUT_MODE_NORMAL) {
+            return ['mode' => null, 'origin' => self::INPUT_MODE_FROM_QUESTION];
+        }
+        if ($own !== null && in_array($own, $allowed, true)) {
+            return ['mode' => $own, 'origin' => self::INPUT_MODE_FROM_QUESTION];
+        }
+        foreach ($allowed as $mode) {
+            if (isset($quiz[$mode])) {
+                return [
+                    'mode' => $quiz[$mode] === $mode ? $mode : null,
+                    'origin' => self::INPUT_MODE_FROM_QUIZ,
+                ];
+            }
+            if (($site[$mode] ?? null) === $mode) {
+                return ['mode' => $mode, 'origin' => self::INPUT_MODE_FROM_SITE];
+            }
+        }
+        return ['mode' => null, 'origin' => self::INPUT_MODE_FROM_SITE];
+    }
+
+    /**
+     * Whether a level could give any input a mode (#148): some default of the quiz or the site
+     * is on. Without one, and without own settings, a page needs no contracts at all.
+     *
+     * @param string[] $quiz Quiz defaults, mode => value (clean_input_mode_defaults()).
+     * @param string[] $site Site defaults, mode => value (get_instance_input_mode_defaults()).
+     * @return bool True when a default switches a mode on.
+     */
+    public static function input_mode_defaults_on(array $quiz, array $site): bool {
+        foreach (self::input_modes() as $mode) {
+            $value = $quiz[$mode] ?? ($site[$mode] ?? self::INPUT_MODE_NORMAL);
+            if ($value === $mode) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

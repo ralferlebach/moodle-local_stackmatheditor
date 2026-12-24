@@ -26,7 +26,7 @@ use local_stackmatheditor\output\editor_injector;
  * - what a stored mode may be; which inputs of a question allow which mode (textarea: systems;
  *   algebraic with the hint shown as its value and a start of a calculation: chain);
  * - the configuration page offers exactly those, stores only what an input allows and forgets a
- *   mode set back to normal;
+ *   mode set back to "inherit" (an explicit "normal" is #148, input_modes_148_test);
  * - the page runtime gets a mode only where the shown question version still allows it, with the
  *   template from that version.
  *
@@ -263,11 +263,13 @@ final class input_modes_135_136_test extends \advanced_testcase {
         $own = config_manager::get_own_config($cmid, $qbeid);
         $this->assertArrayNotHasKey('_inputModes', $own);
 
-        // The quiz level has no input modes.
+        // The quiz level has no input modes of inputs - only the defaults of #148.
         $PAGE = new \moodle_page();
         ob_start();
         configure_controller::handle($cmid, 0, 0, '');
-        $this->assertStringNotContainsString('inputmode_', ob_get_clean());
+        $quizpage = ob_get_clean();
+        $this->assertStringNotContainsString('name="inputmode_', $quizpage);
+        $this->assertStringContainsString('name="inputmodedefault_systems"', $quizpage);
     }
 
     /**

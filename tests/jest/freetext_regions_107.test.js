@@ -143,6 +143,14 @@ describe('the adapter on a free-text textarea', () => {
     const panel = () => document.querySelector('.sme-ft-panel');
     const fieldApi = () => MQ(document.querySelector('.sme-ft-field'));
     const click = (cls) => document.querySelector(cls).click();
+    // The student moves the caret. A browser reports it with a select (or click/keyup) event after
+    // the selection has changed, as a task of its own; the adapter's Edit button follows that event.
+    // jsdom 20 raised it synchronously inside setSelectionRange, jsdom 26 (Jest 30) queues it like a
+    // browser, so the test raises it where the student's action would, before the next click.
+    const caret = (from, to) => {
+        ta().setSelectionRange(from, to);
+        ta().dispatchEvent(new Event('select', {bubbles: true}));
+    };
     const freetext = (value, extra) =>
         `<textarea name="q5:1_ans1" id="q5:1_ans1" data-stack-input-type="freetext" ${extra || ''}>${value}</textarea>`;
 
@@ -179,7 +187,7 @@ describe('the adapter on a free-text textarea', () => {
         const base = ta().value;
         expect(base).toBe(PROSE.replace(/\r\n/g, '\n'));
         const at = base.indexOf('costs');
-        ta().setSelectionRange(at, at);
+        caret(at, at);
         const events = [];
         ta().addEventListener('input', () => events.push('input'));
         click('.sme-ft-bar button:nth-of-type(1)');
@@ -200,7 +208,7 @@ describe('the adapter on a free-text textarea', () => {
         ta().value = PROSE;
         const base = ta().value;
         let at = base.indexOf('x^2+1') + 2;
-        ta().setSelectionRange(at, at);
+        caret(at, at);
         click('.sme-ft-bar button:nth-of-type(3)');
         expect(fieldApi().latex()).toMatch(/^x\^\{?2\}?\+1$/);
         fieldApi().latex('x^3+1');
@@ -209,7 +217,7 @@ describe('the adapter on a free-text textarea', () => {
         expect(ta().value).toBe(once);
 
         at = once.indexOf('y=2x') + 1;
-        ta().setSelectionRange(at, at);
+        caret(at, at);
         click('.sme-ft-bar button:nth-of-type(3)');
         fieldApi().latex('y=3x');
         click('.sme-ft-apply');
@@ -220,20 +228,20 @@ describe('the adapter on a free-text textarea', () => {
         page(freetext(''));
         const text = 'a `x^(2) + 1` b';
         ta().value = text;
-        ta().setSelectionRange(4, 4);
+        caret(4, 4);
         click('.sme-ft-bar button:nth-of-type(3)');
         fieldApi().latex('y');
         click('.sme-ft-cancel');
         expect(ta().value).toBe(text);
 
-        ta().setSelectionRange(4, 4);
+        caret(4, 4);
         click('.sme-ft-bar button:nth-of-type(3)');
         fieldApi().latex('y');
         panel().dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
         expect(ta().value).toBe(text);
         expect(panel().hidden).toBe(true);
 
-        ta().setSelectionRange(4, 4);
+        caret(4, 4);
         click('.sme-ft-bar button:nth-of-type(3)');
         click('.sme-ft-apply');
         expect(ta().value).toBe(text);
@@ -242,7 +250,7 @@ describe('the adapter on a free-text textarea', () => {
     test('a region the codec cannot open stays as written, with the reason', () => {
         page(freetext(''));
         ta().value = 'see `x != 1` here';
-        ta().setSelectionRange(6, 6);
+        caret(6, 6);
         click('.sme-ft-bar button:nth-of-type(3)');
         expect(panel().hidden).toBe(true);
         expect(document.querySelector('.sme-ft-status').textContent).toMatch(/freetext_cannotopen/);
@@ -252,7 +260,7 @@ describe('the adapter on a free-text textarea', () => {
     test('outside the subset: not written as AsciiMath; LaTeX only on request', () => {
         page(freetext(''));
         ta().value = 'Integral: ';
-        ta().setSelectionRange(10, 10);
+        caret(10, 10);
         click('.sme-ft-bar button:nth-of-type(1)');
         fieldApi().latex('\\int_0^1x\\ dx');
         click('.sme-ft-apply');
@@ -266,14 +274,14 @@ describe('the adapter on a free-text textarea', () => {
     test('a block goes onto lines of its own; an emptied formula is removed', () => {
         page(freetext(''));
         ta().value = 'before after';
-        ta().setSelectionRange(6, 6);
+        caret(6, 6);
         click('.sme-ft-bar button:nth-of-type(2)');
         fieldApi().latex('x=1');
         click('.sme-ft-apply');
         expect(ta().value).toBe('before\n`\nx=1\n`\n after');
 
         ta().value = 'a `x` b';
-        ta().setSelectionRange(3, 3);
+        caret(3, 3);
         click('.sme-ft-bar button:nth-of-type(3)');
         fieldApi().latex('');
         click('.sme-ft-apply');
@@ -283,7 +291,7 @@ describe('the adapter on a free-text textarea', () => {
     test('a LaTeX region is edited as LaTeX', () => {
         page(freetext(''));
         ta().value = 'so \\(x^2\\) and \\[y\\]';
-        ta().setSelectionRange(5, 5);
+        caret(5, 5);
         click('.sme-ft-bar button:nth-of-type(3)');
         fieldApi().latex('x^3');
         click('.sme-ft-apply');
@@ -294,7 +302,7 @@ describe('the adapter on a free-text textarea', () => {
     test('a change by another script while the editor is open is not overwritten', () => {
         page(freetext(''));
         ta().value = 'a `x` b';
-        ta().setSelectionRange(3, 3);
+        caret(3, 3);
         click('.sme-ft-bar button:nth-of-type(3)');
         fieldApi().latex('y');
         ta().value = 'replaced by a script';
@@ -306,7 +314,7 @@ describe('the adapter on a free-text textarea', () => {
     test('a new formula cannot start inside another', () => {
         page(freetext(''));
         ta().value = 'a `x+1` b';
-        ta().setSelectionRange(4, 4);
+        caret(4, 4);
         click('.sme-ft-bar button:nth-of-type(1)');
         expect(panel().hidden).toBe(true);
         expect(document.querySelector('.sme-ft-status').textContent).toMatch(/freetext_cutsregion/);
@@ -315,10 +323,10 @@ describe('the adapter on a free-text textarea', () => {
     test('Edit is offered only inside a formula', () => {
         page(freetext(''));
         ta().value = 'a `x` b';
-        ta().setSelectionRange(0, 0);
+        caret(0, 0);
         ta().dispatchEvent(new Event('click'));
         expect(document.querySelector('.sme-ft-bar button:nth-of-type(3)').disabled).toBe(true);
-        ta().setSelectionRange(3, 3);
+        caret(3, 3);
         ta().dispatchEvent(new Event('click'));
         expect(document.querySelector('.sme-ft-bar button:nth-of-type(3)').disabled).toBe(false);
     });
@@ -326,7 +334,7 @@ describe('the adapter on a free-text textarea', () => {
     test('a selection that is a formula becomes its region', () => {
         page(freetext(''));
         ta().value = 'so x^2 holds';
-        ta().setSelectionRange(3, 6);
+        caret(3, 6);
         click('.sme-ft-bar button:nth-of-type(1)');
         expect(fieldApi().latex()).toMatch(/^x\^\{?2\}?$/);
         click('.sme-ft-apply');
@@ -348,7 +356,7 @@ describe('the adapter on a free-text textarea', () => {
 
     test('locked while a formula is open: nothing is written, the editor goes; unlocked, it comes back', () => {
         const ctx = page(freetext('a b'));
-        ta().setSelectionRange(2, 2);
+        caret(2, 2);
         click('.sme-ft-bar button:nth-of-type(1)');
         fieldApi().latex('x');
         const events = [];
@@ -372,7 +380,7 @@ describe('the adapter on a free-text textarea', () => {
 
     test('replaced while a formula is open (question fragment): no write into either copy', () => {
         const ctx = page(freetext('a b'));
-        ta().setSelectionRange(2, 2);
+        caret(2, 2);
         click('.sme-ft-bar button:nth-of-type(1)');
         fieldApi().latex('x');
         const old = ta();
@@ -412,7 +420,7 @@ describe('the adapter on a free-text textarea', () => {
 
     test('the answer\'s maxlength holds for the formula editor', () => {
         page(freetext('abc', 'maxlength="5"'));
-        ta().setSelectionRange(3, 3);
+        caret(3, 3);
         click('.sme-ft-bar button:nth-of-type(1)');
         fieldApi().latex('x+1');
         click('.sme-ft-apply');

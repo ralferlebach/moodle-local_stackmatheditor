@@ -32,6 +32,9 @@ const fork = process.env.SME_MQ_COVERAGE === '1';
 
 module.exports = {
     rootDir: __dirname,
+    // #147: the ES modules and, for coverage, every source of amd/src, prepared once by Babel 8
+    // (tests/jest/amd-transform) in plain Node before the tests run; amd_loader.js reads them.
+    globalSetup: '<rootDir>/amd_prepare.js',
     setupFilesAfterEnv: fork ? ['<rootDir>/mq_coverage_setup.js'] : [],
     testEnvironment: 'node',
     testMatch: ['<rootDir>/**/*.test.js'],

@@ -29,7 +29,7 @@ jobs:
 
     steps:
       - name: Check out the commit under test
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ inputs.sha || github.sha }}
@@ -61,14 +61,14 @@ jobs:
                       thirdparty/mathquill/mathquill.css
           } | tee evidence/artefact.txt
 
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.x
 
       - name: Dependency audit
         continue-on-error: true
         run: |
-          for dir in tests/jest tests/playwright; do
+          for dir in tests/jest tests/jest/amd-transform tests/playwright; do
             if [ -f "$dir/package-lock.json" ]; then
               echo "=== $dir" | tee -a evidence/dependency-audit.txt
               # What would ship: nothing under tests/ is in the release archive, so in practice

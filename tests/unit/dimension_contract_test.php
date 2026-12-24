@@ -118,6 +118,7 @@ final class dimension_contract_test extends \advanced_testcase {
      * @return void
      */
     public function test_inheritance_above_ten(): void {
+        global $DB;
         $this->resetAfterTest();
         $this->setAdminUser();
 
@@ -131,7 +132,12 @@ final class dimension_contract_test extends \advanced_testcase {
         $this->assertSame(20, config_manager::get_effective_max_dimension(self::CMID, self::QBEID));
 
         // A value stored before the check existed (21) is read as the largest allowed one.
-        config_manager::save_config(self::CMID, self::QBEID, ['matrix_operators' => 1, '_maxStructuredDimension' => 21]);
+        $DB->set_field(
+            config_manager::TABLE,
+            'allowed_elements',
+            '{"matrix_operators":1,"_maxStructuredDimension":21}',
+            ['cmid' => self::CMID, 'questionbankentryid' => self::QBEID]
+        );
         $this->assertSame(20, config_manager::get_effective_max_dimension(self::CMID, self::QBEID));
 
         // No value at the question: the quiz's 15.

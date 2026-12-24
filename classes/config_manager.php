@@ -266,18 +266,14 @@ class config_manager {
      * Merging defaults at this stage would make an early match shadow higher
      * and lower precedence sources for keys it does not even contain.
      *
+     * Every read goes through here, so nothing that breaks the contract of a configuration
+     * reaches a page, the browser or the web service (#153); such a key inherits.
+     *
      * @param string|null $json
      * @return array<mixed>|null
      */
     private static function decode_raw_config(?string $json): ?array {
-        if (empty($json)) {
-            return null;
-        }
-        $decoded = json_decode($json, true);
-        if (!is_array($decoded)) {
-            return null;
-        }
-        return $decoded;
+        return config_schema::read($json);
     }
 
     /**
@@ -638,7 +634,8 @@ class config_manager {
      * @param int|null $qbeid  null for quiz-level default.
      * @param mixed[]    $elements
      * @param int      $userid
-     * @throws \moodle_exception When the scope lock cannot be obtained in time.
+     * @throws \moodle_exception When the configuration breaks its contract (config_schema, #153) or
+     *     the scope lock cannot be obtained in time; nothing is written then.
      */
     private static function upsert_record(
         int $cmid,
@@ -649,7 +646,7 @@ class config_manager {
         global $DB;
 
         $col  = self::get_config_column();
-        $json = json_encode($elements, JSON_THROW_ON_ERROR);
+        $json = config_schema::require_valid($elements);
 
         $factory  = \core\lock\lock_config::get_lock_factory('local_stackmatheditor');
         $resource = self::scope_lock_key($cmid, $qbeid);

@@ -1,0 +1,14 @@
+{
+  "name": "local_stackmatheditor-jest-amd-transform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Babel 8 for the Jest tests of local_stackmatheditor: the ES modules in amd/src to AMD, and the parser and generator of the coverage instrumentation (tests/jest/amd_prepare.js). Its own package because Jest 30 runs on Babel 7.",
+  "license": "GPL-3.0-or-later",
+  "engines": {
+    "node": "^22.18.0 || >=24.11.0"
+  },
+  "devDependencies": {
+    "@babel/core": "8.1.9",
+    "@babel/plugin-transform-modules-amd": "8.1.5"
+  }
+}

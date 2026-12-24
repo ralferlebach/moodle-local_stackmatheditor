@@ -116,7 +116,8 @@ describe('editor toggle', () => {
         toggle.apply(true, true);
 
         expect(calls).toEqual([]);
-        expect(input.classList.contains(Toggle.HIDDEN_INPUT_CLASS)).toBe(true);
+        // The mount hides the input, once the editor has shown the answer (#154).
+        expect(input.classList.contains(Toggle.HIDDEN_INPUT_CLASS)).toBe(false);
     });
 
     test('switching on takes what is in the input now', () => {

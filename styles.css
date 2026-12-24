@@ -690,6 +690,21 @@
 }
 
 /*
+ * An editor that is still being built (#154): laid out, because MathQuill measures what it draws,
+ * but neither shown nor reachable. The answer field has its place until the editor is complete.
+ */
+.sme-mounting {
+    position: absolute;
+    visibility: hidden;
+}
+
+/* Above an answer field whose editor could not be started: the field itself takes the answer. */
+.sme-mount-notice {
+    font-size: 0.875em;
+    margin-bottom: 0.25rem;
+}
+
+/*
  * The original STACK input while the editor is on: clipped to one pixel, never display:none, so
  * it keeps its place in the accessibility tree and STACK's validation feedback stays where it
  * belongs. No offset to a side: in a right-to-left page RTLCSS flips a "left" offset to the

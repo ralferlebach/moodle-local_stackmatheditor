@@ -225,6 +225,7 @@ $string['enabled_mode_0'] = 'Completely disabled (no override at quiz or questio
 $string['enabled_mode_1'] = 'Completely enabled (no override at quiz or question level)';
 $string['enabled_mode_2'] = 'Off by default – can be enabled per quiz or question';
 $string['enabled_mode_3'] = 'On by default – can be disabled per quiz or question';
+$string['error_invalidconfiguration'] = 'The configuration was not saved: it has entries that are unknown or not allowed ({$a}).';
 $string['error_maxdimension_number'] = 'Enter a whole number, or leave the field empty to inherit.';
 $string['error_maxdimension_range'] = 'Enter a number between {$a->min} and {$a->max}, or leave the field empty to inherit.';
 $string['freetext_apply'] = 'Apply';
@@ -309,14 +310,33 @@ $string['implicitmode_space_single'] = 'separate by spaces, assume single-charac
 $string['implicitmode_stack'] = 'leave untouched, let STACK handle it ("star options")';
 $string['inputmode'] = 'How the editor treats this input';
 $string['inputmode_chain'] = 'Start of a calculation: the student completes "{$a}"; STACK gets the first member = the result, the unchanged start counts as no answer';
-$string['inputmode_help'] = 'Off unless you choose a mode for this input.
+$string['inputmode_effective'] = 'Applies: {$a->mode} ({$a->origin})';
+$string['inputmode_help'] = '"Inherit" applies the default of the quiz, or else of the site, for this kind of input; "Normal" switches such a default off for this input; a mode applies it here, whatever the defaults say. Without any default, "Inherit" is normal.
 
 * **Equation systems in lines** (textarea inputs): a line whose parts are equations in brackets joined by "and" or "nounand", such as "(x+y=3) and (x-y=1)", is one state of an equation system. It is shown as one numbered row with a brace and one sub-row per equation, and written back as one line "(x+y=3)nounand(x-y=1)" - one entry of STACK\'s list. Every other line stays one row as it is, including a logical "and" of other relations such as "x>0 and x<3". Use this when the model answer and the syntax hint of the input hold such systems (one list entry per state).
 * **Start of a calculation** (algebraic inputs whose syntax hint is shown as the value): the syntax hint is the start of a calculation that ends with "=", such as "w = matrix([4],[2]) - matrix([2],[1]) =". The student writes the result behind it and sees the whole calculation. STACK gets the first member and the result, "w = matrix([2],[1])"; your PRT grades that as usual. If the start is submitted unchanged, STACK gets an empty answer (with STACK\'s "allow empty" option it is graded as empty, otherwise STACK asks for an answer). Anything else the student writes - a changed start, a further "=", another relation - goes to STACK as typed and is validated there.
 
 Without JavaScript, or with the editor switched off, the input is the plain STACK input.';
+$string['inputmode_inherit'] = 'Inherit ({$a->mode}, {$a->origin})';
+$string['inputmode_name_chain'] = 'Start of a calculation';
+$string['inputmode_name_normal'] = 'Normal';
+$string['inputmode_name_systems'] = 'Equation systems in lines';
 $string['inputmode_none'] = 'Normal (no special treatment)';
+$string['inputmode_normal'] = 'Normal, also where a default switches a mode on';
+$string['inputmode_origin_question'] = 'own setting of this input';
+$string['inputmode_origin_quiz'] = 'default of the quiz';
+$string['inputmode_origin_site'] = 'site default';
 $string['inputmode_systems'] = 'Equation systems in lines: (e1) and (e2) as one state, written as (e1)nounand(e2)';
+$string['inputmodedefault_chain'] = 'Algebraic inputs whose syntax hint is the start of a calculation';
+$string['inputmodedefault_inherit'] = 'Inherit from the site ({$a})';
+$string['inputmodedefault_systems'] = 'Textarea inputs';
+$string['inputmodedefaults'] = 'Input modes (default for the questions of this activity)';
+$string['inputmodedefaults_help'] = 'A default for every input of the questions here that allows the mode, so that it does not have to be chosen question by question.
+
+* **Textarea inputs**: "Equation systems in lines" for every textarea input.
+* **Algebraic inputs whose syntax hint is the start of a calculation**: "Start of a calculation" for every such input - never for an algebraic input without such a syntax hint.
+
+"Inherit" uses the site default; "Normal" switches the site default off here. An input\'s own setting on the configuration page of its question - including "Normal" - takes precedence. The configuration page of a question shows for every input which mode applies and where it comes from. See docs/INPUT-MODES.md.';
 $string['insertstars_unknown'] = 'Unknown STACK setting (value {$a})';
 $string['integral_integrand_missing'] = 'Incomplete integral: the integrand is missing.';
 $string['integral_limit_missing'] = 'Incomplete integral: enter both limits or none.';
@@ -326,6 +346,7 @@ $string['lines_hint_equiv'] = 'Each row is one step of the reasoning. Rows joine
 $string['lines_hint_systems'] = 'Each row is one entry of the answer list. A row with a brace is one state of an equation system: one equation per sub-row.';
 $string['lines_hint_textarea'] = 'Each row is one entry of the answer list (one equation per row). A logical "and" goes inside a row.';
 $string['matrix_cell_empty'] = 'Incomplete matrix: every cell needs a value before the answer can be used.';
+$string['mount_failed'] = 'The formula editor is not available for this field. Type your answer as text.';
 $string['nested_structure_unparsed'] = 'This expression is nested too deeply to be converted. Please simplify it.';
 $string['notstackquestion'] = 'This question is not a STACK question.';
 $string['pluginname'] = 'STACK MathQuill Editor';
@@ -337,7 +358,7 @@ $string['popup_orientation'] = 'Orientation';
 $string['popup_row_vector'] = 'Row vector';
 $string['popup_vector_size'] = '{a}-dimensional {b}';
 $string['popup_vector_title'] = 'Vector';
-$string['privacy:metadata:allowed_elements'] = 'JSON toolbar configuration including _enabled and _variableMode flags.';
+$string['privacy:metadata:allowed_elements'] = 'JSON configuration of the level: toolbar groups, the _enabled and _variableMode flags and the other settings, including the input modes of inputs and the input mode defaults of a quiz.';
 $string['privacy:metadata:cmid'] = 'The course module ID of the quiz.';
 $string['privacy:metadata:local_stackmatheditor'] = 'Stores toolbar configuration per quiz and question (or as a quiz default when questionbankentryid is 0).';
 $string['privacy:metadata:questionbankentryid'] = 'The question bank entry ID (version-independent); 0 = quiz-level default.';
@@ -375,6 +396,10 @@ $string['setting_freetexteditor_formatted'] = 'Formatted (text editor with formu
 $string['setting_freetexteditor_help'] = 'How students edit STACK free-text answers here: in the text editor with formula objects, or as plain text with formula buttons. "Inherit" uses the value of the level above. The stored answer is the same Markdown in both cases.';
 $string['setting_freetexteditor_inherit'] = 'Inherit';
 $string['setting_freetexteditor_text'] = 'Plain text with formula buttons';
+$string['setting_inputmode_chain'] = 'Default for algebraic inputs with a start of a calculation';
+$string['setting_inputmode_chain_desc'] = '"Start of a calculation" for every algebraic input whose syntax hint is the start of a calculation ("s = 3*4 - 2 ="), unless the quiz or the input says otherwise. It never applies to an algebraic input without such a syntax hint. "Normal" (the default) is the behaviour without the setting. See docs/INPUT-MODES.md of the plugin.';
+$string['setting_inputmode_systems'] = 'Default for textarea inputs';
+$string['setting_inputmode_systems_desc'] = '"Equation systems in lines" for every STACK textarea input, unless the quiz or the input says otherwise: a line "(e1) and (e2)" is shown as one equation system and written back as "(e1)nounand(e2)". "Normal" (the default) is the behaviour without the setting: every line stays one row. Quizzes and inputs can choose their own value. See docs/INPUT-MODES.md of the plugin.';
 $string['setting_maxstructureddimension'] = 'Maximum matrix / vector dimension';
 $string['setting_maxstructureddimension_desc'] = 'The largest number of rows, columns or vector elements the selection popup offers. The default is 5; values between 2 and 20 are accepted. It limits the selection interface only - it changes nothing about STACK and does not shorten an answer that is already there. A quiz or a question can set its own value; leave the field empty there to inherit. Without the matrix or the vector group the setting has no effect.';
 $string['setting_maxstructureddimension_help'] = 'The largest number of rows, columns or vector elements the selection popup offers. The default is 5. Leave empty to inherit the value from the level above. Without the matrix or the vector group the setting has no effect.';

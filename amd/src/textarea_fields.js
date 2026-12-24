@@ -35,7 +35,8 @@ define([
     'local_stackmatheditor/editor_toggle',
     'local_stackmatheditor/subscripts',
     'local_stackmatheditor/text_commit',
-    'local_stackmatheditor/held_latex'
+    'local_stackmatheditor/held_latex',
+    'local_stackmatheditor/safe_mount'
 ], function(
     $,
     tex2max,
@@ -48,7 +49,8 @@ define([
     Toggle,
     Subscripts,
     TextCommit,
-    HeldLatex
+    HeldLatex,
+    SafeMount
 ) {
     'use strict';
 
@@ -506,7 +508,10 @@ define([
         var parts;
         var value = (line || '').trim();
         var scan = masked(value);
-        if (!/(^|[^A-Za-z0-9_])(and|nounand)([^A-Za-z0-9_]|$)/.test(scan) || topLevel(scan) === null) {
+        // The joins are the words at the top level only: an "and" inside a row - in its brackets,
+        // e.g. letters typed into a held row "(y=\int and)" - is the row's content (re-audit R1).
+        var top = topLevel(scan);
+        if (top === null || !/(^|[^A-Za-z0-9_])(and|nounand)([^A-Za-z0-9_]|$)/.test(top)) {
             return null;
         }
         parts = splitTopLevelAnd(value, ['and', OperatorMap.SYSTEM_JOIN], scan);
@@ -514,7 +519,7 @@ define([
             return null;
         }
         parts = parts.map(bracketed);
-        if (/(^|[^A-Za-z0-9_])and([^A-Za-z0-9_]|$)/.test(scan)) {
+        if (/(^|[^A-Za-z0-9_])and([^A-Za-z0-9_]|$)/.test(top)) {
             // Joined with "and" - also how STACK shows the author's nounand: only equations.
             return parts.every(isEquation) ? parts : null;
         }
@@ -874,7 +879,8 @@ define([
                 defs: defs,
                 variableMode: varMode,
                 consolidateSubscripts: !!(subs && subs.active),
-                subscriptExclude: subs && subs.exclude
+                subscriptExclude: subs && subs.exclude,
+                keepNumberStar: Subscripts.keepsProductStar(subs)
             });
         } catch (e) {
             dbg('pre-fill error: ' + e.message);
@@ -983,10 +989,14 @@ define([
     /**
      * Build a multi-line MathQuill editor for a STACK textarea field.
      *
+     * Runs inside a mount (#154): it may throw anywhere. The textarea is hidden and marked by the
+     * mount, after this function.
+     *
      * @param {HTMLTextAreaElement} textarea Source textarea.
      * @param {Object} ctx Initialisation context.
+     * @param {Object} mount Transaction (safe_mount).
      */
-    function EquivEditor(textarea, ctx) {
+    function EquivEditor(textarea, ctx, mount) {
         // The textarea element itself, not a selector string (#122).
         // nosemgrep: jquery-insecure-selector
         var $ta = $(textarea);
@@ -994,6 +1004,8 @@ define([
 
         this.$ta = $ta;
         this.ctx = ctx;
+        this.mount = mount;
+        mount.undo(this.retire.bind(this));
         this.slot = ctx.extractSlot(name);
         this.config = ctx.slotConfigs[this.slot] || ctx.instanceDefaults;
         this.varMode = ctx.slotVarModes[this.slot] || ctx.instanceVarMode;
@@ -1040,10 +1052,10 @@ define([
         // the textarea is what the student sees and edits (#100). A stale "invalid" result from
         // STACK is re-checked once.
         var self = this;
-        Bridge.register(function() {
+        mount.undo(Bridge.register(function() {
             self.writeEditorState();
-        }, $ta[0]);
-        Bridge.guardStaleValidation($ta[0]);
+        }, $ta[0]));
+        mount.undo(Bridge.guardStaleValidation($ta[0]));
         this.watchLock();
     }
 
@@ -1072,11 +1084,11 @@ define([
     };
 
     /**
-     * Retire the editor in favour of the native, locked textarea.
+     * Stop everything the editor would still do: nothing of it writes from now on.
      *
      * @returns {void}
      */
-    EquivEditor.prototype.lock = function() {
+    EquivEditor.prototype.retire = function() {
         this.locked = true;
         if (this.syncTimer) {
             clearTimeout(this.syncTimer);
@@ -1087,6 +1099,15 @@ define([
             this.lockObserver.disconnect();
             this.lockObserver = null;
         }
+    };
+
+    /**
+     * Retire the editor in favour of the native, locked textarea.
+     *
+     * @returns {void}
+     */
+    EquivEditor.prototype.lock = function() {
+        this.retire();
         if (this.$wrap) {
             this.$wrap.remove();
         }
@@ -1167,6 +1188,7 @@ define([
         // wrote or the student emptied is the answer, and the default would bring back steps
         // nobody sees any more (#101).
         this.loading = true;
+        this.source = this.$ta.val();
         startValue = (typeof this.$ta[0].value === 'string' ? this.$ta[0].value : (this.$ta[0].defaultValue || '')).trim();
         steps = parseInitialSteps(startValue, this.inputType, this.systems);
         for (i = 0; i < steps.length; i++) {
@@ -1174,8 +1196,7 @@ define([
         }
 
         this.$ta.before(this.$wrap);
-        Toggle.hideOriginal(this.$ta[0]);
-        this.$ta.attr('data-sme-init', '1');
+        this.mount.own(this.$wrap[0]);
 
         this.buildToggle();
         this.watchExternalChanges();
@@ -1263,8 +1284,7 @@ define([
             self.lastwritten = current;
         };
 
-        this.$ta[0].addEventListener('input', adopt);
-        this.$ta[0].addEventListener('change', adopt);
+        this.mount.listen(['input', 'change'], adopt);
     };
 
     /**
@@ -1277,7 +1297,6 @@ define([
      */
     EquivEditor.prototype.buildToggle = function() {
         var self = this;
-        var handedover = null;
         var slot = String(this.ctx.extractSlot(this.$ta.attr('name') || '') || '');
         var maytoggle = true;
         var perslot = this.ctx.slotStudentToggle || {};
@@ -1295,24 +1314,77 @@ define([
             toInput: function() {
                 // Called while the editor is still visible.
                 self.writeEditorState();
-                handedover = self.$ta.val();
             },
-            toEditor: function() {
-                var current = self.$ta.val();
-                if (current !== handedover) {
-                    self.rebuildFrom(current);
-                }
-                self.$ta.val(current);
-            }
+            toEditor: this.mount.guard(function() {
+                self.takeSteps();
+                // Also when nothing changed: an editor that started switched off has not been
+                // asked yet.
+                self.requireShown();
+            })
         });
 
         if (maytoggle) {
             this.$wrap.prepend(this.toggle.element);
         }
 
-        setTimeout(function() {
-            self.toggle.apply(maytoggle ? !Toggle.startsOff() : true, true);
-        }, 0);
+        this.mount.later(function() {
+            var off = maytoggle && Toggle.startsOff();
+            if (self.locked || isLocked(self.$ta[0])) {
+                // Locked before it stood (#112): the textarea is all there is.
+                self.retire();
+                self.mount.withdraw();
+                return;
+            }
+            // The textarea was usable until now: what it holds may be newer than the steps.
+            self.takeSteps();
+            // Switched off, the editor hides nothing; switching it on asks.
+            if (!off) {
+                self.requireShown();
+            }
+            self.toggle.apply(!off, true);
+            self.mount.stand(off);
+        });
+    };
+
+    /**
+     * The steps stand for what the textarea holds (#154): a value that came without them - while the
+     * editor was being built or switched off - is read into new steps. this.source is the value they
+     * were read from or written as last.
+     *
+     * @returns {void}
+     */
+    EquivEditor.prototype.takeSteps = function() {
+        var current = this.$ta.val();
+        if (current === this.source) {
+            return;
+        }
+        this.rebuildFrom(current);
+        if (this.$ta.val() !== current) {
+            this.$ta.val(current);
+        }
+        this.lastwritten = current;
+    };
+
+    /**
+     * Every line the editor took over has to be visible in it (#154).
+     *
+     * MathQuill refuses LaTeX it cannot parse without an error: a stored "x^" is an empty line.
+     * The textarea is hidden behind the editor, so nobody would see that the line has content.
+     * Throwing here makes the mount step back, and the student has the textarea. A line the student
+     * emptied is a different matter: it showed something when it was read.
+     *
+     * @returns {void}
+     * @throws {Error} When a line is empty although its stored value is not.
+     */
+    EquivEditor.prototype.requireShown = function() {
+        this.rows.forEach(function(step) {
+            step.fields.forEach(function(field) {
+                if (field.loadedMaxima && field.loadedMaxima.trim() && isEmptyLatex(field.loadedLatex)
+                        && isEmptyLatex(field.mq.latex())) {
+                    throw new Error('the editor shows nothing of a stored line');
+                }
+            });
+        });
     };
 
     /**
@@ -1332,6 +1404,7 @@ define([
             clearTimeout(this.syncTimer);
             this.syncTimer = null;
         }
+        this.source = value;
         // Reading the textarea is not a change by the student (see debouncedSync()).
         this.loading = true;
         var hadFocus = !!(this.$wrap && this.$wrap[0] && document.activeElement
@@ -1501,7 +1574,7 @@ define([
         if (!this.subscripts.unknown) {
             return;
         }
-        Subscripts.rebind(this.ctx, this.slot, this.$ta.attr('name'), this.$ta[0], function(rule) {
+        Subscripts.rebind(this.ctx, this.slot, this.$ta.attr('name'), this.$ta[0], this.mount.guard(function(rule) {
             self.subscripts.consolidate = rule.consolidate;
             self.subscripts.insertstars = rule.insertstars;
             self.subscripts.active = rule.active;
@@ -1513,7 +1586,7 @@ define([
                     self.attachIndices(fieldData.mq);
                 });
             });
-        });
+        }));
     };
 
     /**
@@ -1937,6 +2010,7 @@ define([
         LocalValidation.show(this.$rows[0], problems);
         this.$ta.val(value);
         this.lastwritten = value;
+        this.source = value;
         if (value !== oldVal && !silent) {
             Bridge.triggerValidation(this.$ta[0]);
             dbg('sync: ' + lines.length + ' steps');
@@ -1946,8 +2020,8 @@ define([
     /**
      * Attach an editor to every supported textarea that does not have one yet.
      *
-     * Idempotent: the editor marks its textarea with data-sme-init, so a second pass touches only
-     * textareas that are new.
+     * Idempotent: every textarea dealt with is marked (safe_mount), so a second pass touches only
+     * textareas that are new. One editor that cannot be built does not keep the others (#154).
      *
      * @param {Object} ctx Shared context.
      */
@@ -1958,7 +2032,8 @@ define([
             return;
         }
         $areas.each(function() {
-            if ($(this).attr('data-sme-init') === '1') {
+            var textarea = this;
+            if (SafeMount.seen(textarea)) {
                 return;
             }
             var aname = $(this).attr('name') || '';
@@ -1977,7 +2052,9 @@ define([
                 ctx.dbg('Textarea ' + aname + ' -> slot ' + aslot + ' not enabled, skipping');
                 return;
             }
-            new EquivEditor(this, ctx);
+            SafeMount.mount(textarea, ctx, function(mount) {
+                new EquivEditor(textarea, ctx, mount);
+            });
         });
     }
 

@@ -35,6 +35,9 @@ namespace local_stackmatheditor;
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class data_maintenance {
+    /** Rows with invalid entries that the diagnosis names one by one. */
+    private const SCHEMA_ROWS = 50;
+
     /**
      * SQL condition selecting rows whose module context no longer exists.
      *
@@ -287,6 +290,12 @@ class data_maintenance {
         $out[] = 'Question bank entries configured in more than one quiz: ' . count($shared);
         $out = array_merge($out, $shared);
 
+        // 4. Input modes (#135, #136, #148): who sets them, and values a read ignores.
+        $out = array_merge($out, self::input_mode_diagnosis());
+
+        // 5. Rows with entries that break the contract of a configuration (#153).
+        $out = array_merge($out, self::schema_diagnosis());
+
         $out[] = '';
         if (!$duplicates && !$shared) {
             $out[] = 'Nothing to migrate: no ambiguous records, no configuration shared between';
@@ -297,6 +306,91 @@ class data_maintenance {
             $out[] = 'between quizzes, each quiz now keeps its own - which is the point.';
         }
         return $out;
+    }
+
+    /**
+     * Input modes in the table (#148): quiz defaults and input settings, and what a read ignores.
+     *
+     * Nothing is repaired: a value a read does not know (another word, a mode under the wrong
+     * key, a malformed input name) is ignored by every read - definitions::clean_input_modes() and
+     * clean_input_mode_defaults() - and replaced by the next save of that level.
+     *
+     * @return string[] Lines of the report.
+     */
+    public static function input_mode_diagnosis(): array {
+        global $DB;
+        $column = config_manager::get_config_column_public();
+        $quizdefaults = 0;
+        $quizignored = 0;
+        $inputs = 0;
+        $normal = 0;
+        $inputignored = 0;
+        $rs = $DB->get_recordset(config_manager::TABLE, null, 'id ASC', 'id, ' . $column);
+        foreach ($rs as $row) {
+            $config = json_decode((string) $row->$column, true);
+            if (!is_array($config)) {
+                continue;
+            }
+            if (array_key_exists('_inputModeDefaults', $config)) {
+                $stored = is_array($config['_inputModeDefaults']) ? $config['_inputModeDefaults'] : [null];
+                $clean = definitions::clean_input_mode_defaults($stored);
+                $quizdefaults += (int) (bool) $clean;
+                $quizignored += count($stored) - count($clean);
+            }
+            if (array_key_exists('_inputModes', $config)) {
+                $stored = is_array($config['_inputModes']) ? $config['_inputModes'] : [null];
+                $clean = definitions::clean_input_modes($stored);
+                $inputs += count($clean);
+                $normal += count(array_keys($clean, definitions::INPUT_MODE_NORMAL, true));
+                $inputignored += count($stored) - count($clean);
+            }
+        }
+        $rs->close();
+        $out = [];
+        $out[] = "Input modes: quiz defaults {$quizdefaults}, input settings {$inputs} (of them \"normal\": {$normal})";
+        if ($quizignored || $inputignored) {
+            $out[] = "  Values every read ignores: {$quizignored} in quiz defaults, {$inputignored} in input settings.";
+            $out[] = '  They have no effect, and the next save of that level replaces them.';
+        }
+        return $out;
+    }
+
+    /**
+     * Rows whose configuration breaks its contract (#153): which, and what a read leaves out.
+     *
+     * Read-only, and there is no automatic repair: such an entry has no effect already
+     * (config_schema::read()), and the next save of that level writes a valid configuration.
+     *
+     * @return string[] Lines of the report.
+     */
+    public static function schema_diagnosis(): array {
+        global $DB;
+        $column = config_manager::get_config_column_public();
+        $lines = [];
+        $count = 0;
+        $rs = $DB->get_recordset(config_manager::TABLE, null, 'id ASC', 'id, cmid, questionbankentryid, ' . $column);
+        foreach ($rs as $row) {
+            $problems = config_schema::import($row->$column)['problems'];
+            if ($problems && ++$count <= self::SCHEMA_ROWS) {
+                $lines[] = sprintf(
+                    '  id=%d cmid=%d qbeid=%s: %s',
+                    $row->id,
+                    $row->cmid,
+                    (int) $row->questionbankentryid === config_manager::QUIZ_DEFAULT ? 'default' : $row->questionbankentryid,
+                    config_schema::summary($problems)
+                );
+            }
+        }
+        $rs->close();
+        if (!$count) {
+            return ['Configurations with unknown or invalid entries: none'];
+        }
+        array_unshift($lines, "Configurations with unknown or invalid entries: {$count}");
+        if ($count > self::SCHEMA_ROWS) {
+            $lines[] = '  ... and ' . ($count - self::SCHEMA_ROWS) . ' more';
+        }
+        $lines[] = '  Every read leaves these entries out; the next save of that level replaces them.';
+        return $lines;
     }
 
     /**

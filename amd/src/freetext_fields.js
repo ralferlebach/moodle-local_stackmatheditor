@@ -51,8 +51,9 @@ define([
     'local_stackmatheditor/a11y',
     'local_stackmatheditor/stack_bridge',
     'local_stackmatheditor/hold_dialog',
-    'local_stackmatheditor/text_commit'
-], function($, Regions, Tiny, FormulaDialog, Contract, toolbar, A11y, Bridge, HoldDialog, TextCommit) {
+    'local_stackmatheditor/text_commit',
+    'local_stackmatheditor/safe_mount'
+], function($, Regions, Tiny, FormulaDialog, Contract, toolbar, A11y, Bridge, HoldDialog, TextCommit, SafeMount) {
     'use strict';
 
     /** @var {string} Marker of a textarea that has its bar. */
@@ -200,7 +201,13 @@ define([
         this.gen = 1;
         this.disposed = false;
         this.ns = '.smeFt' + registry.length + '_' + Date.now().toString(36);
-        this.build();
+        try {
+            this.build();
+        } catch (e) {
+            // No half bar above the answer (#154); the mount in attach() tells the student.
+            this.dispose();
+            throw e;
+        }
         ta.setAttribute(INIT_ATTR, '1');
         registry.push(this);
     }
@@ -375,7 +382,17 @@ define([
         }
         this.$notice.prop('hidden', true).text('');
         this.$aslatex.prop('hidden', true);
-        var mq = this.field();
+        var mq;
+        try {
+            mq = this.field();
+        } catch (e) {
+            // No formula editor here (#154): the answer is untouched and stays the plain text it is.
+            this.mq = null;
+            this.$field.empty();
+            this.say(str('mount_failed'));
+            this.ctx.dbg('Formula editor not available: ' + e.message);
+            return;
+        }
         if (mode === 'edit') {
             var r = Regions.regionAt(regions, from, to);
             if (!r) {
@@ -619,11 +636,11 @@ define([
             }
         }
         this.mq = null;
-        this.$bar.remove();
-        this.$panel.remove();
-        if (this.$unsaved) {
-            this.$unsaved.remove();
-        }
+        [this.$bar, this.$panel, this.$unsaved].forEach(function($part) {
+            if ($part) {
+                $part.remove();
+            }
+        });
         this.ta.removeAttribute(INIT_ATTR);
         var self = this;
         registry = registry.filter(function(r) {
@@ -877,7 +894,7 @@ define([
                 // Read-only (review, finished attempt): no kept edit is shown there, it is dropped.
                 Tiny.forgetKept(ta);
             }
-            if (editorOf(ta) || isLocked(ta) || !isQuestionInput(ta)) {
+            if (editorOf(ta) || SafeMount.gaveUp(ta, INIT_ATTR) || isLocked(ta) || !isQuestionInput(ta)) {
                 return;
             }
             var slot = ctx.extractSlot(ta.getAttribute('name') || '');
@@ -885,11 +902,15 @@ define([
             if (known ? !ctx.slotEnabled[slot] : ctx.defaultEnabled === false) {
                 return;
             }
-            var region = new RegionEditor(ta, ctx);
-            if (ctx.freetextTiny && wantedMode(ctx, String(slot || '')) === 'formatted') {
-                region.modes = new ModeSwitch(region, ctx);
-                region.modes.formatted(true);
-            }
+            // The answer stays shown in any case; what fails is only the bar above it (#154).
+            SafeMount.mount(ta, ctx, function(mount) {
+                var region = new RegionEditor(ta, ctx);
+                mount.undo(region.dispose.bind(region));
+                if (ctx.freetextTiny && wantedMode(ctx, String(slot || '')) === 'formatted') {
+                    region.modes = new ModeSwitch(region, ctx);
+                    region.modes.formatted(true);
+                }
+            }, INIT_ATTR);
         });
     }
 

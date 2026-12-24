@@ -92,6 +92,7 @@ final class freetext_editor_test extends \advanced_testcase {
      * @return void
      */
     public function test_inheritance_per_slot(): void {
+        global $DB;
         $this->resetAfterTest();
         $this->setAdminUser();
         set_config('freetexteditor', 'formatted', 'local_stackmatheditor');
@@ -124,7 +125,13 @@ final class freetext_editor_test extends \advanced_testcase {
         );
 
         // An unreadable stored value counts as nothing stored.
-        config_manager::save_config(self::CMID, self::QBE[2], ['_freetextEditor' => 'wysiwyg']);
+        config_manager::save_config(self::CMID, self::QBE[2], []);
+        $DB->set_field(
+            config_manager::TABLE,
+            'allowed_elements',
+            '{"_freetextEditor":"wysiwyg"}',
+            ['cmid' => self::CMID, 'questionbankentryid' => self::QBE[2]]
+        );
         config_manager::save_quiz_default(self::CMID, ['matrix_operators' => 1]);
         $this->assertSame(
             [1 => 'formatted', 2 => 'text'],

@@ -296,8 +296,33 @@ async function endUserTourIfShown(page) {
     return true;
 }
 
+/**
+ * The bounding box of an element once the page has stopped moving.
+ *
+ * Two readings 150 ms apart, of the box and of the document scroll, must agree: a smooth scroll
+ * or a late reflow above the element would otherwise move the target between measuring it and
+ * using the coordinates.
+ *
+ * @param {import('@playwright/test').Page} page Page.
+ * @param {import('@playwright/test').Locator} locator Element.
+ * @returns {Promise<Object>} The settled bounding box.
+ */
+async function settledBox(page, locator) {
+    const read = async() => JSON.stringify([await locator.boundingBox(), await page.evaluate(() => window.scrollY)]);
+    let before = await read();
+    for (let i = 0; i < 40; i++) {
+        await page.waitForTimeout(150);
+        const now = await read();
+        if (now === before) {
+            return JSON.parse(now)[0];
+        }
+        before = now;
+    }
+    throw new Error('The page did not stop moving: ' + before);
+}
+
 module.exports = {
     endUserTourIfShown,
     env, fillStable, loginAs, open, openPage, closePage, closeLeftovers, submitAllAndFinish, moodleJsReady,
-    strictFixtures, requireFixture, optionalSkip,
+    strictFixtures, requireFixture, optionalSkip, settledBox,
 };

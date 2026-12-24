@@ -32,6 +32,9 @@
  *     points into another course or at an entry that does not exist;
  *   - the quiz-level default is stored with questionbankentryid 0, also from backups that carry
  *     it empty; a second row for a scope updates the first when it is newer (unique index);
+ *   - a configuration keeps the contract of config_schema (#153): what does not is left out and
+ *     named in the restore log as a warning, and something that is no configuration is not
+ *     restored - a configuration the scope already has stays;
  *   - usermodified is mapped to the restored user, or 0 when users are not part of the restore.
  *
  * @package    local_stackmatheditor
@@ -87,13 +90,27 @@ class restore_local_stackmatheditor_plugin extends restore_local_plugin {
             $old = (int) $data->questionbankentryid;
             $qbeid = (int) $this->get_mappingid('question_bank_entry', $old, $old);
         }
+
+        $import = \local_stackmatheditor\config_schema::import($data->allowed_elements ?? null);
+        if ($import['problems']) {
+            $this->task->log(
+                'local_stackmatheditor: configuration of '
+                    . ($qbeid ? 'question bank entry ' . $qbeid : 'the activity')
+                    . ($import['json'] === null ? ' not restored: ' : ' restored without: ')
+                    . \local_stackmatheditor\config_schema::summary($import['problems']),
+                backup::LOG_WARNING
+            );
+        }
+        if ($import['json'] === null) {
+            return;
+        }
         $userid = (int) $this->get_mappingid('user', (int) $data->usermodified, 0);
 
         $column = \local_stackmatheditor\config_manager::get_config_column_public();
         $record = new \stdClass();
         $record->cmid = $this->restored_cmid();
         $record->questionbankentryid = $qbeid;
-        $record->{$column} = $data->allowed_elements;
+        $record->{$column} = $import['json'];
         $record->usermodified = $userid;
         $record->timecreated = (int) $data->timecreated;
         $record->timemodified = (int) $data->timemodified;

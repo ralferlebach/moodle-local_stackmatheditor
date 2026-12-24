@@ -36,6 +36,9 @@ final class backup_restore_adaptivequiz_test extends \advanced_testcase {
     /** @var \stdClass Source adaptive quiz course module. */
     private \stdClass $cm;
 
+    /** Which row a configuration is: a chooser limit no two of them share (a real key, #153). */
+    private const LIMIT = ['activity' => 11, 'question' => 12];
+
     /** @var \stdClass Teacher who made the configuration. */
     private \stdClass $teacher;
 
@@ -78,7 +81,7 @@ final class backup_restore_adaptivequiz_test extends \advanced_testcase {
             $DB->insert_record(config_manager::TABLE, (object) [
                 'cmid'                => $this->cm->id,
                 'questionbankentryid' => $qbeid ?? config_manager::QUIZ_DEFAULT,
-                'allowed_elements'    => json_encode(['_enabled' => true, 'marker' => $marker]),
+                'allowed_elements'    => json_encode(['_enabled' => true, '_maxStructuredDimension' => self::LIMIT[$marker]]),
                 'usermodified'        => $this->teacher->id,
                 'timecreated'         => 1000,
                 'timemodified'        => 2000,
@@ -94,14 +97,14 @@ final class backup_restore_adaptivequiz_test extends \advanced_testcase {
      * The configuration rows of a course module.
      *
      * @param int $cmid Course module id.
-     * @return array [marker, questionbankentryid, usermodified] per row, ordered by marker
+     * @return array [name of the row it came from, questionbankentryid, usermodified], ordered
      */
     private function rows(int $cmid): array {
         global $DB;
         $result = [];
         foreach ($DB->get_records(config_manager::TABLE, ['cmid' => $cmid]) as $row) {
             $result[] = [
-                json_decode($row->allowed_elements, true)['marker'] ?? null,
+                array_search(json_decode($row->allowed_elements, true)['_maxStructuredDimension'] ?? null, self::LIMIT, true),
                 (int) $row->questionbankentryid,
                 (int) $row->usermodified,
             ];

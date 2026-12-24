@@ -8,6 +8,400 @@ Version numbers follow `version.php`: the release name (`1.4.0`) and the build
 (`YYYYMMDDNN`).
 
 
+1.4.0 (2026122400) - stable
+----------------------------
+
+Build 2026122400 continues on development d841217 (build 2026122303) with the stable re-audit of
+24.12.2026: the way back from the STACK input for relation systems (#77). No database change, no
+new strings.
+
+* **#77:** a relation system whose editor is running follows what a script writes into its STACK input,
+  as the one-line and the multi-line editor do. Before, the rows kept the old answer, and Check wrote
+  it over the newer one. Only rows whose part changed are drawn again; the student keeps the place,
+  nothing is written back and nothing is validated twice. A value the rows cannot show gives the
+  student the STACK input.
+* **#77:** Check and the switch no longer write the state of a relation system or a one-line editor over
+  a value that was written later without an event.
+* A relation system reduced to one row is shown without the brackets it is written with.
+* Documentation: the residual risks, the manual acceptance and the note on right-to-left languages
+  say what is the case now (Firefox runs on GitHub, no manual acceptance is owed for 1.4.0, an
+  automated right-to-left check exists).
+
+
+1.4.0 (2026122303) - stable
+----------------------------
+
+Build 2026122303 continues on development aa23628 (build 2026122302) with the third stable re-audit
+of 23.12.2026: the last case of #154. No database change, no new strings.
+
+* **#154:** the STACK input is usable while its editor is being built, so its value can change in that
+  moment. The editor now stands for the value the input has when it takes its place. Before, the
+  rows of a relation system still came from the old answer, and the next edit of one row wrote the
+  other old rows over the new answer; a multi-line input, and a one-line input that was empty, did
+  so when the value was written without an event. A new value the editor cannot show keeps the STACK
+  input. The same holds when the editor starts switched off and is switched on later.
+* **#154:** relation systems and multi-line inputs compare the input with the value their rows were
+  read from, no longer with the value at the last switch-off.
+
+
+1.4.0 (2026122302) - stable
+----------------------------
+
+Build 2026122302 continues on development 06b806e (build 2026122301) with the second stable re-audit
+of 23.12.2026: the rest of #154. No database change, no new strings.
+
+* **#154:** an editor that starts switched off and is switched on checks that the stored answer is
+  visible in it, also when the answer was not changed meanwhile. Before, the check was skipped
+  together with the rebuild for relation systems and multi-line inputs, and an incomplete answer
+  (`x=2^`) disappeared behind an empty editor. An editor whose answer is unchanged is still not
+  rebuilt.
+* **#154:** the STACK input is hidden only when the editor has shown what it took over. Before, it was
+  hidden as soon as the editor was built, and came back a moment later if the check failed. Until
+  then the editor is laid out but invisible; the change is one step. An input that is locked while its
+  editor is being built keeps its field, without a notice.
+* Tests: what `page_helper` puts into the page comes back unchanged and cannot end its script
+  element (end tag, quotes, backslashes, Unicode); every `@package` tag of the plugin names
+  the plugin.
+
+
+1.4.0 (2026122301) - stable
+----------------------------
+
+Build 2026122301 continues on development d9c190f (build 2026122300) with the stable re-audit of
+23.12.2026: the rest of #153 and #154. No database change, no new strings.
+
+* **#153:** a restored row of which nothing valid is left is not stored. Before, it was restored as an
+  empty configuration, and in a backup with two rows for one scope the newer, unusable one could
+  replace the valid one. An empty configuration (`{}`, and `[]` of earlier versions) is still a
+  configuration: it inherits everything, and the newer one wins.
+* **#153:** the writers of `tests/concurrency/concurrent_save.php` store configurations the schema
+  allows; with their old invented keys every one of them was refused (main CI, *Concurrent writes*). The
+  test now also checks that each row holds, complete, what one writer stored last, and that the write
+  path refuses an invalid configuration. `make concurrency` runs it, and `make check` includes it.
+* **#154:** MathQuill does not report LaTeX it cannot parse, it stays empty: for a stored `x^`, for
+  example. The editor then stood empty in front of the answer, and without the switch the student could
+  not reach it. Now the editors of one-line inputs, relation systems and multi-line inputs check that
+  what they took over is visible in them, at the start and when they are switched on; if not, the
+  STACK input comes back with its value and the notice. A value a script writes later is treated as
+  before.
+* CI: the Coverage and SAST jobs restore the Composer cache like the other jobs. Without it, one clone
+  that GitHub refused (HTTP 403) ended the Coverage job.
+
+
+1.4.0 (2026122300) - stable
+----------------------------
+
+Build 2026122300 continues on development 066fb6c (build 2026122202) with the stable audit of
+23.12.2026: #152 to #156. No database change. Two new strings (en, de): `error_invalidconfiguration`,
+`mount_failed`.
+
+* **#152, security:** the web service `local_stackmatheditor_get_subscripts` decided about another
+  user's attempt by a capability in the course module alone. It now asks the activity: for a quiz
+  `quiz_attempt::is_review_allowed()`, so a teacher in separate groups gets nothing about an
+  attempt of a group that is not theirs; for an adaptive quiz the rule of its own review page. The
+  attempt's owner is answered as before.
+* **#153:** one description of a stored configuration (`classes/config_schema.php`) applies when
+  it is saved, restored and read. Saving refuses an invalid one and leaves the stored row alone;
+  a restore keeps the valid entries and names the others in the restore log; reading leaves
+  invalid entries out, so that they inherit. `cli/diagnose_legacy_config.php` lists rows that break
+  the contract. The toolbar and the configure links no longer call `hasOwnProperty` on delivered data:
+  a key of that name stopped every editor of the page. See `docs/DATA-INTEGRITY.md`.
+* **#154:** an editor replaces STACK's input only when it stands (`amd/src/safe_mount.js`). If
+  MathQuill, the toolbar, the switch or the drawing of the stored answer fails, everything is
+  undone: the native input stays visible and usable with its value, and a short notice above it says
+  that the answer is typed as text. This covers the one-line input, the relation system, the
+  multi-line input and the free-text bar. Before, a failure half-way left a hidden input. See `docs/INTEROP.md`.
+* **#155:** `get_config` and `get_subscripts` refuse lists of more than 1000 entries before any
+  database access, and answer a question that is asked for twice once. `get_config` resolves the
+  question bank entries in one query instead of one per question. The k6 and JMeter attempt plans ask for
+  the ten real questions of the page and check each answer against that question's own
+  configuration; `LOAD_QUESTIONS` / `load_questions` is required. The empty list stays as a quick
+  functional check, once per user.
+* **#156:** the source of the MathQuill bundle ships with it: `thirdparty/mathquill/patches/` holds
+  the three patches on the public commit d094d8a4 (moved from `docs/mathquill/`, which did not
+  ship). `thirdparty/readme_moodle.txt` gives the commands; a rebuild from a clean clone gives the
+  three files byte for byte. Version, cache key and checksums agree in all documents, and
+  `documentation_test` compares them. The bundle itself is unchanged.
+
+
+1.4.0 (2026122202) - stable
+----------------------------
+
+Build 2026122202 continues on development 3f9675d (build 2026122201) with the re-audit of
+22.12.2026 and the main premerge run 51142051439 (PR #151). No code change of the plugin, no
+database change, no new strings.
+
+* #71, main workflow, job "Release artefact contents": its list of the documents under `docs/`
+  that may ship still named three (CHANGES, INTEROP, UNICODE). `docs/INPUT-MODES.md` ships since
+  build 2026122200, because the README and the admin help of the input mode defaults link it
+  (#148 AK03, `.gitattributes`, `tests/jest/docs_package_smoke_125.test.js`), so the job refused
+  the archive. The list and its comment now name the four documents; every other file under
+  `docs/` and all developer tooling stay forbidden. The job's own steps, run against the archive
+  of this build: clean, 317 entries, the four documents in it; with the old list the same archive
+  fails as in CI; internal documents added to the list still fail.
+
+
+1.4.0 (2026122201) - stable
+----------------------------
+
+Build 2026122201 continues on development 51cc8d0 (build 2026122200) with the re-audit of
+22.12.2026. No code change of the plugin, no database change, no new strings.
+
+* #131, Playwright run 50975117666 (Moodle 4.5, Chromium part 1): the edited case of
+  `joins-131.spec.js` waited before Check until STACK had validated the inputs of both questions on
+  the page. STACK holds back the Check of a question only while it validates that question's
+  inputs; its validation calls hold the session lock while the CAS runs, so they are answered one
+  after another. With 16 inputs typed and a cold CAS cache they took longer than the 30 s the test
+  allows. The test now waits for the question it checks and for its Check button, with the same
+  timeout. A diagnostic run that answers STACK's validations one at a time, 2.5 s each, reproduces
+  the failure with the old condition and passes with the new one (Moodle 4.5 and 5.3).
+* #132 AK06: `docs/TEST-ARCHITECTURE.md` gives the CI counters of build 2026122200 (run
+  50975066153: PHP 2947/3131 lines, 1331/1627 branches) and the public Coveralls build 83865277
+  (headline 88.92 % of lines and branches together, lines alone 91.85 %, the flags
+  `phpunit-moodle45` 94.12 % and `jest` 87.56 %). The earlier example of 91.6 % was the line rate
+  alone, not the headline.
+* #71: the 13 executable modes.
+
+
+1.4.0 (2026122200) - stable
+----------------------------
+
+Build 2026122200 continues on development 24a1bfc (build 2026122100) with the consolidated
+completion order of the re-audit of 21.12.2026: #148, #131, #149, #132, #147, #71.
+
+No database schema change. New strings (en, de). One upgrade step (2026122200): the two new site
+settings get "normal" where the site has not chosen.
+
+### #148: input modes as defaults of the site and the quiz (with #131)
+
+* Two site settings, "Default for textarea inputs" (`inputmode_systems`) and "Default for algebraic
+  inputs with a start of a calculation" (`inputmode_chain`), "Normal" on installation and upgrade.
+  The configuration page of a quiz or adaptive quiz has a section "Input modes (default for the
+  questions of this activity)": inherit from the site, the mode, or "Normal". An input's own setting
+  can now also be "Normal" explicitly, besides "Inherit" (nothing stored) and its mode.
+* The most specific level that says something wins (input > quiz > site,
+  `definitions::resolve_input_mode()`); a mode applies only where the contract of the shown question
+  version allows it - never to an algebraic input without a start of a calculation, units, equiv or
+  free-text inputs; a start with CAS text as in #150. The configuration page of a question shows per
+  input what applies and where it comes from.
+* Runtime: the same `slotInputModes` map; an adaptive quiz takes its quiz default for every slot.
+  Without an own mode and without a default that is on, no contract is read; with one, the one
+  contract query of the page (`query_count_102_test`). Nothing is written when a page loads.
+* Data: `_inputModeDefaults` in the quiz's configuration row, `_inputModes` as before (now also
+  "normal"); backup/restore and the privacy export carry both; `cli/diagnose_legacy_config.php`
+  reports them (`data_maintenance::input_mode_diagnosis()`). `docs/INPUT-MODES.md` ships in the
+  release now: the admin help names it.
+* Tests: `input_modes_148_test.php` (24 combinations of the levels, contracts, both configuration
+  pages, adaptive quiz, maintenance), backup/restore, privacy, query count, settings, upgrade step;
+  in the browser the whole #131 matrix of `joins-131.spec.js` once more on "SME Inherit Quiz"
+  ("systems" from the quiz default, t8 explicitly "Normal": and/or, nounand/nounor with and without
+  spaces, the hint built in castext, untouched and edited, Check, page change, reload, grading), and
+  `input-modes-148.spec.js` (the site default in a quiz nobody configured, on and off; the origin on
+  the configuration pages). With the inheritance switched off in the runtime, both fail.
+
+### #149: the real entries of the configuration page
+
+* `configure-access.spec.js`: opened from a teacher's preview attempt (Cancel in the question editor,
+  Back lands on the same attempt) and from the quiz edit page (Save, Back lands on the edit page); the
+  configuration keeps its own return URL in both.
+* CI (Playwright 5.3, run 50871248737): the two question-editor cases failed because the fresh 5.x
+  site had not run Moodle's ad hoc tasks `mod_qbank\task\transfer_question_categories` and
+  `transfer_questions`, and Moodle refuses to edit questions until they have. `seed.php` now runs
+  them through `admin/cli/adhoc_task.php` (outside `public/` on 5.x), as cron would, and fails with
+  `--strict` if one is left.
+
+### #132: risk-oriented rest paths
+
+* `tiny_configuration.js` and `tiny_plugin.js` tested from `amd/src` (0 % -> 100 % each).
+* The fork's branches read arm by arm: IME and Unicode entry, compositions, deletions' input events,
+  the fork's options, deletions in a matrix, the matrix insertion API
+  (`mathquill_fork_input_132.test.js`). Fork changes 92.06/91.79/66.94 % -> 96.29/96.37/80.99 %.
+* `docs/TEST-ARCHITECTURE.md`: the raw counters of builds 2026121801, 2026122100 and 2026122200, the
+  arms still not run, and the public (Coveralls) against the internal figures.
+
+### #147: the advisory inventory
+
+* `docs/DEPENDENCY-AUDIT.md`: one inventory of every lock file (npm, PyPI, Composer) with advisory,
+  version, path, reachability, fixed version, why not taken and re-check. semver 6.3.1 -> 6.3.2
+  (GHSA-rfgr-cjwv-66j6, inside Jest's ranges); `tests/jest` declares the two modules the harness uses
+  directly (`babel-plugin-istanbul`, `semver`). The rest (glob, minimatch; mcp, wcmatch of Semgrep) has
+  no fix inside the tools' ranges and is not reachable on the CI paths: documented residual risk,
+  owner decision.
+* The NVDA run on 24a1bfc (Node 24, setup 0.30.0, the new toolbar names): 6/6 passed.
+
+1.4.0 (2026122100) - stable
+----------------------------
+
+Build 2026122100 continues on development 81099ad (build 2026121801 as 523db1c and the Dependabot
+merges #142, #143, #144, #145) with #150, #149, #147 and #137. No database change, no new strings.
+
+### #150: the mode "chain" with CAS text in the start
+
+* A syntax hint with CAS text (`w = {#p2#} - {#p1#} =`, `z = {@kz_s(kf*vv, ww)@} =`) is filled per
+  variant; the field shows STACK's rendering, and the editor compared it with the stored text, never
+  found its start and sent the whole chain, which STACK refuses ("chained inequalities", "Found
+  LOGICAL expression"). The template is now the hint STACK rendered for that slot of the page's own
+  question usage (`output\rendered_hints`, `editor_injector::build_slot_input_modes()` with the
+  usage of `resolve_rendered_questions()`); the rendering has to be a start itself. Not applied
+  without a usage (the preview), where the slot shows another question than the one the mode was
+  checked against, or where the hint still holds CAS text (the owner's patch, same checks). A start
+  without CAS text is unchanged and reads no usage (`stack_inputs::has_castext()`).
+* PHPUnit with STACK and Maxima (`test_chain_template_with_castext_150`, fixture
+  `stack_chain_150.xml`); Playwright on 4.5 and 5.3 (`chain-150.spec.js`, quiz "SME Chain CAS Quiz",
+  user `sme_chaincas_student`, `SME_CHAINCAS_CMID`): the rendered start shown, untouched no answer
+  (AK03), completed `s = 10` and `w = matrix([2],[1])` with full marks (AK01), the whole calculation
+  after Check and after a reload (AK02); editor off: STACK refuses the chain. With the fix switched
+  off the spec fails (the untouched start is sent whole).
+
+### #149: "Save changes" returns as well
+
+* Already fixed in build 2026121801. New: `configure-access.spec.js` saves the question in Moodle's
+  editor and checks that it returns to the configuration page of the same question with its own
+  return URL (AK02, so far only "Cancel" was tested).
+
+### #147: the Dependabot round as one set (#139-#146)
+
+* Babel 8 (#140): `@babel/plugin-transform-modules-amd` 8.1.5 needs `@babel/core` 8; Jest 30 runs on
+  Babel 7. Babel 8 is now a package of its own, `tests/jest/amd-transform` (`@babel/core` 8.1.9 and the
+  plugin 8.1.5, own lockfile, no advisories). Jest's globalSetup `tests/jest/amd_prepare.js` prepares
+  the ES modules of `amd/src` and, for coverage, every source once per run in plain Node (Babel 8 is
+  published as ES modules only); `amd_loader.js` reads the result and refuses one made from another
+  state of the source. Both lockfiles install with plain `npm ci`, every peer met
+  (`babel_toolchain_147.test.js`, which flags 15 unmet peers in the mixed tree of #140). CI: the
+  "Install Jest" steps of both workflows install both packages, the npm cache keys on both lockfiles,
+  the release evidence audits both. Same coverage scope, same figures (90.53/90.57/83.21 %).
+* axe-core 4.14.1 (#143) turns WCAG 2.5.3 "Label in Name" on: toolbar buttons whose accessible
+  name did not hold their visible text as words ("Sine (sin)", "Power (xⁿ)", "Fraction" for a⁄b). The
+  name is now built by `amd/src/button_name.js`: the tooltip where it already holds the face, else
+  the tooltip with its brackets opened ("Sine, sin", "Power, xⁿ"), else the tooltip and the face
+  ("Fraction, a⁄b", "Point with two coordinates, P(x|y)"). A face of one character or of symbols
+  only keeps the tooltip. The tooltip's word stays first. The `title` is unchanged. `a11y.spec.js`
+  passes, no rule disabled; 31 Jest cases.
+* Guidepup 0.41.0 (#144) needs Node 24: Node 24 in the Playwright job and in the NVDA workflow,
+  `@guidepup/setup` 0.24.1 -> 0.30.0 there (the Guidepup Playwright project's own combination). On
+  Node 22 `npm ci` warned EBADENGINE. The NVDA run stays the owner's (#103); since button names
+  changed, one targeted run of `a11y-nvda.spec.js` is recommended.
+* Dependabot groups (AK05): jest, babel, guidepup, axe; Actions minor and patch together, a major on
+  its own; security updates not grouped. Disposition of every PR in `docs/SUPPLY-CHAIN.md`.
+
+### #132: CLI coverage
+
+* `cli/` on development is 95.65 % (22/23 lines; Coveralls build of 81099ad). The one line left is
+  `cli_error()`, which ends the process; `tests/security/cli_entries_smoke.sh` runs it in CI. The
+  0 % in the report of main is RC1 (build 2026121800), before the entry tests of build 2026121801.
+
+1.4.0 (2026121801) - stable
+----------------------------
+
+Build 2026121801 is the round after the re-audit of build 2026121800 (18 December 2026, NO-GO; open:
+#71, #96, #106, #132, #135, #136, #137) on the GitHub state c76f9ab, with the dependency updates
+Dependabot proposed on 18 December. No database change, no new strings.
+
+### #135/#137: held rows come back exactly (re-audit R1, R2)
+
+* R1: `systemParts()` takes the joins of a state from the top level of the line only. An `and`
+  inside a row - letters typed after an integral in a held row, `(x=1)nounand(y=\int and)nounand(z=2)`
+  - is that row's content; before, it switched the line to the strict `and` reading and the state
+  came back as one row. The negative cases (`x>0 and x<3`, `(x=1) and y=2`, `(x==1) and (y=2)`, an
+  `and` inside a Maxima row or a string, `(x)nounand(y)`, unpaired brackets) stay one row.
+* R2: `held()` adds its mark (`\,`) also where the LaTeX alone would not come back as typed: one
+  that ends in white space - MathQuill's LaTeX space `\ ` at the end, which STACK, a state's rows
+  and the lines of a textarea trim - and one that ends in a thin space of its own, which `shown()`
+  took for the mark. `shown(held(latex))` is the LaTeX in every case; a held LaTeX with a backslash
+  of its own and nothing at its end is still sent as typed. A held value stored by build 2026121800
+  that ended in a thin space of its own loses that thin space when shown (no such value is written
+  any more; MathQuill writes `\,` as `,` anyway).
+* Tests with the real MathQuill keys (`and` after `\int`, `\` and space at the end) through submit,
+  reload after STACK's trim, correction and emptying: single-line algebraic and units, the relation
+  system, a state row (mode systems), a plain textarea line, an equiv sub-row; `held()`/`shown()`
+  round trips (25 cases; 12 of them fail on build 2026121800). Native, Moodle 4.5 and 5.3: a state
+  row with `and` after an integral (Check: three rows, refused; reload) and ending in a LaTeX space
+  (draft, reload), corrected and graded 1 (`input-modes.spec.js`); an algebraic answer ending in a
+  LaTeX space (Check: the LaTeX and the mark, refused; reload as typed; corrected)
+  (`integrity-137.spec.js`).
+
+### #131 (owner, 18.12.2026): joins as syntax hints end to end; products keep their star
+
+* The owner's report (a textarea whose syntax hint is a state `(e1) nounand (e2) nounand (e3)`
+  shown as one row) is the rule of #135 AK04: the input had no mode. With the author's mode
+  "systems" the same hint is three rows - checked in the browser for and / nounand with and without
+  spaces, a hint built in castext (`[{@gw_hint@}]`) and or / nounor (one row each), on load, after
+  Check, after a page change and after a reload, untouched (sent as STACK rendered it) and edited
+  (`tests/playwright/joins-131.spec.js`, quiz "SME Joins Quiz", fixtures
+  `stack_joins_textarea_131.xml`, `stack_joins_algebraic_131.xml`; algebraic inputs alongside).
+* Found on the way: where STACK inserts no star for an implied product (insertstars 0 "don't
+  insert stars", 3 "stars for spaces only"), a stored or hinted `2*x_2` was shown as `2x_{2}` and,
+  after any edit of that field, written as `2x_2` - which STACK refuses ("You seem to be missing *
+  characters"); the student never touched the product. Such a product is now shown as
+  `2\cdot x_{2}` and written with its star. A product the student types without a star is still
+  written without one (insertstars stays STACK's decision); with every other insertstars value the
+  display is as before. New runtime map `slotInsertStars` (every converted input's insertstars, from
+  the same query as `slotSubscripts`), `Subscripts.keepsProductStar()`, `max2tex` option
+  `keepNumberStar`.
+
+### #149: "Edit STACK input settings" on the configuration page
+
+* The link to Moodle's question editor passed the configuration page's absolute address as
+  `returnurl`; `question/bank/editquestion/question.php` accepts only a path starting with "/" and
+  stopped with "returnurl must be a local URL starting with '/'". `stack_inputs::local_return_url()`
+  turns an address of this site into its path and drops any other (another site, `//host`,
+  `/\host`). On Moodle 5.0+ the editor also requires the course module of the question's bank
+  (`cmid`), and the link named the course only ("A required parameter (cmid) was missing"):
+  `stack_inputs::question_bank_cmid()` gives the bank of the question's category; a course category
+  (Moodle 4.5) keeps `courseid`. PHPUnit and a browser case on 4.5 and 5.3 (open, Cancel returns to
+  the configuration).
+
+### #132: the shipped entry points run in the tests
+
+* `tests/unit/cli_entries_test.php`: `cli/diagnose_legacy_config.php` and `cli/repair_config.php`
+  run as they are inside the PHPUnit process with real options and rows - the report, the dry run
+  that changes nothing (with and without `--orphans`), `--orphans --execute`, the help (`--help`,
+  `-h`). The scripts load `config.php` with `require_once` and end without `exit(0)` (the exit
+  status stays 0) so that they can; `--help` is the `else` of the repair instead of an early exit.
+* `tests/security/cli_entries_smoke.sh`: the same scripts as processes on an installed development
+  site - exit status, help, an unknown option (exit status 2, no report), the dry run's write
+  protection and the repair of one orphaned row it inserts itself. CI: the existing step "CLI
+  scripts on a clean installation" of the quality job runs it.
+* `configure.php` is requested through the file itself as well (`configure_controller_test.php`):
+  typed `cmid`, question mode with a foreign return URL (dropped), no `cmid`, a student, a foreign
+  question.
+
+* Critical paths of the MathQuill fork, tested on purpose (`tests/jest/mathquill_fork_paths_132.test.js`,
+  12 cases with the shipped bundle): the matrix parser pads short rows and refuses an unknown
+  environment, the five matrix environments round-trip, `text()` and `mathspeak()`, Backspace out of
+  an empty row or column, Shift+Enter. Fork alone 92.06/91.79/66.94 % (was 82.71/83.01/53.71 %).
+* Figures (local, Moodle 4.5, Jest 30): PHP 93.96 % lines (2757/2934), 81.73 % branches (1222/1495);
+  JavaScript 90.50/90.54/83.17 %; with the fork changes 90.62/90.63/82.44 %. Local and CI figures of
+  build 2026121800 agree file by file (JavaScript, the fork's counters, PHP, Coveralls 8842/9690 =
+  Jest + PHP lines).
+* `structures.spec.js` (#130, an unfinished matrix copied with Enter) read the textarea before or
+  after the editor's debounced write and expected no "matrix" in it; the held LaTeX (#137) contains
+  `bmatrix`. It now waits for the two held lines and checks that no Maxima `matrix(` is sent.
+
+### Dependencies (Dependabot, 18 December 2026)
+
+* Taken over: Jest 30.5.2 with jest-environment-jsdom 30.5.2 (jsdom 26; #139 and #141 only work
+  together), Semgrep 1.189.0 (#146), the actions group (#145:
+  `actions/checkout` 7.0.1, `actions/setup-node` 7.2.0, `actions/cache` 6.1.0,
+  `actions/download-artifact` 8.0.2, `softprops/action-gh-release` 3.0.6,
+  `github/codeql-action/upload-sarif` 4.39.7).
+* jsdom 26 behaves like a browser in two places two Jest suites relied on: `setSelectionRange()`
+  raises its `select` event as a task of its own (the free-text adapter's "Edit formula" follows
+  that event; `freetext_regions_107.test.js` raises it where the student's action would), and a
+  form's native `submit()` raises no submit event (`freetext_tiny_108.test.js` reads the page's
+  value in a jQuery submit handler bound after the editors, which is what the editors' own jQuery
+  handler serves). jsdom 26 also reports a submit's `submitter`: one more branch of
+  `stack_bridge.js` runs (4277 instead of 4276 of 5144).
+* Not taken over: `@babel/plugin-transform-modules-amd` 8.1.5 (#140) needs `@babel/core` 8, which
+  Jest 30 does not use (CI: `npm ci` ERESOLVE); `@guidepup/guidepup` 0.41.0 (#144) needs Node 24
+  (the NVDA workflow runs Node 22) and `@guidepup/playwright` 0.21.0 (#142) needs guidepup 0.38 or
+  later - both only together with a planned NVDA run, not within the accepted #103.
+  `@axe-core/playwright` 4.14.1 (#143): axe-core 4.14 turns the rule `label-content-name-mismatch`
+  (WCAG 2.5.3 "Label in Name"), experimental in 4.13, on; `a11y.spec.js` then reports the toolbar
+  buttons whose accessible name does not contain their visible symbol (e.g. "xⁿ" named "Power").
+  A real finding, but its repair changes the buttons' accessible names - what NVDA announces
+  (#103) - so it is left to an owner decision and a separate issue; the update stays out.
+
 1.4.0 (2026121800) - stable
 ----------------------------
 

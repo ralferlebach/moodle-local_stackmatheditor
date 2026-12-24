@@ -199,6 +199,10 @@ final class cas_contract_test extends \advanced_testcase {
         $this->resetAfterTest();
         \stack_utils::clear_config_cache();
         \qtype_stack_test_config::setup_test_maxima_connection();
+        // STACK's connection helper keeps the settings of the first CAS call for the whole PHP process;
+        // an earlier test that started an attempt has loaded the ones without a CAS for tests.
+        \stack_utils::clear_config_cache();
+        self::reset_stack_connection_settings();
 
         // A CAS that is configured but does not answer is a broken setup, not a skip.
         $probe = \stack_ast_container::make_from_teacher_source('1+1', 'cas probe');
@@ -501,5 +505,27 @@ final class cas_contract_test extends \advanced_testcase {
         }
 
         return $failures;
+    }
+
+    /**
+     * Drop the per-process STACK settings again for the next test.
+     *
+     * @return void
+     */
+    protected function tearDown(): void {
+        if (class_exists('stack_connection_helper', false)) {
+            self::reset_stack_connection_settings();
+        }
+        parent::tearDown();
+    }
+
+    /**
+     * Forget the copy of the STACK settings that stack_connection_helper keeps per process.
+     *
+     * @return void
+     */
+    private static function reset_stack_connection_settings(): void {
+        $settings = new \ReflectionProperty('stack_connection_helper', 'config');
+        $settings->setValue(null, null);
     }
 }

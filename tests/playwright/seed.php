@@ -18,11 +18,12 @@
  * CLI seed for the local_stackmatheditor browser and load tests (disposable test sites only).
  *
  * Verifies that the plugin and qtype_stack are installed, then creates - idempotently - a course
- * with a teacher, students and two quizzes whose STACK questions are imported from the Moodle XML
+ * with a teacher, students and quizzes whose STACK questions are imported from the Moodle XML
  * fixtures in tests/fixtures (no PHPUnit generator needed):
  * - "SME Settings Quiz": two algebraic questions on one page (settings matrix);
- * - "SME Load Quiz": eight algebraic and two textarea questions on one page (load tests and
- *   many editors on one page).
+ * - "SME Load Quiz": eight algebraic and two textarea questions on one page (many editors on one
+ *   page);
+ * - "SME Load Plan Quiz": the same ten, each with a configuration of its own (k6 and JMeter, #155).
  * Prints the values as shell "export" lines, so the CI runner and the make targets can source them.
  *
  * @package    local_stackmatheditor
@@ -242,6 +243,12 @@ $users['sme_modes_student'] = 'student';
 $users['sme_modes_off'] = 'student';
 // Issue #137: the normal paths without a mode, in their own quiz.
 $users['sme_integrity_student'] = 'student';
+// Issue #131 (owner, 18.12.2026): joins in textarea lines and algebraic inputs, end to end.
+$users['sme_joins_student'] = 'student';
+// Issue #150: the start of a calculation with CAS text, filled per variant, mode "chain".
+$users['sme_chaincas_student'] = 'student';
+// Issues #153/#154: an editor that cannot be started, a configuration with invalid entries.
+$users['sme_mount_student'] = 'student';
 // Issues #128/#129/#130: vectors and matrices built and changed with the toolbar, copied lines.
 $users['sme_struct_student'] = 'student';
 $users['sme_struct_touch'] = 'student';
@@ -301,6 +308,40 @@ $loadcm = local_stackmatheditor_seed_quiz(
     'SME Load Quiz',
     array_merge(array_fill(0, 8, 'stack_algebraic.xml'), array_fill(0, 2, 'stack_textarea.xml'))
 );
+// The load plans' own quiz (#155): each question has a configuration only it has, a chooser limit
+// from 12 down to 3. The plans ask for all ten and check that every question gets its own. Not the
+// quiz above: the browser tests on it expect the site's and the quiz's values to be inherited.
+// Handed over as "question id:limit,...".
+$loadplancm = local_stackmatheditor_seed_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Load Plan Quiz',
+    array_merge(array_fill(0, 8, 'stack_algebraic.xml'), array_fill(0, 2, 'stack_textarea.xml'))
+);
+$loadquestions = [];
+$loadslots = $DB->get_records_sql(
+    "SELECT qs.slot, qr.questionbankentryid
+       FROM {quiz_slots} qs
+       JOIN {question_references} qr ON qr.itemid = qs.id
+            AND qr.component = 'mod_quiz' AND qr.questionarea = 'slot'
+      WHERE qs.quizid = :quizid
+   ORDER BY qs.slot",
+    ['quizid' => get_coursemodule_from_id('quiz', $loadplancm, 0, false, MUST_EXIST)->instance]
+);
+foreach ($loadslots as $loadslot) {
+    $limit = 13 - (int) $loadslot->slot;
+    \local_stackmatheditor\config_manager::save_config(
+        $loadplancm,
+        (int) $loadslot->questionbankentryid,
+        ['_maxStructuredDimension' => $limit]
+    );
+    $loadquestions[] = $DB->get_field_sql(
+        "SELECT questionid FROM {question_versions} WHERE questionbankentryid = :qbeid ORDER BY version DESC",
+        ['qbeid' => $loadslot->questionbankentryid],
+        IGNORE_MULTIPLE
+    ) . ':' . $limit;
+}
 
 // The question the bidirectional sync was reported with (#77): four algebraic inputs bound to
 // four JSXGraph sliders. Its own quiz, because a slider question is slow to instantiate and the
@@ -519,6 +560,123 @@ $integritycm = local_stackmatheditor_seed_optional_quiz(
     'SME Integrity Quiz',
     ['stack_chain_136.xml', 'stack_textarea_137.xml', 'stack_equiv_lgs_127.xml']
 );
+// Issue #131 (owner, 18.12.2026): and/or/nounand/nounor with and without spaces as syntax hints.
+// Slot 1: eight textarea inputs (tests/fixtures/stack_joins_textarea_131.xml), t1-t7 in the mode
+// "systems" (t7 with the hint built in castext, [{@gw_hint@}]), t8 without a mode; slot 2: eight
+// algebraic inputs (tests/fixtures/stack_joins_algebraic_131.xml). Written on every run.
+$joinscm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Joins Quiz',
+    ['stack_joins_textarea_131.xml', 'stack_joins_algebraic_131.xml']
+);
+if ($joinscm) {
+    $joinsentries = $DB->get_fieldset_sql(
+        "SELECT qr.questionbankentryid
+           FROM {quiz_slots} qs
+           JOIN {question_references} qr ON qr.itemid = qs.id
+                AND qr.component = 'mod_quiz' AND qr.questionarea = 'slot'
+          WHERE qs.quizid = :quizid
+       ORDER BY qs.slot",
+        ['quizid' => get_coursemodule_from_id('quiz', $joinscm)->instance]
+    );
+    \local_stackmatheditor\config_manager::save_config($joinscm, (int) $joinsentries[0], [
+        '_inputModes' => array_fill_keys(['t1', 't2', 't3', 't4', 't5', 't6', 't7'], 'systems'),
+    ]);
+}
+// Issue #148: the joins quiz of #131 once more, with the mode from the quiz default instead of
+// the inputs: "systems" for every textarea input, and t8 explicitly "normal". The textarea inputs
+// t1-t7 have no setting of their own. Written on every run.
+$inheritcm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Inherit Quiz',
+    ['stack_joins_textarea_131.xml', 'stack_joins_algebraic_131.xml']
+);
+if ($inheritcm) {
+    $inheritentries = $DB->get_fieldset_sql(
+        "SELECT qr.questionbankentryid
+           FROM {quiz_slots} qs
+           JOIN {question_references} qr ON qr.itemid = qs.id
+                AND qr.component = 'mod_quiz' AND qr.questionarea = 'slot'
+          WHERE qs.quizid = :quizid
+       ORDER BY qs.slot",
+        ['quizid' => get_coursemodule_from_id('quiz', $inheritcm)->instance]
+    );
+    \local_stackmatheditor\config_manager::save_quiz_default($inheritcm, [
+        '_inputModeDefaults' => ['systems' => 'systems'],
+    ]);
+    \local_stackmatheditor\config_manager::save_config($inheritcm, (int) $inheritentries[0], [
+        '_inputModes' => ['t8' => 'normal'],
+    ]);
+}
+// Issue #148: the textarea joins of #131 in a quiz nobody configured - the site default reaches it.
+$sitedefaultcm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Site Default Quiz',
+    ['stack_joins_textarea_131.xml']
+);
+// Issue #150: two algebraic inputs whose syntax hint is the start of a calculation with CAS text,
+// "s = {#a1#}*4 - 2 =" and "w = {#p2#} - {#p1#} =" (tests/fixtures/stack_chain_150.xml), mode "chain".
+// STACK renders them as the hints of stack_chain_136.xml. Written on every run.
+$chaincascm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Chain CAS Quiz',
+    ['stack_chain_150.xml']
+);
+if ($chaincascm) {
+    $chaincasentries = $DB->get_fieldset_sql(
+        "SELECT qr.questionbankentryid
+           FROM {quiz_slots} qs
+           JOIN {question_references} qr ON qr.itemid = qs.id
+                AND qr.component = 'mod_quiz' AND qr.questionarea = 'slot'
+          WHERE qs.quizid = :quizid
+       ORDER BY qs.slot",
+        ['quizid' => get_coursemodule_from_id('quiz', $chaincascm)->instance]
+    );
+    \local_stackmatheditor\config_manager::save_config($chaincascm, (int) $chaincasentries[0], [
+        '_inputModes' => ['ans1' => 'chain', 'ans2' => 'chain'],
+    ]);
+}
+// Issues #153/#154 (safe-mount-154.spec.js): an algebraic and a textarea input whose editor the spec
+// breaks, an algebraic one beside them, and eight algebraic inputs with joins, the first of them a
+// relation system. The third question's row is written past the plugin on every run: entries no
+// form can produce, beside a valid one (the logic group, off by default). The fifth question is one
+// more algebraic input, whose students may not switch the editor off.
+$mountcm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Mount Quiz',
+    ['stack_algebraic.xml', 'stack_textarea.xml', 'stack_algebraic.xml', 'stack_joins_algebraic_131.xml',
+        'stack_algebraic.xml']
+);
+if ($mountcm) {
+    $DB->delete_records('local_stackmatheditor', ['cmid' => $mountcm]);
+    $mountentry = fn(int $slot): int => (int) $DB->get_field_sql(
+        "SELECT qr.questionbankentryid
+           FROM {quiz_slots} qs
+           JOIN {question_references} qr ON qr.itemid = qs.id
+                AND qr.component = 'mod_quiz' AND qr.questionarea = 'slot'
+          WHERE qs.quizid = :quizid AND qs.slot = :slot",
+        ['quizid' => get_coursemodule_from_id('quiz', $mountcm)->instance, 'slot' => $slot]
+    );
+    \local_stackmatheditor\config_manager::save_config($mountcm, $mountentry(5), ['_allowStudentToggle' => 0]);
+    $DB->insert_record('local_stackmatheditor', (object) [
+        'cmid' => $mountcm,
+        'questionbankentryid' => $mountentry(3),
+        'allowed_elements' => '{"hasOwnProperty":true,"constructor":{"x":1},"trigonometry":"no","logic":true}',
+        'usermodified' => get_admin()->id,
+        'timecreated' => time(),
+        'timemodified' => time(),
+    ]);
+}
 // Issues #128/#129/#130: a column vector, a row vector, a sum of two vectors, a matrix, a vector as a
 // list and two matrices in a textarea (tests/fixtures/structures_128_130/), each graded
 // against its teacher answer. The matrix group is on for the quiz.
@@ -729,6 +887,8 @@ $exports = [
     'SME_COURSE_ID' => $course->id,
     'SME_SETTINGS_CMID' => $settingscm,
     'SME_LOAD_CMID' => $loadcm,
+    'SME_LOAD_PLAN_CMID' => $loadplancm,
+    'SME_LOAD_QUESTIONS' => implode(',', $loadquestions),
     'SME_JSXGRAPH_CMID' => $jsxgraphcm,
     'SME_UNITS_CMID' => $unitscm,
     'SME_EQUIV_CMID' => $equivcm,
@@ -753,6 +913,12 @@ $exports = [
     'SME_LGS_CMID' => $lgscm,
     'SME_MODES_CMID' => $modescm,
     'SME_INTEGRITY_CMID' => $integritycm,
+    'SME_JOINS_CMID' => $joinscm,
+    'SME_CHAINCAS_CMID' => $chaincascm,
+    'SME_INHERIT_CMID' => $inheritcm,
+    'SME_INHERIT_QBE1' => $inheritcm ? (int) $inheritentries[0] : 0,
+    'SME_SITEDEFAULT_CMID' => $sitedefaultcm,
+    'SME_MOUNT_CMID' => $mountcm,
     'SME_STRUCT_CMID' => $structurescm,
     'SME_FROZEN_CMID' => $frozencm,
     'SME_FROZEN_QBE' => $frozenqbe,
@@ -760,6 +926,40 @@ $exports = [
     'SME_USER_PASS' => $password,
     'SME_STUDENTS' => $students,
 ];
+// Moodle 5.x moves the question categories of courses into question banks by ad hoc tasks
+// (mod_qbank transfer_question_categories, transfer_questions). Until they have run, Moodle refuses
+// to edit any question ("Questions can't be managed or shared until these tasks are complete"):
+// a site built for the tests has no cron, so the seed runs them, as cron would - with the CLI
+// Moodle documents for it, its output on stderr. Nothing to do on 4.5, which has no such tasks.
+$transfertasks = ['\\mod_qbank\\task\\transfer_question_categories', '\\mod_qbank\\task\\transfer_questions'];
+// Moodle 5.1+ keeps admin/cli outside the web root (public/): $CFG->root, the dirroot's parent.
+$adhoccli = $CFG->dirroot . '/admin/cli/adhoc_task.php';
+if (!is_file($adhoccli)) {
+    $adhoccli = ($CFG->root ?? dirname($CFG->dirroot)) . '/admin/cli/adhoc_task.php';
+}
+for ($round = 0; $round < 3; $round++) {
+    $pending = 0;
+    foreach ($transfertasks as $taskclass) {
+        $pending += $DB->count_records('task_adhoc', ['classname' => $taskclass]);
+    }
+    if (!$pending) {
+        break;
+    }
+    foreach ($transfertasks as $taskclass) {
+        $output = [];
+        exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($adhoccli)
+            . ' --execute --force --classname=' . escapeshellarg($taskclass) . ' 2>&1', $output, $taskrc);
+        fwrite(STDERR, "Ad hoc tasks {$taskclass}: exit {$taskrc}\n" . implode("\n", array_slice($output, -5)) . "\n");
+    }
+}
+$leftover = 0;
+foreach ($transfertasks as $taskclass) {
+    $leftover += $DB->count_records('task_adhoc', ['classname' => $taskclass]);
+}
+if ($leftover) {
+    $seedfailed[] = "{$leftover} question bank transfer task(s) still queued: questions cannot be edited";
+}
+
 $exports['SME_SEED_NA_TYPES'] = implode(',', $seedna);
 foreach ($exports as $key => $value) {
     echo "export {$key}='{$value}'\n";

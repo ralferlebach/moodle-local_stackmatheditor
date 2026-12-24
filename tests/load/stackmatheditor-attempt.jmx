@@ -3,14 +3,19 @@
   JMeter load test for local_stackmatheditor - the twin of stackmatheditor-attempt.js (k6).
 
   Each thread logs in as its own seeded student (sme_student01 …; tests/playwright/seed.php),
-  starts or continues an attempt at "SME Load Quiz" (ten STACK questions on one page) and then
-  repeatedly loads the attempt page and calls local_stackmatheditor_get_config.
+  starts or continues an attempt at "SME Load Plan Quiz" (ten STACK questions on one page) and then
+  repeatedly loads the attempt page and asks local_stackmatheditor_get_config about the ten
+  questions of that page. Every answer must hold each question once, in the order asked, with the
+  configuration only it has (#155); an empty list is asked for once per thread, as a functional
+  check outside the measured request.
 
-  Properties: base_url, load_cmid, user_pass (required); threads (10), rampup (10), duration (60 s).
+  Properties: base_url, load_cmid, user_pass, load_questions (required; load_questions is
+  "question id:limit,…", SME_LOAD_QUESTIONS of seed.php); threads (10), rampup (10), duration (60 s).
   Maximum response times (Duration Assertions, provisional until the first GitHub run): attempt
   page 8000 ms, get_config 3000 ms, starting the attempt 20000 ms (once per student; STACK
   instantiates ten questions - with the CAS cache warmed by seed.php 0.5-2.6 s locally).
-  JMeter exits 0 even when assertions fail - evaluate results.jtl with check_jtl.py.
+  JMeter exits 0 even when assertions fail - evaluate results.jtl with check_jtl.py, which also
+  checks the 95th percentiles the k6 plan has as thresholds.
 
   @copyright 2026 Ralf Erlebach
   @license   https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
@@ -22,6 +27,7 @@
       <elementProp name="TestPlan.user_defined_variables" elementType="Arguments" guiclass="ArgumentsPanel" testclass="Arguments" enabled="true">
         <collectionProp name="Arguments.arguments">
           <elementProp name="base_url" elementType="Argument"><stringProp name="Argument.name">base_url</stringProp><stringProp name="Argument.value">${__P(base_url,http://127.0.0.1:8000)}</stringProp></elementProp>
+          <elementProp name="questionids" elementType="Argument"><stringProp name="Argument.name">questionids</stringProp><stringProp name="Argument.value">${__groovy(props.get(&quot;load_questions&quot;).replaceAll(&quot;:[0-9]+&quot;\,&quot;&quot;))}</stringProp></elementProp>
         </collectionProp>
       </elementProp>
     </TestPlan>
@@ -104,7 +110,25 @@
           <DurationAssertion guiclass="DurationAssertionGui" testclass="DurationAssertion" testname="At most 20000 ms" enabled="true">
             <stringProp name="DurationAssertion.duration">20000</stringProp>
           </DurationAssertion>
-          <hashTree/></hashTree>
+          <hashTree/></hashTree><HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="POST get_config (empty list)" enabled="true">
+          <stringProp name="HTTPSampler.domain"></stringProp>
+          <stringProp name="HTTPSampler.path">${base_url}/lib/ajax/service.php?sesskey=${sesskey}&amp;info=local_stackmatheditor_get_config</stringProp>
+          <stringProp name="HTTPSampler.method">POST</stringProp>
+          <boolProp name="HTTPSampler.follow_redirects">true</boolProp>
+          <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+          <boolProp name="HTTPSampler.postBodyRaw">true</boolProp>
+          <elementProp name="HTTPsampler.Arguments" elementType="Arguments"><collectionProp name="Arguments.arguments">
+            <elementProp name="" elementType="HTTPArgument"><boolProp name="HTTPArgument.always_encode">false</boolProp>
+              <stringProp name="Argument.value">[{&quot;index&quot;:0,&quot;methodname&quot;:&quot;local_stackmatheditor_get_config&quot;,&quot;args&quot;:{&quot;cmid&quot;:${__P(load_cmid)},&quot;questionids&quot;:[]}}]</stringProp><stringProp name="Argument.metadata">=</stringProp></elementProp>
+          </collectionProp></elementProp>
+        </HTTPSamplerProxy>
+        <hashTree><HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="JSON" enabled="true"><collectionProp name="HeaderManager.headers">
+            <elementProp name="" elementType="Header"><stringProp name="Header.name">Content-Type</stringProp><stringProp name="Header.value">application/json</stringProp></elementProp>
+          </collectionProp></HeaderManager><hashTree/><ResponseAssertion guiclass="AssertionGui" testclass="ResponseAssertion" testname="Nothing asked, nothing answered" enabled="true">
+            <collectionProp name="Asserion.test_strings"><stringProp name="1">"error":false,"data":[]</stringProp></collectionProp>
+            <stringProp name="Assertion.test_field">Assertion.response_data</stringProp><boolProp name="Assertion.assume_success">false</boolProp>
+            <intProp name="Assertion.test_type">16</intProp>
+          </ResponseAssertion><hashTree/></hashTree>
         </hashTree>
         <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="GET attempt page (10 STACK questions)" enabled="true">
           <stringProp name="HTTPSampler.domain"></stringProp>
@@ -126,7 +150,7 @@
           <DurationAssertion guiclass="DurationAssertionGui" testclass="DurationAssertion" testname="At most 8000 ms" enabled="true">
             <stringProp name="DurationAssertion.duration">8000</stringProp>
           </DurationAssertion>
-          <hashTree/></hashTree><HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="POST get_config web service" enabled="true">
+          <hashTree/></hashTree><HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="POST get_config (10 questions)" enabled="true">
           <stringProp name="HTTPSampler.domain"></stringProp>
           <stringProp name="HTTPSampler.path">${base_url}/lib/ajax/service.php?sesskey=${sesskey}&amp;info=local_stackmatheditor_get_config</stringProp>
           <stringProp name="HTTPSampler.method">POST</stringProp>
@@ -135,7 +159,7 @@
           <boolProp name="HTTPSampler.postBodyRaw">true</boolProp>
           <elementProp name="HTTPsampler.Arguments" elementType="Arguments"><collectionProp name="Arguments.arguments">
             <elementProp name="" elementType="HTTPArgument"><boolProp name="HTTPArgument.always_encode">false</boolProp>
-              <stringProp name="Argument.value">[{&quot;index&quot;:0,&quot;methodname&quot;:&quot;local_stackmatheditor_get_config&quot;,&quot;args&quot;:{&quot;cmid&quot;:${__P(load_cmid)},&quot;questionids&quot;:[]}}]</stringProp><stringProp name="Argument.metadata">=</stringProp></elementProp>
+              <stringProp name="Argument.value">[{&quot;index&quot;:0,&quot;methodname&quot;:&quot;local_stackmatheditor_get_config&quot;,&quot;args&quot;:{&quot;cmid&quot;:${__P(load_cmid)},&quot;questionids&quot;:[${questionids}]}}]</stringProp><stringProp name="Argument.metadata">=</stringProp></elementProp>
           </collectionProp></elementProp>
         </HTTPSamplerProxy>
         <hashTree><HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="JSON" enabled="true"><collectionProp name="HeaderManager.headers">
@@ -145,6 +169,24 @@
             <stringProp name="Assertion.test_field">Assertion.response_data</stringProp><boolProp name="Assertion.assume_success">false</boolProp>
             <intProp name="Assertion.test_type">16</intProp>
           </ResponseAssertion><hashTree/>
+          <JSR223Assertion guiclass="TestBeanGUI" testclass="JSR223Assertion" testname="Every question got its own configuration" enabled="true">
+            <stringProp name="scriptLanguage">groovy</stringProp><stringProp name="cacheKey">true</stringProp>
+            <stringProp name="filename"></stringProp><stringProp name="parameters"></stringProp>
+            <stringProp name="script">def json = new groovy.json.JsonSlurper()
+def expected = props.get('load_questions')
+def got = null
+try {
+    got = json.parseText(prev.getResponseDataAsString())[0].data.collect {
+        it.questionid + ':' + json.parseText(it.config)._maxStructuredDimension
+    }.join(',')
+} catch (Exception e) {
+    got = 'unreadable: ' + e.message
+}
+if (expected.split(',').length != 10 || got != expected) {
+    AssertionResult.setFailure(true)
+    AssertionResult.setFailureMessage('expected ' + expected + ', got ' + got)
+}</stringProp>
+          </JSR223Assertion><hashTree/>
           <DurationAssertion guiclass="DurationAssertionGui" testclass="DurationAssertion" testname="At most 3000 ms" enabled="true">
             <stringProp name="DurationAssertion.duration">3000</stringProp>
           </DurationAssertion>

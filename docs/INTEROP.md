@@ -23,8 +23,55 @@ and keeps its focus.
 
 Where a widget writes into an algebraic field - a JSXGraph `bind_point`, a GeoGebra `watch`, a
 STACK-JS script - that field does get an editor: the editor shows the value the widget wrote
-(external values, #64), and sends it unchanged unless the student edits it in the editor
-(#100). Typing into such an editor moves the JSXGraph object: the binding is two-way.
+(external values, #77), and sends it unchanged unless the student edits it in the editor (#100).
+Typing into such an editor moves the JSXGraph object: the binding is two-way.
+
+## An editor that cannot be started (#154)
+
+An editor takes the place of a STACK input completely, or not at all. Building it is a transaction
+(`amd/src/safe_mount.js`): while it is built, the input is shown and usable, marked
+`data-sme-init="building"`, and the editor is laid out but invisible (`.sme-mounting`). The value
+may change in that time, with or without an event; the editor reads it again before it takes the
+input's place. When the editor has shown the answer the input holds then, it stands: in one step the
+input is hidden and marked `data-sme-init="1"`, and the editor appears. If any step throws -
+MathQuill, the toolbar, the switch, drawing the stored answer a tick later, or later showing a value
+a script wrote -, everything done is undone: the wrapper, the listeners, the flush callback and
+every pending timer. The input is what STACK rendered, visible and usable with its value, marked
+`data-sme-init="failed"`, and a sentence above it says that the answer is typed as text here
+(`.sme-mount-notice`, part of the input's accessible description). STACK validates, stores and
+grades that answer as without the plugin. Nothing is written and no event is raised by the failure;
+the other inputs of the page get their editors.
+
+MathQuill does not throw for LaTeX it cannot parse; the field stays empty. An answer such as `x^` or
+`a\b`, stored without JavaScript for example, would be hidden behind an empty editor. So what an
+editor takes over has to be visible in it: a one-line input after a second try, each row of a
+relation system and each line of a multi-line input. If not, the editor steps back as above. This
+holds at the start and when the student switches the editor on, whether or not the answer was
+changed while it was off; an editor that starts switched off hides nothing and keeps its switch. An
+editor whose rows were read from the value the input holds is checked, not rebuilt; any other value
+is read into new rows first. An input that is locked while its editor is being built keeps its
+field, without a notice. A value a script writes later into the input of a running editor is a
+different case: the editor stays, the value is kept and never overwritten by the empty editor.
+
+The input is not tried again: the reason would be the same, on every change of the page. A question
+rendered anew - the next page, a replaced fragment - has a new input and gets a new try.
+
+| Editor | Before | A failure leaves |
+|---|---|---|
+| one-line input, relation system, multi-line input | input hidden after the editor stands | the input |
+| free-text bar (#107) | the textarea is always shown | the textarea without a bar; a formula field that fails later is said in the bar and tried again on the next click |
+| formatted free-text editor (#108) | textarea hidden after TinyMCE is ready | the textarea with its bar (`freetext_kept_failed`) |
+
+Tests: `tests/jest/safe_mount_154.test.js` makes each step throw in turn and stores answers
+MathQuill silently refuses; `tests/playwright/safe-mount-154.spec.js` breaks MathQuill on a real
+attempt and follows the typed answers through STACK's validation, the Check request, the stored step
+and the grade, then the same attempt with working editors. A second attempt has answers with a
+missing exponent, stored without JavaScript, one of them where the switch is not allowed: they are
+seen, corrected, checked and graded in the STACK input. In a third attempt the editor is switched
+off: a relation system and a multi-line answer of that kind are switched on without a change, and
+never hidden. In a fourth attempt the inputs change while their editors are being built, switched on
+and off: the editors show the new answers, an edit of one row keeps the others in what Check sends
+and the question engine stores, and a new answer that cannot be shown stays in the STACK input.
 
 ## What is tested
 
@@ -75,10 +122,15 @@ the activity's grade item has the maximum 100, mod_geogebra writes the applet's 
 
 Write authority (#102 AK05): a field belongs to whoever wrote it last. A widget (GeoGebra `watch`,
 JSXGraph binding, STACK-JS) writes the field and fires its event; the editor adopts that value and
-shows it, and from then on sends it unchanged unless the student edits it in the editor. The
-editor writes the field only for an edit made in it (and on submit, its own latest edit); a flush
-whose value is older than the field's is dropped (#100). The free-text editors of #107/#108 follow
-the same rule (docs/FREETEXT-FORMULAS.md).
+shows it, and from then on sends it unchanged unless the student edits it in the editor. The editor
+writes the field only for an edit made in it (and on submit, its own latest edit); a flush whose
+value is older than the field's is dropped (#100). This holds for the one-line editor, the relation
+system and the multi-line editor alike (#77): in a relation system only the rows whose part changed
+are drawn again, the student keeps the place in the others, and an edit of one row keeps what the
+widget wrote into the rest. A value the rows cannot show ends the editor, and the student has the
+STACK input (#154). The event need not bubble. Without any event the editor cannot know of the new
+value and goes on showing the old one, but neither Check nor the switch writes over it. The
+free-text editors of #107/#108 follow the same rule (docs/FREETEXT-FORMULAS.md).
 
 ## Fixtures
 

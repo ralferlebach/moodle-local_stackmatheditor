@@ -29,20 +29,37 @@ use local_stackmatheditor\output\page_helper;
  */
 final class page_helper_test extends advanced_testcase {
     /**
-     * inject_json_element() must not throw for a valid array payload.
-     * The method calls $PAGE->requires->js_amd_inline() which is available
-     * in Moodle's test environment.
+     * What the browser reads back is what was given, whatever it contains, and no part of it is
+     * markup in the page: the statement is ASCII without "<", so nothing can close the script.
      *
      * @group local_stackmatheditor_db
      */
-    public function test_inject_does_not_throw(): void {
+    public function test_data_comes_back_unchanged_and_is_never_markup(): void {
+        global $PAGE;
         $this->resetAfterTest();
         $this->setAdminUser();
 
-        $data = ['key' => 'value', 'nested' => [1, 2, 3]];
-        // If this throws, the test fails automatically.
+        $data = [
+            'endmarker' => '</script><script>alert(1)</script>',
+            'comment' => '<!--<script>',
+            'quotes' => "\"double\" 'single' \x60back\x60",
+            'backslashes' => 'a\\b \\\\ \\" \\u003C \\n',
+            'lines' => "one\ntwo\r\n\u{2028}\u{2029}\0",
+            'unicode' => "äöü √ \u{1D4D0} \u{1F600}",
+            'key </script>' => ['nested' => [1, 2.5, true, null, ['"' => '\\']]],
+        ];
         page_helper::inject_json_element('sme-test-element', $data);
-        $this->assertTrue(true, 'inject_json_element must not throw');
+
+        $code = $PAGE->requires->get_end_code();
+        $string = '("(?:[^"\\\\]|\\\\.)*")';
+        $this->assertSame(1, preg_match("/el\\.id = {$string}; el\\.textContent = {$string};/", $code, $m));
+        $this->assertMatchesRegularExpression('/^[\x20-\x7e]*$/', $m[0]);
+        $this->assertStringNotContainsString('<', $m[0]);
+        $this->assertSame('sme-test-element', json_decode($m[1], true, 512, JSON_THROW_ON_ERROR));
+        // Twice, as the page does: the string literal, then JSON.parse() of the element's text.
+        $text = json_decode($m[2], true, 512, JSON_THROW_ON_ERROR);
+        $this->assertStringNotContainsString('<', $text);
+        $this->assertSame($data, json_decode($text, true, 512, JSON_THROW_ON_ERROR));
     }
 
     /**

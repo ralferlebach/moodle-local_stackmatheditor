@@ -261,7 +261,18 @@ final class documentation_test extends \advanced_testcase {
             );
         }
         // The build is identified by a commit, not by a branch or a patch on top of one.
-        $this->assertMatchesRegularExpression('/^\s+Fork commit:\s+[0-9a-f]{40}\s*$/m', $provenance);
+        $this->assertSame(1, preg_match('/^\s+Fork commit:\s+([0-9a-f]{40})\s*$/m', $provenance, $commit));
+
+        // Whoever receives the plugin gets the source of this build (#156): a published base commit
+        // and the patches that ship next to the library; the last patch is the commit named above.
+        $this->assertStringContainsString("?v={$version},", $provenance, 'the documented cache key');
+        $this->assertMatchesRegularExpression('/git checkout -b \S+ [0-9a-f]{40}$/m', $provenance);
+        $patches = glob($root . 'thirdparty/mathquill/patches/*.patch');
+        $this->assertNotEmpty($patches);
+        foreach ($patches as $patch) {
+            $this->assertStringContainsString(basename($patch), $provenance);
+        }
+        $this->assertStringStartsWith("From {$commit[1]} ", file_get_contents(end($patches)));
     }
 
     /**
@@ -336,5 +347,50 @@ final class documentation_test extends \advanced_testcase {
             $this->assertStringNotContainsStringIgnoringCase('in development', $readme);
             $this->assertStringNotContainsString('-dev', $plugin->release);
         }
+    }
+
+    /**
+     * The package names a PHP source gives that are not this plugin's.
+     *
+     * @param string $source PHP source.
+     * @return string[]
+     */
+    private function foreign_packages(string $source): array {
+        $found = [];
+        foreach (token_get_all($source) as $token) {
+            if (is_array($token) && $token[0] === T_DOC_COMMENT) {
+                preg_match_all('/^[\s*\/]*@package[ \t]*(\S*)/m', $token[1], $m);
+                $found = array_merge($found, array_diff($m[1], ['local_stackmatheditor']));
+            }
+        }
+        return array_values($found);
+    }
+
+    /**
+     * Every PHP file belongs to this package, and a wrong name is noticed.
+     *
+     * @return void
+     */
+    public function test_package_tags_name_this_plugin(): void {
+        global $CFG;
+        $this->assertSame(
+            ['qtype_stack', '', 'local_stackmatheditor_old'],
+            $this->foreign_packages("<?php\n/**\n * @package    qtype_stack\n */\n/**\n * @package\n */\n"
+                . "/**\n * @package local_stackmatheditor_old\n */\n/** @package local_stackmatheditor */\n// @package other\n")
+        );
+        $root = $CFG->dirroot . '/local/stackmatheditor';
+        $skipped = ['node_modules', 'thirdparty', 'vendor', '.git'];
+        $files = new \RecursiveIteratorIterator(new \RecursiveCallbackFilterIterator(
+            new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS),
+            fn($file) => !in_array($file->getFilename(), $skipped, true)
+        ));
+        $checked = 0;
+        foreach ($files as $file) {
+            if ($file->getExtension() === 'php') {
+                $this->assertSame([], $this->foreign_packages(file_get_contents($file->getPathname())), $file->getPathname());
+                $checked++;
+            }
+        }
+        $this->assertGreaterThan(50, $checked);
     }
 }

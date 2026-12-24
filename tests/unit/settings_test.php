@@ -60,7 +60,8 @@ final class settings_test extends \advanced_testcase {
         }
         $this->assertSame([
             'enabled', 'usepercentpi', 'vectorformat', 'normfunction', 'maxstructureddimension',
-            'freetexteditor', 'allowstudenttoggle', 'diffopgradient', 'diffopdivergence', 'diffopcurl',
+            'freetexteditor', 'inputmode_systems', 'inputmode_chain', 'allowstudenttoggle', 'diffopgradient',
+            'diffopdivergence', 'diffopcurl',
             'diffoplaplacian', 'extrapagetypes', 'coordinateseparator', 'pointnotation', 'default_groups',
         ], array_keys($settings));
         foreach ($settings as $setting) {
@@ -70,6 +71,12 @@ final class settings_test extends \advanced_testcase {
         $this->assertInstanceOf(\admin_setting_configselect::class, $settings['enabled']);
         $this->assertSame(1, $settings['enabled']->get_defaultsetting());
         $this->assertSame([0, 1, 2, 3], array_keys($settings['enabled']->choices));
+        // The input mode defaults (#148): "normal" unless the site chooses the mode.
+        foreach (definitions::input_modes() as $mode) {
+            $this->assertInstanceOf(\admin_setting_configselect::class, $settings['inputmode_' . $mode]);
+            $this->assertSame(definitions::INPUT_MODE_NORMAL, $settings['inputmode_' . $mode]->get_defaultsetting());
+            $this->assertSame([definitions::INPUT_MODE_NORMAL, $mode], array_keys($settings['inputmode_' . $mode]->choices));
+        }
         $this->assertSame('matrix', $settings['vectorformat']->get_defaultsetting());
         $this->assertSame('norm', $settings['normfunction']->get_defaultsetting());
         $this->assertSame(PARAM_ALPHANUMEXT, $settings['normfunction']->paramtype);

@@ -26,8 +26,9 @@ define([
     'jquery',
     'local_stackmatheditor/structured_input',
     'local_stackmatheditor/structured_popup',
-    'local_stackmatheditor/toolbar_layout'
-], function($, Model, Popup, Layout) {
+    'local_stackmatheditor/toolbar_layout',
+    'local_stackmatheditor/button_name'
+], function($, Model, Popup, Layout, ButtonName) {
     'use strict';
 
     /**
@@ -725,6 +726,24 @@ define([
     }
 
     /**
+     * Give a button its accessible name, once its face is set.
+     *
+     * The visible content is a symbol ("√") or an abbreviation ("sin"); screen readers need the
+     * word from the language pack, and voice users say what they see: the name holds both
+     * (WCAG 2.5.3, #147). A label MathJax typesets later shows other text than its source.
+     *
+     * @param {jQuery} $btn Button with its face.
+     * @param {Object} el Element definition.
+     * @param {?Object} labelInfo resolveLabel() of the element.
+     */
+    function nameButton($btn, el, labelInfo) {
+        if (el.tooltip) {
+            $btn.attr('aria-label', ButtonName.forButton(el.tooltip,
+                labelInfo && labelInfo.needsTypeset ? '' : $btn.text()));
+        }
+    }
+
+    /**
      * Create one toolbar button.
      *
      * @param {Object} el Element definition.
@@ -755,12 +774,6 @@ define([
             .attr('title',
                 el.tooltip || el.display
                 || el.label || command);
-        // The visible content is a symbol ("√"); screen readers need the word from the
-        // language pack instead.
-        if (el.tooltip) {
-            $btn.attr('aria-label', el.tooltip);
-        }
-
         // Apply label.
         if (labelInfo && labelInfo.html) {
             // Only display_html, a constant of classes/definitions.php (the fraction glyph
@@ -774,6 +787,7 @@ define([
         } else {
             $btn.text(command);
         }
+        nameButton($btn, el, labelInfo);
 
         // Prevent focus steal from MQ field.
         $btn.on('mousedown', function(e) {
@@ -915,24 +929,22 @@ define([
                 || defs.elementGroups
                 || {};
 
-            var key;
             var elements;
             var i;
             var $btn;
             var buttonCount = 0;
 
-            for (key in config) {
-                if (!config.hasOwnProperty(key)) {
-                    continue;
-                }
-                if (!config[key]
-                    || key.charAt(0) === '_') {
-                    continue;
+            // Only groups the definitions have, asked for by name (#153): a configuration is data, and
+            // a key in it may be spelt like one of Object's own members.
+            var isObject = !!config && typeof config === 'object';
+            Object.keys(isObject ? config : {}).forEach(function(key) {
+                if (!config[key] || !Object.prototype.hasOwnProperty.call(groups, key)) {
+                    return;
                 }
 
                 elements = extractElements(groups[key]);
                 if (!elements.length) {
-                    continue;
+                    return;
                 }
 
                 var $grp = $('<span>')
@@ -952,7 +964,7 @@ define([
                     clusterGroup($grp);
                     $bar.append($grp);
                 }
-            }
+            });
 
             dbg('built: ' + buttonCount
                 + ' buttons');

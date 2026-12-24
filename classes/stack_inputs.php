@@ -295,12 +295,65 @@ class stack_inputs {
             return null;
         }
 
-        $params = ['id' => $questionid, 'courseid' => $courseid];
-        if ($returnurl !== '') {
-            $params['returnurl'] = $returnurl;
+        // The question bank the question lives in: Moodle 5.0+ asks for its course module (cmid is
+        // required there), Moodle 4.5 takes the cmid of a module bank or the course (#149).
+        $bankcmid = self::question_bank_cmid($questionid);
+        $params = $bankcmid ? ['id' => $questionid, 'cmid' => $bankcmid] : ['id' => $questionid, 'courseid' => $courseid];
+        $local = self::local_return_url($returnurl);
+        if ($local !== null) {
+            $params['returnurl'] = $local;
         }
 
         return new \moodle_url('/question/bank/editquestion/question.php', $params);
+    }
+
+    /**
+     * The course module of the question bank a question lives in, or 0 when its category is not in
+     * a module context (a course or system category on Moodle 4.5).
+     *
+     * @param int $questionid Question id.
+     * @return int Course module id or 0.
+     */
+    public static function question_bank_cmid(int $questionid): int {
+        global $DB;
+        $context = $DB->get_record_sql(
+            "SELECT ctx.contextlevel, ctx.instanceid
+               FROM {question_versions} qv
+               JOIN {question_bank_entries} qbe ON qbe.id = qv.questionbankentryid
+               JOIN {question_categories} qc ON qc.id = qbe.questioncategoryid
+               JOIN {context} ctx ON ctx.id = qc.contextid
+              WHERE qv.questionid = :questionid",
+            ['questionid' => $questionid]
+        );
+        return $context && (int) $context->contextlevel === CONTEXT_MODULE ? (int) $context->instanceid : 0;
+    }
+
+    /**
+     * The return URL as Moodle's question editor accepts it: a path on this site starting with "/".
+     *
+     * question/bank/editquestion/question.php refuses anything else with a coding exception
+     * ("returnurl must be a local URL starting with '/'") - the configuration page passed its own
+     * absolute URL, so the link "Edit STACK input settings" ended in that error (#149). An absolute
+     * URL of this site becomes its path; a URL of another site, or nothing, gives no return URL
+     * (the editor then returns to the question bank).
+     *
+     * @param string $returnurl Return URL, absolute or a path.
+     * @return string|null A path starting with "/", or null.
+     */
+    public static function local_return_url(string $returnurl): ?string {
+        global $CFG;
+        $returnurl = trim($returnurl);
+        if ($returnurl === '') {
+            return null;
+        }
+        if (strpos($returnurl, $CFG->wwwroot . '/') === 0) {
+            $returnurl = substr($returnurl, strlen($CFG->wwwroot));
+        }
+        // A path of this site: one leading slash, not "//host" (protocol-relative) or "/\\host".
+        if (!preg_match('~^/(?![/\\\\])~', $returnurl)) {
+            return null;
+        }
+        return $returnurl;
     }
 
     /**
@@ -394,6 +447,16 @@ class stack_inputs {
             }
         }
         return $contracts;
+    }
+
+    /**
+     * Does a syntax hint hold CAS text that STACK fills per variant (`{#p2#}`, `{@f@}`, #150)?
+     *
+     * @param string $hint STACK's syntax hint as stored.
+     * @return bool True when the field shows a rendered text, not this one.
+     */
+    public static function has_castext(string $hint): bool {
+        return strpos($hint, '{#') !== false || strpos($hint, '{@') !== false;
     }
 
     /**

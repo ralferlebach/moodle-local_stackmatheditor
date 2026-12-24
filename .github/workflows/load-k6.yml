@@ -80,7 +80,7 @@ jobs:
       MOODLE_WWWROOT: http://127.0.0.1:8000
     steps:
       - name: Check out plugin
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           path: plugin
@@ -100,7 +100,7 @@ jobs:
       - name: Build and install the test site (Moodle + STACK + plugin)
         if: ${{ env.MODE == 'selfcontained' }}
         run: bash plugin/.github/build-test-site.sh
-      # Course, 20 students and "SME Load Quiz" (ten STACK questions on one page).
+      # Course, 20 students and "SME Load Plan Quiz" (ten STACK questions on one page).
       - name: Seed test data
         if: ${{ env.MODE == 'selfcontained' }}
         run: |
@@ -112,7 +112,7 @@ jobs:
             || { echo "Seed failed. Its output:"; cat /tmp/sme-seed.log; exit 1; }
           sed 's/PASS=.*/PASS=***/' /tmp/sme-seed.log
           php "$pw/seed-env.php" /tmp/sme-seed.json \
-            --require=SME_BASE_URL,SME_LOAD_CMID,SME_USER_PASS,SME_STUDENTS > /tmp/sme-seed.env
+            --require=SME_BASE_URL,SME_LOAD_PLAN_CMID,SME_LOAD_QUESTIONS,SME_USER_PASS,SME_STUDENTS > /tmp/sme-seed.env
           sed 's/PASS=.*/PASS=***/' /tmp/sme-seed.env
           cat /tmp/sme-seed.env >> "$GITHUB_ENV"
       - name: Set up k6
@@ -132,7 +132,7 @@ jobs:
             # The first login in the life of this site, alone and before anything is measured
             # (see warm-up-site.sh). The last seeded student is not part of the load plans.
             bash plugin/.github/warm-up-site.sh "$base" \
-              "$(printf 'sme_student%02d' "$SME_STUDENTS")" "$SME_USER_PASS" "$SME_LOAD_CMID"
+              "$(printf 'sme_student%02d' "$SME_STUDENTS")" "$SME_USER_PASS" "$SME_LOAD_PLAN_CMID"
           fi
           echo "Target: $base, VUs: $VUS, duration: ${DURATION}s"
           # A failed check or threshold makes k6 exit non-zero (99), which fails this step.
@@ -146,7 +146,8 @@ jobs:
           if [ "$MODE" = "selfcontained" ]; then
             k6 run \
               -e BASE_URL="$base" \
-              -e LOAD_CMID="$SME_LOAD_CMID" \
+              -e LOAD_CMID="$SME_LOAD_PLAN_CMID" \
+              -e LOAD_QUESTIONS="$SME_LOAD_QUESTIONS" \
               -e USER_PASS="$SME_USER_PASS" \
               -e VUS="$LOAD_VUS" \
               -e DURATION="${LOAD_DURATION}s" \

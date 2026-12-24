@@ -380,6 +380,99 @@ final class configure_controller_test extends \advanced_testcase {
     }
 
     /**
+     * Request configure.php itself, as the web server would run it, with these query parameters.
+     *
+     * @param array $get Query parameters.
+     * @return string HTML.
+     */
+    private function entry(array $get): string {
+        global $CFG, $PAGE;
+        // A fresh page per request, as in a real request; the script reads $_GET through
+        // required_param()/optional_param().
+        $PAGE = new \moodle_page();
+        $saved = $_GET;
+        $_GET = $get;
+        ob_start();
+        try {
+            include($CFG->dirroot . '/local/stackmatheditor/configure.php');
+        } finally {
+            $html = ob_get_clean();
+            $_GET = $saved;
+        }
+        return $html;
+    }
+
+    /**
+     * configure.php itself (re-audit 2026121800): the quiz page through the entry, its
+     * parameters typed - a cmid with trailing text is read as its number.
+     *
+     * @return void
+     */
+    public function test_configure_php_serves_the_quiz_page(): void {
+        global $PAGE;
+        $html = $this->entry(['cmid' => $this->cmid . 'x']);
+        $this->assertStringContainsString('name="groups[]"', $html);
+        $this->assertSame((string) $this->cmid, (string) $PAGE->url->get_param('cmid'));
+        $this->assertNull($PAGE->url->get_param('qbeid'));
+        $this->assertStringStartsWith(get_string('configure_quiz', 'local_stackmatheditor'), $PAGE->title);
+    }
+
+    /**
+     * configure.php itself: question mode by entry; a return URL of another site is dropped by
+     * the entry's PARAM_LOCALURL, so the page goes back to the quiz instead.
+     *
+     * @return void
+     */
+    public function test_configure_php_question_mode_drops_a_foreign_returnurl(): void {
+        global $PAGE;
+        $qbeid = $this->questions['own'][1];
+        $html = $this->entry(['cmid' => $this->cmid, 'qbeid' => $qbeid, 'returnurl' => 'https://attacker.example/steal']);
+        $this->assertStringContainsString(get_string('questionpreview', 'local_stackmatheditor'), $html);
+        $this->assertSame((string) $qbeid, (string) $PAGE->url->get_param('qbeid'));
+        $this->assertStringNotContainsString('attacker.example', (string) $PAGE->url->get_param('returnurl'));
+        $this->assertStringNotContainsString('attacker.example', $html);
+        // The link to the question editor returns here with a path, as question.php requires
+        // (#149: an absolute URL made it throw).
+        $this->assertSame(1, preg_match('~href="([^"]*/question/bank/editquestion/question\\.php\\?[^"]*)"~', $html, $m));
+        $link = new \moodle_url(html_entity_decode($m[1], ENT_QUOTES));
+        $this->assertStringStartsWith('/local/stackmatheditor/configure.php?', (string) $link->get_param('returnurl'));
+    }
+
+    /**
+     * configure.php itself: without a cmid nothing is served.
+     *
+     * @return void
+     */
+    public function test_configure_php_requires_the_cmid(): void {
+        $this->expectException(\moodle_exception::class);
+        $this->expectExceptionMessage(get_string('missingparam', 'error', 'cmid'));
+        $this->entry([]);
+    }
+
+    /**
+     * configure.php itself: a student is refused by the controller's capability check.
+     *
+     * @return void
+     */
+    public function test_configure_php_refuses_a_student(): void {
+        $student = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user($student->id, $this->course->id, 'student');
+        $this->setUser($student);
+        $this->expectException(\required_capability_exception::class);
+        $this->entry(['cmid' => $this->cmid]);
+    }
+
+    /**
+     * configure.php itself: a question of another course is refused although passed to the entry.
+     *
+     * @return void
+     */
+    public function test_configure_php_refuses_a_foreign_question(): void {
+        $this->expectException(\moodle_exception::class);
+        $this->entry(['cmid' => $this->cmid, 'qbeid' => $this->questions['foreign'][1]]);
+    }
+
+    /**
      * configure.php is the entry only: it reads the four parameters with their types and hands
      * them to the controller - the access checks cannot be bypassed by the script.
      *

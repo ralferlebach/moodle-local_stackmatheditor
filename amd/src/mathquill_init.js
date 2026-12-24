@@ -290,13 +290,10 @@ define([
             Object.keys(slotConfigs).length;
         dbg('Slot configs: ' + slotCount + ' slots');
 
-        var sk;
-        for (sk in slotConfigs) {
-            if (slotConfigs.hasOwnProperty(sk)) {
-                dbg('  Slot ' + sk + ' : '
-                    + JSON.stringify(slotConfigs[sk]));
-            }
-        }
+        Object.keys(slotConfigs).forEach(function(sk) {
+            dbg('  Slot ' + sk + ' : '
+                + JSON.stringify(slotConfigs[sk]));
+        });
 
         // Per-slot enabled map: true = activate MathQuill, false = skip.
         var slotEnabled = runtime.slotEnabled || {};
@@ -321,6 +318,8 @@ define([
             // STACK's consolidatesubscripts per slot and input (#126); missing = off.
             slotSubscripts: runtime.slotSubscripts || {},
             subscriptsUsage: runtime.subscriptsUsage || null,
+            // STACK's insertstars per slot and input, every input the editor converts (#131).
+            slotInsertStars: runtime.slotInsertStars || {},
             // The author's input modes per slot and input (#135, #136); missing = normal. They belong to
             // the same question usage as slotSubscripts.
             slotInputModes: runtime.slotInputModes || {},

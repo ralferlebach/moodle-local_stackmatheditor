@@ -99,7 +99,7 @@ jobs:
           - { moodle: MOODLE_503_STABLE, php: '8.4', database: mariadb, grunt: false, mariadb: '11.4', behat: true }
     steps:
       - name: Check out repository code
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           path: plugin
@@ -112,7 +112,7 @@ jobs:
           ini-values: max_input_vars=5000
           coverage: none
       - name: Cache Composer downloads
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/composer
           key: composer-${{ runner.os }}-${{ github.sha }}
@@ -318,17 +318,23 @@ jobs:
     # With coverage the run instruments every source it loads (#132): 2.5 minutes locally.
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: tests/jest/package-lock.json
+          cache-dependency-path: |
+            tests/jest/package-lock.json
+            tests/jest/amd-transform/package-lock.json
+      # Two lockfiles (#147): Jest 30 on Babel 7, and Babel 8 for the ES modules of amd/src
+      # (tests/jest/amd-transform, loaded by tests/jest/amd_prepare.js). Plain npm ci each.
       - name: Install Jest
         working-directory: tests/jest
-        run: npm ci --no-audit --no-fund
+        run: |
+          npm ci --no-audit --no-fund
+          npm ci --prefix amd-transform --no-audit --no-fund
       # The tests and their coverage in one run (#132): 85 % statements and lines, 80 % branches
       # over every source in amd/src (jest.config.js coverageThreshold).
       - name: Jest tests with coverage
@@ -373,7 +379,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Check out plugin
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Build the release archive exactly as it will be distributed
@@ -387,9 +393,11 @@ jobs:
       - name: No developer tooling, CI plumbing or test harnesses may ship
         run: |
           rc=0
-          # Three documents under docs/ ship because the README links them: the change log, the
-          # interop rules and the Unicode inventory (.gitattributes, #71/#125).
-          allowed='^stackmatheditor/docs/$|^stackmatheditor/docs/(CHANGES|INTEROP|UNICODE)\.md$'
+          # Four documents under docs/ ship because the README links them: the change log, the
+          # interop rules, the Unicode inventory and the input modes, which the admin help of the
+          # input mode defaults also names (.gitattributes, #71/#125, #148 AK03). Every other file
+          # under docs/ stays forbidden; tests/jest/docs_package_smoke_125 keeps the same four.
+          allowed='^stackmatheditor/docs/$|^stackmatheditor/docs/(CHANGES|INTEROP|UNICODE|INPUT-MODES)\.md$'
           while read -r forbidden; do
             hits=$(grep -E "^stackmatheditor/${forbidden}" /tmp/release.list | grep -vE "$allowed" || true)
             if [ -n "$hits" ]; then
@@ -454,7 +462,7 @@ jobs:
         options: --health-cmd=pg_isready --health-interval=10s --health-timeout=5s --health-retries=3
     steps:
       - name: Check out plugin
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           path: plugin
@@ -465,6 +473,15 @@ jobs:
           # Xdebug: lines and branches (#132); pcov records no branches.
           coverage: xdebug
           ini-values: max_input_vars=5000
+      # As in the other jobs: with the cache, Composer has the public packages it clones
+      # (moodle-local_moodlecheck) and does not ask GitHub again. One refused clone (HTTP 403)
+      # ended the Coverage job of run 51279865333 before it started.
+      - name: Restore Composer downloads
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/composer
+          key: composer-${{ runner.os }}-${{ github.sha }}
+          restore-keys: composer-${{ runner.os }}-
       - name: Install Maxima and gnuplot (STACK CAS)
         run: |
           bash plugin/.github/install-maxima.sh
@@ -553,16 +570,16 @@ jobs:
       contents: read
     steps:
       - name: Check out plugin
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Fetch the PHP coverage report
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: coverage-plugin-main
           path: coverage-php
       - name: Fetch the JavaScript coverage report
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: coverage-js-main
           path: coverage-js
@@ -609,7 +626,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Check out plugin
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Files removed in earlier releases must not still be present
@@ -671,7 +688,7 @@ jobs:
       DB_TYPE: ${{ matrix.database }}
     steps:
       - name: Check out this commit
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           path: plugin-new
@@ -762,7 +779,7 @@ jobs:
       DB_TYPE: ${{ matrix.database }}
     steps:
       - name: Check out this commit
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           path: plugin
@@ -821,7 +838,7 @@ jobs:
           - { moodle: MOODLE_405_STABLE, pg: '16' }
           - { moodle: MOODLE_503_STABLE, pg: '17' }
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           path: plugin
@@ -832,6 +849,15 @@ jobs:
           php-version: '8.3'
           ini-values: max_input_vars=5000, memory_limit=2G
           coverage: none
+      # As in the other jobs: with the cache, Composer has the public packages it clones
+      # (moodle-local_moodlecheck) and does not ask GitHub again. One refused clone (HTTP 403)
+      # ended the Coverage job of run 51279865333 before it started.
+      - name: Restore Composer downloads
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/composer
+          key: composer-${{ runner.os }}-${{ github.sha }}
+          restore-keys: composer-${{ runner.os }}-
       - name: Install the SAST tools from the lock file
         working-directory: plugin/.github/sast
         run: composer install --no-interaction --no-progress --prefer-dist
@@ -919,7 +945,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Check out plugin
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Install Semgrep (hashes verified) and the pinned registry snapshot
@@ -967,7 +993,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Check out plugin
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Install actionlint 1.7.12 and zizmor 1.33.1 (checksums verified)
@@ -1040,7 +1066,7 @@ jobs:
     if: always()
     steps:
       - name: Check out plugin
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: The aggregation itself - a real failure is red, a formality is no job (#99)
