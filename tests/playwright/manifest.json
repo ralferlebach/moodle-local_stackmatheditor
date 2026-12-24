@@ -276,7 +276,8 @@
    "safe-mount-154.spec.js :: #154: a stored answer MathQuill cannot draw > is seen and corrected in the STACK input, also where the editor may not be switched off",
    "safe-mount-154.spec.js :: #154: a stored answer MathQuill cannot draw, with the editor switched off > switching on without a change leaves the STACK input; an answer that can be drawn gets the editor",
    "safe-mount-154.spec.js :: #154: an editor that cannot be started > the same attempt with working editors shows these answers; finished, they are graded",
-   "safe-mount-154.spec.js :: #154: an editor that cannot be started > the student answers in the STACK inputs: typed, validated, stored, graded"
+   "safe-mount-154.spec.js :: #154: an editor that cannot be started > the student answers in the STACK inputs: typed, validated, stored, graded",
+   "safe-mount-154.spec.js :: #154: the input changes while its editor is being built > the editor stands for the new answer, and an edit of one row keeps the others"
   ],
   "settings.spec.js": [
    "settings.spec.js :: settings matrix: level x setting -> result > admin: on/off",

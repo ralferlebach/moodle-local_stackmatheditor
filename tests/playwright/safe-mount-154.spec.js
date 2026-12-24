@@ -20,10 +20,11 @@
  *
  * Real attempts at "SME Mount Quiz" (seed.php, SME_MOUNT_CMID): slot 1, 3 and 5 an algebraic input
  * (teacher's answer a*b), slot 2 a textarea input, slot 4 eight algebraic inputs of which a1 is
- * prefilled with a relation system; in slot 5 students may not switch the editor off. The last #154
- * test needs no injected fault: a student without JavaScript stored answers with a missing exponent,
- * which MathQuill cannot draw and does not complain about. In the others, the failure is made in the
- * page, by the only means a test has:
+ * prefilled with a relation system; in slot 5 students may not switch the editor off. Three #154
+ * tests need no injected fault: in two, a student without JavaScript stored answers with a missing
+ * exponent, which MathQuill cannot draw and does not complain about; in the last one the inputs change
+ * while their editors are being built. In the others, the failure is made in the page, by the only means
+ * a test has:
  * MathQuill's MathField() throws for the inputs of slots 1, 2 and a1 of slot 4. Everything after it is
  * the plugin, STACK and Moodle: visible and typed into is the original input, Check sends it, the
  * question engine stores and grades it (attempt-state.php).
@@ -463,6 +464,121 @@ test.describe('#154: a stored answer MathQuill cannot draw, with the editor swit
         expect([slots[4].vars.a1, lines(slots[2].vars.ans1)]).toEqual(['(x+y=3)nounand(x-y=1)', TEXTAREA_ANSWER]);
         expect([slots[2].state, slots[3].state, slots[4].state]).toEqual(['gradedright', 'gradedright', 'gradedright']);
         expect([slots[2].fraction, slots[3].fraction, slots[4].fraction]).toEqual([1, 1, 1]);
+    });
+});
+
+/**
+ * Runs in the page before any script: while the editor of an input is being built, the input gets
+ * another value - as from a script or a student who is quicker than the page. Once per key, so that
+ * the page after a Check is left alone.
+ *
+ * @param {Object} change {key, event, values: {end of the input's name: value}}.
+ */
+function changeWhileBuilding(change) {
+    if (window.sessionStorage.getItem('smeChange-' + change.key)) {
+        return;
+    }
+    window.smeChanged = {};
+    new MutationObserver((records) => records.forEach(({target}) => {
+        const name = Object.keys(change.values).find((end) => (target.name || '').endsWith(end));
+        if (!name || name in window.smeChanged || target.getAttribute('data-sme-init') !== 'building') {
+            return;
+        }
+        window.smeChanged[name] = !target.classList.contains('sme-original-hidden');
+        window.sessionStorage.setItem('smeChange-' + change.key, '1');
+        target.value = change.values[name];
+        if (change.event) {
+            target.dispatchEvent(new Event('input'));
+            target.dispatchEvent(new Event('change'));
+        }
+    })).observe(document, {subtree: true, attributes: true, attributeFilter: ['data-sme-init']});
+}
+
+test.describe('#154: the input changes while its editor is being built', () => {
+    test('the editor stands for the new answer, and an edit of one row keeps the others', async({browser}) => {
+        requireFixture(test, Number(process.env.SME_MOUNT_CMID || 0), 'the mount quiz (SME_MOUNT_CMID)');
+        const cmid = env('SME_MOUNT_CMID');
+        const switchOf = (slot, name = 'ans1') => page.locator(`${editorOf(slot, name)} .sme-toggle-input`);
+        const rows = (slot, name) => page.locator(`${editorOf(slot, name)} .mq-editable-field`);
+        /** What the rows of an editor show. */
+        const shown = (slot, name) => rows(slot, name).evaluateAll((els) => els.map((el) =>
+            window.MathQuill.getInterface(2)(el).latex().replace(/\\cdot|\s/g, '')));
+        /** Append to the first row of an editor, as a student does. */
+        const append = async(slot, name, text) => {
+            await rows(slot, name).first().click();
+            await page.keyboard.press('End');
+            await page.keyboard.type(text);
+        };
+        const page = await openPage(browser);
+        try {
+            await loginAs(page, STUDENT, env('SME_USER_PASS'));
+            await freshAttempt(page);
+            const {attempt} = stored();
+            /** Open the attempt; the inputs change while their editors are being built. */
+            const reopen = async(change) => {
+                await page.addInitScript(changeWhileBuilding, change);
+                await open(page, `/mod/quiz/attempt.php?attempt=${attempt}&cmid=${cmid}`);
+                await ready(page);
+                // The change came in time, and into an input that was shown.
+                expect(await page.evaluate(() => window.smeChanged))
+                    .toEqual(Object.fromEntries(Object.keys(change.values).map((name) => [name, true])));
+            };
+
+            // Switched on, no event: a relation system, an empty multi-line and an empty one-line input.
+            await reopen({key: 'on', event: false, values: {
+                ':4_a1': '(x+y=5)nounand(x-y=2)', ':2_ans1': 'x=1\nx=2', ':1_ans1': 'a*b',
+            }});
+            for (const [slot, name, value, latex] of [
+                [4, 'a1', '(x+y=5)nounand(x-y=2)', ['x+y=5', 'x-y=2']], [2, 'ans1', 'x=1\nx=2', ['x=1', 'x=2']],
+                [1, 'ans1', 'a*b', ['ab']],
+            ]) {
+                await expect(page.locator(field(slot, name))).toHaveClass(/sme-original-hidden/);
+                expect(lines(await page.locator(field(slot, name)).inputValue())).toBe(value);
+                await expect.poll(() => shown(slot, name)).toEqual(latex);
+            }
+            await append(4, 'a1', '1');
+            await append(2, 'ans1', '0');
+            let sent = await check(page, 4);
+            expect([compact(sent(4, 'a1')), sent(2), compact(sent(1))])
+                .toEqual(['(x+y=51)nounand(x-y=2)', 'x=10\nx=2', 'a*b']);
+            const {slots} = stored();
+            expect(compact(slots[4].vars.a1)).toBe('(x+y=51)nounand(x-y=2)');
+
+            // Switched off, with events; switched on without a change.
+            await switchOf(3).uncheck();
+            await reopen({key: 'off', event: true, values: {':4_a1': '(x+y=7)nounand(x-y=4)', ':2_ans1': 'x=3\nx=4'}});
+            for (const [slot, name, latex] of [[4, 'a1', ['x+y=7', 'x-y=4']], [2, 'ans1', ['x=3', 'x=4']]]) {
+                await expect(page.locator(field(slot, name))).toBeVisible();
+                await switchOf(slot, name).click();
+                await expect(page.locator(field(slot, name))).toHaveClass(/sme-original-hidden/);
+                await expect.poll(() => shown(slot, name)).toEqual(latex);
+            }
+            await append(4, 'a1', '1');
+            await append(2, 'ans1', '0');
+            sent = await check(page, 4);
+            expect([compact(sent(4, 'a1')), sent(2)]).toEqual(['(x+y=71)nounand(x-y=4)', 'x=30\nx=4']);
+
+            // A new answer the editor cannot show: the student keeps the input, corrects and submits it.
+            await reopen({key: 'undrawable', event: false, values: {':4_a1': '(x+y=3)nounand(x-y=1^)'}});
+            await expectNative(page, 4, 'a1');
+            expect(await page.locator(field(4, 'a1')).inputValue()).toBe('(x+y=3)nounand(x-y=1^)');
+            await expect(page.locator('.sme-mount-notice')).toHaveCount(1);
+            await page.locator(field(4, 'a1')).fill('(x+y=3)nounand(x-y=1)');
+            await expect(page.locator(`${que(4)} .stackinputfeedback`).first())
+                .toContainText(/Your last answer was interpreted/i, {timeout: 30000});
+            sent = await check(page, 4);
+            expect(sent(4, 'a1')).toBe('(x+y=3)nounand(x-y=1)');
+            await open(page, `/mod/quiz/summary.php?attempt=${attempt}&cmid=${cmid}`);
+            await submitAllAndFinish(page);
+        } finally {
+            await closePage(page);
+        }
+        const {state, slots} = stored();
+        expect(state).toBe('finished');
+        // One penalty: STACK does not grade the first answer of this question, with or without the editor.
+        expect([slots[4].vars.a1, slots[4].state, slots[4].fraction]).toEqual(['(x+y=3)nounand(x-y=1)', 'gradedright', 0.9]);
+        expect([compact(slots[1].vars.ans1), slots[1].state]).toEqual(['a*b', 'gradedright']);
+        expect(lines(slots[2].vars.ans1)).toBe('x=30\nx=4');
     });
 });
 

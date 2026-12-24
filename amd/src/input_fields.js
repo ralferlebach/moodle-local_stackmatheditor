@@ -459,7 +459,20 @@ define([
      * @returns {Object} The toggle, as editor_toggle returns it.
      */
     function attachSystemToggle(spec) {
-        var handedOver = null;
+        // The rows stand for what the input holds (#154): a value that came without them is read
+        // into new rows. spec.source is the value they were read from or written as last.
+        var takeRows = function() {
+            var current = spec.$input.val();
+            if (current === spec.source) {
+                return;
+            }
+            rebuildSystemRows(spec, current);
+            spec.source = current;
+            spec.changed = false;
+            if (spec.$input.val() !== current) {
+                spec.$input.val(current);
+            }
+        };
         // Rows that were filled and stayed empty (#154). A row the student emptied is not one of them.
         var requireRowsShown = function() {
             spec.rows.forEach(function(row) {
@@ -480,21 +493,17 @@ define([
                 if (spec.mayWrite()) {
                     syncSystemToInput(spec.rows, spec.$input, spec.convOpts, spec.ctx.dbg, true);
                     spec.changed = false;
+                    spec.source = spec.$input.val();
                 }
-                handedOver = spec.$input.val();
             },
             toEditor: spec.mount.guard(function() {
-                var current = spec.$input.val();
-                if (current !== handedOver) {
-                    rebuildSystemRows(spec, current);
-                    spec.changed = false;
-                }
+                takeRows();
                 // Also when nothing changed: an editor that started switched off has not been
                 // asked yet.
                 requireRowsShown();
-                spec.$input.val(current);
             })
         });
+        toggle.takeRows = takeRows;
         toggle.requireRowsShown = requireRowsShown;
 
         if (spec.mayToggle) {
@@ -1260,6 +1269,8 @@ define([
                 mayToggle: mayToggleEditor(ctx, slot),
                 // Set by every change in the rows, cleared when the rows are read from the input.
                 changed: false,
+                // The input's value the rows stand for; see attachSystemToggle().
+                source: initialMaxima,
                 mayWrite: function() {
                     var settling = rows.some(function(row) {
                         return row.prefilling;
@@ -1284,6 +1295,8 @@ define([
                         mount.withdraw();
                         return;
                     }
+                    // The input was usable until now: what it holds may be newer than the rows.
+                    systemToggle.takeRows();
                     // Switched off, the editor hides nothing; switching it on asks.
                     if (!off) {
                         systemToggle.requireRowsShown();
@@ -1621,6 +1634,26 @@ define([
         // Typeset toolbar (delayed for MathJax).
         toolbar.typeset($tb);
 
+        // An empty answer has no pre-fill, whatever is written into the input meanwhile.
+        var prefilledLater = initialPending;
+
+        /**
+         * The last step of the mount (#154): the editor shows what the input holds now - it was
+         * usable until this moment, and a script may write without an event (#112 AK04) -, and
+         * takes its place. An answer it cannot show keeps the input. Switched off, the editor hides
+         * nothing; switching it on reads the input and asks again.
+         */
+        function takePlace() {
+            var now = currentValue($input[0]);
+            if (now !== lastwritten) {
+                adoptLateValue(now);
+            }
+            if (!editorHidden()) {
+                requireShown(mqField, now);
+            }
+            mount.stand(editorHidden());
+        }
+
         // Apply the remembered choice after the pre-fill has settled, so that switching off
         // right away still hands the answer over correctly.
         mount.later(function() {
@@ -1631,9 +1664,9 @@ define([
             // Without the permission the editor stays as the author configured it, whatever
             // the browser remembers.
             toggle.apply(mayToggle ? !Toggle.startsOff() : true, true);
-            if (!initialPending) {
+            if (!prefilledLater) {
                 // An empty answer: nothing to draw first.
-                mount.stand(editorHidden());
+                takePlace();
             }
         });
 
@@ -1704,17 +1737,8 @@ define([
                         setTimeout(function() {
                             prefilling = false;
                         }, 0);
-                    } else if (now !== raw && now !== lastwritten) {
-                        // Changed without an event since the first tick and the editor shows
-                        // something else: take the new value into the editor, write nothing out.
-                        adoptLateValue(now);
                     }
-                    // Still nothing: the student keeps the input (#154). Switched off, the editor
-                    // hides nothing; switching it on asks again.
-                    if (!editorHidden()) {
-                        requireShown(mqField, now);
-                    }
-                    mount.stand(editorHidden());
+                    takePlace();
                 });
             });
         }

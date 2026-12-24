@@ -719,6 +719,152 @@ describe('#154: a normal mount is what it was', () => {
     });
 });
 
+describe('#154 AK01/AK02: the input changes while its editor is being built', () => {
+    const fields = (input) => Array.from(input.closest('.que').querySelectorAll('.mq-editable-field'))
+        .map((el) => window.MathQuill.getInterface(2)(el));
+    const shown = (input) => fields(input).map((field) => field.latex().replace(/\s/g, ''));
+    const write = (input, value, event) => {
+        input.value = value;
+        if (event) {
+            input.dispatchEvent(new Event('input'));
+            input.dispatchEvent(new Event('change'));
+        }
+    };
+    // [stored, written meanwhile, what the editor shows then, after typing 5 into the first field]
+    const changes = {
+        'system': [algebraic, '(x=1) nounand (y=2)', '(x=3) nounand (y=4)', ['x=3', 'y=4'], '(x=35)nounand(y=4)'],
+        'system, a row more': [algebraic, '(x=1) nounand (y=2)', '(x=3) nounand (y=4) nounand (z=6)', ['x=3', 'y=4', 'z=6'],
+            '(x=35)nounand(y=4)nounand(z=6)'],
+        'system, now empty': [algebraic, '(x=1) nounand (y=2)', '', [''], '(5)'],
+        'one line': [algebraic, 'x', 'y+2', ['y+2'], 'y+25'],
+        'one line, now empty': [algebraic, 'x', '', [''], '5'],
+        'one line, empty before': [algebraic, '', 'y+2', ['y+2'], 'y+25'],
+        'lines': [textarea, 'x=1\nx=2', 'x=3\nx=4', ['x=3', 'x=4'], 'x=35\nx=4'],
+        'lines, empty before': [textarea, '', 'x=3\nx=4', ['x=3', 'x=4'], 'x=35\nx=4'],
+    };
+    const ways = [['on', false], ['on', true], ['off', false], ['off', true]];
+
+    test.each(Object.entries(changes).flatMap(([name, row]) => ways.map(([start, event]) => [
+        name, event ? 'with events' : 'without an event', start, event, ...row,
+    ])))('%s, %s, started switched %s: the editor stands for the new answer', async(
+        name, how, start, event, markup, stored, now, rows, edited
+    ) => {
+        if (start === 'off') {
+            window.localStorage.setItem(Toggle.STORAGE_KEY, '1');
+        }
+        const [input, other] = page([markup(1, stored), algebraic(2, 'c')]);
+        attachAll(context());
+        expect(input.getAttribute('data-sme-init')).toBe('building');
+        const events = [];
+        write(input, now, event);
+        ['input', 'change', 'stackmatheditor:input'].forEach((type) => input.addEventListener(type, () => events.push(type)));
+        const hidden = watchHiding(input);
+        await settle();
+        if (start === 'off') {
+            expect(hidden).toEqual([]);
+            expect(input.value).toBe(now);
+            // Unchanged since the editor stands.
+            turn(input, true);
+            turn(other, true);
+            await settle();
+        }
+        // It showed the new answer when it took the input's place, and wrote nothing.
+        expect(hidden.length).toBe(1);
+        expect(hidden[0].latex.map((latex) => latex.replace(/\s/g, ''))).toEqual(rows);
+        expect(shown(input)).toEqual(rows);
+        expect(input.value).toBe(now);
+        Bridge.flushAll();
+        expect(input.value).toBe(now);
+        expect(events).toEqual([]);
+        expect(document.querySelectorAll('.sme-mount-notice, .sme-mounting').length).toBe(0);
+        expect(document.querySelectorAll('.sme-input-wrap, .sme-equiv-wrap').length).toBe(2);
+        expect(Bridge.registeredCount()).toBe(2);
+
+        // The first row edited, the others are the new ones.
+        fields(input)[0].typedText('5');
+        Bridge.flushAll();
+        expect(input.value).toBe(edited);
+        await settle();
+        expect(input.value).toBe(edited);
+        await expectEditorWorks(other, 'a+b', 'a+b');
+    });
+
+    const undrawable = {
+        'system': [algebraic, '(x=1) nounand (y=2)', '(x=3) nounand (y=4^)'],
+        'one line': [algebraic, 'x', 'y^'],
+        'one line, empty before': [algebraic, '', 'y^'],
+        'lines': [textarea, 'x=1\nx=2', 'x=3\nx=4^'],
+        'lines, empty before': [textarea, '', 'x=3\nx=4^'],
+    };
+    test.each(Object.entries(undrawable).flatMap(([name, row]) => ways.map(([start, event]) => [
+        name, event ? 'with events' : 'without an event', start, event, ...row,
+    ])))('%s, %s, started switched %s: a new answer that cannot be shown keeps the field', async(
+        name, how, start, event, markup, stored, now
+    ) => {
+        if (start === 'off') {
+            window.localStorage.setItem(Toggle.STORAGE_KEY, '1');
+        }
+        const [input, other] = page([markup(1, stored), algebraic(2, 'c')]);
+        const hidden = watchHiding(input);
+        attachAll(context());
+        write(input, now, event);
+        await settle();
+        if (start === 'off') {
+            expect(input.getAttribute('data-sme-init')).toBe('1');
+            turn(input, true);
+            turn(other, true);
+            await settle();
+        }
+        expectNative(input, now);
+        expect(hidden).toEqual([]);
+        expect(Bridge.registeredCount()).toBe(1);
+        Bridge.flushAll();
+        expect(input.value).toBe(now);
+        await expectEditorWorks(other, 'a+b', 'a+b');
+        await typeAndCheck(input, 'x^2');
+    });
+
+    test('one line: written with an event and set back without one - the editor follows', async() => {
+        const [input] = page([algebraic(1, 'x')]);
+        attachAll(context());
+        // Between the first and the last tick of the pre-fill.
+        setTimeout(() => {
+            write(input, 'y', true);
+            input.value = 'x';
+        }, 0);
+        await settle();
+        expect(shown(input)).toEqual(['x']);
+        expect(input.value).toBe('x');
+    });
+
+    test.each([
+        ['system', algebraic, '(x=1) nounand (y=2)', '(x=3) nounand (y=4)', ['x=3', 'y=4'], '(x=35)nounand(y=4)'],
+        ['lines', textarea, 'x=1\nx=2', 'x=3\nx=4', ['x=3', 'x=4'], 'x=35\nx=4'],
+    ])('%s: written without an event while the editor is on, then switched off and on - no old row comes back', async(
+        name, markup, stored, now, rows, edited
+    ) => {
+        const [input] = page([markup(1, stored)]);
+        attachAll(context());
+        await settle();
+        input.value = now;
+        turn(input, false);
+        expect(input.value).toBe(now);
+        turn(input, true);
+        await settle();
+        expect(shown(input)).toEqual(rows);
+        fields(input)[0].typedText('5');
+        await settle();
+        expect(input.value).toBe(edited);
+        // Edited rows are what the input holds: they are not read again.
+        const before = Array.from(document.querySelectorAll('.mq-editable-field'));
+        turn(input, false);
+        turn(input, true);
+        await settle();
+        expect(Array.from(document.querySelectorAll('.mq-editable-field'))).toEqual(before);
+        expect(input.value).toBe(edited);
+    });
+});
+
 describe('#154 AK03: free-text answers', () => {
     const freetext = (slot, value) =>
         `<textarea name="q1:${slot}_ans1" id="q1:${slot}_ans1" data-stack-input-type="freetext">${value}</textarea>`;

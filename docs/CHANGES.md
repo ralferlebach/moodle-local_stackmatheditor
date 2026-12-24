@@ -8,6 +8,22 @@ Version numbers follow `version.php`: the release name (`1.4.0`) and the build
 (`YYYYMMDDNN`).
 
 
+1.4.0 (2026122303) - stable
+----------------------------
+
+Build 2026122303 continues on development aa23628 (build 2026122302) with the third stable re-audit
+of 23.12.2026: the last case of #154. No database change, no new strings.
+
+* **#154:** the STACK input is usable while its editor is being built, so its value can change in that
+  moment. The editor now stands for the value the input has when it takes its place. Before, the
+  rows of a relation system still came from the old answer, and the next edit of one row wrote the
+  other old rows over the new answer; a multi-line input, and a one-line input that was empty, did
+  so when the value was written without an event. A new value the editor cannot show keeps the STACK
+  input. The same holds when the editor starts switched off and is switched on later.
+* **#154:** relation systems and multi-line inputs compare the input with the value their rows were
+  read from, no longer with the value at the last switch-off.
+
+
 1.4.0 (2026122302) - stable
 ----------------------------
 

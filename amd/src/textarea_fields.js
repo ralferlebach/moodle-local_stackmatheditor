@@ -1188,6 +1188,7 @@ define([
         // wrote or the student emptied is the answer, and the default would bring back steps
         // nobody sees any more (#101).
         this.loading = true;
+        this.source = this.$ta.val();
         startValue = (typeof this.$ta[0].value === 'string' ? this.$ta[0].value : (this.$ta[0].defaultValue || '')).trim();
         steps = parseInitialSteps(startValue, this.inputType, this.systems);
         for (i = 0; i < steps.length; i++) {
@@ -1296,7 +1297,6 @@ define([
      */
     EquivEditor.prototype.buildToggle = function() {
         var self = this;
-        var handedover = null;
         var slot = String(this.ctx.extractSlot(this.$ta.attr('name') || '') || '');
         var maytoggle = true;
         var perslot = this.ctx.slotStudentToggle || {};
@@ -1314,17 +1314,12 @@ define([
             toInput: function() {
                 // Called while the editor is still visible.
                 self.writeEditorState();
-                handedover = self.$ta.val();
             },
             toEditor: this.mount.guard(function() {
-                var current = self.$ta.val();
-                if (current !== handedover) {
-                    self.rebuildFrom(current);
-                }
+                self.takeSteps();
                 // Also when nothing changed: an editor that started switched off has not been
                 // asked yet.
                 self.requireShown();
-                self.$ta.val(current);
             })
         });
 
@@ -1340,6 +1335,8 @@ define([
                 self.mount.withdraw();
                 return;
             }
+            // The textarea was usable until now: what it holds may be newer than the steps.
+            self.takeSteps();
             // Switched off, the editor hides nothing; switching it on asks.
             if (!off) {
                 self.requireShown();
@@ -1347,6 +1344,25 @@ define([
             self.toggle.apply(!off, true);
             self.mount.stand(off);
         });
+    };
+
+    /**
+     * The steps stand for what the textarea holds (#154): a value that came without them - while the
+     * editor was being built or switched off - is read into new steps. this.source is the value they
+     * were read from or written as last.
+     *
+     * @returns {void}
+     */
+    EquivEditor.prototype.takeSteps = function() {
+        var current = this.$ta.val();
+        if (current === this.source) {
+            return;
+        }
+        this.rebuildFrom(current);
+        if (this.$ta.val() !== current) {
+            this.$ta.val(current);
+        }
+        this.lastwritten = current;
     };
 
     /**
@@ -1388,6 +1404,7 @@ define([
             clearTimeout(this.syncTimer);
             this.syncTimer = null;
         }
+        this.source = value;
         // Reading the textarea is not a change by the student (see debouncedSync()).
         this.loading = true;
         var hadFocus = !!(this.$wrap && this.$wrap[0] && document.activeElement
@@ -1993,6 +2010,7 @@ define([
         LocalValidation.show(this.$rows[0], problems);
         this.$ta.val(value);
         this.lastwritten = value;
+        this.source = value;
         if (value !== oldVal && !silent) {
             Bridge.triggerValidation(this.$ta[0]);
             dbg('sync: ' + lines.length + ' steps');

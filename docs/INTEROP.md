@@ -30,12 +30,13 @@ STACK-JS script - that field does get an editor: the editor shows the value the 
 
 An editor takes the place of a STACK input completely, or not at all. Building it is a transaction
 (`amd/src/safe_mount.js`): while it is built, the input is shown and usable, marked
-`data-sme-init="building"`, and the editor is laid out but invisible (`.sme-mounting`). When the
-editor has shown the stored answer, it stands: in one step the input is hidden and marked
-`data-sme-init="1"`, and the editor appears. If any step throws - MathQuill, the toolbar, the
-switch, drawing the stored answer a tick later, or later showing a value a script wrote -,
-everything done is undone: the wrapper, the listeners, the flush callback and every pending timer.
-The input is what STACK rendered, visible and usable with its value, marked
+`data-sme-init="building"`, and the editor is laid out but invisible (`.sme-mounting`). The value
+may change in that time, with or without an event; the editor reads it again before it takes the
+input's place. When the editor has shown the answer the input holds then, it stands: in one step the
+input is hidden and marked `data-sme-init="1"`, and the editor appears. If any step throws -
+MathQuill, the toolbar, the switch, drawing the stored answer a tick later, or later showing a value
+a script wrote -, everything done is undone: the wrapper, the listeners, the flush callback and
+every pending timer. The input is what STACK rendered, visible and usable with its value, marked
 `data-sme-init="failed"`, and a sentence above it says that the answer is typed as text here
 (`.sme-mount-notice`, part of the input's accessible description). STACK validates, stores and
 grades that answer as without the plugin. Nothing is written and no event is raised by the failure;
@@ -47,10 +48,10 @@ editor takes over has to be visible in it: a one-line input after a second try, 
 relation system and each line of a multi-line input. If not, the editor steps back as above. This
 holds at the start and when the student switches the editor on, whether or not the answer was
 changed while it was off; an editor that starts switched off hides nothing and keeps its switch. An
-editor whose answer is unchanged is checked, not rebuilt. An input that is locked while its editor
-is being built keeps its field, without a notice. A value a script writes later into the input of a
-running editor is a different case: the editor stays, the value is kept and never overwritten by the
-empty editor.
+editor whose rows were read from the value the input holds is checked, not rebuilt; any other value
+is read into new rows first. An input that is locked while its editor is being built keeps its
+field, without a notice. A value a script writes later into the input of a running editor is a
+different case: the editor stays, the value is kept and never overwritten by the empty editor.
 
 The input is not tried again: the reason would be the same, on every change of the page. A question
 rendered anew - the next page, a replaced fragment - has a new input and gets a new try.
@@ -68,7 +69,9 @@ and the grade, then the same attempt with working editors. A second attempt has 
 missing exponent, stored without JavaScript, one of them where the switch is not allowed: they are
 seen, corrected, checked and graded in the STACK input. In a third attempt the editor is switched
 off: a relation system and a multi-line answer of that kind are switched on without a change, and
-never hidden.
+never hidden. In a fourth attempt the inputs change while their editors are being built, switched on
+and off: the editors show the new answers, an edit of one row keeps the others in what Check sends
+and the question engine stores, and a new answer that cannot be shown stays in the STACK input.
 
 ## What is tested
 
