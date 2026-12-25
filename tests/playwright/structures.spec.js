@@ -33,7 +33,7 @@
 const {test, expect} = require('@playwright/test');
 const path = require('path');
 const {execFileSync} = require('child_process');
-const {env, loginAs, open, openPage, closePage, closeLeftovers, requireFixture, submitAllAndFinish} = require('./helpers');
+const {env, loginAs, open, openPage, closePage, closeLeftovers, requireFixture, submitAllAndFinish, moodleJsReady} = require('./helpers');
 
 test.describe.configure({mode: 'serial', timeout: 240000});
 
@@ -95,6 +95,7 @@ async function freshAttempt(page, user, editor = true) {
         await page.locator(`${que(6)} .mq-editable-field`).first().waitFor({timeout: 60000});
     } else {
         await page.locator(field(1)).waitFor({timeout: 60000});
+        await moodleJsReady(page);
     }
     await page.waitForTimeout(800);
 }
@@ -210,7 +211,8 @@ async function typeCells(page, values, move) {
 }
 
 /**
- * After a page load: the editors of the page are built (MathQuill loaded, the slot's editor shown).
+ * After a page load: the editors of the page are built (MathQuill loaded, the slot's editor shown);
+ * with the editor off, STACK listens to its inputs - what is filled in before that is never validated.
  *
  * @param {import('@playwright/test').Page} page Page.
  * @param {number} slot Slot to wait for.
@@ -222,6 +224,8 @@ async function editorsReady(page, slot, on = true) {
     if (on) {
         await page.locator(`${que(slot)} .mq-editable-field`).first().waitFor({timeout: 60000});
         await page.waitForFunction(() => window.MathQuill && window.MathQuill.getInterface, null, {timeout: 60000});
+    } else {
+        await moodleJsReady(page);
     }
 }
 

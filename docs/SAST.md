@@ -198,7 +198,7 @@ output must go into `html_writer` content, not be echoed raw.
 
 ### Tool and rules
 
-* Semgrep CE 1.189.0, installed with `pip install --require-hashes -r
+* Semgrep CE 1.190.0, installed with `pip install --require-hashes -r
   .github/semgrep/requirements.txt` (resolved for Python 3.12, the runner's Python).
 * Local only: `--metrics=off`, `SEMGREP_SEND_METRICS=off`, `--disable-version-check`, no login,
   no `--config auto`, nothing is uploaded.

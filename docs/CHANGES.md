@@ -27,6 +27,16 @@ new strings.
   say what is the case now (Firefox runs on GitHub, no manual acceptance is owed for 1.4.0, an
   automated right-to-left check exists).
 
+Build tools only, after the release attempt of 24.12.2026; the plugin and its build number are the same:
+
+* **#163:** the release workflow no longer stops at its own unfinished run, at an earlier attempt or at a
+  run of a deleted tag. It asks for the required workflows and the release evidence on the tagged commit,
+  as before, and for nothing else. Started by hand on a tag it builds only the tagged commit.
+* Updates: semver 7.8.6 (#157), setup-php 2.41.0 and action-gh-release 3.1.0 (#159), Guidepup 0.41.1 and
+  its Playwright binding 0.22.0 (#160), Playwright 1.66.1 (#161), Semgrep 1.190.0 (#162). jQuery stays
+  3.7.1 in the tests, the version every supported Moodle ships (#158).
+* A browser test with the editor off waits until STACK listens to its inputs (`structures.spec.js`).
+
 
 1.4.0 (2026122303) - stable
 ----------------------------

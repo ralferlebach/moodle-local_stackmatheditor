@@ -81,12 +81,28 @@ stays fail-closed:
   PostgreSQL and MariaDB, 5.3 on PostgreSQL), PHPUnit and Behat run from the archive - and only
   then publishes it with its SHA-256. The declared maturity is reported in the job summary and
   the release notes, not enforced.
+
+  What it asks GitHub about the commit is exactly the list of section 2 plus `release-evidence.yml`,
+  each on the tagged commit itself. Other runs on that commit do not count, for or against: this run,
+  which is still in progress while it asks, an earlier attempt of it, or a run of a deleted tag
+  (#163). A run started by hand on a tag builds the tagged commit or nothing.
 * `CI complete` in `moodle-plugin-ci-main.yml` depends directly on the matrix, Jest, the archive
   contents, the coverage job (PHP minimum 85/80, #132), stale files, upgrade and concurrency; `.github/ci-complete.sh
   --self-test` proves on every run that a failing job is red and that no formal gate is part of
   the graph.
 
-Two separate steps, in this order:
+The order, all of it on one commit, the final commit of `main`:
+
+1. Merge. The merge commit is a new commit, so runs on `development` or on the pull request do not
+   count for it. `moodle-plugin-ci-main.yml` starts by itself.
+2. Start `playwright.yml` (all branches, all browsers), `a11y-nvda.yml`, `load-k6.yml` and
+   `load-jmeter.yml` on `main` and wait until all five are green.
+3. Start `release-evidence.yml` on `main` and wait until it is green.
+4. Check that `main` still is that commit, and push the tag `v<release>` on it
+   (`git tag v1.4.0 <commit> && git push origin v1.4.0`). Do not create the release on GitHub's
+   release page: that makes the tag and an empty release in one go, before anything is tested.
+
+Then two separate steps, in this order:
 
 1. **GitHub release** - automatic, by the tag, through the gate above.
 2. **Moodle plugins directory** - by hand, after step 1. Download the ZIP and its `.sha256` from
