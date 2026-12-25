@@ -42,7 +42,7 @@
 
 const {test, expect} = require('@playwright/test');
 const {execFileSync} = require('child_process');
-const {env, loginAs, open, openPage, closeLeftovers, requireFixture} = require('./helpers');
+const {env, loginAs, open, openPage, closeLeftovers, requireFixture, moodleJsReady} = require('./helpers');
 
 test.describe.configure({mode: 'serial', timeout: 240000});
 
@@ -147,6 +147,8 @@ async function ready(page) {
     } catch (e) {
         throw new Error(`the editor of slot 2 did not appear: ${await diagnosis(page)}\n${e.message}`);
     }
+    // Boost moves the focus while the page starts, see attempt() in permissions.spec.js.
+    await moodleJsReady(page);
     const win = xdo('search', '--onlyvisible', '--class', 'chrom').trim().split('\n').pop();
     xdo('windowfocus', '--sync', win);
     xdo('mousemove', '--window', win, '200', '200');

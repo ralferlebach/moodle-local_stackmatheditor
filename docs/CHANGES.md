@@ -8,6 +8,20 @@ Version numbers follow `version.php`: the release name (`1.4.0`) and the build
 (`YYYYMMDDNN`).
 
 
+1.4.0 (2026122501) - stable
+----------------------------
+
+Build 2026122501 continues on development 2ca056e (build 2026122500) with two browser tests that acted
+before Moodle's page was ready. What a site gets differs from build 2026122500 only in the version
+number and this file. No database change, no new strings.
+
+* **#166:** the two tests of the quiz's autosave with the formatted editor wait until the quiz watches
+  TinyMCE. The quiz looks for it only every 500 ms; text typed before that starts no autosave.
+* The tests of permissions, toolbar layout, JSXGraph and the German keyboard wait until Moodle's page
+  scripts are done. Boost moves the focus to the course index button shortly after the page load, and
+  keys pressed before that went there instead of into the matrix chooser.
+
+
 1.4.0 (2026122500) - stable
 ----------------------------
 
