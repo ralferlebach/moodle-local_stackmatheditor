@@ -1,5 +1,5 @@
 /**
- * @jest-environment jsdom
+ * @jest-environment ./jsdom_environment.js
  */
 // This file is part of Moodle - https://moodle.org/
 //

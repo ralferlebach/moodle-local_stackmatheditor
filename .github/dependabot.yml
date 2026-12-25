@@ -30,6 +30,13 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 3
+    # The tests load jQuery in the place of the one Moodle gives the plugin: 3.7.1 in every
+    # supported version, 4.5 to 5.3 (lib/jquery/plugins.php). So no new major version here
+    # (#158), as long as Moodle prescribes it. Remove this rule when a supported Moodle ships
+    # jQuery 4 or stops shipping its own.
+    ignore:
+      - dependency-name: jquery
+        update-types: ['version-update:semver-major']
     groups:
       jest:
         applies-to: version-updates

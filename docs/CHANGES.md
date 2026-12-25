@@ -8,6 +8,29 @@ Version numbers follow `version.php`: the release name (`1.4.0`) and the build
 (`YYYYMMDDNN`).
 
 
+1.4.0 (2026122500) - stable
+----------------------------
+
+Build 2026122500 continues on development f3ffc58 after the release attempt of 24.12.2026. It changes
+the build and test tools and the documentation; what a site gets differs from build 2026122400 only in
+the version number and this file. No database change, no new strings.
+
+* **#163:** the release workflow no longer stops at its own unfinished run, at an earlier attempt or at a
+  run of a deleted tag. It asks for the required workflows and the release evidence on the tagged commit,
+  as before, and for nothing else. Started by hand on a tag it builds only the tagged commit.
+* **#163:** the release evidence certifies only the commit it was started on. An audit that gave no valid
+  result (network error, empty or cut-off answer, a lock file left out) is red instead of "no findings",
+  and so is evidence that is incomplete or was not uploaded.
+* **#164:** no known vulnerability is left in the test and build tools. jsdom 31 with parse5 8.1.1 in the Jest
+  tests; Semgrep's scan engine without its Python packages (mcp, wcmatch); glob 15 and minimatch 11 for
+  Jest. None of it was ever part of the plugin.
+* Updates: semver 7.8.6 (#157), setup-php 2.41.0 and action-gh-release 3.1.1 (#159), Guidepup 0.41.1 and
+  its Playwright binding 0.22.0 (#160), Playwright 1.66.1 (#161), Semgrep 1.190.0 (#162). jQuery stays
+  3.7.1 in the tests, the version every supported Moodle ships (#158); Dependabot no longer proposes a
+  new major version of it.
+* A browser test with the editor off waits until STACK listens to its inputs (`structures.spec.js`).
+
+
 1.4.0 (2026122400) - stable
 ----------------------------
 
@@ -26,16 +49,6 @@ new strings.
 * Documentation: the residual risks, the manual acceptance and the note on right-to-left languages
   say what is the case now (Firefox runs on GitHub, no manual acceptance is owed for 1.4.0, an
   automated right-to-left check exists).
-
-Build tools only, after the release attempt of 24.12.2026; the plugin and its build number are the same:
-
-* **#163:** the release workflow no longer stops at its own unfinished run, at an earlier attempt or at a
-  run of a deleted tag. It asks for the required workflows and the release evidence on the tagged commit,
-  as before, and for nothing else. Started by hand on a tag it builds only the tagged commit.
-* Updates: semver 7.8.6 (#157), setup-php 2.41.0 and action-gh-release 3.1.0 (#159), Guidepup 0.41.1 and
-  its Playwright binding 0.22.0 (#160), Playwright 1.66.1 (#161), Semgrep 1.190.0 (#162). jQuery stays
-  3.7.1 in the tests, the version every supported Moodle ships (#158).
-* A browser test with the editor off waits until STACK listens to its inputs (`structures.spec.js`).
 
 
 1.4.0 (2026122303) - stable

@@ -982,8 +982,7 @@ jobs:
       - name: Install Semgrep (hashes verified) and the pinned registry snapshot
         run: |
           mkdir -p ci-logs
-          python3 -m venv "$RUNNER_TEMP/semgrep"
-          "$RUNNER_TEMP/semgrep/bin/pip" install --quiet --require-hashes -r .github/semgrep/requirements.txt
+          bash .github/semgrep/install-semgrep.sh "$RUNNER_TEMP/semgrep"
           echo "SEMGREP=$RUNNER_TEMP/semgrep/bin/semgrep" >> "$GITHUB_ENV"
           commit="$(sed -n 's/^commit //p' .github/semgrep/registry.lock)"
           git init -q "$RUNNER_TEMP/semgrep-rules"
@@ -1060,6 +1059,9 @@ jobs:
           test "${PIPESTATUS[0]}" -eq 0
           # #96: release evidence requires every Playwright cell and the NVDA Windows job.
           bash tests/security/required_runs_test.sh | tee ci-logs/required-runs-test.log
+          test "${PIPESTATUS[0]}" -eq 0
+          # #163: release evidence is about its own commit, with a valid audit, complete and uploaded.
+          bash tests/security/release_evidence_test.sh | tee ci-logs/release-evidence-test.log
           test "${PIPESTATUS[0]}" -eq 0
           # #103: the NVDA site's tunnel waits for its name at the zone's name servers (cloudflared#1835).
           bash tests/security/quick_tunnel_test.sh | tee ci-logs/quick-tunnel-test.log

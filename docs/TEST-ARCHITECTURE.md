@@ -306,7 +306,8 @@ scope. The fork's own figures rise with `tests/jest/mathquill_fork_paths_132.tes
 the matrix parser's padding and refusal, `text()`, `mathspeak()`, deleting out of a cell, Shift+Enter).
 The JavaScript figures are taken with Jest 30 and jsdom 26 (Dependabot, 18 December 2026); on the
 same code Jest 29 and Jest 30 count the same except one branch of `stack_bridge.js` (`e.submitter`,
-reported by jsdom 26 only).
+reported by jsdom 26 only). Since build 2026122500 the tests run in jsdom 31
+(`tests/jest/jsdom_environment.js`, #164).
 
 The fork's lines are counted differently from build 2026121800 on (re-audit 2026121701): the start
 lines of the scope's statements (524), as Istanbul counts lines, instead of every changed line a

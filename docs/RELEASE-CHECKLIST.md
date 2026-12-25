@@ -21,12 +21,14 @@ the full matrix (`moodle-plugin-ci-main.yml`):
 
 ## 2. Release evidence for the exact artefact
 
-`release-evidence.yml`, started by hand with the commit to certify. A manually started workflow
+`release-evidence.yml`, started by hand on the commit to certify: it certifies the commit it is
+started on and no other; the input `sha` can only confirm it (#163). A manually started workflow
 only appears in the Actions list once its file is on the default branch - so this one shows up
 after `main` has it, and the branch to certify is then chosen in the dialog under "Use workflow
 from". It records what is being
 certified (commit, version, vendored MathQuill with checksums), runs a dependency audit, builds
-the release archive and writes the checklist of what a human still has to confirm.
+the release archive and writes the checklist of what a human still has to confirm. An audit without a
+valid result, a missing piece of evidence and a failed upload are red, not only a finding (#163).
 
 Start these on the same commit **first and wait until they have finished**; the evidence
 workflow checks them and fails when one is missing, still running or not green, so it is run
