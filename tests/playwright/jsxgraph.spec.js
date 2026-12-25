@@ -29,7 +29,7 @@
  */
 
 const {test, expect} = require('@playwright/test');
-const {env, loginAs, openPage, closePage, requireFixture} = require('./helpers');
+const {env, loginAs, openPage, closePage, requireFixture, moodleJsReady} = require('./helpers');
 
 // Local reference: 40-70 s per test. A slider question is slow to instantiate.
 test.describe.configure({mode: 'serial', timeout: 180000});
@@ -111,6 +111,8 @@ async function openQuestion(page) {
         await start.click();
     }
     await page.waitForSelector('.sme-toolbar', {timeout: 60000});
+    // Boost moves the focus while the page starts, see attempt() in permissions.spec.js.
+    await moodleJsReady(page);
 
     const frame = await boardFrame(page);
     console.log('jsxgraph board frame: ' + (frame ? frame.url().slice(0, 80) : 'none'));

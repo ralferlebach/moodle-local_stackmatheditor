@@ -106,7 +106,7 @@ jobs:
       - name: Prepare log directory
         run: mkdir -p ci-logs
       - name: Setup PHP ${{ matrix.php }}
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: ${{ matrix.php }}
           ini-values: max_input_vars=5000
@@ -467,7 +467,7 @@ jobs:
           persist-credentials: false
           path: plugin
       - name: Set up PHP with a coverage driver
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.3'
           # Xdebug: lines and branches (#132); pcov records no branches.
@@ -700,7 +700,7 @@ jobs:
         run: bash plugin-new/.github/fetch-previous-release.sh plugin-new plugin
 
       - name: Set up PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.3'
           extensions: pgsql, mysqli, gd, intl, zip, soap, mbstring, curl, xml, exif
@@ -784,7 +784,7 @@ jobs:
           persist-credentials: false
           path: plugin
       - name: Set up PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.3'
           extensions: pgsql, mysqli, gd, intl, zip, soap, mbstring, curl, xml, exif
@@ -844,7 +844,7 @@ jobs:
           path: plugin
       - name: Prepare log directory
         run: mkdir -p ci-logs
-      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.3'
           ini-values: max_input_vars=5000, memory_limit=2G
@@ -951,8 +951,7 @@ jobs:
       - name: Install Semgrep (hashes verified) and the pinned registry snapshot
         run: |
           mkdir -p ci-logs
-          python3 -m venv "$RUNNER_TEMP/semgrep"
-          "$RUNNER_TEMP/semgrep/bin/pip" install --quiet --require-hashes -r .github/semgrep/requirements.txt
+          bash .github/semgrep/install-semgrep.sh "$RUNNER_TEMP/semgrep"
           echo "SEMGREP=$RUNNER_TEMP/semgrep/bin/semgrep" >> "$GITHUB_ENV"
           commit="$(sed -n 's/^commit //p' .github/semgrep/registry.lock)"
           git init -q "$RUNNER_TEMP/semgrep-rules"
@@ -1029,6 +1028,9 @@ jobs:
           test "${PIPESTATUS[0]}" -eq 0
           # #96: release evidence requires every Playwright cell and the NVDA Windows job.
           bash tests/security/required_runs_test.sh | tee ci-logs/required-runs-test.log
+          test "${PIPESTATUS[0]}" -eq 0
+          # #163: release evidence is about its own commit, with a valid audit, complete and uploaded.
+          bash tests/security/release_evidence_test.sh | tee ci-logs/release-evidence-test.log
           test "${PIPESTATUS[0]}" -eq 0
           # #103: the NVDA site's tunnel waits for its name at the zone's name servers (cloudflared#1835).
           bash tests/security/quick_tunnel_test.sh | tee ci-logs/quick-tunnel-test.log

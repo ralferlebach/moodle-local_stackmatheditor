@@ -39,7 +39,6 @@ on:
 # the release and to remove the internal artefact (contents: write, actions: write).
 permissions:
   contents: read
-  checks: read
   actions: read
 
 concurrency:
@@ -90,50 +89,27 @@ jobs:
           echo "Gebaut wird aus $resolved"
           echo "resolved=$resolved" >> "$GITHUB_OUTPUT"
 
-      - name: Refuse to publish a commit the pipeline never passed
-        if: ${{ startsWith(github.ref, 'refs/tags/') }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_SHA: ${{ github.sha }}
-          GH_REPOSITORY: ${{ github.repository }}
-          GH_JOB: ${{ github.job }}
-        run: |
-          # The commit that was tested must be the commit that was tagged. Only conclusions
-          # count, so a run still in progress is not a pass; this job is excluded, or it would
-          # wait for itself.
-          sha="${GH_SHA}"
-          runs=$(gh api --paginate \
-            "repos/${GH_REPOSITORY}/commits/$sha/check-runs" \
-            --jq '.check_runs[] | select(.name != $ENV.GH_JOB) | [.name, .status, (.conclusion // "pending")] | @tsv')
-          if [ -z "$runs" ]; then
-            echo "Fuer diesen Commit gibt es keine Check-Runs - nicht veroeffentlichen."
-            exit 1
-          fi
-          echo "$runs" | while IFS=$'\t' read -r name status conclusion; do
-            printf '  %-60s %-12s %s\n' "$name" "$status" "$conclusion"
-          done
-          bad=$(echo "$runs" | awk -F'\t' '
-            $2 != "completed" { print; next }
-            $3 != "success" && $3 != "neutral" && $3 != "skipped" { print }
-          ')
-          if [ -n "$bad" ]; then
-            echo "Nicht abgeschlossene oder fehlgeschlagene Laeufe:"
-            echo "$bad"
-            exit 1
-          fi
-          echo "Alle Check-Runs auf $sha sind abgeschlossen und gruen."
-
       - name: Require the code gates and the release evidence on this commit
         if: ${{ startsWith(github.ref, 'refs/tags/') }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPOSITORY: ${{ github.repository }}
           GH_SHA: ${{ github.sha }}
+          STEPS_REF_OUTPUTS_RESOLVED: ${{ steps.ref.outputs.resolved }}
         run: |
-          # Check-runs only list what ran. The gates the release needs - main CI, Playwright on
-          # 4.5 and 5.3, NVDA, k6, JMeter - and the release evidence have to have run on exactly
-          # this commit, finished, and be green. The gates are checked directly, not only through
-          # the evidence: an evidence run made before they finished proves nothing.
+          # The commit that is built must be the commit that was tagged: a run started by hand on
+          # a tag with another ref as input would publish an archive the proof below is not about.
+          if [ "${STEPS_REF_OUTPUTS_RESOLVED}" != "${GH_SHA}" ]; then
+            echo "Gebaut wuerde ${STEPS_REF_OUTPUTS_RESOLVED:-?}, getaggt ist ${GH_SHA} - nicht veroeffentlichen."
+            exit 1
+          fi
+          # The gates the release needs - main CI, Playwright on 4.5 and 5.3, NVDA, k6, JMeter -
+          # and the release evidence have to have run on exactly this commit, finished, and be
+          # green: named workflows, not whatever check-runs the commit carries. That list also
+          # holds this run itself, which is never finished here, earlier attempts of it and runs
+          # of deleted refs; it blocked the release of 1.4.0 (#163). The gates are checked
+          # directly, not only through the evidence: an evidence run made before they finished
+          # proves nothing.
           rc=0
           bash plugin/.github/required-runs.sh "${GH_REPOSITORY}" "${GH_SHA}" release-evidence.yml || rc=$?
           if [ "$rc" -ne 0 ]; then
@@ -142,7 +118,7 @@ jobs:
           fi
 
       - name: Set up PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.3'
           coverage: none
@@ -427,7 +403,7 @@ jobs:
             tests/upgrade
 
       - name: Set up PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.3'
           extensions: pgsql, zip, gd, intl, soap, mbstring, curl, xml, exif
@@ -563,7 +539,7 @@ jobs:
             tests/upgrade
 
       - name: Set up PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.3'
           extensions: pgsql, mysqli, zip, gd, intl, soap, mbstring, curl, xml, exif
@@ -668,7 +644,7 @@ jobs:
           mv unpacked/stackmatheditor plugin
 
       - name: Set up PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.3'
           extensions: pgsql, zip, gd, intl, soap, mbstring, curl, xml, exif
@@ -764,7 +740,7 @@ jobs:
 
       - name: Publish the release
         if: ${{ startsWith(github.ref, 'refs/tags/') }}
-        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           files: |
             ${{ needs.artefact.outputs.name }}

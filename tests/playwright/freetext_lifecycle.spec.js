@@ -39,8 +39,8 @@
  */
 
 const {test, expect} = require('@playwright/test');
-const {env, loginAs, open, openPage, closePage, closeLeftovers, submitAllAndFinish, moodleJsReady, requireFixture} =
-    require('./helpers');
+const {env, loginAs, open, openPage, closePage, closeLeftovers, submitAllAndFinish, moodleJsReady, requireFixture,
+    quizAutosaveWatchesTiny} = require('./helpers');
 
 test.describe.configure({mode: 'serial', timeout: 300000});
 
@@ -374,6 +374,7 @@ test.describe('#107/#108: several free-text answers on one page, lifecycle', () 
         await loginAs(page, STUDENT, env('SME_USER_PASS'));
         await freshAttempt(page);
         await expect(tox(page)).toHaveCount(2, {timeout: 60000});
+        await quizAutosaveWatchesTiny(page);
         request = autosaved(page);
         await editArea(page, 1).click({position: {x: 30, y: 20}});
         await page.keyboard.type('Kept ');

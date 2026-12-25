@@ -64,7 +64,7 @@ The job ran on `a8bbdf3dc9df50afe7575c67d59684383587b093` (tree `fbb0bb1f`) with
 
 | Check | Scan | Score | Finding | Triage |
 |---|---|---:|---|---|
-| Vulnerabilities | local | 3 | advisories in lock files: GHSA-5h93-6whr-6q8j, GHSA-84m7-p3x7-pcfv, GHSA-qx49-fqc8-xw99, GHSA-rwrf-2pqf-9j8j, GHSA-w4fh-qvv9-3v23 (PyPI `mcp` 1.29.0, fixed in 1.30.0), GHSA-53pm-wgxf-c6qf (PyPI `wcmatch` 8.5.2, fixed in 11.2); in `tests/jest/package-lock.json` (Jest 30, `npm audit` of 21 December 2026, all moderate) GHSA-qxr8-q827-836c, GHSA-3g3m-2fjr-6pw4 (npm `glob` 13.0.7 and 10.5.0), GHSA-c859-jr93-m5j4, GHSA-g3hv-75wg-m249 (npm `minimatch` 10.2.6 and 9.0.9) - GHSA-rfgr-cjwv-66j6 (`semver` 6.3.1) is fixed in build 2026122200 (6.3.2); `tests/jest/amd-transform`, `tests/playwright` and `.github/sast/composer.lock` none. The full inventory with paths, reachability, fixed versions and re-check is in `docs/DEPENDENCY-AUDIT.md` | **Not in the plugin package**, CI tools only. `mcp` and `wcmatch` are dependencies of Semgrep (`.github/semgrep/requirements.txt`, hash-pinned); Semgrep 1.189.0 (in use since 2026121801, Dependabot) requires exactly `mcp==1.29.0` and `wcmatch~=8.3`, so they cannot be raised without breaking Semgrep. Not reachable here: the job runs `semgrep scan` only (no MCP client or server, no OAuth, no bearer tokens), with a read-only token, on the repository's own paths (no untrusted names for `wcmatch`). `glob` and `minimatch` are development dependencies of Jest 30 (`tests/jest/package-lock.json`, not in the plugin package), in the versions Jest's own ranges allow; the test runner globs and matches the checkout's own paths only. **Residual risk, owner decision**; re-check with every Semgrep/Jest update. |
+| Vulnerabilities | local | 3 | advisories in lock files: GHSA-5h93-6whr-6q8j, GHSA-84m7-p3x7-pcfv, GHSA-qx49-fqc8-xw99, GHSA-rwrf-2pqf-9j8j, GHSA-w4fh-qvv9-3v23 (PyPI `mcp` 1.29.0, fixed in 1.30.0), GHSA-53pm-wgxf-c6qf (PyPI `wcmatch` 8.5.2, fixed in 11.2); in `tests/jest/package-lock.json` (Jest 30, `npm audit` of 21 December 2026, all moderate) GHSA-qxr8-q827-836c, GHSA-3g3m-2fjr-6pw4 (npm `glob` 13.0.7 and 10.5.0), GHSA-c859-jr93-m5j4, GHSA-g3hv-75wg-m249 (npm `minimatch` 10.2.6 and 9.0.9) - GHSA-rfgr-cjwv-66j6 (`semver` 6.3.1) is fixed in build 2026122200 (6.3.2); `tests/jest/amd-transform`, `tests/playwright` and `.github/sast/composer.lock` none. The full inventory with paths, reachability, fixed versions and re-check is in `docs/DEPENDENCY-AUDIT.md` | **Not in the plugin package**, CI tools only. `mcp` and `wcmatch` are dependencies of Semgrep (`.github/semgrep/requirements.txt`, hash-pinned); Semgrep 1.189.0 (in use since 2026121801, Dependabot) requires exactly `mcp==1.29.0` and `wcmatch~=8.3`, so they cannot be raised without breaking Semgrep. Not reachable here: the job runs `semgrep scan` only (no MCP client or server, no OAuth, no bearer tokens), with a read-only token, on the repository's own paths (no untrusted names for `wcmatch`). `glob` and `minimatch` are development dependencies of Jest 30 (`tests/jest/package-lock.json`, not in the plugin package), in the versions Jest's own ranges allow; the test runner globs and matches the checkout's own paths only. **Residual risk, owner decision** then; all of them fixed in build 2026122500 (`docs/DEPENDENCY-AUDIT.md`). |
 | Vulnerabilities | repo | 10 | "0 existing vulnerabilities" | **Not a result**: in API mode at this commit Scorecard read no files (Dangerous-Workflow "no workflows found", Pinned-Dependencies "no dependencies found", Token-Permissions "no tokens found"). The local scan is the valid one; the wrapper now marks these checks "not evaluated in API mode". |
 | Fuzzing | local | 0 | no fuzzer integration | Not commissioned in 1.4. The converters have property tests (`tests/jest/property.test.js`) - not counted by Scorecard. |
 | SAST | local | 0 | "no pull requests merged into dev branch" | The SAST tools run on every commit (PHPStan 8, Psalm 2 with taint, Semgrep - `moodle-plugin-ci-dev.yml`); Scorecard counts SAST only on merged pull requests. Owner process (direct pushes), see the owner table below. |
@@ -99,19 +99,25 @@ Raw reports: Nachweis ZIP (`scorecard-local-192f827.json`, `scorecard-local-cand
 **Vulnerabilities** (OSV, all in CI-only development tools, none in the plugin or its release
 archive):
 
-| Advisory | Package | Where | Exposure | Decision |
-|---|---|---|---|---|
-| GHSA-5h93-6whr-6q8j, GHSA-84m7-p3x7-pcfv, GHSA-qx49-fqc8-xw99, GHSA-rwrf-2pqf-9j8j, GHSA-w4fh-qvv9-3v23 | PyPI `mcp` 1.29.0 (fixed 1.30.0) | `.github/semgrep/requirements.txt` | the MCP SDK's HTTP transports and OAuth; Semgrep only uses it for `semgrep mcp`, which the jobs never run | Semgrep 1.189.0 pins `mcp==1.29.0`; update when Semgrep does (Dependabot pip) |
-| GHSA-53pm-wgxf-c6qf | PyPI `wcmatch` 8.5.2 (fixed 11.2) | same | ReDoS on untrusted names; Semgrep matches the repository's own file names | Semgrep pins `wcmatch~=8.3`; same |
-| GHSA-c6wh-w8c3-cv3g, GHSA-qxr8-q827-836c, GHSA-3g3m-2fjr-6pw4; GHSA-c859-jr93-m5j4, GHSA-g3hv-75wg-m249; GHSA-rfgr-cjwv-66j6 | npm `glob` 13.0.7, 10.5.0; `minimatch` 10.2.6, 9.0.9; `semver` 6.3.1 (all moderate) | Jest 30 development dependencies (`tests/jest/package-lock.json`) | the test runner's own globs, patterns and version ranges on the checkout | development only, not in the plugin package; re-check with every Jest update (Dependabot npm) |
+| Advisory | Package | Where | Since build 2026122500 |
+|---|---|---|---|
+| GHSA-5h93-6whr-6q8j, GHSA-84m7-p3x7-pcfv, GHSA-qx49-fqc8-xw99, GHSA-rwrf-2pqf-9j8j, GHSA-w4fh-qvv9-3v23 | PyPI `mcp` 1.29.0 | `.github/semgrep/requirements.txt` | not installed: Semgrep's scan engine runs without its Python packages |
+| GHSA-53pm-wgxf-c6qf, GHSA-5fhc-4v76-7q52 | PyPI `wcmatch` 8.5.2 | same | same |
+| GHSA-qxr8-q827-836c, GHSA-3g3m-2fjr-6pw4; GHSA-c859-jr93-m5j4, GHSA-g3hv-75wg-m249 | npm `glob` 13.0.7, 10.5.0; `minimatch` 10.2.6, 9.0.9 | `tests/jest/package-lock.json` | glob 15.0.12, minimatch 11.0.23 (override allowed by the owner for these two) |
+| GHSA-wp8c-jm64-5g84 | npm `parse5` 7.3.0 (high) | same, through jsdom 26 | parse5 8.1.1 with jsdom 31.3.0 |
+
+Before that build the table held the reasons why each was not reachable; now none is left. Paths, versions
+and how: `docs/DEPENDENCY-AUDIT.md`. The Scorecard numbers above are from the older run.
 
 ## Pinning and updates
 
 * Every `uses:` names a full commit SHA with the version as a comment;
   `.github/tools/check_workflows.py` rule R1 fails on a tag, a branch, a short SHA or a missing
   version comment.
-* Python tools are installed with `pip install --require-hashes` from compiled requirement files
-  (`.github/tools/requirements-workflow-security.txt`, `.github/semgrep/requirements.txt`), PHP
+* Python tools are installed with `pip install --require-hashes` from a compiled requirement file
+  (`.github/tools/requirements-workflow-security.txt`); Semgrep's wheel is downloaded with
+  `--require-hashes` (`.github/semgrep/requirements.txt`, one package) and only its scan engine is
+  used, without its Python packages (`.github/semgrep/install-semgrep.sh`, #164); PHP
   tools from `.github/sast/composer.lock`, downloaded binaries against a pinned sha256: actionlint,
   the Scorecard CLI 5.7.0 (`scorecard-candidate`) and cloudflared 2026.10.7 for the NVDA tunnel
   (`a11y-nvda.yml`; until 10 December 2026 that job took whatever "latest" was, unchecked).
@@ -140,6 +146,20 @@ code (nothing under `tests/` or `.github/` is in the release archive).
 | #145 | actions group: checkout 7.0.1, setup-node 7.2.0, cache 6.1.0, download-artifact 8.0.2, action-gh-release 3.0.6, codeql upload-sarif 4.39.7 | Taken in build 2026121801 (full SHA pins, R1); the merge on development changed nothing further. The majors (checkout, setup-node, cache, download-artifact) are reviewed path by path in CHANGES 2026121801; from now on a major comes in a PR of its own. |
 | #146 | semgrep 1.188.0 -> 1.189.0 (hash-locked requirements) | Taken in build 2026121801; the blocking rules, the rule tests and the SAST behaviour are unchanged (B1 stays BLOCKED for the reasons in `docs/SAST.md`). |
 
+### The Dependabot round of 24 December 2026 (#157-#162)
+
+Taken on development in 70b2c21, without a change of the plugin; what build 2026122500 changed after that is named.
+#160 names two security fixes of Guidepup; the others are version updates.
+
+| PR | Update | Disposition |
+|---|---|---|
+| #157 | semver 6.3.2 -> 7.8.6 (`tests/jest`, used by `babel_toolchain_147.test.js`) | Integrated, the lock file is the one of the PR. Three copies of 7.8.6 become one; `@babel/core` 7 and `@babel/helper-compilation-targets` 7 ask for ^6 and keep 6.3.2, the version with the fix of GHSA-rfgr-cjwv-66j6. |
+| #158 | jquery 3.7.1 -> 4.1.0 (`tests/jest`) | **Not taken.** The tests load jQuery in the place of the one Moodle gives the plugin, and every supported version ships 3.7.1 (`lib/jquery/plugins.php` of MOODLE_405, 500, 501, 502 and 503_STABLE, 24 December 2026). jQuery 4 removes functions 3.7.1 has, so tests on 4.1.0 would say nothing about the page a student gets. It moves when a supported Moodle version moves; until then `.github/dependabot.yml` asks for no new major version of jQuery (owner decision, 25 December 2026). |
+| #159 | shivammathur/setup-php 2.40.0 -> 2.41.0, softprops/action-gh-release 3.0.6 -> 3.1.0, in build 2026122500 3.1.1 | Integrated in all seven workflows, together with #163 in `release-artefact.yml`. Both pins are the commits of the upstream tags. setup-php now installs the newest patch release of the requested PHP series by default; the series of every job are unchanged. action-gh-release checks the uploaded files against their SHA-256 before it publishes a draft and refuses two files of one name; the release has two files with different names. No permission changes. 3.1.1 (25 December) repairs regressions of 3.1.0, among them a finished release reported as failed when the answer to the last request is unclear. |
+| #160 | @guidepup/playwright 0.21.0 -> 0.22.0, @guidepup/guidepup 0.41.0 -> 0.41.1 | Integrated, one lock file with #161. 0.41.1 fixes GHSA-39p5-r5x9-2v8x (command injection) and GHSA-pgj9-93hp-rgjq (NVDA relay reachable from the network with known credentials). 0.22.0 needs Node >= 24, which both jobs that install `tests/playwright` have; `release-evidence.yml` runs only `npm audit` there, on Node 22, and installs nothing. The NVDA build is the same (0.2.1-2026.3.2), the setup tool stays 0.30.0. |
+| #161 | @playwright/test 1.63.0 -> 1.66.1 (Chromium 161, Firefox 162.0.1) | Integrated, one lock file with #160. No test, skip, timeout or retry changed. One test was too early with Firefox 162: with the editor off, `structures.spec.js` filled in an answer before STACK listened to its input; it now waits for the page's JavaScript. |
+| #162 | semgrep 1.189.0 -> 1.190.0 | Integrated; only Semgrep's own hashes change. The red run of the PR was a failed download of a Composer package, not Semgrep. It still requires `mcp==1.29.0` and `wcmatch~=8.3`, so the update itself fixes none of the advisories above; build 2026122500 no longer installs them. |
+
 ## Permissions
 
 | Workflow | Triggers | Default | Write access |
@@ -148,7 +168,7 @@ code (nothing under `tests/` or `.github/` is in the release archive).
 | moodle-plugin-ci-main | push, pull_request, workflow_dispatch | contents: read | none |
 | playwright, load-k6, load-jmeter | workflow_dispatch | contents: read | none |
 | a11y-nvda, release-evidence | workflow_dispatch | contents/actions: read | none |
-| release-artefact | push (tags), workflow_dispatch | contents/checks/actions: read | job `publish`: contents/actions write (creating the release) |
+| release-artefact | push (tags), workflow_dispatch | contents/actions: read | job `publish`: contents/actions write (creating the release) |
 | scorecard | push main, schedule, branch_protection_rule | read-all | job `analysis`: security-events, id-token |
 
 The write column is enforced: rule R6 of `.github/tools/check_workflows.py` refuses any job-level

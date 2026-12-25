@@ -26,7 +26,7 @@
  */
 
 const {test, expect} = require('@playwright/test');
-const {env, loginAs, openPage, closePage, closeLeftovers} = require('./helpers');
+const {env, loginAs, openPage, closePage, closeLeftovers, moodleJsReady} = require('./helpers');
 
 // Local reference: 30-60 s per test.
 test.describe.configure({mode: 'serial', timeout: 180000});
@@ -137,6 +137,10 @@ async function attempt(page, who) {
         await start.click();
     }
     await page.waitForSelector('.sme-mq-container, .sme-toolbar', {timeout: 60000});
+    // On a page with the quiz navigation, Boost closes the course index while the page starts and
+    // 300 ms later moves the focus to its button; keys pressed before that go to the wrong place
+    // (Playwright run of 25.12.2026). Moodle reports the move as pending JavaScript.
+    await moodleJsReady(page);
 }
 
 // A test that fails half way does not reach its closePage(); this does.

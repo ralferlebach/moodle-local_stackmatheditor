@@ -198,8 +198,15 @@ output must go into `html_writer` content, not be echoed raw.
 
 ### Tool and rules
 
-* Semgrep CE 1.189.0, installed with `pip install --require-hashes -r
-  .github/semgrep/requirements.txt` (resolved for Python 3.12, the runner's Python).
+* Semgrep CE 1.190.0, the scan engine of Semgrep's own wheel: `.github/semgrep/install-semgrep.sh`
+  downloads the wheel (version and hashes in `.github/semgrep/requirements.txt`), unpacks it and starts the
+  engine directly. Semgrep's Python command line is not used, because it asks for versions of mcp and
+  wcmatch with known vulnerabilities (#164). The engine writes one report format per run, so a scan
+  runs twice, JSON and SARIF; the two have to hold the same number of open findings, and the rules used
+  have to be the rules given: the engine keeps one rule per id, so two rules of the snapshot that share
+  their id with another one are read under an id with their place in front. Compared with the Python
+  command line on the plugin, on MathQuill and on the test files of all 85 rules: the same findings in
+  the same places.
 * Local only: `--metrics=off`, `SEMGREP_SEND_METRICS=off`, `--disable-version-check`, no login,
   no `--config auto`, nothing is uploaded.
 * **Registry snapshot:** the rule files of `semgrep/semgrep-rules` at commit
@@ -304,19 +311,20 @@ pre-rendered HTML, a wrong or too short justification). Syntax and context check
 ### Exit contract and negative tests (#122 AK05/D03)
 
 `run-semgrep.sh`: 0 green, 1 blocking finding / failed rule test / exception without reason,
-2 tool, setup, rule or scan error. Reports (JSON, SARIF, text, scope lists, loaded rules,
+2 tool, setup, rule or scan error. Reports (JSON, SARIF, scope lists, loaded rules,
 exceptions) are written also when the run fails.
 
-`tests/security/semgrep_checks_test.sh` (19 cases): rule tests, full scan and vendor inventory
+`tests/security/semgrep_checks_test.sh` (27 cases): only Semgrep itself is pinned; rule tests, full scan and vendor inventory
 green on the plugin; a DOM-XSS probe in `amd/src` and a SQL probe in `classes` are red and named,
 with reports; an exception without a reason is red; a broken rule is red in validation and scan;
 a rule test whose expected finding does not come is red; a missing or altered registry snapshot,
-a missing Semgrep, an unknown mode and a missing report are red.
+a failed SARIF run, a JSON report that lost findings, a rule the engine leaves out, a missing Semgrep, an unknown mode and a
+missing report are red.
 
 Run locally:
 
 ```
-python3 -m venv /tmp/sg && /tmp/sg/bin/pip install --require-hashes -r .github/semgrep/requirements.txt
+bash .github/semgrep/install-semgrep.sh /tmp/sg
 git init /tmp/rules && git -C /tmp/rules fetch --depth 1 https://github.com/semgrep/semgrep-rules <commit> \
     && git -C /tmp/rules checkout FETCH_HEAD
 SEMGREP=/tmp/sg/bin/semgrep SEMGREP_RULES_DIR=/tmp/rules bash .github/semgrep/run-semgrep.sh rules|scan|vendor /tmp/sg-reports

@@ -273,6 +273,23 @@ async function moodleJsReady(page) {
 }
 
 /**
+ * Wait until the quiz's autosave watches the formatted (TinyMCE) editors of the attempt page.
+ *
+ * The quiz looks for TinyMCE when the page starts and then every 500 ms, and binds the editors only
+ * once it has found it (mod/quiz/yui/src/autosave, init_tinymce); it reports none of that as pending
+ * JavaScript. Text typed before that and nothing afterwards starts no autosave - in every
+ * TinyMCE question, with or without this plugin. The Playwright run of 25.12.2026 (4.5, Chromium)
+ * had typed everything 0.4 s after the page load, and waited for the request in vain.
+ *
+ * @param {import('@playwright/test').Page} page Attempt page with at least one TinyMCE editor.
+ * @returns {Promise<void>}
+ */
+async function quizAutosaveWatchesTiny(page) {
+    await page.waitForFunction(() => window.M && M.mod_quiz && M.mod_quiz.autosave
+        && M.mod_quiz.autosave.editor_change_handler, null, {timeout: 30000});
+}
+
+/**
  * End a Moodle user tour the way a user does, if this page shows one (PW-2).
  *
  * Moodle's shipped tours are on after a fresh install (CI): the dashboard tour's backdrop covers
@@ -324,5 +341,6 @@ async function settledBox(page, locator) {
 module.exports = {
     endUserTourIfShown,
     env, fillStable, loginAs, open, openPage, closePage, closeLeftovers, submitAllAndFinish, moodleJsReady,
+    quizAutosaveWatchesTiny,
     strictFixtures, requireFixture, optionalSkip, settledBox,
 };

@@ -13,7 +13,7 @@
 #           tests/playwright, tests/jest, tools, .github, ...) are reported, not blocking.
 #   vendor  inventory scan of the vendored MathQuill build (thirdparty/): reported, not blocking;
 #           a scan error is red.
-# Reports (JSON, SARIF, text, scope inventory) are written to report-dir also when a run fails.
+# Reports (JSON, SARIF, scope inventory) are written to report-dir also when a run fails.
 # Exit: 0 green, 1 blocking finding or failed rule test, 2 tool/setup/scan error.
 set -u
 mode="${1:-scan}"
@@ -31,6 +31,45 @@ command -v "$semgrep" >/dev/null 2>&1 || { echo "run-semgrep: semgrep not found"
 echo "run-semgrep: mode=$mode, $("$semgrep" --version 2>/dev/null)"
 
 # The registry snapshot: the pinned commit and the hash of every rule file.
+# scan_files <target-list> <report> [option...]: scan the files of the list into <report>.json and
+# <report>.sarif; the log goes to <report>.log. The engine writes one format per run (it accepts
+# --json-output and writes nothing), so it runs twice. The JSON run decides (--error). The SARIF run
+# has no --error, because there the engine counts the findings with a reasoned exception as well; it
+# has to end well, to hold as many findings without an exception as the JSON report, and to name every
+# rule that was given: a rule the engine leaves out is an error, not a smaller scan.
+scan_files() {
+    local targets="$1" report="$2" rc option options=()
+    shift 2
+    xargs -d '\n' -a "$targets" "$semgrep" scan "${common[@]}" --no-git-ignore --max-target-bytes=0 "$@" \
+        --config "$local" "${registry[@]}" --json > "$report.json" 2> "$report.log"
+    rc=$?
+    for option in "$@"; do
+        [ "$option" = --error ] || options+=("$option")
+    done
+    if ! xargs -d '\n' -a "$targets" "$semgrep" scan "${common[@]}" --no-git-ignore --max-target-bytes=0 \
+        "${options[@]}" --config "$local" "${registry[@]}" --sarif > "$report.sarif" 2>> "$report.log"; then
+        echo "run-semgrep: the SARIF run of $report failed" >&2
+        return 2
+    fi
+    if ! python3 -I - "$report.json" "$report.sarif" "$reports/semgrep-rules-loaded.txt" <<'PY'
+import json, sys
+found = len(json.load(open(sys.argv[1]))['results'])
+runs = json.load(open(sys.argv[2]))['runs']
+sarif = sum(1 for run in runs for result in run['results'] if not result.get('suppressions'))
+if not runs or sarif != found:
+    sys.exit('JSON: %d findings, SARIF: %d' % (found, sarif))
+given = sorted(open(sys.argv[3]).read().split())
+used = sorted(rule['id'] for run in runs for rule in run['tool']['driver']['rules'])
+if used != given:
+    sys.exit('%d rules given, %d used: %s' % (len(given), len(used), ' '.join(set(given) ^ set(used)) or 'one id twice'))
+PY
+    then
+        echo "run-semgrep: the reports of $report do not agree with each other or with the rules" >&2
+        return 2
+    fi
+    return "$rc"
+}
+
 registry=()
 load_registry() {
     local dir="${SEMGREP_RULES_DIR:-}"
@@ -49,9 +88,21 @@ load_registry() {
         echo "run-semgrep: a registry rule file differs from registry.lock" >&2
         return 2
     fi
-    local f
+    # Two rules of the snapshot share their id with another one (md5-used-as-password for PHP and for
+    # JavaScript, two tainted-exec). The engine keeps one rule per id, so the later file is read
+    # from a copy in which its id starts with its place: php.lang.security.md5-used-as-password.
+    local f id seen=" "
+    rm -rf "$reports/semgrep-renamed-rules"
     while read -r _ f; do
-        registry+=(--config "$dir/$f")
+        id="$(sed -n 's/^ *- id: *//p' "$dir/$f" | head -1)"
+        if [[ "$seen" == *" $id "* ]]; then
+            mkdir -p "$reports/semgrep-renamed-rules/$(dirname "$f")"
+            sed -E "s#^( *- id: *)#\\1$(dirname "$f" | tr / .).#" "$dir/$f" > "$reports/semgrep-renamed-rules/$f"
+            registry+=(--config "$reports/semgrep-renamed-rules/$f")
+        else
+            registry+=(--config "$dir/$f")
+        fi
+        seen+="$id "
     done < <(grep -E '^[0-9a-f]{64}  ' "$here/registry.lock")
     echo "run-semgrep: registry snapshot $want, ${#registry[@]} options for $(grep -cE '^[0-9a-f]{64}  ' "$here/registry.lock") rule files"
 }
@@ -103,19 +154,13 @@ scan)
     inv=$?
     cat "$reports/semgrep-exceptions.tsv"
     # Blocking: shipped code.
-    xargs -d '\n' -a "$reports/semgrep-targets-shipped.txt" "$semgrep" scan "${common[@]}" --no-git-ignore \
-        --max-target-bytes=0 --error --strict --config "$local" "${registry[@]}" \
-        --json-output="$reports/semgrep-shipped.json" --sarif-output="$reports/semgrep-shipped.sarif" \
-        --text-output="$reports/semgrep-shipped.txt" > /dev/null 2> "$reports/semgrep-shipped.log"
+    scan_files "$reports/semgrep-targets-shipped.txt" "$reports/semgrep-shipped" --error --strict
     rc=$?
     # xargs reports 123 when the command exited 1-125, 124/125/126/127 for its own failures.
     [ "$rc" -eq 123 ] && rc=1
     # Reported: development code (no --error).
     if [ "$dev" -gt 0 ]; then
-        xargs -d '\n' -a "$reports/semgrep-targets-dev.txt" "$semgrep" scan "${common[@]}" --no-git-ignore \
-            --max-target-bytes=0 --strict --config "$local" "${registry[@]}" \
-            --json-output="$reports/semgrep-dev.json" --sarif-output="$reports/semgrep-dev.sarif" \
-            > /dev/null 2> "$reports/semgrep-dev.log"
+        scan_files "$reports/semgrep-targets-dev.txt" "$reports/semgrep-dev" --strict
         drc=$?
     else
         drc=0
@@ -142,10 +187,9 @@ vendor)
     ls thirdparty/mathquill/*.js > "$reports/semgrep-vendor-targets.txt" 2>/dev/null
     [ -s "$reports/semgrep-vendor-targets.txt" ] || { echo "run-semgrep: no vendored MathQuill" >&2; exit 2; }
     # .semgrepignore excludes thirdparty/ from the plugin scan; here the files are named directly.
-    xargs -d '\n' -a "$reports/semgrep-vendor-targets.txt" "$semgrep" scan "${common[@]}" --no-git-ignore \
-        --x-ignore-semgrepignore-files --max-target-bytes=0 --config "$local" "${registry[@]}" \
-        --json-output="$reports/semgrep-vendor.json" --sarif-output="$reports/semgrep-vendor.sarif" \
-        > /dev/null 2> "$reports/semgrep-vendor.log"
+    # The engine does not take ".min.js" for JavaScript by itself.
+    scan_files "$reports/semgrep-vendor-targets.txt" "$reports/semgrep-vendor" --x-ignore-semgrepignore-files \
+        --scan-unknown-extensions
     rc=$?
     python3 -I "$here/semgrep_summary.py" "$reports/semgrep-vendor.json"
     src=$?
