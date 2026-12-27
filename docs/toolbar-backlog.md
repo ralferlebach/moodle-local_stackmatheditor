@@ -10,6 +10,9 @@ To bring one back: add it to `definitions.php`, regenerate the button fixture
 `tests/jest/math_contracts.test.js` and `tests/unit/cas_contract_test.php` - the latter against the
 real STACK parser and Maxima - fail until all three are done.
 
+The labels these buttons had are not in the language packs either; the table at the end of this file
+keeps their wording. Put the ones needed back into `lang/en` and `lang/de` (#173).
+
 ## Number sets (ℕ, ℤ, ℚ, ℝ, ℂ) in the set theory group
 
 **Why not shipped:** Deferred until MathQuill's write support for `\mathbb{}` is verified in the fork, and until a STACK representation is agreed - STACK has no single canonical name for these sets.
@@ -143,3 +146,34 @@ real STACK parser and Maxima - fail until all three are done.
                         'tooltip' => get_string('btn_approx', $p)],
 ```
 
+## Labels
+
+| Key | English | Deutsch |
+|---|---|---|
+| `btn_approx` | Approximately equal (≈) | Ungefähr gleich (≈) |
+| `btn_binomial` | Binomial coefficient C(n,k) | Binomialkoeffizient C(n,k) |
+| `btn_boltzmann` | Boltzmann constant (k_B) | Boltzmann-Konstante (k_B) |
+| `btn_complex` | Complex numbers (ℂ) | Komplexe Zahlen (ℂ) |
+| `btn_electron_charge` | Elementary charge (e⁻) | Elementarladung (e⁻) |
+| `btn_exists` | There exists (∃) | Es existiert (∃) |
+| `btn_expected_value` | Expected value E[X] | Erwartungswert E[X] |
+| `btn_factorial` | Factorial (n!) | Fakultät (n!) |
+| `btn_forall` | For all (∀) | Für alle (∀) |
+| `btn_gamma_func` | Gamma function (Γ) | Gammafunktion (Γ) |
+| `btn_gravitational` | Gravitational constant (G) | Gravitationskonstante (G) |
+| `btn_hbar` | Reduced Planck constant (ℏ) | Reduziertes Plancksches Wirkungsquantum (ℏ) |
+| `btn_integers` | Integers (ℤ) | Ganze Zahlen (ℤ) |
+| `btn_naturals` | Natural numbers (ℕ) | Natürliche Zahlen (ℕ) |
+| `btn_nexists` | There does not exist (∄) | Es existiert nicht (∄) |
+| `btn_permeability` | Magnetic permeability (μ₀) | Magnetische Feldkonstante (μ₀) |
+| `btn_permittivity` | Electric permittivity (ε₀) | Elektrische Feldkonstante (ε₀) |
+| `btn_prod` | Product (∏) | Produkt (∏) |
+| `btn_rationals` | Rational numbers (ℚ) | Rationale Zahlen (ℚ) |
+| `btn_reals` | Real numbers (ℝ) | Reelle Zahlen (ℝ) |
+| `btn_speed_of_light` | Speed of light (c₀) | Lichtgeschwindigkeit (c₀) |
+| `btn_std_dev` | Standard deviation (σ) | Standardabweichung (σ) |
+| `btn_sum` | Sum (∑) | Summe (∑) |
+| `group_analysis_operators` | Calculus operators | Analysis-Operatoren |
+| `group_constants_nature` | Physical constants | Konstanten (Natur) |
+| `group_hyperbolic` | Hyperbolic functions | Hyperbelfunktionen |
+| `group_statistical_operators` | Statistics | Stochastik |

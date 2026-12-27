@@ -32,7 +32,7 @@
  */
 
 const {test, expect, devices} = require('@playwright/test');
-const {env, loginAs, open, requireFixture} = require('./helpers');
+const {env, loginAs, open, requireFixture, moodleJsReady} = require('./helpers');
 
 test.use({...devices['Pixel 7']});
 test.describe.configure({mode: 'default', timeout: 120000});
@@ -53,6 +53,7 @@ async function attempt(page) {
         await start.click();
     }
     await page.waitForSelector('.sme-mq-container', {timeout: 60000});
+    await moodleJsReady(page);
     await page.waitForTimeout(1500);
 }
 

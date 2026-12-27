@@ -282,16 +282,8 @@ class editor_injector {
      * @return array<mixed> Slot => config.
      */
     private static function resolve_attempt_configs(int $cmid): array {
-        $attemptid = optional_param('attempt', 0, PARAM_INT);
-        if (!$attemptid) {
-            return [];
-        }
-
-        // The attempt has to be one of this quiz's: the configuration is read for $cmid.
-        $stackdata = quiz_helper::load_attempt_stack_slots(
-            $attemptid,
-            quiz_helper::get_quiz_instance_id($cmid)
-        );
+        // The slots the page shows, and no others (#168), of an attempt at this quiz.
+        $stackdata = quiz_helper::load_page_stack_slots($cmid);
         if (empty($stackdata['slotmap'])) {
             return [];
         }
@@ -376,10 +368,10 @@ class editor_injector {
     /**
      * The questions the page renders: slot => question id, and the question usage they belong to.
      *
-     * Only what the page itself renders counts (#126): the attempt in the URL (quiz attempt and
-     * review, checked against the quiz), the current user's running attempt of an adaptive quiz
-     * (its usage; mod_adaptivequiz shows that attempt's newest slot), or the previewed question.
-     * No id from the client is trusted, and one query reads every slot.
+     * Only what the page itself shows counts (#126, #168): the slots of the quiz attempt or review
+     * page (attempt_view::page_slots()), the newest slot of the current user's running attempt of an
+     * adaptive quiz, which is the one mod_adaptivequiz shows, or the previewed question. No id from
+     * the client is trusted, and one query reads the slots.
      *
      * @param int $cmid Course module id.
      * @return array{usage: ?int, slots: array<int, int>} Usage id (null for a preview) and slots.
@@ -388,11 +380,7 @@ class editor_injector {
         global $PAGE, $DB, $USER;
 
         if (in_array($PAGE->pagetype, ['mod-quiz-attempt', 'mod-quiz-review'])) {
-            $attemptid = optional_param('attempt', 0, PARAM_INT);
-            if (!$attemptid) {
-                return ['usage' => null, 'slots' => []];
-            }
-            $loaded = quiz_helper::load_attempt_stack_slots($attemptid, quiz_helper::get_quiz_instance_id($cmid));
+            $loaded = quiz_helper::load_page_stack_slots($cmid);
             return ['usage' => $loaded['usage'] ?? null, 'slots' => $loaded['slotmap']];
         }
         if ($PAGE->pagetype === 'mod-adaptivequiz-view' && $cmid > 0) {
@@ -412,8 +400,10 @@ class editor_injector {
             $slots = $DB->get_records_menu(
                 'question_attempts',
                 ['questionusageid' => $attempt->uniqueid],
-                'slot ASC',
-                'slot, questionid'
+                'slot DESC',
+                'slot, questionid',
+                0,
+                1
             );
             return ['usage' => (int) $attempt->uniqueid, 'slots' => array_map('intval', $slots)];
         }

@@ -89,7 +89,7 @@ Instanz, Test und Frage.
 
 #### NF-02 Kompatibilität
 - Moodle 4.4 und 4.5 (`$plugin->requires = 2024100700`)
-- `qtype_stack >= 2024010400`
+- `qtype_stack >= 2026111800`
 - `mod_quiz` und `mod_adaptivequiz`
 
 #### NF-03 Performance

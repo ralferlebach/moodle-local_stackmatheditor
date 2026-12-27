@@ -580,23 +580,25 @@ class quiz_helper {
      *   qbeidmap (qbeid => questionid).
      * Result is cached per request.
      *
-     * The attempt id comes from the request. With a quiz instance id the attempt has to belong to
-     * that quiz, or the result is empty: the page's own quiz decides which configuration applies,
-     * and an attempt id from elsewhere must not mix another quiz's questions into it.
+     * Only the slots the caller names are read (#168): for a page those are the slots it shows
+     * (load_page_stack_slots()). With a quiz instance id the attempt has to belong to that quiz, or
+     * the result is empty: the page's own quiz decides which configuration applies, and an attempt
+     * of another quiz must not mix that quiz's questions into it.
      *
      * @param int $attemptid Quiz attempt ID.
+     * @param int[] $slots The slots to read.
      * @param int $quizinstanceid Quiz the attempt has to belong to; 0 for no check.
      * @return array<mixed> Slot mapping data.
      */
-    public static function load_attempt_stack_slots(int $attemptid, int $quizinstanceid = 0): array {
-        $key = $attemptid . '_' . $quizinstanceid;
+    public static function load_attempt_stack_slots(int $attemptid, array $slots, int $quizinstanceid = 0): array {
+        $key = $attemptid . '_' . $quizinstanceid . '_' . implode('_', array_map('intval', $slots));
         $cached = self::request_cache('attempts')->get($key);
         if (is_array($cached)) {
             return $cached;
         }
         $result = ['slotmap' => [], 'qbeids' => [], 'qbeidmap' => []];
         try {
-            $result = self::do_load_attempt_slots($attemptid, $quizinstanceid);
+            $result = self::do_load_attempt_slots($attemptid, $slots, $quizinstanceid);
         } catch (\moodle_exception $e) {
             // An attempt that cannot be loaded (deleted, another user's): no slot mapping.
             self::caught($e, 'load_attempt_stack_slots');
@@ -606,15 +608,31 @@ class quiz_helper {
     }
 
     /**
+     * The STACK slots the quiz page being built shows, as load_attempt_stack_slots() returns them.
+     *
+     * @param int $cmid Course module of the quiz.
+     * @return array<mixed> Slot mapping data; empty when the page shows no question of an attempt.
+     */
+    public static function load_page_stack_slots(int $cmid): array {
+        global $PAGE;
+        $view = attempt_view::page_slots($PAGE, $cmid);
+        return self::load_attempt_stack_slots($view['attemptid'], $view['slots'], self::get_quiz_instance_id($cmid));
+    }
+
+    /**
      * Internal implementation for load_attempt_stack_slots().
      *
      * @param int $attemptid Quiz attempt ID.
+     * @param int[] $slots The slots to read.
      * @param int $quizinstanceid Quiz the attempt has to belong to; 0 for no check.
      * @return array<mixed> Slot mapping data.
      */
-    private static function do_load_attempt_slots(int $attemptid, int $quizinstanceid = 0): array {
+    private static function do_load_attempt_slots(int $attemptid, array $slots, int $quizinstanceid): array {
         global $DB;
         $result = ['slotmap' => [], 'qbeids' => [], 'qbeidmap' => []];
+        if (!$slots) {
+            return $result;
+        }
 
         $attempt = $DB->get_record('quiz_attempts', ['id' => $attemptid]);
         if (!$attempt) {
@@ -626,9 +644,11 @@ class quiz_helper {
 
         // The question usage the page renders: field names carry it (q<usage>:<slot>_<input>).
         $result['usage'] = (int) $attempt->uniqueid;
-        $qas = $DB->get_records(
+        [$slotsql, $slotparams] = $DB->get_in_or_equal($slots, SQL_PARAMS_NAMED, 'smeslot');
+        $qas = $DB->get_records_select(
             'question_attempts',
-            ['questionusageid' => $attempt->uniqueid],
+            "questionusageid = :usageid AND slot {$slotsql}",
+            ['usageid' => $attempt->uniqueid] + $slotparams,
             'slot ASC'
         );
         if (empty($qas)) {
@@ -821,20 +841,5 @@ class quiz_helper {
             return $fallback;
         }
         return (new \moodle_url($clean))->out(false);
-    }
-
-    /**
-     * Check whether STACK questions exist in a quiz (PHP-backend check for Req. B).
-     *
-     * @param int $cmid Course module ID.
-     * @return bool
-     */
-    public static function quiz_has_stack_questions(int $cmid): bool {
-        $instanceid = self::get_quiz_instance_id($cmid);
-        if (!$instanceid) {
-            return false;
-        }
-        $questions = self::load_quiz_stack_questions($instanceid);
-        return !empty($questions);
     }
 }

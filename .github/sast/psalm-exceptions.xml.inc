@@ -12,13 +12,14 @@
         -->
         <MissingClassConstType errorLevel="suppress" />
         <!--
-            UnresolvableInclude (12 includes in 7 files): Moodle's include idiom
+            UnresolvableInclude (13 includes in 8 files): Moodle's include idiom
             require_once($CFG->libdir . '/...') / ($CFG->dirroot . '/...') is resolved at runtime;
             the declarations behind it reach Psalm through the bootstrap, the extraFiles and the
             library stubs. Only the files that use the idiom; every listed include is of that form.
         -->
         <UnresolvableInclude>
             <errorLevel type="suppress">
+                <file name="PLUGIN_DIR/classes/attempt_view.php" />
                 <file name="PLUGIN_DIR/classes/output/editor_injector.php" />
                 <file name="PLUGIN_DIR/classes/output/freetext_tiny.php" />
                 <file name="PLUGIN_DIR/classes/quiz_helper.php" />

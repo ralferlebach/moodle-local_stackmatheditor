@@ -25,7 +25,7 @@
  */
 
 const {test, expect} = require('@playwright/test');
-const {env, loginAs} = require('./helpers');
+const {env, loginAs, moodleJsReady} = require('./helpers');
 
 /**
  * Open the configuration page as administrator.
@@ -178,6 +178,7 @@ test('#149 AK02 from a teacher\'s preview attempt: cancel returns, Back lands on
         await start.click();
     }
     await page.waitForURL(/attempt\.php/);
+    await moodleJsReady(page);
     const link = page.locator('.sme-configure-wrapper a.sme-configure-link').first();
     await expect(link).toBeVisible({timeout: 30000});
     const attempt = new URL(page.url()).searchParams.get('attempt');

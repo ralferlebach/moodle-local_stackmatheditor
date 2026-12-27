@@ -25,7 +25,7 @@ namespace local_stackmatheditor;
  * @package    local_stackmatheditor
  * @copyright  2026 Ralf Erlebach
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- * @covers     \local_stackmatheditor\config_manager::get_effective_max_dimension
+ * @covers     \local_stackmatheditor\output\editor_injector
  */
 final class max_dimension_test extends \advanced_testcase {
     /** @var int Course module id used throughout. */
@@ -57,6 +57,16 @@ final class max_dimension_test extends \advanced_testcase {
     }
 
     /**
+     * The limit the attempt page gets for the question: the merged configuration of its levels.
+     *
+     * @return int
+     */
+    private function page_limit(): int {
+        $method = new \ReflectionMethod(output\editor_injector::class, 'build_slot_max_dimension');
+        return $method->invoke(null, [1 => config_manager::get_config(self::CMID, self::QBEID)])[1];
+    }
+
+    /**
      * The whole matrix from the issue.
      *
      * @return void
@@ -82,7 +92,7 @@ final class max_dimension_test extends \advanced_testcase {
 
             $this->assertSame(
                 $expected,
-                config_manager::get_effective_max_dimension(self::CMID, self::QBEID),
+                $this->page_limit(),
                 "case $index"
             );
         }
@@ -100,7 +110,7 @@ final class max_dimension_test extends \advanced_testcase {
 
         $this->assertSame(5, definitions::DEFAULT_STRUCTURED_DIMENSION);
         $this->assertSame(5, definitions::get_instance_max_dimension());
-        $this->assertSame(5, config_manager::get_effective_max_dimension(0, 0));
+        $this->assertSame(5, $this->page_limit());
     }
 
     /**
@@ -205,25 +215,6 @@ final class max_dimension_test extends \advanced_testcase {
     }
 
     /**
-     * The setting only means something with a structured group.
-     *
-     * @return void
-     */
-    public function test_the_dependency_on_the_groups(): void {
-        $this->assertFalse(definitions::has_structured_groups([]));
-        $this->assertFalse(definitions::has_structured_groups([
-            'matrix_operators' => 0,
-            'vector_operators' => 0,
-        ]));
-        $this->assertTrue(definitions::has_structured_groups(['matrix_operators' => 1]));
-        $this->assertTrue(definitions::has_structured_groups(['vector_operators' => 1]));
-        $this->assertTrue(definitions::has_structured_groups([
-            'matrix_operators' => 1,
-            'vector_operators' => 1,
-        ]));
-    }
-
-    /**
      * A stored value survives the groups being switched off.
      *
      * @return void
@@ -244,6 +235,7 @@ final class max_dimension_test extends \advanced_testcase {
 
         $stored = config_manager::get_quiz_default(self::CMID);
         $this->assertSame(9, (int) $stored['_maxStructuredDimension']);
-        $this->assertFalse(definitions::has_structured_groups($stored));
+        $this->assertEmpty($stored['matrix_operators']);
+        $this->assertEmpty($stored['vector_operators']);
     }
 }

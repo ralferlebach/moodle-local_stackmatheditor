@@ -93,6 +93,12 @@ class configure_controller {
         // mod_adaptivequiz always uses quiz-mode (no per-question configuration).
         $quizmode = !context_resolver::supports_question_configuration($modname)
             || ($qbeid <= 0 && $questionid <= 0);
+        if ($quizmode) {
+            // The page is about the activity: whatever question the request names is not looked up
+            // at any level, neither for what is shown nor for what is saved (#169).
+            $questionid = 0;
+            $qbeid = 0;
+        }
 
         // Question resolution (mod_quiz question-mode only). Managing the quiz given by cmid is
         // permission for the questions of that quiz, not for any question on the site: the entry has to

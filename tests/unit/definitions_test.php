@@ -190,16 +190,6 @@ final class definitions_test extends advanced_testcase {
         );
     }
 
-
-    /**
-     * Default config keys match group keys.
-     */
-    public function test_default_config_matches_groups(): void {
-        $groups  = definitions::get_element_groups();
-        $config  = definitions::get_default_config();
-        $this->assertSame(array_keys($groups), array_keys($config));
-    }
-
     /**
      * get_default_enabled() returns only booleans.
      */

@@ -13,7 +13,7 @@
 # without a run of its own) in two parts on two jobs per Moodle branch (SME_SHARD 1/2 and 2/2);
 # part 2 first runs "xkb" (keyboard-xkb.spec.js on an X display with the German layout, #106) on
 # the freshly seeded site. Firefox runs "firefox" (the agreed subset); the legacy job runs "legacy"
-# (the classic suites on STACK 4.12.0, #107/E6). Each profile, and each part, writes its own
+# (the classic suites on the oldest STACK version.php allows, #176). Each profile, and each part, writes its own
 # report and has its own gate (run-summary.js: every spec and every test of manifest.json ran, no
 # unexpected skip, no fixme). The job "Playwright default, both parts" checks the reports of the
 # two parts together against the whole default profile - every test once, none twice. The job
@@ -95,13 +95,15 @@ jobs:
           - branch: MOODLE_503_STABLE
             php: '8.4'
             db: mariadb
-          # #107 DoD 3 / E6: the classic suites on STACK 4.12.0 (no free-text input type).
+          # #176: the classic suites on the STACK version.php declares as the minimum, pinned by its
+          # tag - the other cells follow STACK's master. Raise both together
+          # (tests/jest/docs_package_smoke_125.test.js). The job keeps its name.
           - branch: MOODLE_405_STABLE
             browser: chromium
             variant: legacy
             php: '8.2'
             db: pgsql
-            stack: v4.12.0
+            stack: v4.15.0 # 2026111800
     # Measured in run 49596411975 (15 December 2026): set-up about 8 minutes; the whole default
     # profile 55 minutes on 4.5 and 52 on 5.3 - the reason it runs in two parts of about 28 each;
     # Firefox 25 and 31, legacy 10. A red run also retries every failure. Playwright's own
@@ -182,8 +184,7 @@ jobs:
       # and stderr are diagnosis only (STACK and Moodle print there while questions are
       # imported - run 48556955187 sourced such a line). seed-env.php validates every key and
       # value and the fixtures this profile requires; only its KEY=value lines reach GITHUB_ENV.
-      # The legacy STACK 4.12 offers no free-text input: its free-text quizzes are not
-      # applicable there (SME_SEED_NA_TYPES), every other quiz is required.
+      # The legacy cell requires the quizzes of its own profile, the classic inputs.
       - name: Preflight and seed - plugin installed, course, users, quizzes
         id: seed
         env:

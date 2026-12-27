@@ -43,7 +43,8 @@ const fs = require('fs');
 const path = require('path');
 const {execFileSync} = require('child_process');
 const {test, expect} = require('@playwright/test');
-const {env, loginAs, open, openPage, closePage, closeLeftovers, submitAllAndFinish, requireFixture} = require('./helpers');
+const {env, loginAs, open, openPage, closePage, closeLeftovers, submitAllAndFinish, requireFixture,
+    moodleJsReady} = require('./helpers');
 
 test.describe.configure({mode: 'serial', timeout: 240000});
 
@@ -162,6 +163,7 @@ async function freshAttempt(page, cmid) {
         await start.click();
     }
     await page.waitForURL(/attempt\.php/);
+    await moodleJsReady(page);
     await page.locator('.que.stack').first().waitFor({timeout: 60000});
     await page.waitForLoadState('load');
     await page.waitForTimeout(1500);

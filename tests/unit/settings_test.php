@@ -78,7 +78,8 @@ final class settings_test extends \advanced_testcase {
             $this->assertSame([definitions::INPUT_MODE_NORMAL, $mode], array_keys($settings['inputmode_' . $mode]->choices));
         }
         $this->assertSame('matrix', $settings['vectorformat']->get_defaultsetting());
-        $this->assertSame('norm', $settings['normfunction']->get_defaultsetting());
+        // Empty: the function follows the vector format (#171).
+        $this->assertSame('', $settings['normfunction']->get_defaultsetting());
         $this->assertSame(PARAM_ALPHANUMEXT, $settings['normfunction']->paramtype);
         $this->assertInstanceOf(admin_setting_max_dimension::class, $settings['maxstructureddimension']);
         $this->assertSame(

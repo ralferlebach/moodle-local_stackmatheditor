@@ -38,7 +38,8 @@
  */
 
 const {test, expect} = require('@playwright/test');
-const {env, loginAs, open, openPage, closeLeftovers, requireFixture, submitAllAndFinish} = require('./helpers');
+const {env, loginAs, open, openPage, closeLeftovers, requireFixture, submitAllAndFinish,
+    moodleJsReady} = require('./helpers');
 
 // Local reference: 10-40 s per test, the fresh attempt in beforeAll about 15 s.
 test.describe.configure({mode: 'default', timeout: 180000});
@@ -141,6 +142,7 @@ async function attempt(page, fresh) {
  */
 async function ready(page) {
     await page.waitForURL(/attempt\.php/);
+    await moodleJsReady(page);
     await page.locator('.que.stack .mq-editable-field').first().waitFor({timeout: 60000});
     // The pre-fill takes two ticks after the field is created; STACK's validation a moment more.
     await page.waitForTimeout(1000);

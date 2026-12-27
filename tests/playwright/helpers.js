@@ -273,6 +273,26 @@ async function moodleJsReady(page) {
 }
 
 /**
+ * Wait until a click on a question's Check button lands: STACK holds the button of a question whose
+ * input waits for its validation, and the answer of a running validation - of any question on the
+ * page - is inserted into the page and moves what is below it. When that happens between the press
+ * and the release of the mouse button there is no click and no request (Playwright run of 25.12.2026,
+ * 4.5, Firefox, #170; earlier 48604713801). Tests that check at once on purpose do not use this.
+ *
+ * @param {import('@playwright/test').Page} page Attempt page.
+ * @param {import('@playwright/test').Locator} button Check button.
+ * @returns {Promise<void>}
+ */
+async function checkReady(page, button) {
+    const own = page.locator('.que').filter({has: button}).locator('.stackinputfeedback.waiting');
+    await expect(async() => {
+        await expect(page.locator('.que .stackinputfeedback.loading')).toHaveCount(0, {timeout: 1000});
+        await expect(own).toHaveCount(0, {timeout: 1000});
+        await expect(button).toBeEnabled({timeout: 1000});
+    }).toPass({timeout: 60000});
+}
+
+/**
  * Wait until the quiz's autosave watches the formatted (TinyMCE) editors of the attempt page.
  *
  * The quiz looks for TinyMCE when the page starts and then every 500 ms, and binds the editors only
@@ -341,6 +361,6 @@ async function settledBox(page, locator) {
 module.exports = {
     endUserTourIfShown,
     env, fillStable, loginAs, open, openPage, closePage, closeLeftovers, submitAllAndFinish, moodleJsReady,
-    quizAutosaveWatchesTiny,
+    quizAutosaveWatchesTiny, checkReady,
     strictFixtures, requireFixture, optionalSkip, settledBox,
 };

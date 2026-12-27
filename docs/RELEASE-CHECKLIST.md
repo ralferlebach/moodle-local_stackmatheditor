@@ -189,3 +189,8 @@ for reasons outside this repository. The evidence file names the SHAs that were 
 The vendored MathQuill build is identified by its fork commit, not by a branch name, and
 `thirdparty/readme_moodle.txt` carries the commit, the toolchain and the checksums of the three
 imported files. A rebuild from that commit has to produce them again.
+
+A release has five files: the ZIP, its `.sha256`, the bill of materials of the ZIP (`.cdx.json`) with its
+`.sha256`, and the toolchain's (`-toolchain.cdx.json`). The workflow makes and checks all of them
+(#172, [SUPPLY-CHAIN.md](SUPPLY-CHAIN.md#bill-of-materials-172)); a release without one of them is not
+complete. A dry run without a tag - "Run workflow" on a branch - makes the same files as artifacts.

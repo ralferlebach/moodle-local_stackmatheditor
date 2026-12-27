@@ -38,7 +38,7 @@
  */
 
 const {test, expect} = require('@playwright/test');
-const {env, loginAs, open, openPage, closePage, requireFixture, submitAllAndFinish} = require('./helpers');
+const {env, loginAs, open, openPage, closePage, requireFixture, submitAllAndFinish, moodleJsReady} = require('./helpers');
 
 test.describe.configure({mode: 'serial', timeout: 300000});
 
@@ -202,6 +202,7 @@ async function freshAttempt(page, cmid) {
     if (await resume.count()) {
         await resume.click();
         await page.waitForURL(/attempt\.php/);
+        await moodleJsReady(page);
         await finish(page, cmid);
         await open(page, `/mod/quiz/view.php?id=${cmid}`);
     }
@@ -211,6 +212,7 @@ async function freshAttempt(page, cmid) {
         await start.click();
     }
     await page.waitForURL(/attempt\.php/);
+    await moodleJsReady(page);
     await ready(page);
 }
 
@@ -230,7 +232,7 @@ async function check(page, slot) {
     const question = page.locator('.que').filter({has: button});
     await expect(question.locator('.waiting, .loading')).toHaveCount(0, {timeout: 30000});
     await expect(button).toBeEnabled();
-    const requested = page.waitForRequest((r) => r.method() === 'POST' && /\/mod\/quiz\//.test(r.url()), {timeout: 60000});
+    const requested = page.waitForRequest((r) => r.method() === 'POST' && /processattempt\.php/.test(r.url()), {timeout: 60000});
     const navigated = page.waitForNavigation({waitUntil: 'domcontentloaded', timeout: 90000});
     await button.click();
     const request = await requested;
@@ -254,6 +256,7 @@ async function saveDraft(page) {
     await page.waitForURL(/summary\.php/, {timeout: 90000});
     await page.getByRole('button', {name: /Return to attempt/}).click();
     await page.waitForURL(/attempt\.php/, {timeout: 90000});
+    await moodleJsReady(page);
     await ready(page);
     return request;
 }

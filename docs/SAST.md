@@ -140,7 +140,7 @@ list of files, except the one rule about the PHP version.
 | Issue type | Findings | Scope | Reason |
 |---|---:|---|---|
 | `MissingClassConstType` | 31 in 8 files | plugin | typed class constants need PHP 8.3; the plugin supports Moodle 4.5 on PHP 8.1 |
-| `UnresolvableInclude` | 9 in 7 files | the 7 files | each is Moodle's `require_once($CFG->libdir . ...)` / `($CFG->dirroot . ...)` idiom; the declarations come from bootstrap, extraFiles and stubs |
+| `UnresolvableInclude` | 13 in 8 files (build 2026122700) | the 8 files | each is Moodle's `require_once($CFG->libdir . ...)` / `($CFG->dirroot . ...)` idiom; the declarations come from bootstrap, extraFiles and stubs |
 | `RedundantCastGivenDocblockType` | 10 in 6 files | the 6 files | Moodle documents ids and times as `int`, the database drivers return strings: the plugin's casts stay |
 | `RedundantConditionGivenDocblockType` | 4 in 4 files | the 4 files | `$PAGE->cm` and course-module lookups are documented as objects but are false/null for a missing module |
 | `DocblockTypeContradiction` | 6 in 3 files | the 3 files | as above (`!$cm`, `is_array($this->choices)` before `load_choices()`) |

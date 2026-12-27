@@ -490,19 +490,6 @@ class definitions {
     }
 
     /**
-     * Return the default enabled state for each group.
-     *
-     * @return array<mixed> Group key => bool.
-     */
-    public static function get_default_config(): array {
-        $defaults = [];
-        foreach (self::get_element_groups() as $key => $group) {
-            $defaults[$key] = $group['default_enabled'];
-        }
-        return $defaults;
-    }
-
-    /**
      * Return all known function names for tex2max/max2tex conversion.
      *
      * @return array<mixed> List of function name strings.
@@ -1320,18 +1307,6 @@ class definitions {
     }
 
     /**
-     * Do the structured choosers exist in this configuration at all?
-     *
-     * The dimension setting has no meaning without them, which is why the form disables it.
-     *
-     * @param mixed[] $config Group key => enabled.
-     * @return bool True when the matrix or the vector group is on.
-     */
-    public static function has_structured_groups(array $config): bool {
-        return !empty($config['matrix_operators']) || !empty($config['vector_operators']);
-    }
-
-    /**
      * Labels for the matrix and vector popups.
      *
      * The popup runs in JavaScript and cannot call get_string(), so the strings travel with the
@@ -1374,7 +1349,9 @@ class definitions {
      *
      * Maxima has no norm function that covers both vectors and matrices, so the name is a
      * setting: question authors define it in the question variables (e.g. norm(v) :=
-     * sqrt(v . v)) and enter the same name here.
+     * sqrt(v . v)) and enter the same name here. An empty setting - the default since build
+     * 2026122700 (#171) - or one that is no function name follows the vector format. A name a site
+     * has stored counts as it is, "norm" too, whoever wrote it.
      *
      * @return string Maxima function name.
      */

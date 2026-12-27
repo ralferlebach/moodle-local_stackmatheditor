@@ -79,7 +79,8 @@ final class editor_injector_132_test extends \advanced_testcase {
         } else {
             $PAGE->set_context(\context_system::instance());
         }
-        $PAGE->set_url('/');
+        // The attempt page as the quiz sets it up (#168): the attempt is in the page URL.
+        $PAGE->set_url(isset($get['attempt']) ? '/mod/quiz/attempt.php' : '/', $get);
         $PAGE->set_pagetype($pagetype);
         $saved = $_GET;
         $_GET = $get;
@@ -117,7 +118,9 @@ final class editor_injector_132_test extends \advanced_testcase {
         $quiz = $this->getDataGenerator()->create_module('quiz', ['course' => $this->course->id]);
         quiz_add_quiz_question($this->question->id, $quiz, 0, 1);
         \mod_quiz\quiz_settings::create($quiz->id)->get_grade_calculator()->recompute_quiz_sumgrades();
-        $user = $this->getDataGenerator()->create_user();
+        $user = $this->getDataGenerator()->create_and_enrol($this->course, 'student');
+        // The generator starts the attempt as the current user; the page is that user's (#168).
+        $this->setUser($user);
         $attempt = $this->getDataGenerator()->get_plugin_generator('mod_quiz')->create_attempt($quiz->id, $user->id);
         $qbeid = (int) config_manager::resolve_qbeid((int) $this->question->id);
 

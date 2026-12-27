@@ -1,3 +1,18 @@
+// This file is part of Moodle - https://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
 /**
  * #150: the mode "chain" for a start of a calculation with CAS text, in the browser, against the
  * real STACK and Maxima.
@@ -20,7 +35,7 @@
 
 const {test, expect} = require('@playwright/test');
 const {execFileSync} = require('child_process');
-const {env, loginAs, open, openPage, closePage, requireFixture, submitAllAndFinish} = require('./helpers');
+const {env, loginAs, open, openPage, closePage, requireFixture, submitAllAndFinish, moodleJsReady} = require('./helpers');
 
 test.describe.configure({mode: 'serial', timeout: 240000});
 
@@ -119,6 +134,7 @@ async function freshAttempt(page, on) {
     if (await resume.count()) {
         await resume.click();
         await page.waitForURL(/attempt\.php/);
+        await moodleJsReady(page);
         await finish(page);
         await open(page, `/mod/quiz/view.php?id=${cmid}`);
     }
@@ -128,6 +144,7 @@ async function freshAttempt(page, on) {
         await start.click();
     }
     await page.waitForURL(/attempt\.php/);
+    await moodleJsReady(page);
     await ready(page, on);
 }
 
@@ -142,7 +159,7 @@ async function freshAttempt(page, on) {
 async function check(page, slot, on) {
     const button = page.locator(`[type="submit"][name$=":${slot}_-submit"]`);
     await expect(page.locator('.que .waiting, .que .loading')).toHaveCount(0, {timeout: 30000});
-    const requested = page.waitForRequest((r) => r.method() === 'POST' && /\/mod\/quiz\//.test(r.url()), {timeout: 60000});
+    const requested = page.waitForRequest((r) => r.method() === 'POST' && /processattempt\.php/.test(r.url()), {timeout: 60000});
     const navigated = page.waitForNavigation({waitUntil: 'domcontentloaded', timeout: 90000});
     await button.click();
     const request = await requested;

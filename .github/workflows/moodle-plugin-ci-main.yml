@@ -445,6 +445,17 @@ jobs:
           done
           echo "Required contents present."
 
+      # #172: the release run writes this list and stops without it; here it is made of every candidate.
+      - name: The bill of materials can be made and fits the archive
+        run: |
+          mkdir -p /tmp/sbom/dist
+          tar -xf /tmp/release.tar -C /tmp/sbom/dist
+          (cd /tmp/sbom/dist && zip -qr ../candidate.zip stackmatheditor)
+          commit=$(git rev-parse HEAD)
+          python3 -I .github/tools/sbom.py create /tmp/sbom/candidate.zip /tmp/sbom/candidate.cdx.json --commit "$commit"
+          python3 -I .github/tools/sbom.py validate /tmp/sbom/candidate.zip /tmp/sbom/candidate.cdx.json --commit "$commit"
+          python3 -I .github/tools/sbom.py toolchain . /tmp/sbom/toolchain.cdx.json --commit "$commit"
+
   coverage:
     name: Coverage
     runs-on: ubuntu-24.04
@@ -1031,6 +1042,9 @@ jobs:
           test "${PIPESTATUS[0]}" -eq 0
           # #163: release evidence is about its own commit, with a valid audit, complete and uploaded.
           bash tests/security/release_evidence_test.sh | tee ci-logs/release-evidence-test.log
+          test "${PIPESTATUS[0]}" -eq 0
+          # #172: the bill of materials is about its own ZIP, complete, and no release goes without it.
+          bash tests/security/sbom_test.sh | tee ci-logs/sbom-test.log
           test "${PIPESTATUS[0]}" -eq 0
           # #103: the NVDA site's tunnel waits for its name at the zone's name servers (cloudflared#1835).
           bash tests/security/quick_tunnel_test.sh | tee ci-logs/quick-tunnel-test.log

@@ -8,6 +8,39 @@ Version numbers follow `version.php`: the release name (`1.4.0`) and the build
 (`YYYYMMDDNN`).
 
 
+1.4.0 (2026122700) - stable
+----------------------------
+
+Build 2026122700 continues on development c386ee2 (build 2026122501) with the findings of the self-audit
+of 25.12.2026 and its re-audit. No database change, no new strings; 97 unused strings are gone.
+
+* **Requirement (#176):** the plugin now needs **STACK 4.15.0** (build 2026111800). On a site with an older
+  STACK Moodle does not install or update the plugin: update STACK and the plugins it depends on
+  first. The former minimum had never been tested. The CI checks exactly the declared minimum in a cell
+  of its own, and its log names the STACK build of every test site.
+* **Security (#168, #169, #175):** what the plugin tells the browser about the questions of an attempt
+  follows the quiz's own view: the page shown, the navigation method, questions that depend on the
+  previous one, the review options and rights. That holds for the data of the attempt and review pages,
+  the configuration links and the web services `get_config` and `get_subscripts`; a request they do not
+  answer gets the same empty answer whatever the reason. The configuration page of an activity looks up
+  no question. Teachers who prepare, preview or grade a quiz see what they saw before.
+* **#171:** the function a norm `‖v‖` is written to follows the vector format on a new site, as the help
+  always said: `Length` with vectors as lists, `norm` with vectors as matrices. A site that has a name
+  stored keeps it - `norm` too, which earlier builds stored as the default. To switch such a site to the
+  automatic choice, empty the setting *Maxima function for a norm*.
+* **#174:** the width rule for the formatted free-text editor applies to this plugin's editor only, not
+  to other TinyMCE editors in a question. The README says what the plugin keeps in the student's browser,
+  where and for how long.
+* **#173:** removed what nothing used: 97 language strings, four PHP helpers, one AMD module and the
+  geometry part of another. The web service `get_config` stays a supported interface and is documented
+  as one.
+* **#172:** a release carries a software bill of materials (SBOM, CycloneDX) of exactly its ZIP, with the
+  origin and licence of the bundled MathQuill fork; the development tools are listed separately. Without a
+  valid one the release workflow stops.
+* **#170:** browser tests type only once Moodle's page scripts are done, press *Check* only once STACK's
+  validation is in, and check the request that was sent and what is stored.
+
+
 1.4.0 (2026122501) - stable
 ----------------------------
 

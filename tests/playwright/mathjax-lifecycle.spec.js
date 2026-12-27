@@ -34,7 +34,8 @@
 
 const {test, expect} = require('@playwright/test');
 const {execFileSync} = require('child_process');
-const {env, loginAs, open, openPage, closePage, closeLeftovers, requireFixture} = require('./helpers');
+const {env, loginAs, open, openPage, closePage, closeLeftovers, requireFixture, moodleJsReady,
+    checkReady} = require('./helpers');
 
 test.describe.configure({mode: 'serial', timeout: 240000});
 
@@ -57,6 +58,7 @@ async function attempt(page) {
         await start.click();
     }
     await page.waitForURL(/attempt\.php/);
+    await moodleJsReady(page);
 }
 
 /**
@@ -206,10 +208,19 @@ test.describe('#116: MathJax and MathQuill lifecycle', () => {
         await expect(page.locator(`${QUE} .mq-editable-field`)).toHaveCount(0);
         const answer = `a+${Date.now() % 89}`;
         await input.fill(answer);
-        await Promise.all([
-            page.waitForURL(/attempt\.php/, {waitUntil: 'domcontentloaded', timeout: 90000}),
-            page.locator(`${QUE} [type="submit"][name$="-submit"]`).click(),
-        ]);
+        await expect(input, 'the typed answer is in the plain field').toHaveValue(answer);
+        const button = page.locator(`${QUE} [type="submit"][name$="-submit"]`);
+        await checkReady(page, button);
+        // The page is attempt.php before and after Check: what counts is the request, the page that
+        // answers it and what is stored (#170).
+        const requested = page.waitForRequest((r) => r.method() === 'POST' && /processattempt\.php/.test(r.url()),
+            {timeout: 60000});
+        const navigated = page.waitForNavigation({waitUntil: 'domcontentloaded', timeout: 90000});
+        await button.click();
+        const sent = /name="q\d+:1_ans1"\r\n\r\n([^\r\n]*)/.exec((await requested).postData() || '');
+        expect(sent && sent[1], 'Check sends the typed answer').toBe(answer);
+        expect((await navigated).status(), 'the attempt page after Check').toBe(200);
+        await expect(page.locator(FIELD), 'the answer is shown again').toHaveValue(answer);
         const stored = JSON.parse(execFileSync('php',
             [__dirname + '/attempt-state.php', STUDENT, env('SME_VISIBLE_CMID')]).toString());
         expect(stored.slots['1'].vars.ans1).toBe(answer);

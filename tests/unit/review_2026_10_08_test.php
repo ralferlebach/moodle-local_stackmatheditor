@@ -137,8 +137,8 @@ final class review_2026_10_08_test extends \advanced_testcase {
         $questionid = (int) $DB->get_field('question_attempts', 'questionid', ['questionusageid' => $quba->get_id()]);
         $DB->set_field('question', 'qtype', 'stack', ['id' => $questionid]);
 
-        $own = quiz_helper::load_attempt_stack_slots((int) $attempt->id, (int) $quiza->id);
-        $foreign = quiz_helper::load_attempt_stack_slots((int) $attempt->id, (int) $quizb->id);
+        $own = quiz_helper::load_attempt_stack_slots((int) $attempt->id, [1], (int) $quiza->id);
+        $foreign = quiz_helper::load_attempt_stack_slots((int) $attempt->id, [1], (int) $quizb->id);
 
         $this->assertSame([1 => $questionid], $own['slotmap']);
         $this->assertSame([], $foreign['slotmap'], 'an attempt of quiz A says nothing for quiz B');

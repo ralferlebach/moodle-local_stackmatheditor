@@ -44,8 +44,8 @@ require_once($CFG->dirroot . '/question/type/stack/stack/input/factory.class.php
 // from every diagnosis on stdout and stderr (STACK and Moodle print there while questions are
 // imported). tests/playwright/seed-env.php validates it; nothing of this script's output is
 // sourced. --strict ends the seed with exit 1 when a quiz that this STACK can offer could not be
-// built - a quiz needing an input type this STACK does not have is not applicable instead (the
-// legacy STACK 4.12 has no free-text input), named in SME_SEED_NA_TYPES, and its id stays 0.
+// built - a quiz needing an input type this STACK does not have is not applicable instead
+// (none of the supported versions lacks one today), named in SME_SEED_NA_TYPES, and its id stays 0.
 $seedjson = null;
 $seedstrict = false;
 foreach (array_slice($argv ?? [], 1) as $seedarg) {

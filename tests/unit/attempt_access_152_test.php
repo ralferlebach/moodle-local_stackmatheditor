@@ -223,7 +223,8 @@ final class attempt_access_152_test extends \advanced_testcase {
     }
 
     /**
-     * People outside the course - guest, a user of another course - are refused by the login check.
+     * People outside the course - guest, a user of another course - get the answer of an unknown
+     * usage (#175; until 1.4.0 the login check's exception, which an unknown usage did not give).
      *
      * @return void
      */
@@ -232,12 +233,8 @@ final class attempt_access_152_test extends \advanced_testcase {
         $elsewhere = $this->getDataGenerator()->create_and_enrol($this->getDataGenerator()->create_course(), 'editingteacher');
         foreach (['guest' => guest_user(), 'teacher of another course' => $elsewhere] as $who => $user) {
             $this->setUser($user);
-            try {
-                $answer = $this->answer((int) $attempt->uniqueid);
-                $this->fail("{$who} was answered: " . json_encode($answer));
-            } catch (\require_login_exception $e) {
-                $this->assertStringNotContainsString('ans1', $e->getMessage() . $e->debuginfo, $who);
-            }
+            $this->assertSame([], $this->answer((int) $attempt->uniqueid), $who);
+            $this->assertSame([], $this->answer((int) $attempt->uniqueid + 100000), $who);
         }
     }
 

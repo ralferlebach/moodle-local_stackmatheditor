@@ -451,7 +451,8 @@ final class config_schema_153_test extends \advanced_testcase {
         $bad = '{"hasOwnProperty":true,"constructor":{"x":1},"trigonometry":"no","geometry":true}';
         [$course, $cm, $id] = $this->quiz('{"trigonometry":false,"toString":1}', $bad);
         $before = $DB->get_records(config_manager::TABLE);
-        $this->setUser($this->getDataGenerator()->create_and_enrol($course, 'student'));
+        // Someone who prepares the quiz: asked without an attempt (#168).
+        $this->setUser($this->getDataGenerator()->create_and_enrol($course, 'editingteacher'));
 
         $known = array_merge(
             array_keys(definitions::get_element_groups()),

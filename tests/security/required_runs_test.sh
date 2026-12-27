@@ -4,7 +4,7 @@
 # run carries every cell of the support matrix and the NVDA run its Windows job. The Playwright
 # job names are exactly those of the green run 49712715922 (build 2026121503): per Moodle branch
 # the two parts of the Chromium default profile and the union job of both parts, Firefox, the
-# legacy STACK 4.12 cell on 4.5, the completion job. A missing or red part, union, Firefox or
+# cell with the oldest supported STACK ("legacy STACK") on 4.5, the completion job. A missing or red part, union, Firefox or
 # legacy job, a run for one branch, browser or variant, a run with the job names before the
 # split, a run still in progress or a workflow that never ran on the commit -> RESULT: FAIL and
 # exit 1.

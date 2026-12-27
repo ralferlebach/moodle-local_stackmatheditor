@@ -21,6 +21,7 @@ use core_external\external_function_parameters;
 use core_external\external_multiple_structure;
 use core_external\external_single_structure;
 use core_external\external_value;
+use local_stackmatheditor\attempt_view;
 use local_stackmatheditor\stack_inputs;
 
 /**
@@ -34,12 +35,13 @@ use local_stackmatheditor\stack_inputs;
  * consolidatesubscripts option is on and with which insertstars value. Nothing else - no
  * question text, no model answer.
  *
- * Only the usage of a quiz attempt or an adaptive quiz attempt is answered, and only to its owner
- * or to someone whom the activity lets review this attempt (#152): for a quiz Moodle's own rule,
+ * Only the usage of a quiz attempt or an adaptive quiz attempt is answered, and only for the slots
+ * the activity lets the user open now (#168): the owner of a running attempt the pages they may go
+ * to, the owner of a finished one what the review options show, someone else all of it when the
+ * activity lets them review this attempt (#152) - for a quiz Moodle's own rule,
  * quiz_attempt::is_review_allowed() with its group modes, for an adaptive quiz the capability its
- * review page asks for. Anything else gets the empty answer an unknown usage gets: the editor then
- * stays "off" for that field. At most id_list::MAX_ITEMS slots per call; one query for the slots,
- * one for the inputs.
+ * review page asks for. Anything else gets the empty answer an unknown usage gets (#175): the
+ * editor then stays "off" for that field. At most id_list::MAX_ITEMS slots per call.
  *
  * @package    local_stackmatheditor
  * @copyright  2026 Ralf Erlebach
@@ -70,12 +72,10 @@ class get_subscripts extends external_api {
         id_list::require_length($slots, 'slots');
         $params = self::validate_parameters(self::execute_parameters(), ['usageid' => $usageid, 'slots' => $slots]);
 
-        $context = self::authorised_context((int) $params['usageid']);
-        if ($context === null) {
-            return [];
-        }
-
-        $slots = id_list::distinct($params['slots']);
+        $slots = array_values(array_intersect(
+            id_list::distinct($params['slots']),
+            self::allowed_slots((int) $params['usageid'])
+        ));
         if (!$slots) {
             return [];
         }
@@ -105,86 +105,93 @@ class get_subscripts extends external_api {
     }
 
     /**
-     * The context of the attempt that owns the usage, when the user may see that attempt.
+     * The slots of the usage the user may be told about; none when the usage is not answered for.
+     *
+     * Every refusal - no such usage, another component's, no access to the course or activity, not
+     * one's own and not open for review - is the same: no slot. Moodle's own check of the context
+     * runs once access is certain, so that it cannot tell a usage that exists from one that does not.
      *
      * @param int $usageid Question usage id.
-     * @return \context|null The module context, or null when the usage is not answered for.
+     * @return int[] Slots.
      */
-    private static function authorised_context(int $usageid): ?\context {
-        global $DB, $USER;
-
-        $owners = [
-            // Module, attempt table, its module field, capability for one's own attempt.
-            ['quiz', 'quiz_attempts', 'quiz', 'mod/quiz:view'],
-            ['adaptivequiz', 'adaptivequiz_attempt', 'instance', 'mod/adaptivequiz:attempt'],
-        ];
-        foreach ($owners as [$modname, $table, $instancefield, $owncap]) {
-            if ($DB->get_manager()->table_exists($table) !== true) {
-                continue;
-            }
-            $attempt = $DB->get_record($table, ['uniqueid' => $usageid]);
-            if ($attempt === false) {
-                continue;
-            }
-            // The module of the attempt; gone (deleted) means nobody is answered for.
-            $cmid = $DB->get_field_sql(
-                "SELECT cm.id
-                   FROM {course_modules} cm
-                   JOIN {modules} m ON m.id = cm.module
-                  WHERE m.name = :modname AND cm.instance = :instance",
-                ['modname' => $modname, 'instance' => (int) $attempt->$instancefield]
-            );
-            if ($cmid === false) {
-                return null;
-            }
-            $context = \context_module::instance((int) $cmid, IGNORE_MISSING);
-            if (!$context instanceof \context) {
-                return null;
-            }
-            self::validate_context($context);
-            if ((int) $attempt->userid === (int) $USER->id) {
-                require_capability($owncap, $context);
-                return $context;
-            }
-            $allowed = $modname === 'quiz'
-                ? self::may_review_quiz_attempt($attempt, (int) $cmid)
-                : self::may_review_adaptivequiz_attempt($context);
-            return $allowed ? $context : null;
-        }
-        return null;
-    }
-
-    /**
-     * May the user review someone else's quiz attempt? The quiz's own answer (#152).
-     *
-     * quiz_attempt::is_review_allowed() is what mod/quiz/review.php asks: the report capability,
-     * and with separate groups access to all groups or a group in common with the student within
-     * the activity's grouping. The questions of the attempt are not loaded for it.
-     *
-     * @param \stdClass $attempt Row of quiz_attempts.
-     * @param int $cmid Course module of its quiz.
-     * @return bool
-     */
-    private static function may_review_quiz_attempt(\stdClass $attempt, int $cmid): bool {
+    private static function allowed_slots(int $usageid): array {
         global $DB;
-        $quiz = $DB->get_record('quiz', ['id' => $attempt->quiz], '*', MUST_EXIST);
-        [$course, $cm] = get_course_and_cm_from_cmid($cmid, 'quiz');
-        return (new \mod_quiz\quiz_attempt($attempt, $quiz, $cm, $course, false))->is_review_allowed();
+        $attempt = $DB->get_record('quiz_attempts', ['uniqueid' => $usageid]);
+        if ($attempt !== false) {
+            $context = self::activity_context('quiz', (int) $attempt->quiz, 'mod/quiz:view');
+            return $context === null ? [] : attempt_view::accessible_slots($attempt);
+        }
+        if ($DB->get_manager()->table_exists('adaptivequiz_attempt') !== true) {
+            return [];
+        }
+        $attempt = $DB->get_record('adaptivequiz_attempt', ['uniqueid' => $usageid]);
+        if ($attempt === false) {
+            return [];
+        }
+        $context = self::activity_context('adaptivequiz', (int) $attempt->instance);
+        return $context === null ? [] : self::adaptivequiz_slots($attempt, $context);
     }
 
     /**
-     * May the user review someone else's adaptive quiz attempt? The module's own rule (#152).
+     * The context of an activity the user can open, validated; null otherwise.
+     *
+     * @param string $modname Module name.
+     * @param int $instanceid Instance of the module.
+     * @param string|null $capability Capability the user needs there as well.
+     * @return \context|null Module context.
+     */
+    private static function activity_context(string $modname, int $instanceid, ?string $capability = null): ?\context {
+        global $DB;
+        // Gone (deleted) means nobody is answered for.
+        $cmid = $DB->get_field_sql(
+            "SELECT cm.id
+               FROM {course_modules} cm
+               JOIN {modules} m ON m.id = cm.module
+              WHERE m.name = :modname AND cm.instance = :instance",
+            ['modname' => $modname, 'instance' => $instanceid]
+        );
+        if ($cmid === false) {
+            return null;
+        }
+        [$course, $cm] = get_course_and_cm_from_cmid((int) $cmid, $modname);
+        $context = $cm->context;
+        if (!can_access_course($course, null, '', true) || !$cm->uservisible) {
+            return null;
+        }
+        if ($capability !== null && !has_capability($capability, $context)) {
+            return null;
+        }
+        self::validate_context($context);
+        return $context;
+    }
+
+    /**
+     * The slots of an adaptive quiz attempt the user may be told about, by the module's own rules (#152).
      *
      * mod/adaptivequiz/reviewattempt.php shows a whole attempt - questions and answers - to whoever
      * has the report capability in the module; group modes only filter its lists. The quiz's group
-     * rule is therefore not applied here: this function tells less than that page.
+     * rule is therefore not applied here: this function tells less than that page. The student sees
+     * the newest question of the running attempt, and no review.
      *
+     * @param \stdClass $attempt Row of adaptivequiz_attempt.
      * @param \context $context Module context.
-     * @return bool
+     * @return int[] Slots.
      */
-    private static function may_review_adaptivequiz_attempt(\context $context): bool {
+    private static function adaptivequiz_slots(\stdClass $attempt, \context $context): array {
+        global $DB, $USER;
+        $slots = array_map('intval', $DB->get_fieldset_select(
+            'question_attempts',
+            'slot',
+            'questionusageid = :usageid',
+            ['usageid' => (int) $attempt->uniqueid]
+        ));
         $capability = 'mod/adaptivequiz:viewreport';
-        return get_capability_info($capability) !== null && has_capability($capability, $context);
+        if (get_capability_info($capability) !== null && has_capability($capability, $context)) {
+            return $slots;
+        }
+        $running = (int) $attempt->userid === (int) $USER->id && $attempt->attemptstate === 'inprogress'
+            && has_capability('mod/adaptivequiz:attempt', $context);
+        return $running && $slots ? [max($slots)] : [];
     }
 
     /**

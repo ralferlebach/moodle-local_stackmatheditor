@@ -27,7 +27,7 @@
  */
 
 const {test, expect} = require('@playwright/test');
-const {env, loginAs, open, openPage, closeLeftovers, requireFixture} = require('./helpers');
+const {env, loginAs, open, openPage, closeLeftovers, requireFixture, moodleJsReady} = require('./helpers');
 
 // Local reference: 2-5 s per test, opening the attempt in beforeAll about 10 s.
 test.describe.configure({mode: 'default', timeout: 120000});
@@ -143,6 +143,7 @@ test.describe('multi-line editor for STACK textarea inputs (#96)', () => {
             await start.click();
         }
         await student.waitForURL(/attempt\.php/);
+        await moodleJsReady(student);
         requireFixture(test, await student.locator(TEXTAREA).count(),
             'a STACK textarea input on the load quiz page');
         await student.locator(QUESTION).first().locator('.sme-equiv-row').first().waitFor({timeout: 60000});
@@ -372,6 +373,7 @@ test.describe('multi-line editor for STACK textarea inputs (#96)', () => {
         await open(page, `/mod/quiz/view.php?id=${env('SME_LOAD_CMID')}`);
         await page.getByRole('button', {name: /Continue your attempt|Continue the last attempt/}).click();
         await page.waitForURL(/attempt\.php/);
+        await moodleJsReady(page);
         await page.locator(QUESTION).first().locator('.sme-equiv-row').first().waitFor({timeout: 60000});
         await page.waitForTimeout(1000);
         await expectState(page, 'after saving and reloading', 2, 'a|c');

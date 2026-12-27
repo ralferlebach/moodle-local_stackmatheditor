@@ -234,6 +234,21 @@ describe('#125 D01 licence', () => {
         }
     });
 
+    test('README and requirements name the STACK minimum version.php declares, and no other (#176)', () => {
+        const declared = /'qtype_stack'\s*=>\s*(\d{10})/.exec(fs.readFileSync(path.join(ROOT, 'version.php'), 'utf8'))[1];
+        const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+        expect(/declares STACK build (\d{10})/.exec(readme)[1]).toBe(declared);
+        // The CI cell for the minimum is pinned to a tag; its comment names the build of that tag.
+        const workflow = path.join(ROOT, '.github', 'workflows', 'playwright.yml');
+        if (fs.existsSync(workflow)) {
+            expect(/^ +stack: v[\d.]+ # (\d{10})$/m.exec(fs.readFileSync(workflow, 'utf8'))[1]).toBe(declared);
+        }
+        const spec = path.join(ROOT, 'docs', 'Pflicht- und Lastenheft.md');
+        if (fs.existsSync(spec)) {
+            expect(/`qtype_stack >= (\d{10})`/.exec(fs.readFileSync(spec, 'utf8'))[1]).toBe(declared);
+        }
+    });
+
     test('README names the plugin and the bundled licences', () => {
         const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
         expect(readme).toMatch(/GNU GPL v3 or later|GPL(v)?3\+?|GNU General Public License/i);

@@ -155,6 +155,7 @@ async function freshAttempt(page, settled = ready) {
         await start.click();
     }
     await page.waitForURL(/attempt\.php/);
+    await moodleJsReady(page);
     await settled(page);
 }
 
@@ -170,7 +171,7 @@ async function check(page, slot, settled = ready) {
     const button = page.locator(`[type="submit"][name$=":${slot}_-submit"]`);
     await expect(page.locator(que(slot)).locator('.waiting, .loading')).toHaveCount(0, {timeout: 30000});
     await expect(button).toBeEnabled();
-    const requested = page.waitForRequest((r) => r.method() === 'POST' && /\/mod\/quiz\//.test(r.url()), {timeout: 60000});
+    const requested = page.waitForRequest((r) => r.method() === 'POST' && /processattempt\.php/.test(r.url()), {timeout: 60000});
     const navigated = page.waitForNavigation({waitUntil: 'domcontentloaded', timeout: 90000});
     await button.click();
     const body = (await requested).postData() || '';

@@ -31,7 +31,7 @@
 
 const {test, expect} = require('@playwright/test');
 const {execFileSync} = require('child_process');
-const {env, loginAs, open, openPage, closeLeftovers, requireFixture} = require('./helpers');
+const {env, loginAs, open, openPage, closeLeftovers, requireFixture, moodleJsReady, checkReady} = require('./helpers');
 
 test.describe.configure({mode: 'serial', timeout: 240000});
 
@@ -117,7 +117,7 @@ async function commit(page, commits) {
  */
 async function check(page, slot) {
     const button = page.locator(`${que(slot)} [type="submit"][name$="-submit"]`);
-    await expect(button).toBeEnabled({timeout: 30000});
+    await checkReady(page, button);
     const requested = page.waitForRequest((r) => r.method() === 'POST' && /processattempt\.php/.test(r.url()),
         {timeout: 90000});
     await Promise.all([
@@ -178,6 +178,7 @@ test.describe('#106: typed mathematical characters reach STACK as their keys do'
             await start.click();
         }
         await page.waitForURL(/attempt\.php/);
+        await moodleJsReady(page);
         await ready(page);
     });
 

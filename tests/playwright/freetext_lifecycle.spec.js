@@ -121,7 +121,7 @@ function sentValues(request) {
  */
 async function checkNow(page, q) {
     const button = page.locator('.que').nth(q).locator('[type="submit"][name$="-submit"]');
-    const requested = page.waitForRequest((r) => r.method() === 'POST' && /\/mod\/quiz\//.test(r.url()), {timeout: 60000});
+    const requested = page.waitForRequest((r) => r.method() === 'POST' && /processattempt\.php/.test(r.url()), {timeout: 60000});
     const navigated = page.waitForNavigation({waitUntil: 'domcontentloaded', timeout: 90000});
     await button.focus();
     await page.keyboard.press('Enter');

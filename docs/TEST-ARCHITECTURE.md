@@ -59,13 +59,13 @@ cheaper layer can prove.
 
 ## Older STACK and real keyboard layouts
 
-- `tests/release/legacy/legacy_smoke.sh` (#107, #71): a Moodle 4.5 site with STACK 4.12.0, which has
-  no free-text input. The seed imports what that STACK can read; the classic-input suites run
-  strictly. It is the profile `legacy` of `tests/playwright/profiles.js` and a cell of
-  `playwright.yml` (Moodle 4.5, Chromium, STACK v4.12.0). Expectations that depend on STACK's
-  own output come from STACK itself: the equivalence case runs the same chain with the editor off
-  for the site first and requires the same PRT summary and grade with the editor (build
-  2026121000; 4.12 names no answer test in the summary, 4.13 and later write `ATEquivFirst:`).
+- `tests/release/legacy/legacy_smoke.sh` (#107, #71, #176): a Moodle 4.5 site with exactly the STACK
+  `version.php` declares as the minimum, STACK 4.15.0 since build 2026122700 (before: 4.12.0). It is the
+  profile `legacy` of `tests/playwright/profiles.js` and a cell of `playwright.yml` (Moodle 4.5,
+  Chromium, STACK tag v4.15.0), job name "... / legacy STACK"; the other cells follow STACK's master.
+  Expectations that depend on STACK's own output come from STACK itself: the equivalence case runs the
+  same chain with the editor off for the site first and requires the same PRT summary and grade with
+  the editor.
 - `tests/release/xkb/run-xkb.sh` with `keyboard-xkb.spec.js` (#106): the German layout under X11,
   keys sent through the X server; the profile `xkb`, run in the Chromium cells of
   `playwright.yml` (Xvfb, `setxkbmap de`, xdotool) with its own report and summary.

@@ -91,6 +91,7 @@ async function freshAttempt(page, user, editor = true) {
         await start.click();
     }
     await page.waitForURL(/attempt\.php/);
+    await moodleJsReady(page);
     if (editor) {
         await page.locator(`${que(6)} .mq-editable-field`).first().waitFor({timeout: 60000});
     } else {

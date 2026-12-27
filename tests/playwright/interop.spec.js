@@ -40,7 +40,8 @@
 const {test, expect} = require('@playwright/test');
 const {execFileSync} = require('child_process');
 const AxeBuilder = require('@axe-core/playwright').default;
-const {env, loginAs, open, openPage, closePage, closeLeftovers, requireFixture, submitAllAndFinish} = require('./helpers');
+const {env, loginAs, open, openPage, closePage, closeLeftovers, requireFixture, submitAllAndFinish,
+    moodleJsReady, checkReady} = require('./helpers');
 
 test.describe.configure({mode: 'serial', timeout: 300000});
 
@@ -202,6 +203,7 @@ async function freshAttempt(page, cmid) {
         await start.click();
     }
     await page.waitForURL(/attempt\.php/);
+    await moodleJsReady(page);
 }
 
 /**
@@ -221,20 +223,48 @@ async function settled(page, mode, frames) {
 }
 
 /**
+ * Hold STACK's validation requests from now on, as on a CAS that takes longer than the student: an
+ * answer that arrives between the press and the release of the mouse button moves the Check button
+ * away from the pointer, and there is no click (#170). For the scenarios that check at once.
+ *
+ * @param {import('@playwright/test').Page} page Page.
+ * @returns {Promise<Function>} Lets the held requests go.
+ */
+async function holdValidations(page) {
+    let release;
+    const released = new Promise((resolve) => {
+        release = resolve;
+    });
+    await page.route('**/lib/ajax/service.php*', async(route) => {
+        if (/qtype_stack_validate_input/.test(route.request().postData() || '')) {
+            await released;
+        }
+        // A request held while the page was left is gone.
+        await route.continue().catch(() => null);
+    });
+    return release;
+}
+
+/**
  * Submit the page and return the request: the Check button of a slot, or - slot 0 - the quiz
  * navigation's "Finish attempt ..." button, which posts the same form. Afterwards the attempt page
- * is open again.
+ * is open again. The click waits until STACK's validations are in (checkReady). Where a test checks at
+ * once on purpose, holdValidations() keeps the page still during the click.
  *
  * @param {import('@playwright/test').Page} page Page.
  * @param {number} slot Slot, or 0.
+ * @param {boolean} [immediate=false] Click without waiting for STACK's validations.
  * @returns {Promise<import('@playwright/test').Request>} POST request.
  */
-async function check(page, slot) {
+async function check(page, slot, immediate = false) {
     const attemptUrl = page.url();
     const button = slot
         ? page.locator(`.que:has([name$=":${slot}_-submit"]) [type="submit"][name$="-submit"]`)
         : page.locator('#mod_quiz-next-nav');
-    const requested = page.waitForRequest((r) => r.method() === 'POST' && /\/mod\/quiz\//.test(r.url()),
+    if (!immediate) {
+        await checkReady(page, button);
+    }
+    const requested = page.waitForRequest((r) => r.method() === 'POST' && /processattempt\.php/.test(r.url()),
         {timeout: 60000});
     const navigated = page.waitForNavigation({waitUntil: 'domcontentloaded', timeout: 90000});
     await button.click();
@@ -376,12 +406,14 @@ async function play(browser, s, mode) {
         if (mode === 'off') {
             await expect(page.locator('.sme-toggle-input, .sme-mq-container')).toHaveCount(0);
         }
+        const release = s.immediate ? await holdValidations(page) : () => null;
         const notes = (await s.act(page, mode)) || {};
         if (!s.immediate) {
             await page.waitForTimeout(800);
         }
         const before = await pageFields(page);
-        const request = await check(page, s.slot);
+        const request = await check(page, s.slot, s.immediate);
+        release();
         const posted = postedFields(request);
         const storedvalues = stored(s.user, s.cmid);
         await settled(page, mode, s.frames);
@@ -849,7 +881,7 @@ test.describe('STACK widgets next to the editor (#102, #103, #104)', () => {
                     if (mode === 'on') {
                         r.latex1 = await editorLatex(page, '1:ans1');
                     }
-                    // Check at once: what the field holds now is what is sent.
+                    // What the field holds now is what is sent.
                     const request = await check(page, 1);
                     r.posted = postedFields(request);
                     r.stored = stored(user, cmid);
@@ -860,6 +892,7 @@ test.describe('STACK widgets next to the editor (#102, #103, #104)', () => {
                     await open(page, `/mod/quiz/view.php?id=${cmid}`);
                     await page.getByRole('button', {name: /Continue your attempt|Continue the last attempt/}).click();
                     await page.waitForURL(/attempt\.php/);
+                    await moodleJsReady(page);
                     await settled(page, mode, 2);
                     r.continued = {
                         q1: await value(page, '1:ans1'), r1: await value(page, '1:remember'),

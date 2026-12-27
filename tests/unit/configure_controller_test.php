@@ -137,6 +137,68 @@ final class configure_controller_test extends \advanced_testcase {
     }
 
     /**
+     * The page of an activity is the same whatever question the request names as well (#169).
+     *
+     * An adaptive quiz has no page for one question: an own, a foreign and a missing reference, by
+     * question id, by bank entry and both, change neither what is shown nor what is looked up.
+     *
+     * @return void
+     */
+    public function test_an_activity_page_ignores_question_references(): void {
+        global $CFG, $DB;
+        if (!file_exists($CFG->dirroot . '/mod/adaptivequiz/version.php')) {
+            if (getenv('SME_REQUIRE_ADAPTIVEQUIZ') === '1') {
+                $this->fail('SME_REQUIRE_ADAPTIVEQUIZ=1, but mod_adaptivequiz is not installed');
+            }
+            $this->markTestSkipped('mod_adaptivequiz is not installed on this site');
+        }
+        $category = $DB->get_field('question_bank_entries', 'questioncategoryid', ['id' => $this->questions['own'][1]]);
+        $adaptive = $this->getDataGenerator()->create_module(
+            'adaptivequiz',
+            ['course' => $this->course->id, 'questionpool' => [(int) $category]]
+        );
+        $cmid = (int) $adaptive->cmid;
+        // The two questions differ in what a page about them would say.
+        $DB->set_field('qtype_stack_options', 'questionvariables', 'load("vect");', [
+            'questionid' => $this->questions['foreign'][0],
+        ]);
+        // What differs between two requests for the same page: generated ids and the session key.
+        $clean = fn(string $html): string => preg_replace(
+            ['/\bmform\d+_\w+/', '/\byui_\w+/', '/_[A-Za-z0-9]{15}\b/', '/[0-9a-f]{20,}/'],
+            'x',
+            $html
+        );
+        $plain = $clean($this->page($cmid));
+        $this->assertStringContainsString('mform', $plain);
+        $missing = 99999999;
+        $references = [0, $missing, -1];
+        foreach ($this->questions as $name => [$questionid, $qbeid]) {
+            $byid[$name] = $questionid;
+            $byentry[$name] = $qbeid;
+        }
+        foreach (array_merge($references, array_values($byid)) as $questionid) {
+            foreach (array_merge($references, array_values($byentry)) as $qbeid) {
+                $this->assertSame($plain, $clean($this->page($cmid, $questionid, $qbeid)), "{$questionid}/{$qbeid}");
+            }
+        }
+        $this->assertDebuggingNotCalled();
+
+        // Saving with a reference in the request saves the activity's settings, and only those.
+        configure_form::mock_submit(['enabled' => 1, 'submitbutton' => 'Save changes']);
+        try {
+            $this->page($cmid, $byid['foreign'], $byentry['foreign']);
+            $this->fail('a saved form redirects');
+        } catch (\moodle_exception $e) {
+            $this->assertStringContainsString('Unsupported redirect detected', $e->getMessage());
+        } finally {
+            $_POST = [];
+        }
+        $this->assertNotNull(config_manager::get_own_config($cmid));
+        $this->assertNull(config_manager::get_own_config($cmid, $byentry['foreign']));
+        $this->assertNull(config_manager::get_own_config($cmid, $byentry['own']));
+    }
+
+    /**
      * A student of the course lacks the module's write capability.
      *
      * @return void

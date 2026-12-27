@@ -86,6 +86,55 @@ final class definitions_132_test extends \advanced_testcase {
     }
 
     /**
+     * What a site gets (#171): a new one the function that fits its vector format, one with a stored
+     * name that name - "norm" as well, which earlier versions stored as the default. Emptying the
+     * field brings the automatic choice back.
+     *
+     * @return void
+     */
+    public function test_norm_function_of_a_new_and_of_an_existing_site(): void {
+        global $CFG;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        require_once($CFG->libdir . '/adminlib.php');
+        $values = function (): array {
+            $functions = [];
+            foreach (['matrix', 'list'] as $format) {
+                set_config('vectorformat', $format, 'local_stackmatheditor');
+                $functions[$format] = definitions::get_norm_function();
+                // The editor converts with the same name and STACK is told the same word.
+                $this->assertSame($functions[$format], definitions::export_for_js()['normFunction']);
+                $this->assertContains($functions[$format], definitions::get_required_words(['vector_operators' => true]));
+            }
+            return $functions;
+        };
+        $auto = ['matrix' => 'norm', 'list' => 'Length'];
+
+        // A new site: the setting has never been stored, then it gets its default.
+        unset_config('normfunction', 'local_stackmatheditor');
+        $this->assertSame($auto, $values());
+        admin_apply_default_settings(null, false);
+        $this->assertSame('', get_config('local_stackmatheditor', 'normfunction'));
+        $this->assertSame($auto, $values());
+
+        // An existing site: applying defaults, as an upgrade does, leaves the stored name.
+        foreach (['norm', 'vlen'] as $stored) {
+            set_config('normfunction', $stored, 'local_stackmatheditor');
+            admin_apply_default_settings(null, false);
+            $this->assertSame(['matrix' => $stored, 'list' => $stored], $values());
+        }
+
+        // The way back: the field emptied on the settings page.
+        $settings = array_filter(
+            (array) admin_get_root(true)->locate('local_stackmatheditor')->settings,
+            static fn($setting): bool => $setting->name === 'normfunction'
+        );
+        $this->assertCount(1, $settings);
+        $this->assertSame('', reset($settings)->write_setting(''));
+        $this->assertSame($auto, $values());
+    }
+
+    /**
      * The coordinate separator of points: one of three characters, "|" otherwise.
      *
      * @return void

@@ -28,7 +28,8 @@
 
 const {test, expect} = require('@playwright/test');
 const {execFileSync} = require('child_process');
-const {env, loginAs, open, openPage, closeLeftovers, requireFixture, submitAllAndFinish} = require('./helpers');
+const {env, loginAs, open, openPage, closeLeftovers, requireFixture, submitAllAndFinish,
+    moodleJsReady} = require('./helpers');
 
 // Local reference: 5-30 s per test, the fresh attempt in beforeAll about 15 s.
 test.describe.configure({mode: 'default', timeout: 180000});
@@ -98,6 +99,7 @@ async function attempt(page, cmid, fresh) {
         await start.click();
     }
     await page.waitForURL(/attempt\.php/);
+    await moodleJsReady(page);
     await page.locator('.que.stack').first().waitFor({timeout: 60000});
     await page.waitForLoadState('load');
 }
@@ -273,6 +275,7 @@ test.describe('the editor in a quiz attempt (#96)', () => {
         await page.waitForURL(/summary\.php/);
         await page.getByRole('button', {name: 'Return to attempt'}).click();
         await page.waitForURL(/attempt\.php/);
+        await moodleJsReady(page);
         await editorsReady(page);
 
         const after = await state(page, ANS1);

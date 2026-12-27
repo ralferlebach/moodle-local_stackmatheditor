@@ -160,6 +160,34 @@ Taken on development in 70b2c21, without a change of the plugin; what build 2026
 | #161 | @playwright/test 1.63.0 -> 1.66.1 (Chromium 161, Firefox 162.0.1) | Integrated, one lock file with #160. No test, skip, timeout or retry changed. One test was too early with Firefox 162: with the editor off, `structures.spec.js` filled in an answer before STACK listened to its input; it now waits for the page's JavaScript. |
 | #162 | semgrep 1.189.0 -> 1.190.0 | Integrated; only Semgrep's own hashes change. The red run of the PR was a failed download of a Composer package, not Semgrep. It still requires `mcp==1.29.0` and `wcmatch~=8.3`, so the update itself fixes none of the advisories above; build 2026122500 no longer installs them. |
 
+## Bill of materials (#172)
+
+`.github/tools/sbom.py` writes two CycloneDX 1.6 documents; the release workflow publishes them next to
+the ZIP and its checksum:
+
+| File | What it lists |
+|---|---|
+| `moodle-local_stackmatheditor-<release>-<build>.cdx.json` | the distribution ZIP: the plugin with licence, release, build, commit, tag and the ZIP's SHA-256; what the site has to have (Moodle, `qtype_stack`); MathQuill with version, MPL-2.0, upstream commit, published fork commit and the patches in the package; the Symbola fonts; every file with its SHA-256 |
+| `...-toolchain.cdx.json` | what the lock files pin for tests, build and analysis (npm, Composer, Python). Nothing of it is in the ZIP |
+
+* The first is made from the ZIP and nothing else - `version.php`, `thirdpartylibs.xml` and
+  `thirdparty/readme_moodle.txt` as they are in the archive, read as text. A library without version or
+  licence, a file under `thirdparty/` no library accounts for and a MathQuill file whose hash is not the
+  recorded one end the run.
+* `sbom.py validate` checks it against the ZIP in the other direction. The publishing job, which runs no
+  code of the repository, checks the ZIP's hash, the commit and MathQuill's entry once more with `jq`, and
+  the release action fails on a missing file. So there is no release without a bill of materials, and
+  none with that of another ZIP.
+* The documents hold no timestamp but the commit's, and the same archive gives the same document.
+* Checks: `tests/security/sbom_test.sh` (30 cases; the two workflow steps are run as they stand in the
+  workflow) in the `Workflow security` job of development and main; the archive job of the main CI makes and
+  validates the documents of every candidate.
+* On demand, for any ZIP of a release:
+  `python3 -I .github/tools/sbom.py validate <zip> <sbom> --commit <sha> --tag v<release>`.
+
+A new bundled library needs its entry in `thirdpartylibs.xml` and its origin in `sbom.py`; until then the
+script refuses the archive.
+
 ## Permissions
 
 | Workflow | Triggers | Default | Write access |

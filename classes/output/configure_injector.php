@@ -16,7 +16,6 @@
 
 namespace local_stackmatheditor\output;
 
-use local_stackmatheditor\config_manager;
 use local_stackmatheditor\quiz_helper;
 use local_stackmatheditor\output\page_helper;
 
@@ -127,16 +126,8 @@ class configure_injector {
         string $returnurl,
         string $linktext
     ): array {
-        $attemptid = optional_param('attempt', 0, PARAM_INT);
-        if (!$attemptid) {
-            return [];
-        }
-
-        // Links are built for this quiz's configuration page, so the attempt has to be one of its.
-        $stackdata = quiz_helper::load_attempt_stack_slots(
-            $attemptid,
-            quiz_helper::get_quiz_instance_id($cmid)
-        );
+        // The questions the page shows, of an attempt at this quiz.
+        $stackdata = quiz_helper::load_page_stack_slots($cmid);
         if (empty($stackdata['slotmap'])) {
             return [];
         }

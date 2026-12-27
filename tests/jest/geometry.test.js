@@ -28,7 +28,6 @@ const {loadAmd} = require('./amd_loader');
 
 const tex2max = loadAmd('tex2max');
 const max2tex = loadAmd('max2tex');
-const Model = loadAmd('structured_input');
 
 const POINTS = {defs: {pointNotation: true}};
 
@@ -114,33 +113,6 @@ describe('angle', () => {
 
     test('trigonometry stays separate', () => {
         expect(tex2max.convert('\\cos\\left(\\angle ABC\\right)')).toBe('cos(Angle(A,B,C))');
-    });
-});
-
-describe('structured geometry model', () => {
-    test('a point carries its coordinates and its name', () => {
-        const point = Model.createPoint(['2', '3'], 'P');
-        expect(point.type).toBe('point');
-        expect(point.coordinates).toEqual(['2', '3']);
-        expect(point.name).toBe('P');
-    });
-
-    test('the separator is display only', () => {
-        const point = Model.createPoint(['2', '3'], 'P');
-        expect(Model.pointToLatex(point, '|')).toBe('P\\left(2|3\\right)');
-        expect(Model.pointToLatex(point, ';')).toBe('P\\left(2;3\\right)');
-        expect(tex2max.convert(Model.pointToLatex(point, '|'))).toBe('[2,3]');
-    });
-
-    test('distance and angle keep their roles', () => {
-        expect(Model.createDistance('A', 'B')).toEqual({type: 'distance', left: 'A', right: 'B'});
-        expect(Model.createAngle('A', 'B', 'C').vertex).toBe('B');
-    });
-
-    test('invalid structures are refused', () => {
-        expect(() => Model.createPoint([], 'P')).toThrow();
-        expect(() => Model.createDistance('A', '')).toThrow();
-        expect(() => Model.createAngle('A', 'B', '')).toThrow();
     });
 });
 

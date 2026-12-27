@@ -21,15 +21,18 @@ use core_external\external_function_parameters;
 use core_external\external_multiple_structure;
 use core_external\external_single_structure;
 use core_external\external_value;
+use local_stackmatheditor\attempt_view;
 use local_stackmatheditor\config_manager;
 use local_stackmatheditor\quiz_helper;
 
 /**
- * External API: retrieve MathQuill toolbar configuration for a set of questions.
+ * External API: the editor configuration that applies to questions of a quiz.
  *
- * Intended for future AJAX use (e.g. lazy-loading per-question config on the
- * quiz attempt page). Currently the editor_injector injects all configs server-
- * side; this endpoint provides a fallback for dynamic scenarios.
+ * A supported interface of the plugin. The plugin's own pages carry the configuration of the
+ * questions they show (output\editor_injector) and do not call it; it is there for clients that
+ * show a quiz's questions by other means, and the load test measures it (tests/load). The answer
+ * is the effective configuration - question over quiz default over site default - and nothing of
+ * the question itself: no text, no syntax hint, no model answer.
  *
  * @package    local_stackmatheditor
  * @copyright  2026 Ralf Erlebach
@@ -57,7 +60,8 @@ class get_config extends external_api {
      * Return toolbar configs for the given question IDs within a quiz.
      *
      * The caller has to prove three things before anything is answered: the course module
-     * is a quiz, the user may view it, and each question asked about is used by that quiz.
+     * is a quiz, the user may view it, and each question asked about is used by that quiz - and,
+     * for who does not prepare or grade the quiz, open to them in their latest attempt (#168).
      * Question ids that fail the last test are dropped from the answer - fail closed - rather
      * than resolved against the whole question bank.
      *
@@ -91,7 +95,14 @@ class get_config extends external_api {
         // And a valid question id does not prove the question belongs to this quiz. Only the
         // entries the quiz actually uses may be answered for; anything else is dropped rather
         // than resolved globally.
-        $allowed = quiz_helper::load_quiz_qbeids((int) $cm->instance);
+        $quizid = (int) $cm->instance;
+        $allowed = quiz_helper::load_quiz_qbeids($quizid);
+        // Of these, who does not prepare or grade the quiz is told about the questions their own
+        // latest attempt lets them open now, as on the attempt page (#168).
+        if (!attempt_view::is_staff($context)) {
+            $open = config_manager::resolve_qbeids(attempt_view::accessible_questions($quizid));
+            $allowed = array_intersect_key($allowed, array_flip($open));
+        }
 
         // Question id => question bank entry id, in the order asked, of the quiz's own questions.
         $entries = [];

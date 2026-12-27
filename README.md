@@ -24,14 +24,12 @@ qbank_importasversion. STACK needs a working Maxima installation (Maxima 5.46 or
 
 Which STACK version:
 
-* `version.php` declares STACK build 2024010400 as the minimum for installation; that number has
-  not been raised.
-* Tested: STACK 4.15.0 on Moodle 4.5 and 5.3 (every suite), and STACK 4.12.0 on Moodle 4.5 for
-  the editor on the classic inputs (`tests/release/legacy`, the `legacy` cell of the browser CI). Older STACK
-  versions are not tested.
-* Formulas in free-text answers (#107, #108) need STACK 4.13.0 or later: STACK's `freetext`
-  input exists from 4.13.0 on. On an older STACK there is no such input and the rest of the
-  editor works as before.
+* `version.php` declares STACK build 2026111800 (**STACK 4.15.0**) as the minimum (#176). Moodle refuses
+  to install or update this plugin on a site with an older STACK: update STACK first, together with the
+  plugins it depends on, then this plugin. Until 1.4.0 build 2026122501 the declared minimum was
+  2024010400, a version this plugin had never been tested with.
+* Tested: STACK 4.15.0 on Moodle 4.5 and 5.3. The browser CI has a cell of its own for exactly the
+  declared minimum; the others run the current STACK. Every CI log names the build a site has.
 
 No activity module is required. The editor attaches itself wherever Moodle's question engine
 renders an editable STACK input - see *Where the editor runs* below.
@@ -103,10 +101,12 @@ There, you find these settings:
 * **Use percent-pi notation for π** – send π as `%pi` instead of `pi`.
 * **Vectors in Maxima** – whether a one-row or one-column matrix is written as `matrix([a,b,c])`
   or as the list `[a,b,c]`. Choose what your STACK questions compare against.
-* **Maxima function for a norm** – the function `‖v‖` is written to. The default follows the
+* **Maxima function for a norm** – the function `‖v‖` is written to. Empty, the default, follows the
   vector format: `Length` where vectors are lists (STACK's own function, any dimension), `norm`
   where they are matrices - there the question has to define it, conventionally
-  `norm(v) := sqrt(v . v)`.
+  `norm(v) := sqrt(v . v)`. A name entered here is used as it is. Builds before 2026122700 stored
+  `norm` as the default; an update leaves that value alone. To follow the vector format on such a
+  site, empty the field.
 * **Maxima function for the gradient / divergence / curl / Laplace operator** – one name each.
   Empty means the button is not offered on this site.
 * **Coordinate separator** – how the coordinates of a point are separated on screen. Notation
@@ -342,9 +342,10 @@ Function names (sqrt, sin, log, …), constants and Greek letter names are never
   commit; pasted text is left as it is). The rule is bound to the attempt the page was rendered
   for. An input the page did not render (a question fragment replaced later) first has no
   automatic index; the editor then asks the attempt's question usage what that slot holds now
-  (web service `local_stackmatheditor_get_subscripts`, for the attempt's owner or someone whom the
-  activity lets review that attempt, group modes included) and applies that rule. Where it gets no answer (another user's attempt, a page without a quiz
-  attempt) the input stays without automatic index, with a hint that the rule is unknown there.
+  (web service `local_stackmatheditor_get_subscripts`, for the questions the activity lets the
+  user open now: the owner of the attempt, or someone who may review it, group modes included) and
+  applies that rule. Where it gets no answer (another user's attempt, a page without a quiz attempt)
+  the input stays without automatic index, with a hint that the rule is unknown there.
   The optional toolbar group
   *Variable decorations* (off by default) has an index button xₙ.
 
@@ -490,8 +491,27 @@ Privacy
 -------
 
 The plugin stores toolbar configurations per quiz and question, together with the user who last
-modified them (see the privacy metadata). It stores no data about students or their answers –
-answers remain in STACK.
+modified them (see the privacy metadata). On the server it stores no data about students or their
+answers – answers remain in STACK. What the plugin tells the browser about an attempt is limited to the
+questions the quiz shows on that page, by the quiz's own navigation and review rules.
+
+Two things are kept in the student's own browser, by the plugin's scripts; neither is sent to the
+server or to anyone else:
+
+* **A copy of an edit that could not be saved.** Only in the formatted free-text editor, and only when
+  what the student wrote cannot be written into the answer (it is too long, or holds content the
+  answer format has no form for). The copy holds that text, the last saved answer it was based on and
+  the reason. It is in the browser tab's session storage under
+  `local_stackmatheditor/freetext-unwritten/`, with the site, the login's session key and the
+  attempt's field in its name, so that another attempt or login does not get it. It is deleted once
+  the edit is saved, given up or shown for copying, when a review page is opened and when a page with
+  the editor finds a copy of another login. It ends at the latest with the tab: until then the text
+  stays readable in that tab for whoever uses it, after the logout as well. On shared computers the
+  tab or the browser has to be closed, as after any exam. The plugin keeps no copy of ordinary answers.
+* **The student's own editor switch** (local storage, `0` or `1`): whether they switched the formula
+  editor off. It holds no answer and stays until the browser's data is cleared.
+
+A copy that only exists in a browser is outside Moodle's privacy requests: the server does not know it.
 
 The Moodle privacy API is fully supported: a data request reports and exports that "last modified
 by" reference and anonymises it on deletion. The configurations themselves are course data and

@@ -1063,6 +1063,9 @@ jobs:
           # #163: release evidence is about its own commit, with a valid audit, complete and uploaded.
           bash tests/security/release_evidence_test.sh | tee ci-logs/release-evidence-test.log
           test "${PIPESTATUS[0]}" -eq 0
+          # #172: the bill of materials is about its own ZIP, complete, and no release goes without it.
+          bash tests/security/sbom_test.sh | tee ci-logs/sbom-test.log
+          test "${PIPESTATUS[0]}" -eq 0
           # #103: the NVDA site's tunnel waits for its name at the zone's name servers (cloudflared#1835).
           bash tests/security/quick_tunnel_test.sh | tee ci-logs/quick-tunnel-test.log
           test "${PIPESTATUS[0]}" -eq 0

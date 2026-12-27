@@ -811,9 +811,9 @@
     background-color: var(--bs-body-bg, #fff);
 }
 
-/* #108: the formatted editor takes the answer's place and never gets wider than the question. */
-.sme-ft-tiny + .tox-tinymce,
-.que .tox-tinymce {
+/* #108: the formatted editor takes the answer's place and never gets wider than the question. TinyMCE
+   puts its container right behind the element it replaces: only the editor of this plugin (#174). */
+.sme-ft-tiny + .tox-tinymce {
     max-width: 100%;
 }
 

@@ -52,8 +52,8 @@
 const {test, expect} = require('@playwright/test');
 const {execFileSync} = require('child_process');
 const path = require('path');
-const {env, loginAs, open, openPage, closePage, closeLeftovers, submitAllAndFinish, moodleJsReady, requireFixture} =
-    require('./helpers');
+const {env, loginAs, open, openPage, closePage, closeLeftovers, submitAllAndFinish, moodleJsReady,
+    requireFixture, checkReady} = require('./helpers');
 
 test.describe.configure({mode: 'serial', timeout: 300000});
 
@@ -139,7 +139,8 @@ async function extracted(page, n) {
  * @returns {Promise<Object>} The values of the request, by input name (ans1..ans5) and slot.
  */
 async function press(page, button) {
-    const requested = page.waitForRequest((r) => r.method() === 'POST' && /\/mod\/quiz\//.test(r.url()), {timeout: 60000});
+    await checkReady(page, button);
+    const requested = page.waitForRequest((r) => r.method() === 'POST' && /processattempt\.php/.test(r.url()), {timeout: 60000});
     const navigated = page.waitForNavigation({waitUntil: 'domcontentloaded', timeout: 90000});
     await button.click();
     const request = await requested;

@@ -40,6 +40,9 @@ final class query_count_102_test extends \advanced_testcase {
     /** @var \stdClass Course. */
     private \stdClass $course;
 
+    /** @var \mod_quiz\quiz_attempt[] Attempt id => the attempt as the quiz's own page has it loaded. */
+    private array $attempts = [];
+
     /**
      * A quiz with $n questions and a started attempt whose questions count as STACK questions.
      *
@@ -60,7 +63,8 @@ final class query_count_102_test extends \advanced_testcase {
         $ids = [];
         for ($i = 0; $i < $n; $i++) {
             $q = $questions->create_question('truefalse', null, ['category' => $category->id]);
-            quiz_add_quiz_question($q->id, $quiz, 0, 1);
+            // All on the first page: the page's own questions are what is counted.
+            quiz_add_quiz_question($q->id, $quiz, 1, 1);
             $ids[] = (int) $q->id;
         }
         \mod_quiz\quiz_settings::create((int) $quiz->id)->get_grade_calculator()->recompute_quiz_sumgrades();
@@ -74,6 +78,8 @@ final class query_count_102_test extends \advanced_testcase {
         $attempt = quiz_create_attempt($quizobj, 1, false, $timenow, false, (int) $student->id);
         quiz_start_new_attempt($quizobj, $quba, $attempt, 1, $timenow);
         quiz_attempt_save_started($quizobj, $quba, $attempt);
+        // As attempt.php has it: the attempt with its questions, loaded once by the quiz itself.
+        $this->attempts[(int) $attempt->id] = \mod_quiz\quiz_attempt::create((int) $attempt->id);
 
         [$insql, $params] = $DB->get_in_or_equal($ids);
         $DB->set_field_select('question', 'qtype', 'stack', "id {$insql}", $params);
@@ -105,6 +111,7 @@ final class query_count_102_test extends \advanced_testcase {
         $PAGE->set_cm($cm, $this->course);
         $PAGE->set_context(\context_module::instance($cm->id));
         $_GET = ['attempt' => $attemptid, 'cmid' => $cm->id];
+        $GLOBALS['attemptobj'] = $this->attempts[$attemptid];
         try {
             $before = $DB->perf_get_reads();
             editor_injector::inject((int) $cm->id);
@@ -112,6 +119,7 @@ final class query_count_102_test extends \advanced_testcase {
             $code = $PAGE->requires->get_end_code();
         } finally {
             $_GET = [];
+            unset($GLOBALS['attemptobj']);
         }
         $this->assertSame(1, preg_match('/el\.id = "sme-runtime"; el\.textContent = ("(?:[^"\\\\]|\\\\.)*");/', $code, $m));
         return [$reads, json_decode(json_decode($m[1]), true)];

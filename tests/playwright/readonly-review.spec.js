@@ -35,7 +35,8 @@
 const {test, expect} = require('@playwright/test');
 const {execFileSync} = require('child_process');
 const fs = require('fs');
-const {env, loginAs, open, openPage, closeLeftovers, requireFixture, submitAllAndFinish} = require('./helpers');
+const {env, loginAs, open, openPage, closeLeftovers, requireFixture, submitAllAndFinish,
+    checkReady, moodleJsReady} = require('./helpers');
 
 test.describe.configure({mode: 'serial', timeout: 240000});
 
@@ -101,6 +102,7 @@ function posted(request, slot) {
  */
 async function ready(page) {
     await page.locator(`.que:has(${field(1)}) .sme-toggle-input`).waitFor({state: 'attached', timeout: 60000});
+    await moodleJsReady(page);
     await page.waitForTimeout(800);
 }
 
@@ -112,10 +114,12 @@ async function ready(page) {
  * @returns {Promise<import('@playwright/test').Request>} Request.
  */
 async function check(page, slot) {
-    const requested = page.waitForRequest((r) => r.method() === 'POST' && /\/mod\/quiz\//.test(r.url()),
+    const button = page.locator(`.que:has(${field(slot)}) [type="submit"][name$="-submit"]`);
+    await checkReady(page, button);
+    const requested = page.waitForRequest((r) => r.method() === 'POST' && /processattempt\.php/.test(r.url()),
         {timeout: 60000});
     const navigated = page.waitForNavigation({waitUntil: 'domcontentloaded', timeout: 90000});
-    await page.locator(`.que:has(${field(slot)}) [type="submit"][name$="-submit"]`).click();
+    await button.click();
     const request = await requested;
     await navigated;
     await ready(page);

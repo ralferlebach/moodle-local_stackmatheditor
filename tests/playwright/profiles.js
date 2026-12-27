@@ -21,7 +21,7 @@
  *
  *   default  every spec of this directory except the ones with a run of their own (Chromium CI)
  *   firefox  the agreed Firefox subset (playwright.yml, R6)
- *   legacy   the classic suites on a site with STACK older than 4.13 (tests/release/legacy)
+ *   legacy   the classic suites on the oldest STACK version.php allows (tests/release/legacy)
  *   xkb      keyboard-xkb.spec.js on an X display with the German layout (tests/release/xkb)
  *   nvda     a11y-nvda.spec.js with NVDA on Windows (a11y-nvda.yml)
  *   plugins  plugins/*.spec.js on a site with the optional plugins (plugins/seed-plugins.php)
@@ -62,7 +62,7 @@ const FIREFOX = ['smoke.spec.js', 'editor-rendering.spec.js', 'visible-value.spe
     'mathjax-lifecycle.spec.js', 'jsxgraph.spec.js', 'interop.spec.js', 'toolbar_layout.spec.js',
     'conversion-browser.spec.js', 'structures.spec.js'];
 
-/** The classic suites that run on STACK without the freetext input (#107, E6). */
+/** The classic suites, run on the oldest supported STACK (#107 E6, #176). */
 const LEGACY = ['smoke.spec.js', 'editor-rendering.spec.js', 'capture-flush.spec.js', 'visible-value.spec.js',
     'equiv.spec.js', 'unicode.spec.js', 'readonly-review.spec.js', 'subscripts.spec.js'];
 

@@ -92,7 +92,12 @@ final class hook_callbacks_test extends \advanced_testcase {
         } else {
             $PAGE->set_context(\context_course::instance($this->course->id));
         }
-        $PAGE->set_url('/mod/quiz/view.php', ['id' => $this->quiz->cmid]);
+        // An attempt page as the quiz sets it up (#168): the attempt is in the page URL.
+        if ($pagetype === 'mod-quiz-attempt' && isset($_GET['attempt'])) {
+            $PAGE->set_url('/mod/quiz/attempt.php', ['attempt' => $_GET['attempt'], 'cmid' => $this->quiz->cmid]);
+        } else {
+            $PAGE->set_url('/mod/quiz/view.php', ['id' => $this->quiz->cmid]);
+        }
         $PAGE->set_pagetype($pagetype);
     }
 

@@ -23,7 +23,7 @@
  */
 
 const {test, expect} = require('@playwright/test');
-const {env, loginAs, open, openPage, closeLeftovers, requireFixture, settledBox} = require('./helpers');
+const {env, loginAs, open, openPage, closeLeftovers, requireFixture, settledBox, moodleJsReady} = require('./helpers');
 
 test.describe.configure({mode: 'default', timeout: 120000});
 
@@ -95,6 +95,7 @@ test.describe('equivalence reasoning input (#23)', () => {
             await start.click();
         }
         await student.waitForURL(/attempt\.php/);
+        await moodleJsReady(student);
         requireFixture(test, await student.locator(TEXTAREA).count(), 'a STACK equiv input on the page');
         await student.locator(QUESTION).first().locator('.sme-equiv-row').first().waitFor({timeout: 60000});
         await student.waitForTimeout(1000);
@@ -213,6 +214,7 @@ test.describe('#130 D02: copying steps by touch (equiv)', () => {
                 await start.click();
             }
             await page.waitForURL(/attempt\.php/);
+            await moodleJsReady(page);
             const rows = page.locator(QUESTION).first().locator('.sme-equiv-row');
             await rows.first().waitFor({timeout: 60000});
             await page.evaluate((sel) => {

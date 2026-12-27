@@ -26,7 +26,6 @@
 const {loadAmd} = require('./amd_loader');
 
 const Model = loadAmd('structured_input');
-const Serializer = loadAmd('structured_serializer');
 
 describe('structured model', () => {
     test('a matrix is created with empty cells', () => {
@@ -85,108 +84,6 @@ describe('structured model', () => {
         const row = Model.createVector(3, 'row');
         row.elements = ['x', 'y', 'z'];
         expect(Model.toLatex(row)).toBe('\\begin{pmatrix}x&y&z\\end{pmatrix}');
-    });
-});
-
-describe('serializer: model to Maxima', () => {
-    function matrix(rows) {
-        const model = Model.createMatrix(rows.length, rows[0].length);
-        model.rows = rows;
-        return model;
-    }
-
-    test.each([
-        [[['1', '2'], ['3', '4']], 'matrix([1,2],[3,4])'],
-        [[['x', 'sqrt(y)'], ['sin(t)', '1/2']], 'matrix([x,sqrt(y)],[sin(t),1/2])'],
-        [[['a', 'b', 'c']], 'matrix([a,b,c])']
-    ])('%j becomes %s', (rows, expected) => {
-        expect(Serializer.toMaxima(matrix(rows))).toBe(expected);
-    });
-
-    test('a column vector keeps one entry per row', () => {
-        const model = Model.createVector(3, 'column');
-        model.elements = ['a', 'b', 'c'];
-        expect(Serializer.toMaxima(model)).toBe('matrix([a],[b],[c])');
-    });
-
-    test('a row vector is one row', () => {
-        const model = Model.createVector(3, 'row');
-        model.elements = ['a', 'b', 'c'];
-        expect(Serializer.toMaxima(model)).toBe('matrix([a,b,c])');
-    });
-
-    test('the list format is used when the setting asks for it', () => {
-        const model = Model.createVector(3, 'column');
-        model.elements = ['a', 'b', 'c'];
-        expect(Serializer.toMaxima(model, {defs: {vectorFormat: 'list'}})).toBe('[a,b,c]');
-    });
-
-    test('an invalid model is not serialized', () => {
-        expect(() => Serializer.toMaxima({type: 'matrix', rows: []})).toThrow();
-    });
-});
-
-describe('serializer: Maxima to model (reverse loading)', () => {
-    test('a matrix keeps its dimensions and cell order', () => {
-        const model = Serializer.fromMaxima('matrix([a,b],[c,d])');
-        expect(model.type).toBe('matrix');
-        expect(model.rows).toEqual([['a', 'b'], ['c', 'd']]);
-    });
-
-    test('nested expressions inside cells survive', () => {
-        const model = Serializer.fromMaxima('matrix([x,sqrt(y)],[sin(t),1/2])');
-        expect(model.rows[0][1]).toBe('sqrt(y)');
-        expect(model.rows[1][0]).toBe('sin(t)');
-    });
-
-    test('a nested matrix stays in its cell', () => {
-        const model = Serializer.fromMaxima('matrix([a,matrix([x],[y])])');
-        expect(model.type).toBe('vector');
-        expect(model.elements[1]).toBe('matrix([x],[y])');
-    });
-
-    test('single rows and single columns come back as vectors', () => {
-        const row = Serializer.fromMaxima('matrix([a,b,c])');
-        expect(row.type).toBe('vector');
-        expect(row.orientation).toBe('row');
-
-        const column = Serializer.fromMaxima('matrix([a],[b],[c])');
-        expect(column.type).toBe('vector');
-        expect(column.orientation).toBe('column');
-        expect(column.elements).toEqual(['a', 'b', 'c']);
-    });
-
-    test('a list is read as a row vector', () => {
-        const model = Serializer.fromMaxima('[a,b,c]');
-        expect(model.type).toBe('vector');
-        expect(model.elements).toEqual(['a', 'b', 'c']);
-    });
-
-    test('anything else is left to the generic editor', () => {
-        expect(Serializer.fromMaxima('matrix(a,b)')).toBeNull();
-        expect(Serializer.fromMaxima('matrix([a,b],[c])')).toBeNull();
-        expect(Serializer.fromMaxima('x+1')).toBeNull();
-        expect(Serializer.fromMaxima('')).toBeNull();
-        expect(Serializer.fromMaxima('matrix([a,b]')).toBeNull();
-    });
-});
-
-describe('roundtrip', () => {
-    test.each([
-        'matrix([1,2],[3,4])',
-        'matrix([x,sqrt(y)],[sin(t),1/2])',
-        'matrix([a,b,c])',
-        'matrix([a],[b],[c])'
-    ])('%s survives model -> Maxima', (maxima) => {
-        const model = Serializer.fromMaxima(maxima);
-        expect(model).not.toBeNull();
-        expect(Serializer.toMaxima(model)).toBe(maxima);
-    });
-
-    test('a 1x1 matrix keeps its type', () => {
-        const model = Serializer.fromMaxima('matrix([a])');
-        expect(model.type).toBe('matrix');
-        expect(Serializer.toMaxima(model)).toBe('matrix([a])');
     });
 });
 

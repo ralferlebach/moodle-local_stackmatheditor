@@ -33,7 +33,8 @@
 
 const {test, expect} = require('@playwright/test');
 const {execFileSync} = require('child_process');
-const {env, loginAs, open, openPage, closePage, closeLeftovers, requireFixture, settledBox} = require('./helpers');
+const {env, loginAs, open, openPage, closePage, closeLeftovers, requireFixture, settledBox,
+    moodleJsReady, checkReady} = require('./helpers');
 
 test.describe.configure({mode: 'serial', timeout: 240000});
 
@@ -107,6 +108,7 @@ async function attempt(page) {
         await start.click();
     }
     await page.waitForURL(/attempt\.php/);
+    await moodleJsReady(page);
     await page.locator(`${que(2)} .mq-editable-field`).first().waitFor({timeout: 60000});
     await page.waitForTimeout(800);
 }
@@ -177,7 +179,7 @@ async function fillAndCheck(page, slot, rows, columns) {
         {timeout: 90000});
     const button = page.locator(`${que(slot)} [type="submit"][name$="-submit"]`);
     await button.scrollIntoViewIfNeeded();
-    await expect(button).toBeEnabled({timeout: 30000});
+    await checkReady(page, button);
     await Promise.all([
         page.waitForURL(/attempt\.php/, {waitUntil: 'domcontentloaded', timeout: 90000}),
         button.click(),
@@ -313,7 +315,7 @@ test.describe('#113: matrices and vectors up to 20', () => {
             {timeout: 90000});
         const button = page.locator(`${que(1)} [type="submit"][name$="-submit"]`);
         await button.scrollIntoViewIfNeeded();
-        await expect(button).toBeEnabled({timeout: 30000});
+        await checkReady(page, button);
         await Promise.all([
             page.waitForURL(/attempt\.php/, {waitUntil: 'domcontentloaded', timeout: 90000}),
             button.click(),

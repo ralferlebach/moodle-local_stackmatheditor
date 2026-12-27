@@ -31,7 +31,7 @@ parameters:
             identifier: argument.type
             message: '#core\\context, core\\context\\module\|false given\.$#'
             path: %env.PLUGIN_DIR%/classes/external/get_config.php
-            count: 2
+            count: 3
         -
             identifier: argument.type
             message: '#core\\context, core\\context\\module\|false given\.$#'
