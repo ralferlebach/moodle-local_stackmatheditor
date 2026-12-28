@@ -1,0 +1,65 @@
+name: CodeQL Advanced
+
+on:
+  push:
+    branches: [main, development]
+  pull_request:
+    branches: [main, development]
+  schedule:
+    - cron: '25 22 * * 3'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  analyze:
+    name: CodeQL Analyze (${{ matrix.language }}, ${{ github.event_name }})
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+
+    strategy:
+      fail-fast: false
+      matrix:
+        language:
+          - actions
+          - javascript-typescript
+          - python
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-extended
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: "/language:${{ matrix.language }}"
+          upload: always
+          wait-for-processing: true
+
+  codeql:
+    name: ${{ github.event_name == 'pull_request' && 'CodeQL' || format('CodeQL ({0})', github.event_name) }}
+    runs-on: ubuntu-latest
+    needs: analyze
+    if: ${{ always() }}
+
+    permissions: {}
+
+    steps:
+      - name: Require all CodeQL analyses to succeed
+        env:
+          ANALYSIS_RESULT: ${{ needs.analyze.result }}
+        run: |
+          test "$ANALYSIS_RESULT" = "success"
