@@ -136,30 +136,6 @@ class quiz_helper {
     }
 
     /**
-     * Check whether the quiz_slots table has a questionbankentryid column.
-     *
-     * The column was added in Moodle 4.x. Result is cached per request.
-     *
-     * @return bool True if the column exists.
-     */
-    private static function slots_have_qbeid(): bool {
-        global $DB;
-        static $result = null;
-        if ($result !== null) {
-            return $result;
-        }
-        try {
-            $cols   = $DB->get_columns('quiz_slots');
-            $result = isset($cols['questionbankentryid']);
-        } catch (\moodle_exception $e) {
-            // The table cannot be read: answer as if the column were not there.
-            self::caught($e, 'slots_have_qbeid');
-            $result = false;
-        }
-        return $result;
-    }
-
-    /**
      * Load all STACK question records for a quiz instance.
      *
      * Returns an array of associative arrays with keys:
@@ -178,9 +154,7 @@ class quiz_helper {
 
         $data = [];
         try {
-            $data = self::slots_have_qbeid()
-                ? self::load_questions_direct($quizinstanceid)
-                : self::load_questions_via_refs($quizinstanceid);
+            $data = self::load_questions_via_refs($quizinstanceid);
         } catch (\moodle_exception $e) {
             // Unreadable slots or a vanished question: the quiz has no editor-relevant questions.
             self::caught($e, 'load_quiz_stack_questions');
@@ -207,33 +181,15 @@ class quiz_helper {
         $qbeids = [];
 
         try {
-            if (self::slots_have_qbeid()) {
-                $rows = $DB->get_records(
-                    'quiz_slots',
-                    ['quizid' => $quizinstanceid],
-                    '',
-                    'id, questionbankentryid'
-                );
-                foreach ($rows as $row) {
-                    $qbeid = (int) ($row->questionbankentryid ?? 0);
-                    if ($qbeid) {
-                        $qbeids[$qbeid] = true;
-                    }
-                }
-            } else {
-                $sql = "SELECT qr.id, qr.questionbankentryid AS qbeid
-                          FROM {quiz_slots} qs
-                          JOIN {question_references} qr
-                               ON qr.itemid = qs.id
-                               AND qr.component = 'mod_quiz'
-                               AND qr.questionarea = 'slot'
-                         WHERE qs.quizid = :quizid";
-                foreach ($DB->get_records_sql($sql, ['quizid' => $quizinstanceid]) as $row) {
-                    $qbeid = (int) $row->qbeid;
-                    if ($qbeid) {
-                        $qbeids[$qbeid] = true;
-                    }
-                }
+            $sql = "SELECT qr.id, qr.questionbankentryid AS qbeid
+                      FROM {quiz_slots} qs
+                      JOIN {question_references} qr
+                           ON qr.itemid = qs.id
+                           AND qr.component = 'mod_quiz'
+                           AND qr.questionarea = 'slot'
+                     WHERE qs.quizid = :quizid";
+            foreach ($DB->get_records_sql($sql, ['quizid' => $quizinstanceid]) as $row) {
+                $qbeids[(int) $row->qbeid] = true;
             }
         } catch (\moodle_exception $e) {
             // A quiz whose slots cannot be read scopes to nothing, never to everything.
@@ -424,148 +380,40 @@ class quiz_helper {
     }
 
     /**
-     * Load STACK questions via the quiz_slots.questionbankentryid column.
+     * Load the STACK questions of a quiz's slots, in the latest version of each entry.
      *
-     * Used on Moodle 4.x where the column is present.
-     *
-     * @param int $quizid Quiz instance ID.
-     * @return array<mixed> List of STACK question data.
-     */
-    private static function load_questions_direct(int $quizid): array {
-        global $DB;
-
-        $slots = $DB->get_records('quiz_slots', ['quizid' => $quizid], 'slot ASC');
-        if (empty($slots)) {
-            return [];
-        }
-
-        // Collect unique qbeids from all slots first.
-        $qbeids = [];
-        foreach ($slots as $slot) {
-            $qbeid = (int) ($slot->questionbankentryid ?? 0);
-            if ($qbeid) {
-                $qbeids[] = $qbeid;
-            }
-        }
-        if (empty($qbeids)) {
-            return [];
-        }
-
-        // Bulk-load the latest question version for every qbeid in one query,
-        // Eliminating the previous per-slot DB call inside the loop.
-        $uniqueqbeids = array_unique($qbeids);
-        [$insql, $params] = $DB->get_in_or_equal($uniqueqbeids, SQL_PARAMS_NAMED, 'qbeid');
-        $sql = "SELECT qv.questionbankentryid, qv.questionid, q.qtype, q.name
-                  FROM {question_versions} qv
-                  JOIN {question} q ON q.id = qv.questionid
-                 WHERE qv.questionbankentryid {$insql}
-                   AND qv.version = (
-                       SELECT MAX(qv2.version)
-                         FROM {question_versions} qv2
-                        WHERE qv2.questionbankentryid = qv.questionbankentryid
-                   )";
-        $qrefs = $DB->get_records_sql($sql, $params);
-
-        // Index by qbeid for O(1) lookup while iterating slots.
-        $qrefbyqbeid = [];
-        foreach ($qrefs as $qref) {
-            $qrefbyqbeid[(int) $qref->questionbankentryid] = $qref;
-        }
-
-        $data = [];
-        foreach ($slots as $slot) {
-            $qbeid = (int) ($slot->questionbankentryid ?? 0);
-            if (!$qbeid || !isset($qrefbyqbeid[$qbeid])) {
-                continue;
-            }
-            $qref = $qrefbyqbeid[$qbeid];
-            if ($qref->qtype !== 'stack') {
-                continue;
-            }
-            $data[] = [
-                'questionid' => (int) $qref->questionid,
-                'qbeid'      => $qbeid,
-                'name'       => $qref->name,
-                'slot'       => (int) $slot->slot,
-            ];
-        }
-        return $data;
-    }
-
-    /**
-     * Load STACK questions via the question_references table.
-     *
-     * Used as fallback when quiz_slots lacks questionbankentryid.
+     * A random slot names a set of questions, not an entry ({question_set_references}): it is not in
+     * the list.
      *
      * @param int $quizid Quiz instance ID.
      * @return array<mixed> List of STACK question data.
      */
     private static function load_questions_via_refs(int $quizid): array {
         global $DB;
-        $sql  = "
-            SELECT qs.slot AS slotnum,
-                   qs.id   AS slotid,
-                   qr.questionbankentryid AS qbeid
-              FROM {quiz_slots} qs
-              JOIN {question_references} qr
-                   ON qr.itemid = qs.id
-                   AND qr.component = 'mod_quiz'
-                   AND qr.questionarea = 'slot'
-             WHERE qs.quizid = :quizid
-          ORDER BY qs.slot ASC";
-        $rows = $DB->get_records_sql($sql, ['quizid' => $quizid]);
-        if (empty($rows)) {
-            return [];
-        }
-
-        // Collect unique qbeids before any further queries.
-        $qbeids = [];
-        foreach ($rows as $row) {
-            $qbeid = (int) $row->qbeid;
-            if ($qbeid) {
-                $qbeids[] = $qbeid;
-            }
-        }
-        if (empty($qbeids)) {
-            return [];
-        }
-
-        // Bulk-load the latest question version for every qbeid in one query,
-        // Eliminating the previous per-row DB call inside the loop.
-        $uniqueqbeids = array_unique($qbeids);
-        [$insql, $params] = $DB->get_in_or_equal($uniqueqbeids, SQL_PARAMS_NAMED, 'qbeid');
-        $versql = "SELECT qv.questionbankentryid, qv.questionid, q.qtype, q.name
-                     FROM {question_versions} qv
-                     JOIN {question} q ON q.id = qv.questionid
-                    WHERE qv.questionbankentryid {$insql}
-                      AND qv.version = (
-                          SELECT MAX(qv2.version)
-                            FROM {question_versions} qv2
-                           WHERE qv2.questionbankentryid = qv.questionbankentryid
-                      )";
-        $qrefs = $DB->get_records_sql($versql, $params);
-
-        // Index by qbeid for O(1) lookup while iterating rows.
-        $qrefbyqbeid = [];
-        foreach ($qrefs as $qref) {
-            $qrefbyqbeid[(int) $qref->questionbankentryid] = $qref;
-        }
-
+        $sql = "SELECT qs.id, qs.slot, qr.questionbankentryid AS qbeid, qv.questionid, q.name
+                  FROM {quiz_slots} qs
+                  JOIN {question_references} qr
+                       ON qr.itemid = qs.id
+                       AND qr.component = 'mod_quiz'
+                       AND qr.questionarea = 'slot'
+                  JOIN {question_versions} qv
+                       ON qv.questionbankentryid = qr.questionbankentryid
+                       AND qv.version = (
+                           SELECT MAX(qv2.version)
+                             FROM {question_versions} qv2
+                            WHERE qv2.questionbankentryid = qr.questionbankentryid
+                       )
+                  JOIN {question} q ON q.id = qv.questionid
+                 WHERE qs.quizid = :quizid
+                       AND q.qtype = :qtype
+              ORDER BY qs.slot ASC";
         $data = [];
-        foreach ($rows as $row) {
-            $qbeid = (int) $row->qbeid;
-            if (!$qbeid || !isset($qrefbyqbeid[$qbeid])) {
-                continue;
-            }
-            $qref = $qrefbyqbeid[$qbeid];
-            if ($qref->qtype !== 'stack') {
-                continue;
-            }
+        foreach ($DB->get_records_sql($sql, ['quizid' => $quizid, 'qtype' => 'stack']) as $row) {
             $data[] = [
-                'questionid' => (int) $qref->questionid,
-                'qbeid'      => $qbeid,
-                'name'       => $qref->name,
-                'slot'       => (int) $row->slotnum,
+                'questionid' => (int) $row->questionid,
+                'qbeid' => (int) $row->qbeid,
+                'name' => $row->name,
+                'slot' => (int) $row->slot,
             ];
         }
         return $data;
@@ -645,51 +493,24 @@ class quiz_helper {
         // The question usage the page renders: field names carry it (q<usage>:<slot>_<input>).
         $result['usage'] = (int) $attempt->uniqueid;
         [$slotsql, $slotparams] = $DB->get_in_or_equal($slots, SQL_PARAMS_NAMED, 'smeslot');
-        $qas = $DB->get_records_select(
-            'question_attempts',
-            "questionusageid = :usageid AND slot {$slotsql}",
-            ['usageid' => $attempt->uniqueid] + $slotparams,
-            'slot ASC'
-        );
-        if (empty($qas)) {
-            return $result;
-        }
-
-        $rawslotmap  = [];
-        $questionids = [];
-        foreach ($qas as $qa) {
-            $qid              = (int) $qa->questionid;
-            $slot             = (int) $qa->slot;
-            $rawslotmap[$slot] = $qid;
-            if (!in_array($qid, $questionids)) {
-                $questionids[] = $qid;
-            }
-        }
-
-        [$insql, $params] = $DB->get_in_or_equal($questionids, SQL_PARAMS_NAMED, 'qid');
-        $questions = $DB->get_records_select('question', "id {$insql}", $params, '', 'id, qtype');
-
-        $stackids = [];
-        foreach ($questions as $question) {
-            if ($question->qtype === 'stack') {
-                $stackids[] = (int) $question->id;
-            }
-        }
+        $result['slotmap'] = array_map('intval', $DB->get_records_sql_menu(
+            "SELECT qa.slot, qa.questionid
+               FROM {question_attempts} qa
+               JOIN {question} q ON q.id = qa.questionid
+              WHERE qa.questionusageid = :usageid
+                    AND qa.slot {$slotsql}
+                    AND q.qtype = :qtype
+           ORDER BY qa.slot ASC",
+            ['usageid' => $attempt->uniqueid, 'qtype' => 'stack'] + $slotparams
+        ));
+        $stackids = array_values(array_unique($result['slotmap']));
         // One query for the entries of all STACK questions of the attempt (#102 AK10).
         $qbeids = config_manager::resolve_qbeids($stackids);
         dependency_resolver::prefetch_question_variables($stackids);
-
-        foreach ($rawslotmap as $slot => $qid) {
-            if (!isset($questions[$qid]) || $questions[$qid]->qtype !== 'stack') {
-                continue;
-            }
-            $result['slotmap'][$slot] = $qid;
-            $qbeid = $qbeids[$qid] ?? null;
-            if ($qbeid) {
-                $result['qbeids'][$slot] = $qbeid;
-                if (!isset($result['qbeidmap'][$qbeid])) {
-                    $result['qbeidmap'][$qbeid] = $qid;
-                }
+        foreach ($result['slotmap'] as $slot => $qid) {
+            if (isset($qbeids[$qid])) {
+                $result['qbeids'][$slot] = $qbeids[$qid];
+                $result['qbeidmap'][$qbeids[$qid]] ??= $qid;
             }
         }
         return $result;
@@ -713,14 +534,10 @@ class quiz_helper {
      * @return string|null Capability name, or null for modules without a configuration UI.
      */
     public static function configure_capability(string $modname): ?string {
-        switch ($modname) {
-            case 'quiz':
-                return 'mod/quiz:manage';
-            case 'adaptivequiz':
-                return 'moodle/course:manageactivities';
-            default:
-                return null;
-        }
+        return [
+            'quiz' => 'mod/quiz:manage',
+            'adaptivequiz' => 'moodle/course:manageactivities',
+        ][$modname] ?? null;
     }
 
     /**

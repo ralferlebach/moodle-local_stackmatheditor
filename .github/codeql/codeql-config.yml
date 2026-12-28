@@ -1,0 +1,18 @@
+# CodeQL configuration (#179): the same for every language of .github/workflows/codeql.yml.
+name: local_stackmatheditor
+
+# The default security queries and the extended ones with lower precision.
+queries:
+  - uses: security-extended
+
+# Everything else in the repository is analysed: the plugin's JavaScript, the MathQuill fork
+# (thirdparty/mathquill/mathquill.js), the test and load harnesses, the Python tools and all
+# workflows. PHP is not a CodeQL language; PHPStan, Psalm and Semgrep analyse it (job
+# "Static rules").
+paths-ignore:
+  # Minified builds of amd/src, compared with their source in every development build.
+  - amd/build
+  # The minified twin of thirdparty/mathquill/mathquill.js.
+  - thirdparty/mathquill/mathquill.min.js
+  # Deliberately vulnerable samples: the positive cases of the Semgrep rules.
+  - .github/semgrep/rules

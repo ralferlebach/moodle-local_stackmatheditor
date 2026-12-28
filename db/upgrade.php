@@ -81,10 +81,7 @@ function xmldb_local_stackmatheditor_upgrade(int $oldversion): bool {
                 "SELECT id FROM {" . $table . "} WHERE {$where} ORDER BY timemodified DESC, id DESC",
                 $params
             );
-            $surplus = array_slice($ids, 1);
-            if ($surplus) {
-                $DB->delete_records_list($table, 'id', $surplus);
-            }
+            $DB->delete_records_list($table, 'id', array_slice($ids, 1));
         }
 
         upgrade_plugin_savepoint(true, 2026100800, 'local', 'stackmatheditor');
@@ -102,9 +99,11 @@ function xmldb_local_stackmatheditor_upgrade(int $oldversion): bool {
         $tablename = 'local_stackmatheditor';
         $unique = new xmldb_index('cmid_qbeid_uix', XMLDB_INDEX_UNIQUE, ['cmid', 'questionbankentryid']);
 
-        // The non-unique index of earlier versions goes; a column with an index cannot change.
+        // The non-unique index of earlier versions goes; a column with an index cannot change. Moodle
+        // finds an index by its columns, not by its kind: a unique one of an interrupted run goes too
+        // and is made again below.
         $oldindex = new xmldb_index('cmid_qbeid_ix', XMLDB_INDEX_NOTUNIQUE, ['cmid', 'questionbankentryid']);
-        if ($dbman->index_exists($table, $oldindex)) {
+        while ($dbman->index_exists($table, $oldindex)) {
             $dbman->drop_index($table, $oldindex);
         }
 
@@ -112,9 +111,6 @@ function xmldb_local_stackmatheditor_upgrade(int $oldversion): bool {
         // gets default 0 and NOT NULL.
         $column = $DB->get_columns($tablename, false)['questionbankentryid'];
         if (!$column->not_null) {
-            if ($dbman->index_exists($table, $unique)) {
-                $dbman->drop_index($table, $unique);
-            }
             $DB->execute("UPDATE {" . $tablename . "} SET questionbankentryid = 0 WHERE questionbankentryid IS NULL");
             $field = new xmldb_field('questionbankentryid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0', 'cmid');
             $dbman->change_field_default($table, $field);
@@ -138,16 +134,11 @@ function xmldb_local_stackmatheditor_upgrade(int $oldversion): bool {
                     " ORDER BY timemodified DESC, id DESC",
                 ['cmid' => $scope->cmid, 'qbeid' => $scope->questionbankentryid]
             );
-            $surplus = array_slice($ids, 1);
-            if ($surplus) {
-                $DB->delete_records_list($tablename, 'id', $surplus);
-            }
+            $DB->delete_records_list($tablename, 'id', array_slice($ids, 1));
         }
 
-        // 3. The unique index.
-        if (!$dbman->index_exists($table, $unique)) {
-            $dbman->add_index($table, $unique);
-        }
+        // 3. The unique index; no other index on these columns is left (see above).
+        $dbman->add_index($table, $unique);
 
         upgrade_plugin_savepoint(true, 2026100801, 'local', 'stackmatheditor');
     }

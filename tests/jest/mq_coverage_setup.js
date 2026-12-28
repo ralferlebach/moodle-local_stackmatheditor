@@ -31,7 +31,6 @@
  */
 
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 
@@ -42,20 +41,23 @@ const RAW = path.join(__dirname, 'coverage-mathquill', 'raw');
 const read = fs.smeOriginalReadFileSync || (fs.smeOriginalReadFileSync = fs.readFileSync);
 
 /**
- * The instrumented bundle, made once per bundle content and kept in the temporary directory.
+ * The instrumented bundle, made once per bundle content and kept next to Jest's own modules.
  *
  * @returns {string} Code.
  */
 function instrumented() {
     const source = read.call(fs, BUNDLE, 'utf8');
     const hash = crypto.createHash('sha256').update(source).digest('hex');
-    const cache = path.join(os.tmpdir(), `sme-mathquill-istanbul-${VARIABLE}-${hash}.js`);
+    // Not in the shared temporary directory, where another user could put the file first (#179).
+    const folder = path.join(__dirname, 'node_modules', '.cache');
+    const cache = path.join(folder, `sme-mathquill-istanbul-${VARIABLE}-${hash}.js`);
     try {
         return read.call(fs, cache, 'utf8');
     } catch (e) {
         // The bundle's licence header stays its first lines (docs_package_smoke_125 reads it).
         const header = (/^\/\*\*[\s\S]*?\*\/\n/.exec(source) || [''])[0];
         const code = header + instrument(source).code;
+        fs.mkdirSync(folder, {recursive: true});
         fs.writeFileSync(cache + '.' + process.pid, code);
         fs.renameSync(cache + '.' + process.pid, cache);
         return code;

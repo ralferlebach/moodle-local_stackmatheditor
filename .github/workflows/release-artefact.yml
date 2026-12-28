@@ -541,9 +541,10 @@ jobs:
         # The upgrade step rewrites data with SQL of its own (orphans, duplicates), so it runs on
         # both database families; the newest Moodle on PostgreSQL, the LTS on both.
         include:
-          - {moodle: MOODLE_405_STABLE, database: pgsql}
-          - {moodle: MOODLE_405_STABLE, database: mariadb}
-          - {moodle: MOODLE_503_STABLE, database: pgsql}
+          - {moodle: MOODLE_405_STABLE, database: pgsql, norm: ''}
+          # A norm function of the site's own survives the upgrade as well (#171).
+          - {moodle: MOODLE_405_STABLE, database: mariadb, norm: '--norm=betrag'}
+          - {moodle: MOODLE_503_STABLE, database: pgsql, norm: ''}
     services:
       postgres:
         image: postgres:17
@@ -565,6 +566,7 @@ jobs:
         options: --health-cmd="mariadb-admin ping -pmoodle" --health-interval 10s --health-timeout 5s --health-retries 5
     env:
       DB_TYPE: ${{ matrix.database }}
+      SEED_NORM: ${{ matrix.norm }}
     steps:
       - name: Check out the helper scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -622,7 +624,7 @@ jobs:
       - name: Seed what the published release leaves behind
         run: |
           web=moodle; [ -d moodle/public ] && web=moodle/public
-          php helpers/tests/upgrade/seed_before.php "$web"
+          php helpers/tests/upgrade/seed_before.php "$web" ${SEED_NORM:+"$SEED_NORM"}
 
       - name: Replace the plugin with the ZIP and upgrade
         run: |

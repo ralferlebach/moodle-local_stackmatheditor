@@ -33,7 +33,8 @@
 const {test, expect} = require('@playwright/test');
 const path = require('path');
 const {execFileSync} = require('child_process');
-const {env, loginAs, open, openPage, closePage, closeLeftovers, requireFixture, submitAllAndFinish, moodleJsReady} = require('./helpers');
+const {env, loginAs, open, openPage, closePage, closeLeftovers, requireFixture, submitAllAndFinish, moodleJsReady,
+    checkReady} = require('./helpers');
 
 test.describe.configure({mode: 'serial', timeout: 240000});
 
@@ -261,6 +262,7 @@ async function check(page, slot, on = true) {
     const button = page.locator(`${que(slot)} [type="submit"][name$="-submit"]`);
     await button.scrollIntoViewIfNeeded();
     await expect(button).toBeEnabled({timeout: 30000});
+    await checkReady(page, button);
     await Promise.all([page.waitForURL(/attempt\.php/, {waitUntil: 'domcontentloaded', timeout: 90000}), button.click()]);
     const body = (await requested).postData() || '';
     const params = new URLSearchParams(body.includes('Content-Disposition') ? '' : body);

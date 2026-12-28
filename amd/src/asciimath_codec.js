@@ -263,6 +263,10 @@ define([], function() {
             }
             last.text += '_' + inner;
         } else {
+            if (last.kind === 'frac') {
+                // The power of the whole fraction: 1/x^2 would be 1/(x^2).
+                last.text = '(' + last.text + ')';
+            }
             last.text += '^' + group(inner);
             last.kind = last.kind === 'func' ? 'func' : 'post';
         }
@@ -280,7 +284,7 @@ define([], function() {
     function fracPiece(t, i, out) {
         var g = readGroup(t, i + 1);
         var g2 = readGroup(t, g.next);
-        out.push({text: group(texToAm(g.tokens)) + '/' + group(texToAm(g2.tokens)), kind: 'post'});
+        out.push({text: group(texToAm(g.tokens)) + '/' + group(texToAm(g2.tokens)), kind: 'frac'});
         return g2.next;
     }
 
@@ -425,7 +429,7 @@ define([], function() {
      * Convert a token list to a list of AsciiMath pieces with their kind, for spacing.
      *
      * @param {Array<string>} t Tokens.
-     * @returns {Array<Object>} Pieces {text, kind}; kind is num|letter|name|func|op|group|post.
+     * @returns {Array<Object>} Pieces {text, kind}; kind is num|letter|name|func|op|group|frac|post.
      */
     function texPieces(t) {
         var out = [];

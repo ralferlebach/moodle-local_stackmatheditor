@@ -25,9 +25,15 @@
  *     row behind (#85), and a row of a course module that never existed.
  * The rows go straight into the table rather than through config_manager, because this runs
  * against the old plugin and must not depend on an API the old version may not have. The ids
- * verify_after.php needs are written to a small state file next to the site's dataroot.
+ * verify_after.php needs are written to a small state file next to the site's dataroot, with every
+ * setting of the plugin as the old version stored it.
  *
- * Usage: php seed_before.php /path/to/moodle
+ * A release that already has one row per scope (from 2026100801 on) cannot hold the duplicate, and
+ * its quiz default is stored as 0: there the seed writes what that release would.
+ *
+ * Usage: php seed_before.php /path/to/moodle [--norm=<function>]
+ *   --norm  a function name of the site's own in the setting "normfunction" (#171); without it the
+ *           setting keeps what the previous release stored when it was installed.
  *
  * @package    local_stackmatheditor
  * @copyright  2026 Ralf Erlebach
@@ -58,6 +64,14 @@ $before = get_config('local_stackmatheditor', 'version');
 echo "Plugin version before the upgrade: {$before}\n";
 
 set_config('enabled', 2, 'local_stackmatheditor');
+foreach (array_slice($argv, 2) as $argument) {
+    if (!preg_match('/^--norm=([A-Za-z][A-Za-z0-9_]*)$/', $argument, $match)) {
+        fwrite(STDERR, "Unknown argument: {$argument}\n");
+        exit(1);
+    }
+    set_config('normfunction', $match[1], 'local_stackmatheditor');
+}
+$scoped = $DB->get_columns('local_stackmatheditor', false)['questionbankentryid']->not_null;
 // The deletion below is the old behaviour under test, not the recycle bin's.
 set_config('coursebinenable', 0, 'tool_recyclebin');
 
@@ -78,12 +92,12 @@ $insert = function (int $cmid, ?int $qbeid, array $config, int $time) use ($DB):
     ]);
 };
 
-$insert((int) $quiza->id, null, ['_enabled' => true, 'basic_operators' => true, 'greek_lower' => true], $now);
+$insert((int) $quiza->id, $scoped ? 0 : null, ['_enabled' => true, 'basic_operators' => true, 'greek_lower' => true], $now);
 // Two rows for one question scope; the newer one is what every read returns.
-$older = $insert((int) $quiza->id, 7001, ['_enabled' => true, 'basic_operators' => true], $now - 100);
+$older = $scoped ? 0 : $insert((int) $quiza->id, 7001, ['_enabled' => true, 'basic_operators' => true], $now - 100);
 $newer = $insert((int) $quiza->id, 7001, ['_enabled' => false, 'basic_operators' => true], $now);
 $insert(0, 7002, ['trigonometry' => true], $now);
-$insert((int) $quizb->id, null, ['_enabled' => true], $now);
+$insert((int) $quizb->id, $scoped ? 0 : null, ['_enabled' => true], $now);
 // A row of a course module that never existed: only a release before 2026100800 could leave one
 // (it had no delete observer and no orphan cleanup). The release moodle.org serves as 1.3.0 is
 // build 2026100800, which has both; seeding the row there would test a state no such site has.
@@ -106,6 +120,7 @@ $state = [
     'newer' => $newer,
     'leftover' => $leftover,
     'before' => (int) $before,
+    'settings' => (array) get_config('local_stackmatheditor'),
 ];
 file_put_contents($CFG->dataroot . '/sme-upgrade-state.json', json_encode($state));
 

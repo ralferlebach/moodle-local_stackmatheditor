@@ -356,6 +356,13 @@ jobs:
           node mathquill_fork_coverage.js coverage-mathquill/raw --plugin-summary=coverage/coverage-summary.json
           --json=coverage/mathquill-fork.json --raw=coverage/mathquill-fork-raw.json
           --min-statements=85 --min-lines=85 --min-branches=80
+      # #178: every functional domain (tests/coverage-domains.json) and the fork's changes, each
+      # figure above 90 %; a source without a domain fails.
+      - name: JavaScript coverage per functional domain
+        working-directory: tests/jest
+        run: >-
+          node coverage_domains.js coverage/coverage-summary.json --fork=coverage/mathquill-fork.json
+          --above=90 --json=coverage/domains-js.json --text=coverage/domains-js.txt --sha="$GITHUB_SHA"
       # The commit the report was made on, checked before the upload (#132 D01).
       - name: Record the commit of the JavaScript coverage report
         working-directory: tests/jest
@@ -370,6 +377,9 @@ jobs:
             tests/jest/coverage/commit.txt
             tests/jest/coverage/mathquill-fork.json
             tests/jest/coverage/mathquill-fork-raw.json
+            tests/jest/coverage/coverage-final.json
+            tests/jest/coverage/domains-js.json
+            tests/jest/coverage/domains-js.txt
           retention-days: 7
           if-no-files-found: error
 
@@ -543,13 +553,24 @@ jobs:
         env:
           SME_REQUIRE_CAS: '1'
           SME_REQUIRE_ADAPTIVEQUIZ: '1'
+      # #178: the scripts of cli/ as real processes on this site, each writing its own coverage data;
+      # for the script a process was started with Xdebug records the top level too.
+      - name: CLI scripts as processes, with coverage
+        run: |
+          php moodle/admin/cli/install_database.php --agree-license --fullname="SME CI" --shortname="SME CI" \
+            --adminuser=admin --adminpass='Admin!23' --adminemail=admin@example.com > cli-install.log 2>&1 \
+            || { tail -50 cli-install.log; exit 1; }
+          mkdir -p coverage-cli
+          bash plugin/tests/security/cli_entries_smoke.sh --web="$PWD/moodle" --coverage="$PWD/coverage-cli"
       # #123/#132: scope, lines and branches as in the development workflow; 85 % lines, 80 %
-      # branches, at most the one expected skip.
+      # branches, at most the one expected skip. #178: each functional domain
+      # (tests/coverage-domains.json) above 90 % in every figure.
       - name: PHP coverage (scope, lines, branches) for this plugin
         run: |
           php plugin/tools/coverage_report.php coverage-raw.json --clover=coverage-plugin.xml \
             --json=coverage-php.json --text=coverage-php.txt \
             --min-lines="$COVERAGE_MIN_LINES" --min-branches="$COVERAGE_MIN_BRANCHES" \
+            --cli=coverage-cli --domains=plugin/tests/coverage-domains.json --above=90 \
             --junit=junit.xml --allowed-skips=1 --sha="$GITHUB_SHA"
           bash plugin/tests/security/coverage_report_test.sh coverage-raw.json
         env:
@@ -564,6 +585,8 @@ jobs:
             coverage-plugin.xml
             coverage-php.json
             coverage-php.txt
+            coverage-raw.json
+            coverage-cli/
           retention-days: 7
           if-no-files-found: error
 
@@ -665,15 +688,21 @@ jobs:
     # Every existing site reaches this build by upgrading, and nothing else in CI takes that path
     # - the matrix installs fresh. This installs the previous release, seeds what a real site of
     # that release holds (configuration, a deleted quiz's rows, a duplicate), upgrades in place to
-    # this commit and checks the schema, the repaired data and that every setting has the value
-    # of a fresh install. On both database families: the upgrade step runs SQL of its own.
-    name: Upgrade from the previous release / ${{ matrix.database }}
+    # this commit and checks the schema, the repaired data, that every stored setting keeps its
+    # value and that a new one has that of a fresh install. On both database families: the upgrade
+    # step runs SQL of its own. The norm function (#171) once with what the previous release stored,
+    # once with a name of the site's own. The third cell starts from the first build tagged 1.4.0
+    # (2026122400, by commit: a tag can move), which sites may have from GitHub.
+    name: Upgrade from the previous release / ${{ matrix.database }}${{ matrix.tagged && ' / 1.4.0 of 2026122400' || '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        database: [pgsql, mariadb]
+        include:
+          - {database: pgsql, tagged: false, norm: ''}
+          - {database: mariadb, tagged: false, norm: '--norm=betrag'}
+          - {database: pgsql, tagged: true, norm: ''}
     services:
       postgres:
         image: postgres:17
@@ -696,6 +725,7 @@ jobs:
     env:
       MOODLE_BRANCH: MOODLE_405_STABLE
       MOODLE_ADMIN_PASS: 'Admin!23'
+      SEED_NORM: ${{ matrix.norm }}
       DB_TYPE: ${{ matrix.database }}
     steps:
       - name: Check out this commit
@@ -708,7 +738,19 @@ jobs:
       # older than this commit - not a rebuild from this repository's history. Looking for the
       # release in the history found nothing: 1.2.2 was released from a branch of its own.
       - name: Fetch the previous release from the Moodle plugins directory
+        if: ${{ !matrix.tagged }}
         run: bash plugin-new/.github/fetch-previous-release.sh plugin-new plugin
+
+      - name: Check out the first build tagged 1.4.0
+        if: ${{ matrix.tagged }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: a4d5a9d387d7f955ce5cf171d141378439b8bf72
+          path: plugin
+
+      - name: The release this upgrade starts from
+        run: grep -E 'plugin->(version|release)' plugin/version.php
 
       - name: Set up PHP
         uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
@@ -736,7 +778,7 @@ jobs:
       - name: Seed configuration, a deleted quiz and a duplicate the way the previous release leaves them
         run: |
           web=moodle; [ -d moodle/public ] && web=moodle/public
-          php plugin-new/tests/upgrade/seed_before.php "$web"
+          php plugin-new/tests/upgrade/seed_before.php "$web" ${SEED_NORM:+"$SEED_NORM"}
 
       - name: Upgrade in place to this commit
         run: |
@@ -998,7 +1040,10 @@ jobs:
     # expression in a script, read-only defaults, no persisted credentials) and their tests with
     # positive and negative fixtures, including the release ref validator. Tool versions are
     # pinned and verified by checksum.
-    name: Workflow security
+    #
+    # "Workflow lint" is a required status of pull requests to main (#179); the development pipeline
+    # runs the same job as "Workflow security".
+    name: Workflow lint
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -1046,6 +1091,9 @@ jobs:
           # #172: the bill of materials is about its own ZIP, complete, and no release goes without it.
           bash tests/security/sbom_test.sh | tee ci-logs/sbom-test.log
           test "${PIPESTATUS[0]}" -eq 0
+          # #179: the required checks report exactly once; npm audit and the CodeQL evaluation fail closed.
+          bash tests/security/required_checks_test.sh | tee ci-logs/required-checks-test.log
+          test "${PIPESTATUS[0]}" -eq 0
           # #103: the NVDA site's tunnel waits for its name at the zone's name servers (cloudflared#1835).
           bash tests/security/quick_tunnel_test.sh | tee ci-logs/quick-tunnel-test.log
           test "${PIPESTATUS[0]}" -eq 0
@@ -1068,6 +1116,46 @@ jobs:
           path: ci-logs
           retention-days: 14
           if-no-files-found: warn
+
+  npm-audit:
+    # #179, required for pull requests to main: every npm lock file of the repository against the
+    # registry's advisories, from the lock file alone. An advisory of any severity, a lock file nobody
+    # named and a registry that does not answer are red. Not part of "CI complete": an advisory that
+    # appears overnight is no failing test, and it blocks a merge under its own name.
+    name: npm audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out plugin
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - name: npm audit of every lock file
+        run: python3 -I .github/tools/npm_audit.py | tee -a "$GITHUB_STEP_SUMMARY"
+
+  static-rules:
+    # #179, required for pull requests to main: PHPStan, Psalm (types and taint) and Semgrep with
+    # their fixtures and negative tests, on both Moodle versions. One name for the three jobs that do
+    # the work; a failed, cancelled or skipped one is red here.
+    name: Static rules
+    needs: [sast, semgrep]
+    # A skipped required job counts as passed: this one always runs and decides itself.
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out plugin
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: PHPStan, Psalm and Semgrep must have succeeded
+        env:
+          NEEDS_SAST_RESULT: ${{ needs.sast.result }}
+          NEEDS_SEMGREP_RESULT: ${{ needs.semgrep.result }}
+        run: bash .github/ci-complete.sh "sast=${NEEDS_SAST_RESULT}" "semgrep=${NEEDS_SEMGREP_RESULT}"
 
   ci-complete:
     name: CI complete

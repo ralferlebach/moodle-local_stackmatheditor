@@ -163,36 +163,50 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/subscripts'
     }
 
     /**
-     * Convert (a)/(b) -> \frac{a}{b}.
+     * Convert (a)/(b) -> \frac{a}{b}, where the two brackets are the whole operands.
+     *
+     * Not in 6/(2)/(3), a^(2)/(x) and \sin\left(x\right)/(2): the first bracket is only a part of
+     * what is divided there, and the text stays as it is. A power or a factorial after the second
+     * bracket belongs to the denominator: (a)/(b)^2 is \frac{a}{(b)^2}, not the square of a fraction.
      *
      * @param {string} s Input.
      * @returns {string} Converted.
      */
     function processFractions(s) {
-        var prev = '';
-        var safety = 50;
-        while (s !== prev && safety > 0) {
-            safety--;
-            prev = s;
-            var divIdx = s.indexOf(')/(');
-            if (divIdx === -1) {
-                break;
+        var at = s.indexOf(')/(');
+        while (at !== -1) {
+            var numOpen = findOpenParen(s, at);
+            var denClose = findCloseParen(s, at + 2);
+            var end = denClose === -1 ? null : denominatorEnd(s, denClose);
+            if (numOpen === -1 || !end || /(?:[/^]|\\left)$/.test(s.substring(0, numOpen))) {
+                at = s.indexOf(')/(', at + 1);
+                continue;
             }
-            var numOpen = findOpenParen(s, divIdx);
-            if (numOpen === -1) {
-                break;
-            }
-            var denClose = findCloseParen(s, divIdx + 2);
-            if (denClose === -1) {
-                break;
-            }
-            var num = s.substring(numOpen + 1, divIdx);
-            var den = s.substring(divIdx + 3, denClose);
-            s = s.substring(0, numOpen) +
-                '\\frac{' + num + '}{' + den + '}' +
-                s.substring(denClose + 1);
+            var den = end === denClose + 1 ? s.substring(at + 3, denClose) : s.substring(at + 2, end);
+            s = s.substring(0, numOpen) + '\\frac{' + s.substring(numOpen + 1, at) + '}{' + den + '}' + s.substring(end);
+            at = s.indexOf(')/(');
         }
         return s;
+    }
+
+    /**
+     * Where a denominator ends that starts with a bracket: after the bracket and its powers and
+     * factorials.
+     *
+     * @param {string} s String.
+     * @param {number} close Index of the closing bracket.
+     * @returns {?number} Index after the denominator, or null for a power that is not read here.
+     */
+    function denominatorEnd(s, close) {
+        var end = close + 1;
+        while (/[!^]/.test(s.charAt(end))) {
+            var power = s.charAt(end) === '^' ? readPowerOperand(s, end + 1) : {end: end + 1};
+            if (!power) {
+                return null;
+            }
+            end = power.end;
+        }
+        return end;
     }
 
     /**
@@ -244,46 +258,23 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/subscripts'
     }
 
     /**
-     * Convert n-th roots: (expr)^(1/(n)) -> \sqrt[n]{expr}.
+     * Convert n-th roots: (expr)^(1/(n)) -> \sqrt[n]{expr}. With a further power behind it the
+     * exponent is a tower and no root: (x)^(1/(3))^2 is x^((1/3)^2).
      *
      * @param {string} s Input.
      * @returns {string} Converted.
      */
     function processNthRoots(s) {
         return fixpoint(s,
-            /\(([^()]*?)\)\^\(1\/\(([^()]*?)\)\)/,
+            /\(([^()]*?)\)\^\(1\/\(([^()]*?)\)\)(?![\^!])/,
             '\\sqrt[$2]{$1}'
         );
     }
 
     /**
-     * Find the matching closing brace.
-     *
-     * @param {string} s String.
-     * @param {number} openPos Position of '{'.
-     * @returns {number} Position of '}' or -1.
-     */
-    function findCloseBrace(s, openPos) {
-        var depth = 0;
-        var i;
-
-        for (i = openPos; i < s.length; i++) {
-            if (s[i] === '{') {
-                depth++;
-            } else if (s[i] === '}') {
-                depth--;
-                if (depth === 0) {
-                    return i;
-                }
-            }
-        }
-        return -1;
-    }
-
-    /**
      * Read one operand of a power, starting right after "^".
      *
-     * An operand is a bracket group, a brace group, or a token: an optionally negative number or
+     * An operand is a bracket group or a token: an optionally negative number or
      * an identifier (subscript included), with the argument brackets of a function call. Anything
      * else (a LaTeX command produced by an earlier pass) is not read here.
      *
@@ -298,8 +289,8 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/subscripts'
         var m;
         var end;
 
-        if (ch === '(' || ch === '{') {
-            close = ch === '(' ? findCloseParen(s, pos) : findCloseBrace(s, pos);
+        if (ch === '(') {
+            close = findCloseParen(s, pos);
             if (close === -1) {
                 return null;
             }
@@ -1809,11 +1800,7 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/subscripts'
         s = processStdFunctions(s);
 
         // Fractions.
-        prev = '';
-        while (s !== prev) {
-            prev = s;
-            s = processFractions(s);
-        }
+        s = processFractions(s);
 
         // N-th roots.
         prev = '';
@@ -1867,33 +1854,7 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/subscripts'
         return s;
     }
 
-    /**
-     * Detect whether a string is Maxima notation (vs LaTeX).
-     *
-     * @param {string} s String to check.
-     * @returns {boolean} True if Maxima.
-     */
-    function isMaxima(s) {
-        if (!s || !s.trim()) {
-            return false;
-        }
-        // LaTeX indicators.
-        if (/\\frac|\\sqrt|\\sin|\\cos|\\pi|\\left|\\pm|\\mp/.test(s)) {
-            return false;
-        }
-        // Maxima indicators.
-        if (/%pi|%e|sqrt\(|log\(|\)\/\(/.test(s)) {
-            return true;
-        }
-        // No backslashes -> probably Maxima.
-        if (s.indexOf('\\') === -1) {
-            return true;
-        }
-        return false;
-    }
-
     return /** @alias module:local_stackmatheditor/max2tex */ {
-        convert: convert,
-        isMaxima: isMaxima
+        convert: convert
     };
 });

@@ -38,6 +38,10 @@
  * and an existing file is never replaced: a second PHPUnit process with the same target ends with
  * exit status 1 instead.
  *
+ * With SME_COVERAGE_CLI=<directory> instead (#178) the plugin's own command line scripts are measured
+ * as the processes they are: a script of cli/ that PHP was started with writes one file per
+ * process into that directory, <script>-<pid>.json. Any other script does nothing.
+ *
  * Without SME_COVERAGE_RAW, or without Xdebug in coverage mode, the file does nothing: the
  * PHPUnit run is the same as without it.
  *
@@ -58,20 +62,23 @@ if (PHP_SAPI !== 'cli') {
 }
 
 (function () {
-    $out = getenv('SME_COVERAGE_RAW');
-    if ($out === false || $out === '') {
-        return;
-    }
-    // The PHPUnit process only (#132 D01); a wrapper or a child process of another tool is left alone.
     $script = (string) ($_SERVER['SCRIPT_FILENAME'] ?? '');
-    if (basename($script) !== 'phpunit') {
-        return;
+    $plugin = dirname(__DIR__);
+    $directory = (string) getenv('SME_COVERAGE_CLI');
+    if ($directory !== '' && strpos((string) realpath($script), $plugin . '/cli/') === 0) {
+        $script = (string) realpath($script);
+        $out = $directory . '/' . basename($script, '.php') . '-' . getmypid() . '.json';
+    } else {
+        $out = (string) getenv('SME_COVERAGE_RAW');
+        // The PHPUnit process only (#132 D01); a wrapper or a child process of another tool is left alone.
+        if ($out === '' || basename($script) !== 'phpunit') {
+            return;
+        }
     }
     if (!function_exists('xdebug_info') || !in_array('coverage', (array) xdebug_info('mode'), true)) {
-        fwrite(STDERR, "coverage_collect: SME_COVERAGE_RAW is set, but Xdebug is not loaded in coverage mode.\n");
+        fwrite(STDERR, "coverage_collect: data is asked for, but Xdebug is not loaded in coverage mode.\n");
         exit(2);
     }
-    $plugin = dirname(__DIR__);
     xdebug_set_filter(XDEBUG_FILTER_CODE_COVERAGE, XDEBUG_PATH_INCLUDE, [$plugin . DIRECTORY_SEPARATOR]);
     xdebug_start_code_coverage(XDEBUG_CC_UNUSED | XDEBUG_CC_DEAD_CODE | XDEBUG_CC_BRANCH_CHECK);
     register_shutdown_function(function () use ($out, $plugin, $script) {

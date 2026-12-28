@@ -20,7 +20,7 @@
  * Usage:
  *   php tools/coverage_report.php <raw.json> [--clover=<file>] [--json=<file>] [--text=<file>]
  *       [--min-lines=<pct>] [--min-branches=<pct>] [--junit=<file> --allowed-skips=<n>]
- *       [--sha=<commit>]
+ *       [--sha=<commit>] [--cli=<directory>] [--domains=<file> [--above=<pct>]]
  *   php tools/coverage_report.php check-upload --flag=<flag> --file=<report> --commit=<file> --sha=<commit>
  *
  * The second form checks a report before the Coveralls upload (see sme_cov_check_upload()).
@@ -39,7 +39,20 @@
  *   - branches: the arms of every decision - each exit of an Xdebug basic block that has more
  *     than one (if/else, the two sides of && || ?: ??, each case, loop or not) - covered when
  *     the run took that exit. The same notion as Istanbul's branches for JavaScript.
- *   - blocks: Xdebug's basic blocks run (PHPUnit's "Branches" figure), for comparison only.
+ *   - blocks: Xdebug's basic blocks run (PHPUnit's "Branches" figure).
+ *   - functions: functions and methods of which at least one block ran.
+ *
+ * Two kinds of exits are no decision of the program and are left out of the branches unless a run
+ * took them; their number is reported ("noarm"), and tests/security/coverage_report_test.sh shows
+ * with real runs that they stay "not taken" whatever a test does (#178):
+ *   - the exit of a loop's start past the loop, for a loop over an array. An empty array enters the
+ *     loop's own check like any other, and that check - go on or end - is counted. PHP takes the exit
+ *     for an empty iterator (a recordset, a node list): there it is a decision, and it is counted.
+ *     Xdebug's data does not say what a loop runs over, so a loop over a recordset is told by its
+ *     source, and any exit that a run took counts whatever it is;
+ *   - an exit to the end of the function. Xdebug records an exit when the next block of the function
+ *     begins; after the last one none does. It occurs beside a real one only at a catch, as
+ *     "this exception is another one".
  *
  * Branches and blocks are those of functions and methods. Xdebug records no branch hits for the
  * top level of a file that was included (its "{main}"): settings.php runs line by line under the
@@ -47,6 +60,18 @@
  * the figure that no test can ever cover, so the top level of a file counts with its lines only.
  * That is why the entry scripts (configure.php, the CLI scripts) only read their input and call a
  * class, whose branches are measured.
+ *
+ * --cli=<directory> (#178): what coverage_collect.php wrote for the CLI scripts run as processes of
+ * their own (tests/security/cli_entries_smoke.sh --coverage=<directory>). For the script a process
+ * was started with, Xdebug does record the top level. The files of cli/ then have the lines and
+ * branches of these processes, all of them together, and nothing of the PHPUnit run, which only
+ * includes them. A script without a process counts as not run.
+ *
+ * --domains=<file> (#178): tests/coverage-domains.json names the functional domains, each with its
+ * files. Every file of the scope belongs to exactly one, or the run ends with exit 2. Printed (and
+ * written to --json) are the four figures of every domain; with --above=<pct> each of them has to be
+ * above that percentage - 90.00 % is not above 90 %. A figure without anything to count (0/0) is
+ * "n/a", not 100 %.
  *
  * Checks (exit 1 when one fails, with the reason): lines below --min-lines, branches below
  * --min-branches, more skipped tests in --junit than --allowed-skips. Exit 2 for input that is
@@ -188,13 +213,13 @@ foreach ($args as $arg) {
         sme_cov_fail(2, "unexpected argument $arg");
     }
 }
-$known = ['clover', 'json', 'text', 'min-lines', 'min-branches', 'junit', 'allowed-skips', 'sha'];
+$known = ['clover', 'json', 'text', 'min-lines', 'min-branches', 'junit', 'allowed-skips', 'sha', 'cli', 'domains', 'above'];
 foreach (array_keys($opts) as $key) {
     if (!in_array($key, $known, true)) {
         sme_cov_fail(2, "unknown option --$key");
     }
 }
-foreach (['min-lines', 'min-branches', 'allowed-skips'] as $key) {
+foreach (['min-lines', 'min-branches', 'allowed-skips', 'above'] as $key) {
     if (isset($opts[$key]) && !is_numeric($opts[$key])) {
         sme_cov_fail(2, "--$key must be a number");
     }
@@ -224,15 +249,22 @@ if (!is_array($process) || basename((string) ($process['script'] ?? '')) !== 'ph
 // The scope, as tests/coverage.php declares it for Moodle's PHPUnit configuration.
 $scope = sme_cov_scope($plugin);
 
+$processes = isset($opts['cli']) ? sme_cov_processes($opts['cli']) : [];
 $files = [];
 foreach ($scope as $relative) {
     $absolute = $measured . '/' . $relative;
-    if (isset($data['files'][$absolute])) {
-        $files[$relative] = sme_cov_count($data['files'][$absolute], false);
-        $files[$relative]['run'] = true;
-    } else {
-        $files[$relative] = sme_cov_count(sme_cov_unrun($plugin . '/' . $relative), true);
-        $files[$relative]['run'] = false;
+    $source = (array) file($plugin . '/' . $relative);
+    $entry = $data['files'][$absolute] ?? null;
+    $script = isset($opts['cli']) && strpos($relative, 'cli/') === 0;
+    if ($script) {
+        $entry = $processes[$relative]['entry'] ?? null;
+    }
+    $files[$relative] = $entry !== null
+        ? sme_cov_count($entry, false, $source, $script)
+        : sme_cov_count(sme_cov_unrun($plugin . '/' . $relative), true, $source);
+    $files[$relative]['run'] = $entry !== null;
+    if ($script) {
+        $files[$relative]['processes'] = $processes[$relative]['processes'] ?? 0;
     }
 }
 
@@ -242,35 +274,42 @@ if (!array_filter($files, fn($f) => $f['run'])) {
     sme_cov_fail(2, "the measured process ran none of the plugin's files ({$process['script']}): no coverage data");
 }
 
-$total = ['lines' => [0, 0], 'branches' => [0, 0], 'blocks' => [0, 0]];
-foreach ($files as $figures) {
-    foreach ($total as $key => $pair) {
-        $total[$key] = [$pair[0] + $figures[$key][0], $pair[1] + $figures[$key][1]];
-    }
-}
+$total = sme_cov_sum($files);
 $pct = function (array $pair): float {
     // Not rounded up: two decimals, cut.
-    return $pair[1] === 0 ? 100.0 : floor($pair[0] / $pair[1] * 10000) / 100;
+    return $pair[1] === 0 ? 100.0 : floor($pair[0] * 10000 / $pair[1]) / 100;
 };
 
 $rows = [];
-$rows[] = sprintf('%-58s %16s %16s %16s %s', 'File', 'Lines', 'Branches', 'Blocks', 'Run');
+$rows[] = sprintf('%-62s %16s %16s %16s %16s %s', 'File', 'Lines', 'Branches', 'Blocks', 'Functions', 'Run');
+$cell = fn(array $pair): string => $pair[1] === 0 ? sprintf('%8s %7s', 'n/a', '0/0')
+    : sprintf('%7s%% %7s', number_format($pct($pair), 2), $pair[0] . '/' . $pair[1]);
+$row = fn(string $name, array $f, string $run): string => sprintf(
+    '%-62s %s %s %s %s %s',
+    $name,
+    $cell($f['lines']),
+    $cell($f['branches']),
+    $cell($f['blocks']),
+    $cell($f['functions']),
+    $run
+);
 foreach ($files as $relative => $f) {
-    $rows[] = sprintf(
-        '%-58s %7s%% %7s %7s%% %7s %7s%% %7s %s',
-        $relative,
-        number_format($pct($f['lines']), 2),
-        $f['lines'][0] . '/' . $f['lines'][1],
-        number_format($pct($f['branches']), 2),
-        $f['branches'][0] . '/' . $f['branches'][1],
-        number_format($pct($f['blocks']), 2),
-        $f['blocks'][0] . '/' . $f['blocks'][1],
-        $f['run'] ? 'yes' : 'NOT RUN (0)'
-    );
+    $rows[] = $row($relative, $f, ($f['run'] ? 'yes' : 'NOT RUN (0)')
+        . (isset($f['processes']) ? " ({$f['processes']} processes)" : ''));
+}
+$domains = [];
+if (isset($opts['domains'])) {
+    $rows[] = '';
+    $rows[] = sprintf('%-62s %16s %16s %16s %16s %s', 'Domain', 'Lines', 'Branches', 'Blocks', 'Functions', 'Files');
+    foreach (sme_cov_domains($opts['domains'], array_keys($files)) as $name => $members) {
+        $domains[$name] = sme_cov_sum(array_intersect_key($files, array_flip($members))) + ['files' => $members];
+        $rows[] = $row($name, $domains[$name], (string) count($members));
+    }
+    $rows[] = '';
 }
 $summary = sprintf(
     "PHP coverage of %s (%s, %d files in scope, %d not run): lines %s%% (%d/%d), "
-    . "branches %s%% (%d/%d), blocks %s%% (%d/%d)",
+    . "branches %s%% (%d/%d), blocks %s%% (%d/%d), functions %s%% (%d/%d); %d exits that are no decision left out",
     basename($plugin),
     $data['tool'],
     count($files),
@@ -283,7 +322,11 @@ $summary = sprintf(
     $total['branches'][1],
     number_format($pct($total['blocks']), 2),
     $total['blocks'][0],
-    $total['blocks'][1]
+    $total['blocks'][1],
+    number_format($pct($total['functions']), 2),
+    $total['functions'][0],
+    $total['functions'][1],
+    $total['noarm']
 );
 $rows[] = $summary;
 echo implode("\n", $rows) . "\n";
@@ -294,7 +337,7 @@ if (isset($opts['text'])) {
 if (isset($opts['json'])) {
     $json = ['tool' => $data['tool'], 'php' => $data['php'] ?? null, 'sha' => $opts['sha'] ?? null,
         'process' => ['script' => $process['script'], 'phpunit' => $process['phpunit'] ?? null],
-        'total' => $total, 'files' => $files];
+        'total' => $total, 'domains' => $domains, 'files' => $files];
     file_put_contents($opts['json'], json_encode($json, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 }
 if (isset($opts['clover'])) {
@@ -307,6 +350,14 @@ if (isset($opts['min-lines']) && $pct($total['lines']) < (float) $opts['min-line
 }
 if (isset($opts['min-branches']) && $pct($total['branches']) < (float) $opts['min-branches']) {
     $failures[] = 'branches ' . number_format($pct($total['branches']), 2) . '% below ' . $opts['min-branches'] . '%';
+}
+foreach (isset($opts['above']) ? $domains : [] as $name => $figures) {
+    foreach (['lines', 'branches', 'blocks', 'functions'] as $key) {
+        // Compared as whole numbers: exactly the minimum is not above it.
+        if ($figures[$key][0] * 100 <= (float) $opts['above'] * $figures[$key][1] && $figures[$key][1] > 0) {
+            $failures[] = "$name: $key " . number_format($pct($figures[$key]), 2) . '% not above ' . $opts['above'] . '%';
+        }
+    }
 }
 if (isset($opts['junit'])) {
     $skipped = sme_cov_skipped($opts['junit']);
@@ -385,14 +436,157 @@ function sme_cov_scope(string $plugin): array {
 }
 
 /**
- * Lines, branch arms and blocks of one file's Xdebug data.
+ * Add the figures of several files.
+ *
+ * @param array $files Figures per file.
+ * @return array ['lines' => [covered, total], 'branches' => ..., 'blocks' => ..., 'functions' => ..., 'noarm' => int]
+ */
+function sme_cov_sum(array $files): array {
+    $sum = ['lines' => [0, 0], 'branches' => [0, 0], 'blocks' => [0, 0], 'functions' => [0, 0]];
+    foreach ($files as $figures) {
+        foreach ($sum as $key => $pair) {
+            $sum[$key] = [$pair[0] + $figures[$key][0], $pair[1] + $figures[$key][1]];
+        }
+    }
+    return $sum + ['noarm' => array_sum(array_column($files, 'noarm'))];
+}
+
+/**
+ * The functional domains, checked against the scope.
+ *
+ * @param string $definition JSON file: {"php": {domain: [file or folder/, ...]}}.
+ * @param string[] $files The files of the scope.
+ * @return array Domain => its files.
+ */
+function sme_cov_domains(string $definition, array $files): array {
+    $json = is_readable($definition) ? json_decode((string) file_get_contents($definition), true) : null;
+    if (!is_array($json) || !is_array($json['php'] ?? null) || !$json['php']) {
+        sme_cov_fail(2, "no domains in $definition");
+    }
+    $domains = [];
+    $owner = [];
+    foreach ($json['php'] as $name => $members) {
+        $domains[$name] = [];
+        foreach ($members as $member) {
+            $found = array_filter($files, fn($file) => $file === $member
+                || (substr($member, -1) === '/' && strpos($file, $member) === 0));
+            if (!$found) {
+                sme_cov_fail(2, "domain $name: $member is not in the scope");
+            }
+            foreach ($found as $file) {
+                if (isset($owner[$file])) {
+                    sme_cov_fail(2, "$file belongs to two domains: {$owner[$file]} and $name");
+                }
+                $owner[$file] = $name;
+                $domains[$name][] = $file;
+            }
+        }
+    }
+    $missing = array_diff($files, array_keys($owner));
+    if ($missing) {
+        sme_cov_fail(2, 'no domain for ' . implode(', ', $missing));
+    }
+    return $domains;
+}
+
+/**
+ * The data of the CLI scripts' own processes, all runs of a script together.
+ *
+ * @param string $directory What coverage_collect.php wrote, one file per process.
+ * @return array Script (cli/...) => ['entry' => Xdebug data, 'processes' => number of runs].
+ */
+function sme_cov_processes(string $directory): array {
+    $files = is_dir($directory) ? glob(rtrim($directory, '/') . '/*.json') : [];
+    if (!$files) {
+        sme_cov_fail(2, "no data of CLI processes in $directory");
+    }
+    $scripts = [];
+    foreach ($files as $file) {
+        $data = json_decode((string) file_get_contents($file), true);
+        $plugin = is_array($data) ? rtrim((string) ($data['plugin'] ?? ''), '/') : '';
+        $script = (string) ($data['process']['script'] ?? '');
+        if ($plugin === '' || strpos($script, $plugin . '/cli/') !== 0 || !isset($data['files'][$script])) {
+            sme_cov_fail(2, "not the data of a process of cli/: $file");
+        }
+        $name = substr($script, strlen($plugin) + 1);
+        $entry = $data['files'][$script];
+        if (!isset($scripts[$name])) {
+            $scripts[$name] = ['entry' => $entry, 'processes' => 1];
+            continue;
+        }
+        $sum = &$scripts[$name]['entry'];
+        if (array_keys($sum['lines']) !== array_keys($entry['lines'])) {
+            sme_cov_fail(2, "$file: another version of $name than the other processes ran");
+        }
+        foreach ($entry['lines'] as $line => $state) {
+            $sum['lines'][$line] = max($sum['lines'][$line], $state);
+        }
+        foreach ($entry['functions'] as $function => $branches) {
+            foreach ($branches as $id => $branch) {
+                $sum['functions'][$function][$id]['hit'] = max($sum['functions'][$function][$id]['hit'], $branch['hit']);
+                foreach ($branch['out_hit'] as $i => $hit) {
+                    $sum['functions'][$function][$id]['out_hit'][$i] =
+                        max($sum['functions'][$function][$id]['out_hit'][$i], $hit);
+                }
+            }
+        }
+        unset($sum);
+        $scripts[$name]['processes']++;
+    }
+    return $scripts;
+}
+
+/**
+ * Is an exit of a block no decision of the program (see the file comment)?
+ *
+ * @param array $function The function's blocks by id.
+ * @param int $id The block.
+ * @param int $target Where the exit leads.
+ * @param string[] $source The file's lines.
+ * @return bool
+ */
+function sme_cov_no_arm(array $function, int $id, int $target, array $source): bool {
+    // Xdebug's number for "the end of the function".
+    if ($target === 2147483645) {
+        return true;
+    }
+    // A loop's start: [the loop's check, past the loop]. The check has the second exit as well, a later
+    // block leads back to it, and the source says foreach.
+    $outs = array_values((array) $function[$id]['out']);
+    if (count($outs) !== 2 || $target !== $outs[1] || $outs[0] <= $id || !isset($function[$outs[0]])) {
+        return false;
+    }
+    $check = $function[$outs[0]];
+    if (!in_array($target, (array) $check['out'], true)) {
+        return false;
+    }
+    $leads = fn($b, $i) => $i > $outs[0] && in_array($outs[0], (array) $b['out'], true);
+    $back = array_filter($function, $leads, ARRAY_FILTER_USE_BOTH);
+    $from = min($function[$id]['line_start'], $check['line_start']);
+    $text = implode('', array_slice($source, $from - 1, max($function[$id]['line_end'], $check['line_end']) - $from + 1));
+    if (!$back || preg_match('/\bforeach\s*\(/', $text) !== 1) {
+        return false;
+    }
+    // Over a recordset the exit is taken when there is no row: a decision.
+    if (preg_match('/\bforeach\s*\(\s*(\$\w+)\s+as\b/', $text, $m) !== 1) {
+        return true;
+    }
+    $before = implode('', array_slice($source, 0, max($function[$id]['line_end'], $check['line_end'])));
+    $assigned = strrpos($before, $m[1] . ' = ');
+    return $assigned === false || strpos(strtok(substr($before, $assigned), ';'), '->get_recordset') === false;
+}
+
+/**
+ * Lines, branch arms, blocks and functions of one file's Xdebug data.
  *
  * @param array $entry ['lines' => ..., 'functions' => name => id => branch].
  * @param bool $unrun Count nothing as covered (a file no test ran).
- * @return array ['lines' => [covered, total], 'branches' => [...], 'blocks' => [...],
- *     'uncoveredlines' => int[]]
+ * @param string[] $source The file's lines.
+ * @param bool $main Count the top level as well (a script run as a process of its own).
+ * @return array ['lines' => [covered, total], 'branches' => [...], 'blocks' => [...], 'functions' => [...],
+ *     'noarm' => exits left out, 'uncoveredlines' => int[], 'uncoveredbranches' => string[]]
  */
-function sme_cov_count(array $entry, bool $unrun): array {
+function sme_cov_count(array $entry, bool $unrun, array $source, bool $main = false): array {
     $lines = [0, 0];
     $uncovered = [];
     $hits = [];
@@ -411,31 +605,44 @@ function sme_cov_count(array $entry, bool $unrun): array {
     }
     $branches = [0, 0];
     $blocks = [0, 0];
+    $functions = [0, 0];
+    $noarm = 0;
+    $open = [];
     foreach ($entry['functions'] as $name => $function) {
-        if ($name === '{main}' || $name === 'sme_coverage_unrun') {
+        if ($name === 'sme_coverage_unrun' || ($name === '{main}' && !$main)) {
             // The top level of a file: lines only (see the file comment).
             continue;
         }
-        foreach ($function as $branch) {
+        $ran = false;
+        foreach ($function as $id => $branch) {
             $blocks[1]++;
             if (!$unrun && !empty($branch['hit'])) {
                 $blocks[0]++;
+                $ran = true;
             }
             $outs = array_values(array_unique((array) $branch['out']));
             if (count($outs) < 2) {
                 continue;
             }
             foreach ($branch['out'] as $i => $target) {
+                if (empty($branch['out_hit'][$i]) && sme_cov_no_arm($function, (int) $id, (int) $target, $source)) {
+                    $noarm++;
+                    continue;
+                }
                 $branches[1]++;
                 if (!$unrun && !empty($branch['out_hit'][$i])) {
                     $branches[0]++;
+                } else {
+                    $open[] = $name . ':' . $branch['line_end'];
                 }
             }
         }
+        $functions[1]++;
+        $functions[0] += (int) $ran;
     }
     sort($uncovered);
-    return ['lines' => $lines, 'branches' => $branches, 'blocks' => $blocks, 'uncoveredlines' => $uncovered,
-        'hits' => $hits];
+    return ['lines' => $lines, 'branches' => $branches, 'blocks' => $blocks, 'functions' => $functions,
+        'noarm' => $noarm, 'uncoveredlines' => $uncovered, 'uncoveredbranches' => $open, 'hits' => $hits];
 }
 
 /**

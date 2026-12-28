@@ -179,9 +179,9 @@ final class service_lists_155_test extends \advanced_testcase {
         $doubled = $count($config(array_merge($this->ids, $this->ids, [$this->foreign, 987654321])));
         $this->assertSame([$one, $one], [$twelve, $doubled], 'get_config');
         // Six of the plugin - course module, the quiz's slots, the entries of the ids, three levels of
-        // configuration - and three of Moodle's login check in validate_context(). For a student nine
+        // configuration - and three of Moodle's login check in validate_context(). For a student eight
         // more (#168): which questions their latest attempt has open, by the quiz's own access rules.
-        $this->assertLessThanOrEqual(18, $one, 'the budget of get_config');
+        $this->assertLessThanOrEqual(17, $one, 'the budget of get_config');
 
         $one = $count($subscripts([1]));
         $this->assertSame($one, $count($subscripts(array_keys($this->ids))), 'get_subscripts');

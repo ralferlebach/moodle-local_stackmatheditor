@@ -58,13 +58,8 @@ class editor_injector {
         // Every lookup below reads the configuration of this course module (#111).
         $cmid = self::context_cmid($cmid);
 
-        $plugindir = __DIR__ . '/../../thirdparty/mathquill/';
-        $jsfile    = file_exists($plugindir . 'mathquill.min.js')
-            ? 'mathquill.min.js'
-            : 'mathquill.js';
-
         $mqjsurl  = (new \moodle_url(
-            '/local/stackmatheditor/thirdparty/mathquill/' . $jsfile,
+            '/local/stackmatheditor/thirdparty/mathquill/mathquill.min.js',
             ['v' => self::MATHQUILL_VERSION]
         ))->out(false);
         $mqcssurl = (new \moodle_url(
@@ -288,28 +283,16 @@ class editor_injector {
             return [];
         }
 
+        $configs = config_manager::get_configs(
+            $cmid,
+            array_values(array_unique($stackdata['qbeids'])),
+            $stackdata['qbeidmap']
+        );
         $slotconfigs = [];
-
-        if (!empty($stackdata['qbeids'])) {
-            $qbeids  = array_values(array_unique($stackdata['qbeids']));
-            $configs = config_manager::get_configs($cmid, $qbeids, $stackdata['qbeidmap']);
-            foreach ($stackdata['qbeids'] as $slot => $qbeid) {
-                $slotconfigs[$slot] = $configs[$qbeid]
-                    ?? config_manager::get_instance_defaults();
-            }
-        }
-
-        // Fallback for slots without qbeid.
         foreach ($stackdata['slotmap'] as $slot => $qid) {
-            if (!isset($slotconfigs[$slot])) {
-                $slotconfigs[$slot] = config_manager::get_config($cmid, 0, $qid);
-            }
-        }
-
-        foreach ($stackdata['slotmap'] as $slot => $qid) {
-            if (isset($slotconfigs[$slot])) {
-                $slotconfigs[$slot] = self::drop_unavailable_groups($slotconfigs[$slot], $qid);
-            }
+            // A question without a question bank entry has what its id and its quiz give it.
+            $config = $configs[$stackdata['qbeids'][$slot] ?? 0] ?? config_manager::get_config($cmid, 0, $qid);
+            $slotconfigs[$slot] = self::drop_unavailable_groups($config, $qid);
         }
 
         return $slotconfigs;

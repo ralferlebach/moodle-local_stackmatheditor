@@ -189,25 +189,16 @@ final class config_schema {
      * @return mixed The value to use, null when there is none.
      */
     private static function special(string $key, $value, array &$problems) {
-        switch ($key) {
-            case '_enabled':
-                return self::flag($value);
-            case '_allowStudentToggle':
-                $flag = self::flag($value);
-                return $flag === null ? null : (int) $flag;
-            case '_variableMode':
-                return is_string($value) && in_array($value, self::variable_modes(), true) ? $value : null;
-            case '_freetextEditor':
-                return definitions::clean_freetext_editor($value);
-            case '_maxStructuredDimension':
-                return self::dimension($value, $problems);
-            case '_inputModes':
-                return self::map($key, $value, definitions::clean_input_modes($value), $problems);
-            case '_inputModeDefaults':
-                return self::map($key, $value, definitions::clean_input_mode_defaults($value), $problems);
-            default:
-                return null;
-        }
+        return match ($key) {
+            '_enabled' => self::flag($value),
+            '_allowStudentToggle' => self::flag($value) === null ? null : (int) self::flag($value),
+            '_variableMode' => in_array($value, self::variable_modes(), true) ? $value : null,
+            '_freetextEditor' => definitions::clean_freetext_editor($value),
+            '_maxStructuredDimension' => self::dimension($value, $problems),
+            '_inputModes' => self::map($key, $value, definitions::clean_input_modes($value), $problems),
+            '_inputModeDefaults' => self::map($key, $value, definitions::clean_input_mode_defaults($value), $problems),
+            default => null,
+        };
     }
 
     /**

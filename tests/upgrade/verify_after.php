@@ -105,8 +105,13 @@ if ($legacybase) {
         'the row of a course module that never existed is gone'
     );
 }
-check($DB->record_exists('local_stackmatheditor', ['id' => $state['newer'] ?? -1]), 'of the duplicate pair the newer row stays');
-check(!$DB->record_exists('local_stackmatheditor', ['id' => $state['older'] ?? -1]), 'the older row is gone');
+check($DB->record_exists('local_stackmatheditor', ['id' => $state['newer'] ?? -1]), 'the newer row of the question scope stays');
+if ($state['before'] < 2026100801) {
+    check(($state['older'] ?? 0) > 0, 'the scope had two rows before the upgrade (the case is real)');
+    check(!$DB->record_exists('local_stackmatheditor', ['id' => $state['older'] ?? -1]), 'the older row is gone');
+} else {
+    check(($state['older'] ?? -1) === 0, 'the previous release already refuses a second row');
+}
 
 // The invariants a fresh install keeps by itself.
 check(data_maintenance::find_orphans() === [], 'no row without a module context');
@@ -156,8 +161,23 @@ check(config_manager::get_effective_student_toggle($quiza), 'quiz A offers the s
 // A site that has the plugin must not have lost its activation mode.
 check((int) get_config('local_stackmatheditor', 'enabled') === 2, 'the activation mode survived');
 
-// The same settings as a fresh install: every setting of the settings page has a stored value,
-// and apart from the activation mode the seed changed, it is the default a fresh install writes.
+// Every setting the site had stored keeps its value (#171), the version number apart: an upgrade
+// changes no site's behaviour, also where a fresh install would write another default today.
+$had = array_diff_key((array) ($state['settings'] ?? []), ['version' => true]);
+check(count($had) > 5, 'the state holds the settings from before the upgrade');
+$changed = [];
+foreach ($had as $name => $value) {
+    $now = get_config('local_stackmatheditor', $name);
+    if ($now !== $value) {
+        $changed[] = $name . ': ' . var_export($value, true) . ' became ' . var_export($now, true);
+    }
+}
+check($changed === [], count($had) . ' stored settings keep their value' . ($changed ? ': ' . implode(', ', $changed) : ''));
+
+// And every setting of the settings page has a stored value: a new one the default a fresh install
+// writes, an earlier one the same default as well, as the seed changed none of them. Two are apart:
+// the activation mode the seed did change, and the norm function (#171), whose default was "norm"
+// and is empty now.
 require_once($CFG->libdir . '/adminlib.php');
 // The settings file adds its page only for a user with site configuration rights.
 \core\session\manager::set_user(get_admin());
@@ -165,8 +185,13 @@ $settingspage = admin_get_root(true, false)->locate('local_stackmatheditor');
 check($settingspage instanceof admin_settingpage, 'the settings page is there');
 $differs = [];
 $compared = 0;
+$normdefault = null;
 foreach ($settingspage->settings as $setting) {
     if ($setting->plugin !== 'local_stackmatheditor' || $setting->name === 'enabled') {
+        continue;
+    }
+    if ($setting->name === 'normfunction') {
+        $normdefault = $setting->get_defaultsetting();
         continue;
     }
     $compared++;
@@ -190,6 +215,22 @@ check(
     $compared > 5 && $differs === [],
     "the other {$compared} settings have the value of a fresh install" . ($differs ? ': ' . implode(', ', $differs) : '')
 );
+
+// The norm function (#171): what the site had goes on being used, whatever the vector format; only
+// a fresh install - or a site that empties the field - follows the vector format.
+$norm = (string) ($state['settings']['normfunction'] ?? '');
+check($norm !== '', "the previous release had a norm function stored: '{$norm}'");
+$format = get_config('local_stackmatheditor', 'vectorformat');
+foreach (['list' => 'Length', 'matrix' => 'norm'] as $vectors => $automatic) {
+    set_config('vectorformat', $vectors, 'local_stackmatheditor');
+    set_config('normfunction', $norm, 'local_stackmatheditor');
+    check(definitions::get_norm_function() === $norm, "vectors as {$vectors}: the stored '{$norm}' goes on being written");
+    set_config('normfunction', '', 'local_stackmatheditor');
+    check(definitions::get_norm_function() === $automatic, "vectors as {$vectors}: an emptied field gives {$automatic}");
+}
+set_config('vectorformat', $format, 'local_stackmatheditor');
+set_config('normfunction', $norm, 'local_stackmatheditor');
+check($normdefault === '', 'the default of a fresh install is empty');
 
 echo $failures ? "{$failures} check(s) failed.\n" : "Upgrade verified.\n";
 exit($failures ? 1 : 0);

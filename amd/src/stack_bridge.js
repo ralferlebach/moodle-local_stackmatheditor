@@ -90,7 +90,7 @@ define([], function() {
     var approval = null;
 
     /** @type {WeakMap} Element → {dispatched: timestamp, revalidated: value}. */
-    var state = typeof WeakMap === 'function' ? new WeakMap() : null;
+    var state = new WeakMap();
 
     /**
      * Per-element bookkeeping.
@@ -99,13 +99,7 @@ define([], function() {
      * @returns {Object} State object.
      */
     function stateOf(el) {
-        var s;
-
-        if (!state) {
-            el.smeBridgeState = el.smeBridgeState || {dispatched: 0, revalidated: null};
-            return el.smeBridgeState;
-        }
-        s = state.get(el);
+        var s = state.get(el);
         if (!s) {
             s = {dispatched: 0, revalidated: null};
             state.set(el, s);

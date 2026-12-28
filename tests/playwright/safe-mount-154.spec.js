@@ -40,7 +40,8 @@
 
 const {test, expect} = require('@playwright/test');
 const {execFileSync} = require('child_process');
-const {env, loginAs, open, openPage, closePage, requireFixture, submitAllAndFinish, moodleJsReady} = require('./helpers');
+const {env, loginAs, open, openPage, closePage, requireFixture, submitAllAndFinish, moodleJsReady, checkReady} =
+    require('./helpers');
 
 test.describe.configure({mode: 'serial', timeout: 240000});
 
@@ -169,8 +170,7 @@ async function freshAttempt(page, settled = ready) {
  */
 async function check(page, slot, settled = ready) {
     const button = page.locator(`[type="submit"][name$=":${slot}_-submit"]`);
-    await expect(page.locator(que(slot)).locator('.waiting, .loading')).toHaveCount(0, {timeout: 30000});
-    await expect(button).toBeEnabled();
+    await checkReady(page, button);
     const requested = page.waitForRequest((r) => r.method() === 'POST' && /processattempt\.php/.test(r.url()), {timeout: 60000});
     const navigated = page.waitForNavigation({waitUntil: 'domcontentloaded', timeout: 90000});
     await button.click();
@@ -202,7 +202,7 @@ async function expectNative(page, slot, name = 'ans1') {
     await expect(page.locator(editorOf(slot, name))).toHaveCount(0);
     const notice = page.locator(`.sme-mount-notice:has(+ ${field(slot, name)})`);
     await expect(notice).toHaveText(NOTICE);
-    await expect(input).toHaveAccessibleDescription(new RegExp(NOTICE.replace(/\./g, '\\.')));
+    await expect(input).toHaveAccessibleDescription(new RegExp(NOTICE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
 }
 
 test.describe('#154: an editor that cannot be started', () => {

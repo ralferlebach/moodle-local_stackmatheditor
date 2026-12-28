@@ -169,7 +169,7 @@ final class definitions_132_test extends \advanced_testcase {
         foreach ($catalogue as $button) {
             $this->assertArrayHasKey($button['group'], definitions::get_element_groups());
             // Every button writes or runs something; none is of an unknown kind with no template.
-            $this->assertContains($button['kind'], ['write', 'cmd', 'popup', 'matrix'], $button['display']);
+            $this->assertContains($button['kind'], ['write', 'cmd', 'popup'], $button['display']);
             $this->assertNotSame('', $button['template'], $button['display']);
         }
     }

@@ -132,11 +132,11 @@ define([], function() {
      * The STACK inputs on the page when it was built: the fields the server's map describes.
      *
      * @param {Document|Element} root Page.
-     * @returns {WeakSet<Element>|null} The fields, or null where WeakSet is missing.
+     * @returns {WeakSet<Element>|null} The fields, or null without a page.
      */
     function initialFields(root) {
         var set;
-        if (typeof WeakSet !== 'function' || !root || !root.querySelectorAll) {
+        if (!root) {
             return null;
         }
         set = new WeakSet();

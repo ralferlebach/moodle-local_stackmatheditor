@@ -185,7 +185,6 @@ define([
                     }, Contract.slotConfig(runtime, slot), runtime.defs, Contract.maxDimension(runtime, slot));
                     $tbHost[0].appendChild($tb[0]);
                     toolbar.bindTypedStructures(mq, $tb);
-                    toolbar.typeset($tb);
                     var loaded = Contract.load(mq, kind, source);
                     if (!loaded.ok) {
                         settle(null, {reason: loaded.reason, detail: loaded.detail});

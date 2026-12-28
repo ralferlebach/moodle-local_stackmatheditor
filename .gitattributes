@@ -86,6 +86,7 @@ makefile   text eol=lf
 /tests/security         export-ignore
 /tests/a11y-nvda        export-ignore
 /tests/jest             export-ignore
+/tests/coverage-domains.json export-ignore
 
 # Only relevant when a repository is updated in place.
 /db/removed_files.txt   export-ignore

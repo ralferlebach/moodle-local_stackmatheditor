@@ -147,6 +147,14 @@ final class upgrade_step_test extends \advanced_testcase {
                 $this->assertSame($expected, $again, "second run from {$from}");
                 $this->assertTrue($this->current_schema());
             }
+            // Issue #178: a run that was interrupted between dropping the old index and making the new one.
+            $DB->get_manager()->drop_index(
+                new \xmldb_table(config_manager::TABLE),
+                new \xmldb_index('cmid_qbeid_uix', XMLDB_INDEX_UNIQUE, ['cmid', 'questionbankentryid'])
+            );
+            set_config('version', 2026100800, 'local_stackmatheditor');
+            $this->assertTrue(xmldb_local_stackmatheditor_upgrade(2026100800));
+            $this->assertTrue($this->current_schema(), 'the index of an interrupted run');
             set_config('version', 2026100801, 'local_stackmatheditor');
             $this->assertTrue(xmldb_local_stackmatheditor_upgrade(2026100801));
             $this->assertSame('chain', get_config('local_stackmatheditor', 'inputmode_chain'));

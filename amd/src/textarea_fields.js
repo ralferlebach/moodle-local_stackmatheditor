@@ -1189,7 +1189,7 @@ define([
         // nobody sees any more (#101).
         this.loading = true;
         this.source = this.$ta.val();
-        startValue = (typeof this.$ta[0].value === 'string' ? this.$ta[0].value : (this.$ta[0].defaultValue || '')).trim();
+        startValue = this.$ta[0].value.trim();
         steps = parseInitialSteps(startValue, this.inputType, this.systems);
         for (i = 0; i < steps.length; i++) {
             this.addStep(steps[i]);
@@ -1201,7 +1201,6 @@ define([
         this.buildToggle();
         this.watchExternalChanges();
 
-        toolbar.typeset(this.$tb);
         // The first step is the active one, but the page keeps its focus: an editor that took it
         // at load would scroll the page to the last multi-line question and keep a blinking
         // cursor there (the idle page never came to rest; WCAG 3.2.1).

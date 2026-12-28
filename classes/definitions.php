@@ -72,20 +72,15 @@ class definitions {
      * @return string Normalised mode.
      */
     public static function normalise_implicit_mode(string $mode): string {
-        switch ($mode) {
-            case self::VAR_SINGLE:
-                return self::IMPLICIT_EXPLICIT_SINGLE;
-            case self::VAR_MULTI:
-                return self::IMPLICIT_EXPLICIT_MULTI;
-            case self::IMPLICIT_EXPLICIT_SINGLE:
-            case self::IMPLICIT_EXPLICIT_MULTI:
-            case self::IMPLICIT_SPACE_SINGLE:
-            case self::IMPLICIT_SPACE_MULTI:
-            case self::IMPLICIT_STACK:
-                return $mode;
-            default:
-                return self::IMPLICIT_STACK;
-        }
+        return match ($mode) {
+            self::VAR_SINGLE => self::IMPLICIT_EXPLICIT_SINGLE,
+            self::VAR_MULTI => self::IMPLICIT_EXPLICIT_MULTI,
+            self::IMPLICIT_EXPLICIT_SINGLE,
+            self::IMPLICIT_EXPLICIT_MULTI,
+            self::IMPLICIT_SPACE_SINGLE,
+            self::IMPLICIT_SPACE_MULTI => $mode,
+            default => self::IMPLICIT_STACK,
+        };
     }
 
     /**
@@ -938,28 +933,15 @@ class definitions {
 
         foreach (self::get_element_groups() as $key => $group) {
             foreach ($group['elements'] ?? [] as $element) {
-                if (isset($element['write'])) {
-                    $kind = 'write';
-                    $template = $element['write'];
-                } else if (isset($element['cmd'])) {
-                    $kind = 'cmd';
-                    $template = $element['cmd'];
-                } else if (isset($element['popup'])) {
-                    $kind = 'popup';
-                    $template = $element['popup'];
-                } else if (isset($element['matrix'])) {
-                    $kind = 'matrix';
-                    $template = json_encode($element['matrix']);
-                } else {
-                    $kind = 'unknown';
-                    $template = '';
-                }
+                // What a button does is one of these keys; none would be a button that does nothing.
+                $kinds = array_intersect(['write', 'cmd', 'popup'], array_keys($element));
+                $kind = $kinds ? reset($kinds) : 'unknown';
 
                 $catalogue[] = [
                     'group'    => $key,
                     'display'  => (string) ($element['display'] ?? ''),
                     'kind'     => $kind,
-                    'template' => (string) $template,
+                    'template' => (string) ($element[$kind] ?? ''),
                     'semantic' => (string) ($element['semantic'] ?? ''),
                     'left'     => (int) ($element['left'] ?? 0),
                 ];

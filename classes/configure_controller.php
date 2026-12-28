@@ -64,9 +64,11 @@ class configure_controller {
 
         $modname = $cm->modname;
         $isadaptivequiz = ($modname === 'adaptivequiz');
-        $isquiz         = ($modname === 'quiz');
 
-        if (!$isquiz && !$isadaptivequiz) {
+        // A write capability of the module, the same one the navigation link requires. A module
+        // without one has no configuration.
+        $capability = quiz_helper::configure_capability($modname);
+        if ($capability === null) {
             throw new \moodle_exception('invalidcoursemodule');
         }
 
@@ -77,13 +79,6 @@ class configure_controller {
         // non-STACK questions, and runs no question-bank queries.
         $context = \context_module::instance($cmid);
         require_login($course, false, $cm);
-
-        // A write capability of the module, the same one the navigation link requires. Both supported
-        // modules have one; anything else was refused above.
-        $capability = quiz_helper::configure_capability($modname);
-        if ($capability === null) {
-            throw new \moodle_exception('invalidcoursemodule');
-        }
         require_capability($capability, $context);
 
         // Load the activity record (not needed for the login gate).
@@ -124,9 +119,7 @@ class configure_controller {
         if (!$quizmode) {
             $pageparams['qbeid'] = $qbeid;
         }
-        if (!empty($returnurl)) {
-            $pageparams['returnurl'] = $returnurl;
-        }
+        $pageparams['returnurl'] = $returnurl;
         $pageurl = new \moodle_url('/local/stackmatheditor/configure.php', $pageparams);
 
         $PAGE->set_url($pageurl);
@@ -171,7 +164,7 @@ class configure_controller {
 
         // Question preview (mod_quiz question-mode only).
         $questionpreviewhtml = '';
-        if (!$quizmode && $questionrecord) {
+        if ($questionrecord !== null) {
             try {
                 $question = question_bank::load_question($questionid);
                 $quba = question_engine::make_questions_usage_by_activity(
@@ -250,21 +243,9 @@ class configure_controller {
         } else if ($instancemode === 1) {
             $currentenabled = true;
         } else {
-            // Modes 2 and 3 – check stored value first.
-            if (isset($config['_enabled'])) {
-                $currentenabled = (bool) $config['_enabled'];
-            } else if ($quizmode) {
-                // Quiz-level, no stored record yet → instance default.
-                $currentenabled = ($instancemode === 3);
-            } else {
-                // Question-level → try quiz-level default, then instance default.
-                $quizdefault    = config_manager::get_quiz_default($cmid);
-                if ($quizdefault !== null && isset($quizdefault['_enabled'])) {
-                    $currentenabled = (bool) $quizdefault['_enabled'];
-                } else {
-                    $currentenabled = ($instancemode === 3);
-                }
-            }
+            // Modes 2 and 3: the stored value - for a question the quiz's is in $config already -,
+            // else the instance default.
+            $currentenabled = (bool) ($config['_enabled'] ?? ($instancemode === 3));
         }
 
         // The input modes (#135, #136, #148): what the inputs of this question allow, what this level
@@ -317,17 +298,8 @@ class configure_controller {
         // Set current values. Implicit multiplication is not an editor setting: STACK owns that
         // semantics, the editor only shows it.
         // The student switch: the stored value of this level, else what the level above allows.
-        if (isset($config['_allowStudentToggle'])) {
-            $currentstudenttoggle = (bool) $config['_allowStudentToggle'];
-        } else {
-            $currentstudenttoggle = config_manager::get_instance_student_toggle();
-            if (!$quizmode) {
-                $parentconfig = config_manager::get_quiz_default($cmid);
-                if ($parentconfig !== null && isset($parentconfig['_allowStudentToggle'])) {
-                    $currentstudenttoggle = (bool) $parentconfig['_allowStudentToggle'];
-                }
-            }
-        }
+        // For a question the quiz's value is in $config already.
+        $currentstudenttoggle = (bool) ($config['_allowStudentToggle'] ?? config_manager::get_instance_student_toggle());
 
         // What the level above allows, for deciding whether a submitted value says anything.
         $inheritedtoggle = config_manager::get_instance_student_toggle();
@@ -357,9 +329,7 @@ class configure_controller {
 
         // Process form.
         if ($mform->is_cancelled()) {
-            if (!empty($returnurl)) {
-                redirect(new \moodle_url($returnurl));
-            }
+            redirect(new \moodle_url($returnurl));
         } else if ($data = $mform->get_data()) {
             $selectedgroups = $data->groups ?? [];
             $elements       = [];

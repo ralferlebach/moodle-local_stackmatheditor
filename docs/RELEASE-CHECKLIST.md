@@ -14,7 +14,9 @@ the full matrix (`moodle-plugin-ci-main.yml`):
 | PHPUnit across the declared Moodle / PHP / database matrix | main |
 | Behat, including the STACK CAS preflight | dev |
 | Jest, ESLint, AMD build freshness, stylelint | dev + main |
-| Coverage minimum (#132: 85 % lines/statements, 80 % branches, PHP and JavaScript each) | dev + main |
+| Coverage minimum (#132: 85 % lines/statements, 80 % branches, PHP and JavaScript each; #178: every functional domain and the MathQuill fork above 90 % in each figure) | dev + main |
+| `npm audit`, `Static rules` (SAST and Semgrep), `Workflow lint` | main, required for the merge; the same checks in dev |
+| `CodeQL` (`codeql.yml`) | every pull request to main, required for the merge; also on pushes to dev + main |
 | Release artefact, stale files | main |
 
 `ci-complete` fails if any of them does.

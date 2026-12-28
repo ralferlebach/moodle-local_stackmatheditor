@@ -180,7 +180,7 @@ the ZIP and its checksum:
   none with that of another ZIP.
 * The documents hold no timestamp but the commit's, and the same archive gives the same document.
 * Checks: `tests/security/sbom_test.sh` (30 cases; the two workflow steps are run as they stand in the
-  workflow) in the `Workflow security` job of development and main; the archive job of the main CI makes and
+  workflow) in the job `Workflow lint` (main) and `Workflow security` (development); the archive job of the main CI makes and
   validates the documents of every candidate.
 * On demand, for any ZIP of a release:
   `python3 -I .github/tools/sbom.py validate <zip> <sbom> --commit <sha> --tag v<release>`.
@@ -241,6 +241,8 @@ there. Rules:
 | R3 | a top-level `permissions:` block, read-only by default |
 | R4 | `persist-credentials: false` on every checkout |
 | R5 | no `pull_request_target` |
+| R6 | a `write` permission only for the workflow, job and scope the allowlist names: the release and `security-events` of the CodeQL analysis (#179) |
+| R7 | the five status checks the ruleset of `main` requires are each reported once, by their workflow, on every pull request to `main`, and never skipped (#179) |
 
 `release-artefact.yml` (the finding of the issue): the requested ref
 (`github.event.inputs.ref || github.ref`) arrives as an environment variable, is validated by
@@ -251,13 +253,28 @@ Untrusted pull-request code runs only in the read-only `pull_request` workflows,
 the publishing job (`release-artefact` `publish`) runs on tags and dispatch by maintainers only,
 and the Coveralls upload receives only the coverage file of the run.
 
-Tests (`tests/security/workflow_checks_test.sh`, 35 cases, in the `Workflow security` job of
-development and main): the checker accepts the good fixture and refuses each bad one for its own
+Tests (`tests/security/workflow_checks_test.sh`, 42 cases, in `Workflow lint` of main and
+`Workflow security` of development): the checker accepts the good fixture and refuses each bad one for its own
 rule; the ref validator accepts plain branch and tag refs and refuses `--upload-pack=...`,
 `HEAD@{1}`, `main^`, `a..b`, `$(id)`, backticks, `;`, newlines, spaces and empty refs; the
 repository's own workflows pass. The same job runs actionlint 1.7.12 and zizmor 1.33.1
 (`.github/zizmor.yml` lists its one justified exception: the Composer download cache of the
 development workflow, which holds only public packages).
+
+## Required status checks (#179)
+
+The ruleset of `main` requires these names; each comes from the pull request's own run:
+
+| Status | Reported by | Green when |
+|---|---|---|
+| `CI complete` | `moodle-plugin-ci-main.yml` | every job of the main pipeline succeeded |
+| `npm audit` | the same | no advisory of any severity in the three npm lock files (`.github/tools/npm_audit.py`); a registry that gives no answer is red, a lock file nobody named too |
+| `Static rules` | the same | both SAST jobs and Semgrep succeeded |
+| `Workflow lint` | the same | actionlint, zizmor and the checks above |
+| `CodeQL` | `codeql.yml` | every language analysed, no open finding of high severity (`docs/SAST.md`) |
+
+The aggregate of the development pipeline is called "CI complete (development)": a push to
+`development` runs on the same commit as the pull request to `main` and must not report under its name.
 
 ## Owner tasks (repository settings, not code)
 

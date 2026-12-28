@@ -8,6 +8,10 @@ installs: everything under `tests/` is excluded from the release archive by `.gi
 The vendored MathQuill build is 0.10.1-sme.9 (#106, #132); its provenance and checksums are in
 `thirdparty/readme_moodle.txt`.
 
+Since build 2026122800 (#179) the three npm lock files are audited in every pipeline to `main` (job `npm audit`,
+`.github/tools/npm_audit.py`): an advisory of any severity, a registry without an answer or a lock file the
+script does not know is red. On 28 December 2026 all three are without findings.
+
 ## What would ship
 
     tests/jest        npm audit --omit=dev    0 vulnerabilities

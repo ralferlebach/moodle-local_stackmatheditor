@@ -101,7 +101,7 @@ describe('every visible button has a usable mapping (#34)', () => {
 
     test('every button has a template or is a chooser', () => {
         buttons.forEach((button) => {
-            if (button.kind === 'popup' || button.kind === 'matrix') {
+            if (button.kind === 'popup') {
                 expect(button.template).not.toBe('');
                 return;
             }

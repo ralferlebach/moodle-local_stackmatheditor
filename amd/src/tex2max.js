@@ -2001,13 +2001,26 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
                     continue;
                 }
 
-                s = s.substring(0, at) + build.apply(null, args) + s.substring(pos);
+                s = s.substring(0, at) + build.apply(null, args.concat(s.substring(0, at), s.substring(pos))) + s.substring(pos);
                 changed = true;
                 break;
             }
         }
 
         return s;
+    }
+
+    /**
+     * A converted quotient or root in brackets of its own, where what stands next to it would
+     * otherwise bind only a part of it: (2/x)^3 is not 2/x^3, and 6 divided by 2/3 is not 6/2/3.
+     *
+     * @param {string} converted Maxima text of the quotient or root.
+     * @param {string} before What stands in front of a quotient.
+     * @param {string} after What stands behind it.
+     * @returns {string} The text, in brackets where they are needed.
+     */
+    function asOperand(converted, before, after) {
+        return /^\s*[\^!]/.test(after) || /[/^][\s\uE000]*$/.test(before) ? '(' + converted + ')' : converted;
     }
 
     /**
@@ -2049,7 +2062,7 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
                     continue;
                 }
 
-                s = s.substring(0, at) + build(index, arg.text) + s.substring(arg.end);
+                s = s.substring(0, at) + build(index, arg.text, s.substring(0, at), s.substring(arg.end)) + s.substring(arg.end);
                 changed = true;
                 break;
             }
@@ -2521,20 +2534,23 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
         s = s.replace(/\\left/g, '');
         s = s.replace(/\\right/g, '');
 
+        // Before the fractions, which look at what divides them.
+        s = s.replace(/\\div(?![a-zA-Z])/g, '/');
+
         // All of these read their arguments with a bracket counter and repeat until nothing
         // changes: a regex that allows one level of braces inside an argument silently
         // corrupts the second level instead of failing.
-        s = replaceOptionalArgCommand(s, 'sqrt', function(index, radicand) {
-            return '(' + radicand + ')^(1/(' + index + '))';
+        s = replaceOptionalArgCommand(s, 'sqrt', function(index, radicand, before, after) {
+            return asOperand('(' + radicand + ')^(1/(' + index + '))', '', after);
         });
-        s = replaceBracedCommand(s, 'nthroot', 2, function(index, radicand) {
-            return '(' + radicand + ')^(1/(' + index + '))';
+        s = replaceBracedCommand(s, 'nthroot', 2, function(index, radicand, before, after) {
+            return asOperand('(' + radicand + ')^(1/(' + index + '))', '', after);
         });
         s = replaceBracedCommand(s, 'binom', 2, function(top, bottom) {
             return 'binomial(' + top + ',' + bottom + ')';
         });
-        s = replaceBracedCommand(s, 'frac', 2, function(numerator, denominator) {
-            return '(' + numerator + ')/(' + denominator + ')';
+        s = replaceBracedCommand(s, 'frac', 2, function(numerator, denominator, before, after) {
+            return asOperand('(' + numerator + ')/(' + denominator + ')', before, after);
         });
 
         // Mixed-fraction guard: N(p)/(q) → (N+p/q).
@@ -2584,7 +2600,6 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
         s = s.replace(/\\e(?![a-zA-Z])/g, '%e');
         s = s.replace(/\\cdot/g, '*');
         s = s.replace(/\\times/g, '*');
-        s = s.replace(/\\div/g, '/');
         // A percent sign is a hundredth: STACK has no % operator ("Unknown operator: %"), so
         // 50\% is sent as 50/100. Typed Maxima constants (%pi, %e, %i, %phi, %gamma) stay.
         s = s.replace(/\\%(?=(?:pi|e|i|phi|gamma)(?![A-Za-z0-9_]))/g, '%');

@@ -34,7 +34,7 @@
 const {test, expect} = require('@playwright/test');
 const {execFileSync} = require('child_process');
 const {env, loginAs, open, openPage, closeLeftovers, requireFixture, submitAllAndFinish,
-    moodleJsReady} = require('./helpers');
+    moodleJsReady, checkReady} = require('./helpers');
 
 test.describe.configure({mode: 'default', timeout: 180000});
 
@@ -233,7 +233,8 @@ async function check(page, slot, how, editors = true) {
     //   answered at 1524182, screencast: button moved down).
     // So, as a student who presses a button that is there and active: wait until no validation of
     // this question is waiting or loading and Check is enabled, and check both again right before
-    // the key or the click.
+    // the key or the click. checkReady() also waits until MathJax has typeset the validation.
+    await checkReady(page, button);
     const validating = page.locator(`${que(slot)} .waiting, ${que(slot)} .loading`);
     await expect(async() => {
         await expect(validating).toHaveCount(0, {timeout: 1000});

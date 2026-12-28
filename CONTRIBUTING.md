@@ -32,8 +32,9 @@ needs before it can be merged. Security problems are not reported here: see `SEC
    `docs/MANUAL-ACCEPTANCE.md` gets the manual check.
 3. **Green CI.** The pull request runs `moodle-plugin-ci-dev.yml`: syntax, code checker, PHPDoc,
    Mustache, Grunt, PHPUnit on the supported Moodle/PHP/database rows, Behat, Jest, PHPStan,
-   Psalm (types and taint analysis), Semgrep and the workflow security checks. "CI complete" must
-   be green before a merge; a red job is fixed, not skipped.
+   Psalm (types and taint analysis), Semgrep, `npm audit`, CodeQL and the workflow checks. A pull
+   request to `main` needs `CI complete`, `npm audit`, `Static rules`, `Workflow lint` and `CodeQL`
+   green, one to `development` "CI complete (development)"; a red job is fixed, not skipped.
 4. **No new risk in the workflows.** Actions are pinned by commit SHA, expressions reach scripts
    only through `env:`, tokens stay read-only (`docs/SUPPLY-CHAIN.md`).
 5. **Documentation.** User-visible behaviour is described in `README.md`, changes in

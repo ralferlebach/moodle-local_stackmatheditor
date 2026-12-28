@@ -69,7 +69,7 @@ const snapshot = (() => {
 
 /** GitHub's slug for a heading text. */
 const slug = (text) => text.trim().toLowerCase()
-    .replace(/<[^>]+>/g, '')
+    .split(/<[^>]+>/).join('')
     .replace(/[`*_~]/g, (c) => (c === '_' ? '_' : ''))
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/[^\p{L}\p{N}\s_-]/gu, '')

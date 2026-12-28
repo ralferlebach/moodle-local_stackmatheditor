@@ -8,6 +8,34 @@ Version numbers follow `version.php`: the release name (`1.4.0`) and the build
 (`YYYYMMDDNN`).
 
 
+1.4.0 (2026122800) - stable
+----------------------------
+
+Build 2026122800 continues on development a323719 (build 2026122700) with the re-audit of 28.12.2026 and
+the issues #178 and #179. No new strings, no new table or column.
+
+* **Answers that were read differently from what the formula showed (found with #178):** what stands next to a
+  fraction or a root now applies to all of it. `(2/x)³`, written as a fraction with a power, was sent to
+  STACK as `(2)/(x)^3`, which is `2/x³`; `6 ÷ ⅔` as `6/(2)/(3)`, which is 1 and not 9; the square of a cube
+  root as `x^((1/3)^2)`; a mixed number after `÷` was no mixed number. They are sent with the brackets they
+  need. In free text the power of a fraction had the same fault. **Answers already stored are not
+  changed.** A stored `(2)/(x)^3` is now shown as what STACK reads, `2/x³`, and stored values such as
+  `sin(x)/(2)` or `log(x)/(log(2))`, which the editor could not draw, are shown.
+* **Relation systems in a one-line input (found with #178):** the toolbar writes into the row the cursor is in.
+  Its buttons did nothing there.
+* **#168:** the web service `get_config` follows the quiz attempt exactly.
+* **#171:** the upgrade test expects what the change promised: a stored norm function stays, a new site
+  follows the vector format. It also upgrades from the tagged 1.4.0 and from a site with a name of its own.
+* **#178:** the coverage is measured and enforced per functional domain: sixteen domains and the changes of
+  the MathQuill fork, each above 90 % in every figure. The command line scripts are measured as processes of
+  their own. Code no supported version could reach is gone instead of being left out of the figures.
+* **#179:** CodeQL (advanced setup) analyses JavaScript, Python and the workflows. `CI complete`, `npm audit`,
+  `Static rules`, `Workflow lint` and `CodeQL` report on every pull request to `main`, each exactly once and
+  never skipped. What CodeQL found is fixed or, once, explained in `.github/codeql/triage.json`.
+* **#170:** the browser tests press *Check* only once STACK's validation is typeset as well. The button moved when
+  MathJax drew the formula between the press and the release. Every test that clicks *Check* waits the same way now.
+
+
 1.4.0 (2026122700) - stable
 ----------------------------
 

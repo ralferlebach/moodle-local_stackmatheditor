@@ -35,7 +35,7 @@ const {loadAmd} = require('./amd_loader');
 
 const Links = loadAmd('configure_links', {jquery: $});
 
-const BASE = {configureUrl: '/local/stackmatheditor/configure.php', cmid: 9, linkText: 'Set up editor',
+const BASE = {cmid: 9, linkText: 'Set up editor',
     returnUrl: '/mod/quiz/attempt.php?attempt=3'};
 
 /**
@@ -117,10 +117,18 @@ describe('attempt pages: the link goes into the question of its slot', () => {
 
     test('without qbeid and question id the URL names only the module; no slots, no links', () => {
         document.body.innerHTML = '<div class="que" id="question-12-3"></div>';
-        Links._run({mode: 'attempt', slots: {3: {}}, configureUrl: '/c.php', cmid: 2, linkText: 'L'});
-        expect(document.querySelector('.sme-configure-wrapper a').getAttribute('href')).toBe('/c.php?cmid=2');
+        // The address is this site's own page, whatever else the data element says (#179).
+        Links._run({mode: 'attempt', slots: {3: {}}, configureUrl: 'javascript:alert(1)//', cmid: 2, linkText: 'L'});
+        expect(document.querySelector('.sme-configure-wrapper a').getAttribute('href'))
+            .toBe('/local/stackmatheditor/configure.php?cmid=2');
+        window.M = {cfg: {wwwroot: 'https://example.org/moodle'}};
         document.body.innerHTML = '<div class="que" id="question-12-3"></div>';
-        Links._run({mode: 'attempt', configureUrl: '/c.php', cmid: 2, linkText: 'L'});
+        Links._run({mode: 'attempt', slots: {3: {}}, cmid: '2&x=<b>', linkText: 'L'});
+        expect(document.querySelector('.sme-configure-wrapper a').getAttribute('href'))
+            .toBe('https://example.org/moodle/local/stackmatheditor/configure.php?cmid=2%26x%3D%3Cb%3E');
+        delete window.M;
+        document.body.innerHTML = '<div class="que" id="question-12-3"></div>';
+        Links._run({mode: 'attempt', cmid: 2, linkText: 'L'});
         expect(document.querySelectorAll('.sme-configure-wrapper')).toHaveLength(0);
     });
 

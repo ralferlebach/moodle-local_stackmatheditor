@@ -12,8 +12,13 @@ Checks every workflow file given (or .github/workflows/*.yml):
   R5  workflows triggered by `pull_request_target` or `workflow_run` are refused outright: they
       run with the base repository's token on input from outside;
   R6  a job-level `write` permission is only granted where WRITE_ALLOWLIST names it: the release
-      job (publishes the release, removes its internal artefact) and the published Scorecard
-      analysis (code scanning upload, OIDC for the publication). Any other write is refused.
+      job (publishes the release, removes its internal artefact), the published Scorecard
+      analysis (code scanning upload, OIDC for the publication) and the CodeQL analyses (code
+      scanning upload). Any other write is refused;
+  R7  the status checks the ruleset of main requires (REQUIRED, #179) are each reported by exactly
+      one job, in the workflow named there, on every pull request to main: no second job has the
+      name, the trigger has no path filter, and the job cannot be skipped or excused - GitHub counts
+      a skipped required job as passed. Checked with the repository's own workflows only.
 
 With --inventory it prints every expression of every workflow with file, line, where it is used
 (env, if, with, name, run, ...) and whether its value can come from outside the repository's
@@ -51,7 +56,67 @@ def classify(expr):
 WRITE_ALLOWLIST = {
     ('release-artefact.yml', 'publish'): {'contents', 'actions'},
     ('scorecard.yml', 'analysis'): {'security-events', 'id-token'},
+    ('codeql.yml', 'analyze'): {'security-events'},
 }
+
+# R7: the status checks required for main -> the workflow that reports them.
+REQUIRED = {
+    'CI complete': 'moodle-plugin-ci-main.yml',
+    'npm audit': 'moodle-plugin-ci-main.yml',
+    'Static rules': 'moodle-plugin-ci-main.yml',
+    'Workflow lint': 'moodle-plugin-ci-main.yml',
+    'CodeQL': 'codeql.yml',
+}
+
+
+def job_blocks(text):
+    """[(job id, its lines)] of a workflow."""
+    jobs = re.split(r'^jobs:\s*$', text, maxsplit=1, flags=re.M)[-1]
+    parts = re.split(r'^  ([A-Za-z0-9_-]+):\s*$', jobs, flags=re.M)
+    return list(zip(parts[1::2], parts[2::2]))
+
+
+def job_key(block, key):
+    """The value of a key of the job itself, without quotes; None when it has none."""
+    match = re.search(r'^    %s:\s*(.*?)\s*$' % re.escape(key), block, re.M)
+    return match.group(1).strip('"\'') if match else None
+
+
+def names_on_pull_request(name):
+    """The name a job has on a pull request: `${{ event == 'pull_request' && 'A' || ... }}` is A."""
+    match = re.fullmatch(r"\$\{\{\s*github\.event_name == 'pull_request' && '([^']+)' \|\| .*\}\}", name or '')
+    return match.group(1) if match else name
+
+
+def trigger(text, event):
+    """The lines below one event of `on:`; None when the workflow does not have it."""
+    on = re.search(r'^on:\s*\n((?:[ \t]+.*\n|\s*\n|#.*\n)+)', text, re.M)
+    match = on and re.search(r'^  %s:[ \t]*\n((?:(?:    .*|\s*|  #.*)\n)*)' % event, on.group(1), re.M)
+    return match.group(1) if match else None
+
+
+def required_checks(texts):
+    """R7 over {workflow file name: text}."""
+    errors = []
+    for context, home in sorted(REQUIRED.items()):
+        reporters = [(name, job, block) for name, text in sorted(texts.items()) for job, block in job_blocks(text)
+                     if names_on_pull_request(job_key(block, 'name') or job) == context]
+        if [name for name, _, _ in reporters] != [home]:
+            errors.append('R7 "%s" is reported by %s, not once by %s' % (
+                context, ', '.join('%s/%s' % (n, j) for n, j, _ in reporters) or 'no job', home))
+            continue
+        _, job, block = reporters[0]
+        pulls = trigger(texts[home], 'pull_request')
+        if pulls is None or not re.search(r'^      - main\s*$', pulls, re.M) or 'paths' in pulls:
+            errors.append('%s: R7 "%s" does not run on every pull request to main' % (home, context))
+        condition = re.sub(r'[${}\s]', '', job_key(block, 'if') or '')
+        if job_key(block, 'needs') is not None and condition != 'always()':
+            errors.append('%s: R7 job %s has needs without if: always(), it can be skipped' % (home, job))
+        if job_key(block, 'needs') is None and condition not in ('', 'always()'):
+            errors.append('%s: R7 job %s has a condition, it can be skipped' % (home, job))
+        if re.search(r'^    continue-on-error:', block, re.M):
+            errors.append('%s: R7 job %s is excused by continue-on-error' % (home, job))
+    return errors
 
 
 def job_writes(text):
@@ -177,6 +242,9 @@ def main(argv):
         print('no workflow files found')
         return 2
     allerrors = []
+    if not [a for a in argv if not a.startswith('--')]:
+        allerrors.extend(required_checks({
+            p.replace('\\', '/').split('/')[-1]: open(p, encoding='utf-8').read() for p in paths}))
     for p in paths:
         errs = check(p, inventory)
         if errs is None:

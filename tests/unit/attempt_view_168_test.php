@@ -310,13 +310,7 @@ final class attempt_view_168_test extends \advanced_testcase {
         $this->assertSame([1, 2, 3], $this->slots($quiz, $view->review_url(null, 0, true), $request)[0]);
         $this->assertSame([1, 2, 3], $this->answered($attempt));
 
-        if (method_exists($view, 'process_grade_submission')) {
-            // Moodle 5: submitting and grading are two steps.
-            $view->process_submit(time(), false);
-            $view->process_grade_submission(time());
-        } else {
-            $view->process_finish(time(), false);
-        }
+        $this->finish($view);
         $this->setUser($this->student);
         $view = quiz_attempt::create($attempt->id);
         $all = [[1, 2, 3], [1, 2, 3]];
@@ -338,6 +332,90 @@ final class attempt_view_168_test extends \advanced_testcase {
         $this->assertSame([1, 2, 3], $this->slots($quiz, $view->review_url(null, 0, null), $request)[0]);
         $this->assertSame([1, 2, 3], $this->answered($attempt));
         $this->assertSame([1, 2, 3], $this->configured($quiz));
+    }
+
+    /**
+     * get_config() answers a student for the very version of the question their attempt has, not
+     * for another version of the same question bank entry; who prepares the quiz sees them all.
+     *
+     * @return void
+     */
+    public function test_only_the_version_of_the_attempt(): void {
+        [$quiz, $attempt] = $this->attempt();
+        $ask = fn(array $ids): array => array_column(get_config::execute((int) $quiz->cmid, $ids), 'questionid');
+        $old = $this->questions[2];
+        $this->setAdminUser();
+        $data = \question_bank::load_question_data($old);
+        $new = (int) $this->getDataGenerator()->get_plugin_generator('core_question')->update_question(
+            $data,
+            'test3',
+            ['name' => 'Version 2', 'category' => $data->category . ',' . $data->contextid]
+        )->id;
+        $this->assertNotSame($old, $new);
+        $this->assertSame(config_manager::resolve_qbeid($old), config_manager::resolve_qbeid($new), 'one entry, two versions');
+
+        $this->setUser($this->student);
+        $this->assertSame([$old], $ask([$new, $old]));
+        $this->assertSame([], $ask([$new]));
+        $this->setUser($this->teacher);
+        $this->assertSame([$new, $old], $ask([$new, $old]));
+
+        // The next attempt starts with the new version: now that one, and the old one no more.
+        $this->setUser($this->student);
+        $this->finish(quiz_attempt::create($attempt->id));
+        $settings = \mod_quiz\quiz_settings::create($quiz->id, $this->student->id);
+        quiz_prepare_and_start_new_attempt($settings, 2, quiz_attempt::create($attempt->id)->get_attempt());
+        $this->assertSame([$new], $ask([$new, $old]));
+    }
+
+    /**
+     * A random slot: a student is told about the question they were given, not about the pool.
+     *
+     * @return void
+     */
+    public function test_random_question(): void {
+        global $DB;
+        $this->setAdminUser();
+        $generator = $this->getDataGenerator();
+        $questions = $generator->get_plugin_generator('core_question');
+        $category = $questions->create_question_category(['contextid' => \context_course::instance($this->course->id)->id]);
+        $pool = [];
+        for ($i = 0; $i < 3; $i++) {
+            $pool[] = (int) $questions->create_question('stack', 'test3', ['category' => $category->id])->id;
+        }
+        $quiz = $generator->create_module('quiz', ['course' => $this->course->id]);
+        \mod_quiz\quiz_settings::create($quiz->id)->get_structure()->add_random_questions(1, 1, ['filter' => ['category' => [
+            'jointype' => \core\output\datafilter::JOINTYPE_ANY,
+            'values' => [$category->id],
+            'filteroptions' => ['includesubcategories' => false],
+        ]]]);
+        \mod_quiz\quiz_settings::create($quiz->id)->get_grade_calculator()->recompute_quiz_sumgrades();
+        $this->setUser($this->student);
+        $attempt = $generator->get_plugin_generator('mod_quiz')->create_attempt($quiz->id, $this->student->id);
+        $given = (int) $DB->get_field('question_attempts', 'questionid', ['questionusageid' => $attempt->uniqueid, 'slot' => 1]);
+        $this->assertContains($given, $pool);
+
+        $ask = fn(): array => array_column(get_config::execute((int) $quiz->cmid, $pool), 'questionid');
+        $this->assertSame([$given], $ask());
+        // The slot names the pool, not a question of it: nobody is answered for the others.
+        $this->setUser($this->teacher);
+        $this->assertSame([], $ask());
+    }
+
+    /**
+     * Submit an attempt and have it graded.
+     *
+     * @param quiz_attempt $view Attempt.
+     * @return void
+     */
+    private function finish(quiz_attempt $view): void {
+        if (method_exists($view, 'process_grade_submission')) {
+            // Moodle 5: submitting and grading are two steps.
+            $view->process_submit(time(), false);
+            $view->process_grade_submission(time());
+        } else {
+            $view->process_finish(time(), false);
+        }
     }
 
     /**

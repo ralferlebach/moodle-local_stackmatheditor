@@ -34,7 +34,8 @@
 
 const {test, expect} = require('@playwright/test');
 const {execFileSync} = require('child_process');
-const {env, loginAs, open, openPage, closePage, requireFixture, submitAllAndFinish, moodleJsReady} = require('./helpers');
+const {env, loginAs, open, openPage, closePage, requireFixture, submitAllAndFinish, moodleJsReady,
+    checkReady} = require('./helpers');
 
 test.describe.configure({mode: 'serial', timeout: 300000});
 
@@ -159,10 +160,12 @@ async function freshAttempt(page) {
  * @returns {Promise<import('@playwright/test').Request>} POST request.
  */
 async function check(page) {
+    const button = page.locator('[type="submit"][name$=":1_-submit"]');
     await expect(page.locator('.que .waiting, .que .loading')).toHaveCount(0, {timeout: 30000});
+    await checkReady(page, button);
     const requested = page.waitForRequest((r) => r.method() === 'POST' && /processattempt\.php/.test(r.url()), {timeout: 60000});
     const navigated = page.waitForNavigation({waitUntil: 'domcontentloaded', timeout: 90000});
-    await page.locator('[type="submit"][name$=":1_-submit"]').click();
+    await button.click();
     const request = await requested;
     await navigated;
     await ready(page);

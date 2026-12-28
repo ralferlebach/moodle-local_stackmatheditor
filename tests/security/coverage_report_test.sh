@@ -9,7 +9,10 @@
 # that does not exist; a scope file the run never loaded (measured at zero, so the minimum fails);
 # an arm not taken (stays uncovered); lines or branches below the minimum; more skipped tests than
 # allowed; an unknown option and a threshold that is no number. The top level of a file counts
-# with its lines only. Needs PHP with Xdebug available as a zend extension (the coverage cell).
+# with its lines only. #178: the exits that are no decision (a loop's start past the loop, the end of
+# the function at a catch) are left out, and real runs under Xdebug show that no input ever takes
+# them while every decision beside them counts; functions; the CLI scripts from processes of their
+# own; the functional domains and "above" (exactly the percentage is not). Needs PHP with Xdebug available as a zend extension (the coverage cell).
 # With a real raw.json of the plugin's PHPUnit run, that one is evaluated as well (no minimum).
 set -u
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -215,6 +218,165 @@ else
     fail=$((fail + 1)); echo "FAIL  collector: no data from a process that is not PHPUnit"
 fi
 expect 2 "report: no data of the PHPUnit run" php "$tool" "$tmp/collected.json"
+
+# #178: exits that are no decision, with real runs. Every way through the loops and the catch is
+# taken - full, one, empty; this exception, another one, none - and still Xdebug reports two exits
+# as not taken: the loop's start past the loop and the catch's exit to the end of the function.
+# Those two are left out, nothing else: without the empty list one arm of the loop's check is open.
+cat > "$site/local/stackmatheditor/classes/a.php" <<'PHP'
+<?php
+namespace x;
+class a {
+    public static function f($v) {
+        $sum = 0;
+        foreach ($v as $n) {
+            $sum += $n;
+        }
+        return $sum;
+    }
+    public static function g($f) {
+        try {
+            $f();
+        } catch (\InvalidArgumentException $e) {
+            return 1;
+        }
+        return 2;
+    }
+    public static function never() {
+        return 3;
+    }
+}
+PHP
+runs() {
+    # runs <php statements>: a PHPUnit process that runs them, then the report's figures
+    rm -f "$tmp/collected.json"
+    printf '<?php\nrequire __DIR__ . "/../../local/stackmatheditor/classes/a.php";\n%s\n' "$1" > "$site/vendor/bin/phpunit"
+    collect "$site/vendor/bin/phpunit"
+    php "$site/local/stackmatheditor/tools/coverage_report.php" "$tmp/collected.json" --json="$tmp/summary.json"
+}
+full='\x\a::f([1, 2]); \x\a::f([1]); \x\a::g(fn() => 1); \x\a::g(function () { throw new \InvalidArgumentException("a"); });'
+full="$full"' try { \x\a::g(function () { throw new \LogicException("b"); }); } catch (\LogicException $e) { echo ""; }'
+expect 0 "every way through a loop and a catch" runs "$full"' \x\a::f([]);'
+check "the two exits that are no decision are left out, all others are covered" \
+    "s['files']['classes/a.php']['noarm'] == 2 and s['files']['classes/a.php']['branches'][0] == s['files']['classes/a.php']['branches'][1] > 0"
+check "functions: two of three ran" "s['files']['classes/a.php']['functions'] == [2, 3]"
+python3 -I - "$tmp/collected.json" <<'PY'
+import json, sys
+f = next(v for k, v in json.load(open(sys.argv[1]))['files'].items() if k.endswith('/classes/a.php'))['functions']
+open_ = [(n, o) for n, b in f.items() if n in ('x\\a->f', 'x\\a->g') for x in b.values() if len(x['out']) > 1
+         for o, h in zip(x['out'], x['out_hit']) if not h]
+print(open_)
+sys.exit(0 if len(open_) == 2 else 1)
+PY
+if [ $? -eq 0 ]; then pass=$((pass + 1)); echo "ok    Xdebug reports exactly these two as not taken"
+else fail=$((fail + 1)); echo "FAIL  Xdebug reports exactly these two as not taken"; fi
+expect 0 "a loop that never got to its body" runs '\x\a::f([]);'
+check "the loop's own decision stays open, it is not left out" \
+    "s['files']['classes/a.php']['branches'][0] < s['files']['classes/a.php']['branches'][1] and len(s['files']['classes/a.php']['uncoveredbranches']) >= 1"
+
+# A loop over an iterator: past the loop is a decision there. Counted when a run took it, and for a
+# recordset - told by its source - also when none did.
+cat > "$site/local/stackmatheditor/classes/a.php" <<'PHP'
+<?php
+namespace x;
+class a {
+    public static function f($v) {
+        $sum = 0;
+        foreach ($v as $n) {
+            $sum += $n;
+        }
+        return $sum;
+    }
+    public static function rows($db) {
+        $sum = 0;
+        $rs = $db->get_recordset('t');
+        foreach ($rs as $n) {
+            $sum += $n;
+        }
+        return $sum;
+    }
+}
+class db {
+    public function __construct(private array $rows) {
+    }
+    public function get_recordset() {
+        return new \ArrayIterator($this->rows);
+    }
+}
+PHP
+expect 0 "loops over iterators with rows" runs '\x\a::f(new \ArrayIterator([1])); \x\a::rows(new \x\db([1]));'
+check "an array or iterator nobody can tell apart is left out, the recordset's empty case is open" \
+    "s['files']['classes/a.php']['noarm'] == 1 and [b.split(':')[0] for b in s['files']['classes/a.php']['uncoveredbranches']] == ['x\\\\a->rows']"
+expect 0 "the same loops, empty as well" runs \
+    '\x\a::f(new \ArrayIterator([1])); \x\a::rows(new \x\db([1])); \x\a::f(new \ArrayIterator([])); \x\a::rows(new \x\db([]));'
+check "an exit that was taken counts" \
+    "s['files']['classes/a.php']['noarm'] == 0 and s['files']['classes/a.php']['uncoveredbranches'] == []"
+
+# #178: the scripts of cli/ from processes of their own, top level included.
+q="$tmp/cliplugin/local/stackmatheditor"
+mkdir -p "$q/cli" "$q/tools" "$q/tests" "$q/classes" "$tmp/cli" "$tmp/nocli"
+cp "$p/classes/a.php" "$q/classes/"
+cp "$root/tools/coverage_report.php" "$root/tools/coverage_collect.php" "$q/tools/"
+sed "s/'run.php'//; s/\['classes'\]/['classes', 'cli']/" "$p/tests/coverage.php" > "$q/tests/coverage.php"
+cat > "$q/cli/do.php" <<'PHP'
+<?php
+if (($argv[1] ?? '') === 'help') {
+    echo 'help';
+    exit(0);
+}
+echo 'done';
+PHP
+printf '<?php\necho 1;\n' > "$q/cli/other.php"
+process() { PHPRC="$tmp/ini/php.ini" PHP_INI_SCAN_DIR= SME_COVERAGE_CLI="$tmp/cli" \
+    php -d auto_prepend_file="$q/tools/coverage_collect.php" "$@"; }
+report() { php "$q/tools/coverage_report.php" "$tmp/cliraw.json" --json="$tmp/summary.json" "$@"; }
+python3 -I - "$tmp/all.json" "$tmp/cliraw.json" "$q" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1])); old = d['plugin']; d['plugin'] = sys.argv[3]
+d['files'] = {k.replace(old, sys.argv[3]): v for k, v in d['files'].items() if k.endswith('a.php')}
+json.dump(d, open(sys.argv[2], 'w'))
+PY
+expect 0 "a script as a process of its own" process "$q/cli/do.php" help
+expect 0 "the report with that process" report --cli="$tmp/cli"
+check "one way through the script: its top level counts, one arm is open" \
+    "s['files']['cli/do.php']['processes'] == 1 and s['files']['cli/do.php']['branches'] == [1, 2] and s['files']['cli/do.php']['lines'][0] < s['files']['cli/do.php']['lines'][1]"
+check "a script without a process counts as not run" "s['files']['cli/other.php']['run'] is False and s['files']['cli/other.php']['lines'][0] == 0"
+expect 0 "the script again, the other way" process "$q/cli/do.php"
+expect 0 "the report with both processes" report --cli="$tmp/cli"
+check "both processes together cover it" \
+    "s['files']['cli/do.php']['processes'] == 2 and s['files']['cli/do.php']['branches'] == [2, 2] and s['files']['cli/do.php']['uncoveredlines'] == []"
+expect 0 "without --cli nothing of the processes counts" report
+check "the script then is not run" "s['files']['cli/do.php']['run'] is False"
+expect 2 "a directory without data of processes" report --cli="$tmp/nocli"
+cp "$tmp/cliraw.json" "$tmp/nocli/phpunit.json"
+expect 2 "data that is no process of cli/" report --cli="$tmp/nocli"
+
+# #178: the functional domains.
+domains() { printf '%s' "$1" > "$tmp/domains.json"; shift; report --cli="$tmp/cli" --domains="$tmp/domains.json" "$@"; }
+expect 0 "every file has its domain" domains '{"php": {"A": ["classes/"], "Scripts": ["cli/do.php", "cli/other.php"]}}'
+check "a domain adds up its files" "s['domains']['A']['branches'] == [2, 2] and s['domains']['Scripts']['files'] == ['cli/do.php', 'cli/other.php']"
+expect 2 "a file without a domain" domains '{"php": {"A": ["classes/"], "Scripts": ["cli/do.php"]}}'
+expect 2 "a file in two domains" domains '{"php": {"A": ["classes/"], "Scripts": ["cli/"], "B": ["cli/do.php"]}}'
+expect 2 "a domain with a file that does not exist" domains '{"php": {"A": ["classes/"], "Scripts": ["cli/", "cli/gone.php"]}}'
+expect 2 "no domains at all" domains '{"js": {}}'
+expect 2 "a domain file that does not exist" report --cli="$tmp/cli" --domains="$tmp/nodomains.json"
+expect 1 "a domain below the percentage" domains '{"php": {"A": ["classes/"], "Scripts": ["cli/"]}}' --above=90
+if grep -q 'FAIL Scripts: lines' "$tmp/out" && ! grep -q 'FAIL A:' "$tmp/out"; then
+    pass=$((pass + 1)); echo "ok    the domain and the figure are named"
+else
+    fail=$((fail + 1)); echo "FAIL  the domain and the figure are named"
+fi
+# Nine of ten arms are 90.00 %: not above 90 %, but above 89.99 %.
+python3 -I - "$tmp/cliraw.json" "$q" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+blocks = {str(i): {'line_start': 5, 'line_end': 5, 'hit': 1, 'out': [i + 1, i + 2], 'out_hit': [1, 0 if i == 0 else 1]} for i in range(5)}
+d['files'][sys.argv[2] + '/classes/a.php'] = {'lines': {'5': 1}, 'functions': {'x\\a->f': blocks}}
+json.dump(d, open(sys.argv[1], 'w'))
+PY
+rm "$q/cli/other.php"
+expect 1 "exactly 90 % is not above 90 %" domains '{"php": {"A": ["classes/"], "Scripts": ["cli/"]}}' --above=90
+expect 0 "and is above 89.99 %" domains '{"php": {"A": ["classes/"], "Scripts": ["cli/"]}}' --above=89.99
 
 # Before the upload (check-upload): the flag's own format, plugin paths, the published commit.
 sha=0123456789abcdef0123456789abcdef01234567

@@ -277,7 +277,6 @@ define([
 
         this.ta.parentNode.insertBefore(this.$bar[0], this.ta);
         this.ta.parentNode.insertBefore(this.$panel[0], this.ta);
-        toolbar.typeset(this.$tb);
 
         $(this.ta).on('keyup' + this.ns + ' click' + this.ns + ' select' + this.ns + ' focus' + this.ns + ' input' + this.ns,
             function() {

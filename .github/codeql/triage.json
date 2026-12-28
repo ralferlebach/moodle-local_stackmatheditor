@@ -1,0 +1,11 @@
+{
+    "what": "CodeQL findings of high severity that were looked at and are no defect (#179). Each entry names one rule in one file and the text of its line; another line or another rule is a new finding. .github/tools/codeql_findings.py fails on every high finding that is not here.",
+    "accepted": [
+        {
+            "rule": "js/incomplete-sanitization",
+            "path": "thirdparty/mathquill/mathquill.js",
+            "line": "ctx.uncleanedLatex += contents",
+            "reason": "False positive in unchanged upstream code: the replace before it has already turned every backslash of the text into \\backslash, so the only backslashes left are the ones this chain writes. The result is LaTeX for the answer field, not HTML."
+        }
+    ]
+}

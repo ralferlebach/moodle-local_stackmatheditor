@@ -44,7 +44,6 @@ catch cannot pass CI silently, and a student never sees an error page because of
 
 | Method | Answers |
 |---|---|
-| `quiz_helper::slots_have_qbeid()` | the column is not there |
 | `quiz_helper::load_quiz_stack_questions()` | no STACK questions |
 | `quiz_helper::load_quiz_qbeids()` | no entries - a quiz whose slots cannot be read scopes to nothing, never to everything |
 | `quiz_helper::load_attempt_stack_slots()` | no slot mapping |

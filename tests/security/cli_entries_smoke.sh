@@ -22,7 +22,9 @@
 # It inserts and deletes one row of the plugin's table (cmid 999990, a course module that does
 # not exist). Never point it at a production site.
 #
-# Usage: tests/security/cli_entries_smoke.sh --web=/path/to/moodle/web/root
+# Usage: tests/security/cli_entries_smoke.sh --web=/path/to/moodle/web/root [--coverage=<directory>]
+#   --coverage  every run of a script writes Xdebug's data into the directory (#178,
+#               tools/coverage_collect.php); Xdebug has to be loaded or loadable as zend_extension
 #
 # @package    local_stackmatheditor
 # @copyright  2026 Ralf Erlebach
@@ -30,8 +32,10 @@
 
 set -u
 WEB=""
+COVERAGE=""
 for arg in "$@"; do
     case "$arg" in
+        --coverage=*) COVERAGE="${arg#--coverage=}" ;;
         --web=*) WEB="${arg#--web=}" ;;
     esac
 done
@@ -78,11 +82,20 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# PHP as the scripts are started with it: plain, or under Xdebug with the collector in front.
+PHP=(php)
+if [ -n "$COVERAGE" ]; then
+    mkdir -p "$COVERAGE"
+    PHP=(env "SME_COVERAGE_CLI=$(cd "$COVERAGE" && pwd)" XDEBUG_MODE=coverage php
+        -d "auto_prepend_file=$WEB/local/stackmatheditor/tools/coverage_collect.php")
+    php -r 'exit(extension_loaded("xdebug") ? 0 : 1);' || PHP+=(-d zend_extension=xdebug.so)
+fi
+
 # Run a script; its standard output, error output and exit status go to $WORK/<name>.{out,err,rc}.
 run() {
     local name="$1" script="$2"
     shift 2
-    php "$CLI/$script" "$@" > "$WORK/$name.out" 2> "$WORK/$name.err"
+    "${PHP[@]}" "$CLI/$script" "$@" > "$WORK/$name.out" 2> "$WORK/$name.err"
     echo $? > "$WORK/$name.rc"
     # The log of the CI step shows what each run printed.
     echo "=== $script $* (exit $(cat "$WORK/$name.rc"))"

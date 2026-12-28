@@ -498,8 +498,10 @@ test.describe('#108: a STACK free-text answer in the text editor', () => {
         const pending = await pendingNow();
         test.info().annotations.push({type: 'pending-after-failed-import', description: JSON.stringify(pending)});
         // The answer still goes to STACK: Check sends what the student typed.
+        const button = page.locator('.que').nth(0).locator('[type="submit"][name$="-submit"]');
+        await checkReady(page, button);
         const sent = page.waitForRequest((r) => r.method() === 'POST' && /processattempt\.php/.test(r.url()), {timeout: 60000});
-        await page.locator('.que').nth(0).locator('[type="submit"][name$="-submit"]').click();
+        await button.click();
         const posted = (await sent).postData() || '';
         expect(posted.includes('Still `x+1`') || decodeURIComponent(posted.replace(/\+/g, ' ')).includes('Still `x+1`'))
             .toBe(true);
