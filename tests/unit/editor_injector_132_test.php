@@ -71,7 +71,7 @@ final class editor_injector_132_test extends \advanced_testcase {
      * @return array The decoded sme-runtime object.
      */
     private function runtime(string $pagetype, int $cmid, array $get = []): array {
-        global $PAGE;
+        global $PAGE, $SCRIPT;
         $PAGE = new \moodle_page();
         if ($cmid > 0) {
             [$course, $cm] = get_course_and_cm_from_cmid($cmid);
@@ -80,14 +80,18 @@ final class editor_injector_132_test extends \advanced_testcase {
             $PAGE->set_context(\context_system::instance());
         }
         // The attempt page as the quiz sets it up (#168): the attempt is in the page URL.
-        $PAGE->set_url(isset($get['attempt']) ? '/mod/quiz/attempt.php' : '/', $get);
+        $adaptive = $pagetype === adaptivequiz_view::PAGE_TYPE;
+        $PAGE->set_url(isset($get['attempt']) ? '/mod/quiz/attempt.php' : ($adaptive ? '/mod/adaptivequiz/view.php' : '/'), $get);
         $PAGE->set_pagetype($pagetype);
         $saved = $_GET;
+        $savedscript = $SCRIPT;
         $_GET = $get;
+        $SCRIPT = $adaptive ? '/mod/adaptivequiz/attempt.php' : $SCRIPT;
         try {
             editor_injector::inject($cmid);
         } finally {
             $_GET = $saved;
+            $SCRIPT = $savedscript;
         }
         $js = $PAGE->requires->get_end_code();
         $this->assertSame(1, preg_match('/el\.id = "sme-runtime"; el\.textContent = ("(?:[^"\\\\]|\\\\.)*");/', $js, $m));

@@ -268,10 +268,10 @@ The ruleset of `main` requires these names; each comes from the pull request's o
 | Status | Reported by | Green when |
 |---|---|---|
 | `CI complete` | `moodle-plugin-ci-main.yml` | every job of the main pipeline succeeded |
-| `npm audit` | the same | no advisory of any severity in the three npm lock files (`.github/tools/npm_audit.py`); a registry that gives no answer is red, a lock file nobody named too |
+| `npm audit` | the same | no advisory of any severity in the three npm lock files (`.github/tools/npm_audit.py`); a registry that gives no answer is red, a lock file nobody named too, and an answer that contradicts itself (figures, findings, exit code, number of packages) |
 | `Static rules` | the same | both SAST jobs and Semgrep succeeded |
 | `Workflow lint` | the same | actionlint, zizmor and the checks above |
-| `CodeQL` | `codeql.yml` | every language analysed, no open finding of high severity (`docs/SAST.md`) |
+| `CodeQL` | `codeql.yml` | every language analysed, no open finding of high severity and none that cannot be classified (`docs/SAST.md`) |
 
 The aggregate of the development pipeline is called "CI complete (development)": a push to
 `development` runs on the same commit as the pull request to `main` and must not report under its name.

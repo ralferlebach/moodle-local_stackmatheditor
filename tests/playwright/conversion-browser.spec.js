@@ -28,6 +28,9 @@
  *   the way STACK's JSXGraph bindings write (#77).
  * - usePercentPi is switched through the admin settings page and handed back afterwards.
  * - A nested root built with the toolbar survives saving the attempt and reloading it (#78/#79).
+ * - What an operator takes (#181): calculations typed on the keyboard, some with a space where it
+ *   means nothing, are sent, graded, reloaded, continued and graded again. The questions ask for the
+ *   value 4, and a part bound wrongly has another one: STACK's own verdict is the assertion.
  *
  * One editor per group of cases: the load quiz has eight algebraic questions, and every test
  * owns one of them, so a value the attempt stores (the quiz autosaves) cannot leak from one test
@@ -38,8 +41,9 @@
  */
 
 const {test, expect} = require('@playwright/test');
+const {execFileSync} = require('child_process');
 const {env, loginAs, open, openPage, closeLeftovers, requireFixture, submitAllAndFinish,
-    moodleJsReady} = require('./helpers');
+    moodleJsReady, checkReady} = require('./helpers');
 
 // Local reference: 10-40 s per test, the fresh attempt in beforeAll about 15 s.
 test.describe.configure({mode: 'default', timeout: 180000});
@@ -472,5 +476,135 @@ test.describe('tex2max in the browser: MathQuill -> STACK input (#96)', () => {
         after = await state(page, slot);
         expect(after, 'after reloading the attempt page')
             .toEqual({latex: '\\sqrt{\\sqrt{x}}', value: 'sqrt(sqrt(x))'});
+    });
+});
+
+// Keys (typed in turn; Right leaves a fraction, root or exponent) => what MathQuill holds, what STACK gets. Value: 4.
+const OPERANDS_STUDENT = 'sme_operands_student';
+const OPERAND_CASES = [
+    {name: 'a fraction after a division sign', keys: ['6', '\\div ', '3/2'],
+        latex: '6\\div\\frac{3}{2}', value: '6/((3)/(2))'},
+    {name: '... with a space between', keys: ['6', '\\div ', ' ', '3/2'],
+        latex: '6\\div\\ \\frac{3}{2}', value: '6/((3)/(2))'},
+    {name: 'the power of a fraction, with a space', keys: ['9*', '2/3', 'Right', ' ', '^2'],
+        latex: '9\\cdot\\frac{2}{3}\\ ^{2}', value: '9*((2)/(3))^2'},
+    {name: 'a factor before a fraction is no mixed number', keys: ['8*1/2'],
+        latex: '8\\cdot\\frac{1}{2}', value: '8*(1)/(2)'},
+    {name: 'a mixed number as a factor', keys: ['3*1', '\\frac ', '1', 'Right', '3'],
+        latex: '3\\cdot1\\frac{1}{3}', value: '3*(1+1/3)'},
+    {name: 'per cent after a division sign', keys: ['2', '\\div ', ' ', '50%'],
+        latex: '2\\div\\ 50\\%', value: '2/(50/100)'},
+    {name: 'an absolute value after a division sign', keys: ['12', '\\div ', '|3|'],
+        latex: '12\\div\\left|3\\right|', value: '12/abs(3)'},
+    {name: 'a root after a division sign, with a space', keys: ['8', '\\div ', ' ', '\\sqrt ', '4'],
+        latex: '8\\div\\ \\sqrt{4}', value: '8/sqrt(4)'},
+];
+
+test.describe('#181: an operator takes what the student sees beside it', () => {
+    /** @type {import('@playwright/test').Page} */
+    let page;
+    const inputAt = (slot) => `[name$=":${slot}_ans1"]`;
+    const blank = (s) => String(s).replace(/\s+/g, '');
+
+    /**
+     * Press Check and return what was sent for the slot.
+     *
+     * @param {number} slot Slot.
+     * @returns {Promise<string>} The posted answer.
+     */
+    async function check(slot) {
+        const button = page.locator(`[type="submit"][name$=":${slot}_-submit"]`);
+        await checkReady(page, button);
+        const requested = page.waitForRequest((r) => r.method() === 'POST' && /processattempt\.php/.test(r.url()), {timeout: 60000});
+        const navigated = page.waitForNavigation({waitUntil: 'domcontentloaded', timeout: 90000});
+        await button.click();
+        const body = (await requested).postData() || '';
+        await navigated;
+        await ready(page);
+        const part = body.match(new RegExp(`name="[^"]*:${slot}_ans1"\\r\\n\\r\\n([\\s\\S]*?)\\r\\n--`));
+        return part ? part[1] : new URLSearchParams(body).get(await page.locator(inputAt(slot)).first().getAttribute('name'));
+    }
+
+    /**
+     * What the question engine stored for a slot.
+     *
+     * @param {number} slot Slot.
+     * @returns {{answer: string, summary: string}} The answer and STACK's summary with its verdict.
+     */
+    function stored(slot) {
+        const out = execFileSync('php', [__dirname + '/attempt-state.php', OPERANDS_STUDENT, env('SME_OPERANDS_CMID')]).toString();
+        const row = JSON.parse(out).slots[slot];
+        return {answer: row.vars.ans1, summary: row.summary};
+    }
+
+    /**
+     * Check a slot: sent, stored and graded as right.
+     *
+     * @param {number} slot Slot.
+     * @param {string} value The answer STACK has to get, blanks aside.
+     * @param {string} name Case.
+     * @returns {Promise<void>}
+     */
+    async function graded(slot, value, name) {
+        expect(blank(await check(slot)), `${name}: sent`).toBe(value);
+        const row = stored(slot);
+        expect(blank(row.answer), `${name}: stored`).toBe(value);
+        expect(row.summary, `${name}: STACK's verdict`).toMatch(/ans1:.*\[score\].*prt1: # = 1 /);
+    }
+
+    test.beforeAll(async({browser}) => {
+        test.setTimeout(240000);
+        requireFixture(test, Number(process.env.SME_OPERANDS_CMID || 0), 'the operands quiz (SME_OPERANDS_CMID)');
+        page = await openPage(browser);
+        await loginAs(page, OPERANDS_STUDENT, env('SME_USER_PASS'));
+        const cmid = env('SME_OPERANDS_CMID');
+        await open(page, `/mod/quiz/view.php?id=${cmid}`);
+        const resume = page.getByRole('button', {name: /Continue your attempt|Continue the last attempt/});
+        if (await resume.count()) {
+            await resume.click();
+            await page.waitForURL(/attempt\.php/);
+            const id = new URL(page.url()).searchParams.get('attempt');
+            await open(page, `/mod/quiz/summary.php?attempt=${id}&cmid=${cmid}`);
+            await submitAllAndFinish(page);
+            await open(page, `/mod/quiz/view.php?id=${cmid}`);
+        }
+        await page.getByRole('button', {name: /Attempt quiz|Re-attempt quiz/}).click();
+        const start = page.getByRole('button', {name: /Start attempt/});
+        if (await start.count()) {
+            await start.click();
+        }
+        await page.waitForURL(/attempt\.php/);
+        await ready(page);
+    });
+
+    test.afterAll(async() => {
+        await closeLeftovers();
+    });
+
+    OPERAND_CASES.forEach((c, index) => {
+        test(`${c.name}: typed, graded, reloaded, continued, graded again`, async() => {
+            const slot = index + 1;
+            await page.locator(`.que:has(${inputAt(slot)}) .sme-mq-container`).click();
+            for (const keys of c.keys) {
+                await (keys === 'Right' ? page.keyboard.press('ArrowRight') : page.keyboard.type(keys));
+            }
+            await settled(page, slot, '');
+            const typed = await state(page, slot);
+            expect(typed.latex).toBe(c.latex);
+            expect(blank(typed.value)).toBe(c.value);
+            await graded(slot, c.value, 'typed');
+
+            // Reloaded, the stored answer is what the browser holds; the editor shows it, and going on from
+            // what it shows keeps every part where it was.
+            await page.reload();
+            await ready(page);
+            const back = await state(page, slot);
+            expect(blank(back.value), 'the stored answer is not rewritten').toBe(c.value);
+            await page.locator(`.que:has(${inputAt(slot)}) .sme-mq-container`).click();
+            await page.keyboard.press('End');
+            await page.keyboard.type('+0');
+            await settled(page, slot, back.value);
+            await graded(slot, `${c.value}+0`, 'continued after a reload');
+        });
     });
 });

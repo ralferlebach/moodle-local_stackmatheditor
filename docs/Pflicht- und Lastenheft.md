@@ -172,8 +172,8 @@ local/stackmatheditor/
 | Quiz-Versuch | `mod-quiz-attempt` | — |
 | Quiz-Bewertung | `mod-quiz-review` | — |
 | Fragenvorschau | `mod-quiz-question-preview` | — |
-| AdaptiveQuiz-Versuch | `mod-adaptivequiz-view` | URL-Parameter `?cmid=` |
-| AdaptiveQuiz-View | `mod-adaptivequiz-view` | URL-Parameter `?id=` |
+| AdaptiveQuiz-Versuch | `mod-adaptivequiz-view` | ausgeführtes Skript `/mod/adaptivequiz/attempt.php` (`adaptivequiz_view::is_attempt_page()`, #182); kein Request-Parameter |
+| AdaptiveQuiz-View | `mod-adaptivequiz-view` | jedes andere Skript: weder Editor noch Versuchsdaten |
 
 ### 3.4 Capability-Modell
 

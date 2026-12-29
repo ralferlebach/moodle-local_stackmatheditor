@@ -23,6 +23,8 @@
  *   STACK input gets the editor, configured from this adaptive quiz's own course module: the
  *   activity setting the teacher stored is the one the runtime carries - not the setting of
  *   another activity, not the question id taken for a course module.
+ * - The overview, a refused attempt and the web service say nothing about an attempt the module would
+ *   not show this user now (#182).
  *
  * Where mod_adaptivequiz is not installed (Moodle 5.x rows) the seed prints no SME_ADAPTIVE_CMID
  * and the without-module case runs instead; SME_REQUIRE_ADAPTIVEQUIZ=1 (the 4.5 rows) makes a
@@ -32,6 +34,8 @@
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+const path = require('path');
+const {execFileSync} = require('child_process');
 const {test, expect} = require('@playwright/test');
 const {env, loginAs, open, openPage, closePage, closeLeftovers, moodleJsReady} = require('./helpers');
 
@@ -273,6 +277,83 @@ if (!CMID) {
                 await expect(page.locator('.que.stack .sme-mq-container').first()).toHaveAttribute('data-sme-subscripts', 'index',
                     {timeout: 30000});
                 await closePage(page);
+            });
+
+        test('#182: only the attempt page of the user who may attempt says anything about the attempt',
+            async({browser}) => {
+                // Both students have an attempt that runs (the cases above). The overview has the page
+                // type and the page address of the attempt page, so each page is read as the server
+                // sent it (HTML with its scripts) and as the browser built it.
+                const cmid = adaptiveCmid();
+                const attempt = `/mod/adaptivequiz/attempt.php?cmid=${cmid}`;
+                const right = (action) => execFileSync('php', [path.join(__dirname, 'adaptive-right.php'), STUDENT, cmid, action])
+                    .toString().trim();
+                const visit = async(page, url) => {
+                    const response = await page.goto(env('SME_BASE_URL') + url);
+                    const html = await response.text();
+                    await moodleJsReady(page);
+                    return {html, dom: await page.content(), runtime: await page.evaluate(() => {
+                        const el = document.getElementById('sme-runtime');
+                        return el ? JSON.parse(el.textContent) : null;
+                    })};
+                };
+                // Slots the web service names for a usage, asked by the page's user.
+                const ask = (page, usage, slots) => page.evaluate(([usageid, list]) => new Promise((resolve, reject) => {
+                    window.require(['core/ajax'], (Ajax) => {
+                        Ajax.call([{methodname: 'local_stackmatheditor_get_subscripts', args: {usageid, slots: list}}])[0]
+                            .then((rows) => resolve(rows.map((row) => row.slot))).catch((e) => reject(new Error(e.message)));
+                    });
+                }), [Number(usage), slots]);
+                const silent = (seen, usage, what) => {
+                    expect(seen.runtime, what).toBeNull();
+                    for (const text of [seen.html, seen.dom]) {
+                        expect(text, what).not.toContain('sme-runtime');
+                        expect(text, what).not.toContain('subscriptsUsage');
+                        expect(text, what).not.toContain('local_stackmatheditor/mathquill_init');
+                        expect(text, what).not.toMatch(new RegExp(`q${usage}:\\d+_`));
+                    }
+                };
+                const running = async(page) => {
+                    const seen = await visit(page, attempt);
+                    await expect(page.locator('.que.stack .mq-editable-field').first()).toBeVisible({timeout: 30000});
+                    const name = await page.locator('.que.stack input[name$="_ans1"]').first().getAttribute('name');
+                    const [, usage, slot] = /^q(\d+):(\d+)_ans1$/.exec(name);
+                    expect(String(seen.runtime.subscriptsUsage)).toBe(usage);
+                    expect(Object.keys(seen.runtime.slotInsertStars)).toEqual([slot]);
+                    return {usage, slot: Number(slot)};
+                };
+
+                expect(right('restore')).toBe('allowed');
+                const page = await openPage(browser);
+                await loginAs(page, STUDENT, env('SME_USER_PASS'));
+                const own = await running(page);
+                expect(await ask(page, own.usage, [own.slot])).toEqual([own.slot]);
+                for (const query of [`id=${cmid}`, `id=${cmid}&cmid=${cmid}`, `id=${cmid}&cmid=${cmid}&uniqueid=${own.usage}`]) {
+                    silent(await visit(page, `/mod/adaptivequiz/view.php?${query}`), own.usage, query);
+                }
+                try {
+                    expect(right('withdraw')).toBe('refused');
+                    const refused = await visit(page, attempt);
+                    await expect(page.locator('.que')).toHaveCount(0);
+                    silent(refused, own.usage, 'right withdrawn, attempt page');
+                    silent(await visit(page, `/mod/adaptivequiz/view.php?id=${cmid}&cmid=${cmid}`), own.usage,
+                        'right withdrawn, overview');
+                    expect(await ask(page, own.usage, [own.slot])).toEqual([]);
+                } finally {
+                    expect(right('restore')).toBe('allowed');
+                }
+                expect(await running(page), 'the attempt runs on').toEqual(own);
+                await closePage(page);
+
+                // The second student: an attempt of their own, and nothing about the first one's.
+                const second = await openPage(browser);
+                await loginAs(second, SWITCH_STUDENT, env('SME_USER_PASS'));
+                const other = await running(second);
+                expect(other.usage).not.toBe(own.usage);
+                expect(await ask(second, own.usage, [own.slot])).toEqual([]);
+                expect(await ask(second, other.usage, [other.slot])).toEqual([other.slot]);
+                silent(await visit(second, `/mod/adaptivequiz/view.php?id=${cmid}&cmid=${cmid}`), other.usage, 'second student');
+                await closePage(second);
             });
     });
 }

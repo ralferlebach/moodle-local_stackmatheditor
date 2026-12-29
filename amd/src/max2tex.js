@@ -108,13 +108,17 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/subscripts'
      * Must run before processFractions() to avoid the parentheses
      * being consumed by the fraction converter.
      *
+     * Only where the brackets do nothing but group a number: those of a function, a product or an
+     * exponent, and those a power or a factorial applies to, stay. Otherwise 2(1+1/2) would be
+     * drawn as twenty-one and a half (#181).
+     *
      * @param {string} s Input.
      * @returns {string} Converted.
      */
     function processMixedFractions(s) {
         // Pattern: (N+p/q) where N, p, q are bare non-negative integers.
         return s.replace(
-            /\((\d+)\+(\d+)\/(\d+)\)/g,
+            /(?<![A-Za-z0-9_%)\]!^])\((\d+)\+(\d+)\/(\d+)\)(?![\^!])/g,
             '$1\\frac{$2}{$3}'
         );
     }
@@ -168,6 +172,7 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/subscripts'
      * Not in 6/(2)/(3), a^(2)/(x) and \sin\left(x\right)/(2): the first bracket is only a part of
      * what is divided there, and the text stays as it is. A power or a factorial after the second
      * bracket belongs to the denominator: (a)/(b)^2 is \frac{a}{(b)^2}, not the square of a fraction.
+     * 4(1)/(2) is a product and stays too: drawn with a fraction it would be the mixed number.
      *
      * @param {string} s Input.
      * @returns {string} Converted.
@@ -178,7 +183,9 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/subscripts'
             var numOpen = findOpenParen(s, at);
             var denClose = findCloseParen(s, at + 2);
             var end = denClose === -1 ? null : denominatorEnd(s, denClose);
-            if (numOpen === -1 || !end || /(?:[/^]|\\left)$/.test(s.substring(0, numOpen))) {
+            var product = numOpen !== -1 && /(?:^|[^A-Za-z0-9_.^])\d+$/.test(s.substring(0, numOpen))
+                && /^\(\s*\d+\s*\)\/\(\s*\d+\s*\)$/.test(s.substring(numOpen, denClose + 1));
+            if (numOpen === -1 || !end || product || /(?:[/^]|\\left)$/.test(s.substring(0, numOpen))) {
                 at = s.indexOf(')/(', at + 1);
                 continue;
             }
@@ -284,6 +291,25 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/subscripts'
      *     group brackets.
      */
     function readPowerOperand(s, pos) {
+        var operand = readPlainOperand(s, pos);
+        var end = operand ? operand.end : pos;
+
+        // A factorial binds closer than a power: x^2! is x^(2!).
+        while (s.charAt(end) === '!') {
+            end++;
+        }
+        return operand && end !== operand.end
+            ? {start: pos, end: end, inner: s.substring(pos, end), grouped: false} : operand;
+    }
+
+    /**
+     * The same without factorials behind it.
+     *
+     * @param {string} s String.
+     * @param {number} pos Position after "^".
+     * @returns {?Object} As readPowerOperand().
+     */
+    function readPlainOperand(s, pos) {
         var ch = s.charAt(pos);
         var close;
         var m;
@@ -396,9 +422,10 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/subscripts'
      * @returns {string} Converted.
      */
     function cleanMultiplication(s, keepNumberStar) {
-        // Digit * letter — juxtapose (no explicit operator), unless the star has to stay.
+        // Digit * letter — juxtapose (no explicit operator), unless the star has to stay. It always
+        // stays before a fraction of numbers: 4\frac{1}{2} is four and a half (#181).
         if (!keepNumberStar) {
-            s = s.replace(/(\d)\s*\*\s*([a-zA-Z\\])/g, '$1$2');
+            s = s.replace(/(\d)\s*\*\s*(?!\\frac\{\s*\d+\s*\}\{\s*\d+\s*\})([a-zA-Z\\])/g, '$1$2');
         }
         // Letter * letter — use \cdot.
         s = s.replace(/([a-zA-Z)\]])\s*\*\s*([a-zA-Z\\(])/g, '$1\\cdot $2');
@@ -1714,7 +1741,9 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/subscripts'
         var source = opts.consolidateSubscripts
             ? Subscripts.expandAtoms(maxima, {exclude: opts.subscriptExclude})
             : maxima;
-        var s = collapsePlusMinus(source.trim());
+        // A space next to a power, a factorial or a division sign separates nothing, but it would hide
+        // from the passes below what stands next to what (#181).
+        var s = collapsePlusMinus(source.trim().replace(/\s*([\^/])\s*/g, '$1').replace(/\s+!/g, '!'));
         var prev;
         var integrals = [];
 

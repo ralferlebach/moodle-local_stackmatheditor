@@ -33,6 +33,9 @@ parameters:
             - %env.PLUGIN_DIR%/thirdparty
             - %env.PLUGIN_DIR%/amd
             - %env.PLUGIN_DIR%/docs
+    # Functions of modules that need not be installed (mod_adaptivequiz).
+    scanFiles:
+        - stubs/optional-modules.phpstub
     # A missing or empty analysis target is an error, not a green run.
     reportUnmatchedIgnoredErrors: true
     tmpDir: %env.RUNNER_TMP_PHPSTAN%

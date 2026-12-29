@@ -10,7 +10,10 @@ The vendored MathQuill build is 0.10.1-sme.9 (#106, #132); its provenance and ch
 
 Since build 2026122800 (#179) the three npm lock files are audited in every pipeline to `main` (job `npm audit`,
 `.github/tools/npm_audit.py`): an advisory of any severity, a registry without an answer or a lock file the
-script does not know is red. On 28 December 2026 all three are without findings.
+script does not know is red. On 28 December 2026 all three are without findings. Since build 2026122900 npm's
+answer also has to agree with itself: whole, non-negative figures for every severity and their total, a described
+finding behind each of them, the exit code of the same result, and as many packages looked at as the lock file
+has (318, 44 and 16). Otherwise the scope is "not audited" and the job red, told apart from "advisories".
 
 ## What would ship
 

@@ -70,26 +70,6 @@ class hook_callbacks {
     }
 
     /**
-     * Return true if the current page is the mod_adaptivequiz attempt page.
-     *
-     * mod_adaptivequiz's attempt.php sets the page URL to view.php, resulting
-     * in pagetype 'mod-adaptivequiz-view' for both attempt.php and view.php.
-     * The two pages are distinguished by the URL parameter used:
-     *   attempt.php → ?cmid=<id>
-     *   view.php    → ?id=<id>
-     *
-     * @return bool
-     */
-    private static function is_adaptivequiz_attempt(): bool {
-        global $PAGE;
-        if ($PAGE->pagetype !== 'mod-adaptivequiz-view') {
-            return false;
-        }
-        // Attempt.php passes 'cmid'; view.php passes 'id'.
-        return optional_param('cmid', 0, PARAM_INT) > 0;
-    }
-
-    /**
      * Return true if the current page is one where the editor should run.
      *
      * The page type only decides whether the bootstrap is loaded. Whether an editable
@@ -97,10 +77,7 @@ class hook_callbacks {
      * page that carries none costs a module load and nothing else.
      *
      * For mod-adaptivequiz-view, only the actual attempt page qualifies; the plain view page
-     * (student overview / teacher report) does not. mod_adaptivequiz's attempt.php calls
-     *   $PAGE->set_url('/mod/adaptivequiz/view.php', ['cmid' => $cm->id])
-     * so the attempt carries the pagetype of the view page, and is_adaptivequiz_attempt() tells
-     * the two apart.
+     * (student overview / teacher report) and an error page do not (#182).
      *
      * @return bool
      */
@@ -109,8 +86,8 @@ class hook_callbacks {
         if (!self::page_may_host_stack()) {
             return false;
         }
-        if ($PAGE->pagetype === 'mod-adaptivequiz-view') {
-            return self::is_adaptivequiz_attempt();
+        if ($PAGE->pagetype === adaptivequiz_view::PAGE_TYPE) {
+            return adaptivequiz_view::is_attempt_page($PAGE);
         }
         return true;
     }

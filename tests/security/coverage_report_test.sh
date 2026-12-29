@@ -9,9 +9,10 @@
 # that does not exist; a scope file the run never loaded (measured at zero, so the minimum fails);
 # an arm not taken (stays uncovered); lines or branches below the minimum; more skipped tests than
 # allowed; an unknown option and a threshold that is no number. The top level of a file counts
-# with its lines only. #178: the exits that are no decision (a loop's start past the loop, the end of
-# the function at a catch) are left out, and real runs under Xdebug show that no input ever takes
-# them while every decision beside them counts; functions; the CLI scripts from processes of their
+# with its lines only. #178: the two countings of the branches, raw and without the exits past a loop
+# over an array, which real runs under Xdebug show no input ever takes; only loops of the list
+# tests/coverage-dispositions.json are left out, whatever a run took, and a wrong list is an error;
+# loops over iterators, returns and exceptions; functions; the CLI scripts from processes of their
 # own; the functional domains and "above" (exactly the percentage is not). Needs PHP with Xdebug available as a zend extension (the coverage cell).
 # With a real raw.json of the plugin's PHPUnit run, that one is evaluated as well (no minimum).
 set -u
@@ -219,10 +220,9 @@ else
 fi
 expect 2 "report: no data of the PHPUnit run" php "$tool" "$tmp/collected.json"
 
-# #178: exits that are no decision, with real runs. Every way through the loops and the catch is
-# taken - full, one, empty; this exception, another one, none - and still Xdebug reports two exits
-# as not taken: the loop's start past the loop and the catch's exit to the end of the function.
-# Those two are left out, nothing else: without the empty list one arm of the loop's check is open.
+# #178: the two countings, with real runs. Every way through the loop and the catch is taken - full,
+# one, empty; this exception, another one, none - and still Xdebug reports two exits as not taken:
+# the loop's start past the loop, and the catch's exit to the end of the function.
 cat > "$site/local/stackmatheditor/classes/a.php" <<'PHP'
 <?php
 namespace x;
@@ -245,38 +245,85 @@ class a {
     public static function never() {
         return 3;
     }
+    public static function ways($v) {
+        if ($v === 1) {
+            return 'one';
+        }
+        if ($v === 2) {
+            throw new \LogicException('two');
+        }
+        return 'other';
+    }
 }
 PHP
-runs() {
-    # runs <php statements>: a PHPUnit process that runs them, then the report's figures
-    rm -f "$tmp/collected.json"
-    printf '<?php\nrequire __DIR__ . "/../../local/stackmatheditor/classes/a.php";\n%s\n' "$1" > "$site/vendor/bin/phpunit"
-    collect "$site/vendor/bin/phpunit"
-    php "$site/local/stackmatheditor/tools/coverage_report.php" "$tmp/collected.json" --json="$tmp/summary.json"
+q="$site/local/stackmatheditor"
+listed() {
+    # listed <JSON list of classes/a.php, or nothing for no list at all>
+    if [ -n "$1" ]; then printf '{"foreach_over_array": {"classes/a.php": %s}}' "$1" > "$q/tests/coverage-dispositions.json"
+    else rm -f "$q/tests/coverage-dispositions.json"; fi
 }
+loop='{"function": "f", "loop": "foreach ($v as $n) {", "why": "an array"}'
+runs() {
+    # runs <php statements> [options]: a PHPUnit process that runs them, then the report's figures
+    rm -f "$tmp/collected.json" "$tmp/summary.json"
+    printf '<?php\nrequire __DIR__ . "/../../local/stackmatheditor/classes/a.php";\n%s\n' "$1" > "$site/vendor/bin/phpunit"
+    shift
+    collect "$site/vendor/bin/phpunit"
+    php "$q/tools/coverage_report.php" "$tmp/collected.json" --json="$tmp/summary.json" "$@"
+}
+a="s['files']['classes/a.php']"
+try() { printf 'try { %s } catch (\\LogicException $e) { echo ""; }' "$1"; }
 full='\x\a::f([1, 2]); \x\a::f([1]); \x\a::g(fn() => 1); \x\a::g(function () { throw new \InvalidArgumentException("a"); });'
-full="$full"' try { \x\a::g(function () { throw new \LogicException("b"); }); } catch (\LogicException $e) { echo ""; }'
-expect 0 "every way through a loop and a catch" runs "$full"' \x\a::f([]);'
-check "the two exits that are no decision are left out, all others are covered" \
-    "s['files']['classes/a.php']['noarm'] == 2 and s['files']['classes/a.php']['branches'][0] == s['files']['classes/a.php']['branches'][1] > 0"
-check "functions: two of three ran" "s['files']['classes/a.php']['functions'] == [2, 3]"
-python3 -I - "$tmp/collected.json" <<'PY'
+full="$full $(try '\x\a::g(function () { throw new \LogicException("b"); });') \\x\\a::ways(1); $(try '\x\a::ways(2);') \\x\\a::ways(3);"
+listed ''
+expect 0 "every way through a loop, a catch, returns and an exception" runs "$full"' \x\a::f([]);'
+check "without a list every exit counts: two are open, both figures are the same" \
+    "$a['branches'] == $a['branchesraw'] and $a['branches'][1] - $a['branches'][0] == 2 and $a['leftout'] == []"
+check "the open ones are the loop's start and the catch" \
+    "sorted(b.split(':')[0][-1] for b in $a['uncoveredbranches']) == ['f', 'g'] and $a['unrecordable'] == 1"
+check "functions: three of four ran" "$a['functions'] == [3, 4]"
+listed "[$loop]"
+expect 0 "the same with the loop in the list" runs "$full"' \x\a::f([]);'
+check "one exit less in the figure, none less in the raw one; the catch stays open" \
+    "$a['branchesraw'][1] - $a['branches'][1] == 1 and $a['branchesraw'][0] == $a['branches'][0] and [b.split(':')[0][-1] for b in $a['uncoveredbranches']] == ['g']"
+check "the exit left out is named with its reason" \
+    "$a['leftout'] == [{'function': 'f', 'line': 6, 'loop': 'foreach (\$v as \$n) {', 'why': 'an array', 'taken': False}] and s['total']['leftout'] == 1"
+cp "$tmp/summary.json" "$tmp/full.json"
+# totals <what>: the denominators are those of the full run
+totals() {
+    if python3 -I -c "
 import json, sys
-f = next(v for k, v in json.load(open(sys.argv[1]))['files'].items() if k.endswith('/classes/a.php'))['functions']
-open_ = [(n, o) for n, b in f.items() if n in ('x\\a->f', 'x\\a->g') for x in b.values() if len(x['out']) > 1
-         for o, h in zip(x['out'], x['out_hit']) if not h]
-print(open_)
-sys.exit(0 if len(open_) == 2 else 1)
-PY
-if [ $? -eq 0 ]; then pass=$((pass + 1)); echo "ok    Xdebug reports exactly these two as not taken"
-else fail=$((fail + 1)); echo "FAIL  Xdebug reports exactly these two as not taken"; fi
+a, b = (json.load(open(f))['files']['classes/a.php'] for f in sys.argv[1:])
+sys.exit(0 if all(a[k][1] == b[k][1] for k in ('branches', 'branchesraw', 'functions')) else 1)" "$tmp/full.json" "$tmp/summary.json"
+    then pass=$((pass + 1)); echo "ok    $1"; else fail=$((fail + 1)); echo "FAIL  $1"; fi
+}
 expect 0 "a loop that never got to its body" runs '\x\a::f([]);'
-check "the loop's own decision stays open, it is not left out" \
-    "s['files']['classes/a.php']['branches'][0] < s['files']['classes/a.php']['branches'][1] and len(s['files']['classes/a.php']['uncoveredbranches']) >= 1"
+check "the loop's own decision stays open" "$a['branches'][0] == 2 and 'x\\\\a->f:6' in $a['uncoveredbranches']"
+totals "the totals are those of the full run"
+expect 0 "one way through the returns" runs '\x\a::ways(1);'
+check "one arm of the first decision, none of the second" "$a['branches'][0] == 1 and sum(b.startswith('x\\\\a->ways') for b in $a['uncoveredbranches']) == 3"
+expect 0 "the way that ends with an exception" runs "$(try '\x\a::ways(2);')"
+check "two arms: past the first decision, into the second" "$a['branches'][0] == 2 and sum(b.startswith('x\\\\a->ways') for b in $a['uncoveredbranches']) == 2"
+totals "the totals are those of the full run here as well"
+cat > "$q/classes/b.php" <<'PHP'
+<?php
+namespace x;
+class b {
+    public static function ran() {
+        return 1;
+    }
+}
+PHP
+rm -f "$tmp/collected.json"
+printf '<?php\nrequire __DIR__ . "/../../local/stackmatheditor/classes/b.php";\n\\x\\b::ran();\n' > "$site/vendor/bin/phpunit"
+expect 0 "the file with the loop, not loaded at all" collect "$site/vendor/bin/phpunit"
+expect 0 "its report" php "$q/tools/coverage_report.php" "$tmp/collected.json" --json="$tmp/summary.json"
+check "nothing of it is covered" "$a['run'] is False and $a['branches'][0] == 0 and $a['branchesraw'][0] == 0"
+totals "a file no test runs has the same totals"
+rm "$q/classes/b.php"
 
-# A loop over an iterator: past the loop is a decision there. Counted when a run took it, and for a
-# recordset - told by its source - also when none did.
-cat > "$site/local/stackmatheditor/classes/a.php" <<'PHP'
+# Loops over an iterator: past the loop is a decision. It counts, taken or not; no list hides it.
+cat > "$q/classes/a.php" <<'PHP'
 <?php
 namespace x;
 class a {
@@ -287,30 +334,38 @@ class a {
         }
         return $sum;
     }
-    public static function rows($db) {
-        $sum = 0;
-        $rs = $db->get_recordset('t');
-        foreach ($rs as $n) {
-            $sum += $n;
-        }
-        return $sum;
-    }
-}
-class db {
-    public function __construct(private array $rows) {
-    }
-    public function get_recordset() {
-        return new \ArrayIterator($this->rows);
-    }
 }
 PHP
-expect 0 "loops over iterators with rows" runs '\x\a::f(new \ArrayIterator([1])); \x\a::rows(new \x\db([1]));'
-check "an array or iterator nobody can tell apart is left out, the recordset's empty case is open" \
-    "s['files']['classes/a.php']['noarm'] == 1 and [b.split(':')[0] for b in s['files']['classes/a.php']['uncoveredbranches']] == ['x\\\\a->rows']"
-expect 0 "the same loops, empty as well" runs \
-    '\x\a::f(new \ArrayIterator([1])); \x\a::rows(new \x\db([1])); \x\a::f(new \ArrayIterator([])); \x\a::rows(new \x\db([]));'
-check "an exit that was taken counts" \
-    "s['files']['classes/a.php']['noarm'] == 0 and s['files']['classes/a.php']['uncoveredbranches'] == []"
+listed ''
+expect 0 "a loop over an iterator with rows" runs '\x\a::f(new \ArrayIterator([1]));'
+check "nobody said what it runs over: the way without rows is open" \
+    "$a['branches'] == $a['branchesraw'] and [b.split(':')[0][-1] for b in $a['uncoveredbranches']] == ['f']"
+expect 0 "the same loop without rows" runs '\x\a::f(new \ArrayIterator([1])); \x\a::f(new \ArrayIterator([]));'
+check "taken, and counted" "$a['uncoveredbranches'] == [] and $a['branches'][0] == $a['branches'][1]"
+listed "[$loop]"
+expect 2 "a list that calls the iterator an array, and a run without rows" runs '\x\a::f(new \ArrayIterator([]));'
+if grep -q 'a run left foreach ($v as $n) { without an element' "$tmp/out"; then pass=$((pass + 1)); echo "ok    ... is contradicted by name"
+else fail=$((fail + 1)); echo "FAIL  ... is contradicted by name"; fi
+listed '[{"function": "f", "loop": "foreach ($w as $n) {", "why": "an array"}]'
+expect 2 "a list with a loop that is not there" runs '\x\a::f([1]);'
+listed '[{"function": "g", "loop": "foreach ($v as $n) {", "why": "an array"}]'
+expect 2 "a list with the loop of another function" runs '\x\a::f([1]);'
+listed '[{"function": "f", "loop": "foreach ($v as $n) {", "why": " "}]'
+expect 2 "a list without a reason" runs '\x\a::f([1]);'
+listed "[$loop, $loop]"
+expect 2 "a loop listed twice" runs '\x\a::f([1]);'
+echo '{"foreach_over_array": {"classes/gone.php": []}}' > "$q/tests/coverage-dispositions.json"
+expect 2 "a list with a file outside the scope" runs '\x\a::f([1]);'
+echo '{' > "$q/tests/coverage-dispositions.json"
+expect 2 "a list that cannot be read" runs '\x\a::f([1]);'
+# Three of the plugin's six exits are 50 % raw, three of five 60 % without the listed one: the minimum
+# holds for both.
+listed "[$loop]"
+expect 1 "the minimum of the branches holds for the raw figure too" runs '\x\a::f([1]);' --min-branches=55
+if grep -q 'FAIL raw branches' "$tmp/out" && ! grep -q 'FAIL branches' "$tmp/out"; then
+    pass=$((pass + 1)); echo "ok    ... and is named, the other figure is above it"
+else fail=$((fail + 1)); echo "FAIL  ... and is named, the other figure is above it"; cat "$tmp/out"; fi
+listed ''
 
 # #178: the scripts of cli/ from processes of their own, top level included.
 q="$tmp/cliplugin/local/stackmatheditor"

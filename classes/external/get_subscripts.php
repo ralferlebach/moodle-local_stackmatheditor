@@ -21,6 +21,7 @@ use core_external\external_function_parameters;
 use core_external\external_multiple_structure;
 use core_external\external_single_structure;
 use core_external\external_value;
+use local_stackmatheditor\adaptivequiz_view;
 use local_stackmatheditor\attempt_view;
 use local_stackmatheditor\stack_inputs;
 
@@ -129,7 +130,7 @@ class get_subscripts extends external_api {
             return [];
         }
         $context = self::activity_context('adaptivequiz', (int) $attempt->instance);
-        return $context === null ? [] : self::adaptivequiz_slots($attempt, $context);
+        return $context === null ? [] : adaptivequiz_view::accessible_slots($attempt, $context);
     }
 
     /**
@@ -163,35 +164,6 @@ class get_subscripts extends external_api {
         }
         self::validate_context($context);
         return $context;
-    }
-
-    /**
-     * The slots of an adaptive quiz attempt the user may be told about, by the module's own rules (#152).
-     *
-     * mod/adaptivequiz/reviewattempt.php shows a whole attempt - questions and answers - to whoever
-     * has the report capability in the module; group modes only filter its lists. The quiz's group
-     * rule is therefore not applied here: this function tells less than that page. The student sees
-     * the newest question of the running attempt, and no review.
-     *
-     * @param \stdClass $attempt Row of adaptivequiz_attempt.
-     * @param \context $context Module context.
-     * @return int[] Slots.
-     */
-    private static function adaptivequiz_slots(\stdClass $attempt, \context $context): array {
-        global $DB, $USER;
-        $slots = array_map('intval', $DB->get_fieldset_select(
-            'question_attempts',
-            'slot',
-            'questionusageid = :usageid',
-            ['usageid' => (int) $attempt->uniqueid]
-        ));
-        $capability = 'mod/adaptivequiz:viewreport';
-        if (get_capability_info($capability) !== null && has_capability($capability, $context)) {
-            return $slots;
-        }
-        $running = (int) $attempt->userid === (int) $USER->id && $attempt->attemptstate === 'inprogress'
-            && has_capability('mod/adaptivequiz:attempt', $context);
-        return $running && $slots ? [max($slots)] : [];
     }
 
     /**

@@ -1,0 +1,26 @@
+<?php
+// Functions of modules the plugin works with when they are installed (#182). The static jobs run without
+// them; what is declared here has the signature of mod_adaptivequiz 2.6.0 and 3.0.0dev
+// (mod/adaptivequiz/locallib.php).
+namespace {
+
+/**
+ * @param int $instanceid
+ * @param int $userid
+ * @return int
+ */
+function adaptivequiz_count_user_previous_attempts($instanceid = 0, $userid = 0) {}
+
+/**
+ * @param int $maxattempts
+ * @param int $attempts
+ * @return bool
+ */
+function adaptivequiz_allowed_attempt($maxattempts = 0, $attempts = 0) {}
+
+/**
+ * @param int $instance
+ * @return bool
+ */
+function adaptivequiz_user_entered_password($instance) {}
+}

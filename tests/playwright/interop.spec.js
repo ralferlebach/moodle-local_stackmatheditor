@@ -197,6 +197,9 @@ async function freshAttempt(page, cmid) {
         await submitAllAndFinish(page);
         await open(page, `/mod/quiz/view.php?id=${cmid}`);
     }
+    // Moodle 5.3 loads modules of its own after the load event. A click before they are there cuts them
+    // off, and Firefox reports that as script errors before the navigation begins (run of 29.12.2026).
+    await page.waitForLoadState('networkidle');
     await page.getByRole('button', {name: /Attempt quiz|Re-attempt quiz/}).click();
     const start = page.getByRole('button', {name: /Start attempt/});
     if (await start.count()) {

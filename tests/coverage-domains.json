@@ -2,7 +2,9 @@
     "what": "The functional domains of the plugin for the coverage figures (#178): every file of the PHP scope (tests/coverage.php) and every source in amd/src belongs to exactly one. tools/coverage_report.php --domains and tests/jest/coverage_domains.js read this file and fail on a file without a domain. The changes of the MathQuill fork are a domain of their own (tests/jest/mathquill_fork_coverage.js). Each figure of each domain has to be above 90 %.",
     "php": {
         "Web services": ["classes/external/"],
-        "Attempts and access": ["classes/attempt_view.php", "classes/quiz_helper.php", "classes/context_resolver.php"],
+        "Attempts and access": [
+            "classes/attempt_view.php", "classes/adaptivequiz_view.php", "classes/quiz_helper.php", "classes/context_resolver.php"
+        ],
         "Stored configuration": ["classes/config_manager.php", "classes/config_schema.php", "classes/observer.php"],
         "Editor definitions and STACK inputs": [
             "classes/definitions.php", "classes/dependency_resolver.php", "classes/stack_inputs.php"

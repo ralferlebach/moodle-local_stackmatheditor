@@ -16,6 +16,7 @@
 
 namespace local_stackmatheditor\output;
 
+use local_stackmatheditor\adaptivequiz_view;
 use local_stackmatheditor\config_manager;
 use local_stackmatheditor\dependency_resolver;
 use local_stackmatheditor\definitions;
@@ -211,7 +212,7 @@ class editor_injector {
             return 0;
         }
         $pagetype = (string) $PAGE->pagetype;
-        if (in_array($pagetype, ['mod-quiz-attempt', 'mod-quiz-review', 'mod-adaptivequiz-view'], true)) {
+        if (in_array($pagetype, ['mod-quiz-attempt', 'mod-quiz-review', adaptivequiz_view::PAGE_TYPE], true)) {
             return $cmid;
         }
         if (in_array($pagetype, \local_stackmatheditor\context_resolver::PREVIEW_PAGE_TYPES, true)) {
@@ -237,7 +238,7 @@ class editor_injector {
     private static function resolve_instance_defaults(int $cmid): array {
         global $PAGE;
 
-        if ($PAGE->pagetype === 'mod-adaptivequiz-view' && $cmid > 0) {
+        if ($PAGE->pagetype === adaptivequiz_view::PAGE_TYPE && $cmid > 0) {
             $quizdefault = config_manager::get_quiz_default($cmid);
             if ($quizdefault !== null) {
                 return $quizdefault;
@@ -352,43 +353,21 @@ class editor_injector {
      * The questions the page renders: slot => question id, and the question usage they belong to.
      *
      * Only what the page itself shows counts (#126, #168): the slots of the quiz attempt or review
-     * page (attempt_view::page_slots()), the newest slot of the current user's running attempt of an
-     * adaptive quiz, which is the one mod_adaptivequiz shows, or the previewed question. No id from
-     * the client is trusted, and one query reads the slots.
+     * page (attempt_view::page_slots()), the question of the adaptive quiz's attempt page
+     * (adaptivequiz_view::page_slots()), or the previewed question. No id from the client is trusted.
      *
      * @param int $cmid Course module id.
      * @return array{usage: ?int, slots: array<int, int>} Usage id (null for a preview) and slots.
      */
     private static function resolve_rendered_questions(int $cmid): array {
-        global $PAGE, $DB, $USER;
+        global $PAGE;
 
         if (in_array($PAGE->pagetype, ['mod-quiz-attempt', 'mod-quiz-review'])) {
             $loaded = quiz_helper::load_page_stack_slots($cmid);
             return ['usage' => $loaded['usage'] ?? null, 'slots' => $loaded['slotmap']];
         }
-        if ($PAGE->pagetype === 'mod-adaptivequiz-view' && $cmid > 0) {
-            $cm = get_coursemodule_from_id('adaptivequiz', $cmid, 0, false, IGNORE_MISSING);
-            if (!$cm || !$DB->get_manager()->table_exists('adaptivequiz_attempt')) {
-                return ['usage' => null, 'slots' => []];
-            }
-            $attempts = $DB->get_records('adaptivequiz_attempt', [
-                'instance' => $cm->instance,
-                'userid' => $USER->id,
-                'attemptstate' => 'inprogress',
-            ], 'id DESC', 'id, uniqueid', 0, 1);
-            $attempt = reset($attempts);
-            if (!$attempt || empty($attempt->uniqueid)) {
-                return ['usage' => null, 'slots' => []];
-            }
-            $slots = $DB->get_records_menu(
-                'question_attempts',
-                ['questionusageid' => $attempt->uniqueid],
-                'slot DESC',
-                'slot, questionid',
-                0,
-                1
-            );
-            return ['usage' => (int) $attempt->uniqueid, 'slots' => array_map('intval', $slots)];
+        if ($PAGE->pagetype === adaptivequiz_view::PAGE_TYPE) {
+            return adaptivequiz_view::page_slots($PAGE, $cmid);
         }
         if (in_array($PAGE->pagetype, \local_stackmatheditor\context_resolver::PREVIEW_PAGE_TYPES, true)) {
             $questionid = self::preview_question_id();

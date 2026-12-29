@@ -83,6 +83,7 @@ $extra
 $libs        <file name="$work/moodle-aliases.phpstub" />
         <file name="$here/stubs/moodle-taint.phpstub" />
         <file name="$here/stubs/moodle-signatures.phpstub" />
+        <file name="$here/stubs/optional-modules.phpstub" />
     </stubs>
     <globals>
         <var name="CFG" type="stdClass" />

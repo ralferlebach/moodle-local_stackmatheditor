@@ -8,6 +8,31 @@ Version numbers follow `version.php`: the release name (`1.4.0`) and the build
 (`YYYYMMDDNN`).
 
 
+1.4.0 (2026122900) - stable
+----------------------------
+
+Build 2026122900 continues on development 4be4119 (build 2026122800) with the re-audit of 28.12.2026: the issues
+#181, #182, #178 and #179. No new strings, no new table or column.
+
+* **What an operator applies to (#181):** a space that means nothing no longer changes the answer. `6 ÷ ⅔` typed
+  with a space after the division sign was sent as `6/(2)/(3)`, which is 1 and not 9; `(⅔)²` with a space before
+  the exponent as `2/3²`; roots, powers, factorials and mixed numbers the same way. A search with some 38 000
+  generated formulas found more of the kind, without any space: per cent and an absolute value after a division
+  sign (`6 ÷ 50 %`, `x ÷ |3|`), a mixed number after a multiplication sign, the factorial of a power, the
+  power of an overlined sum. All are sent with the brackets they need.
+* **What the editor shows of a stored answer (#181):** `4·½` came back as the mixed number `4½` and was sent as 4.5 when
+  the student went on; `2(1+½)`, `(1+½)²` and `√(1+½)` were drawn without their brackets. They are drawn as STACK
+  reads them. Free text had the same faults with `6/⅔` and the factorial of a power.
+* **Answers already stored are not changed, and grades are not touched.** Every earlier build of 1.4.0 and release
+  1.3.0 have faults of this kind. Whether attempts are graded again is for the teacher or the site to decide.
+* **Adaptive quiz (#182):** data about a running attempt is put into the attempt page of the user who may continue it,
+  and into no other page of the activity. The same check answers the web service `get_subscripts`.
+* **#178:** the branch figure of the PHP coverage follows a fixed rule: only loops listed with a reason are left out, and the
+  raw figure stands beside it in every report. Tests for ways nobody had taken; both figures rise.
+  A setting's markup that closes too many elements is left as it is instead of being cut.
+* **#179:** the evaluations of `npm audit` and CodeQL refuse a report that contradicts itself or that they cannot place.
+
+
 1.4.0 (2026122800) - stable
 ----------------------------
 

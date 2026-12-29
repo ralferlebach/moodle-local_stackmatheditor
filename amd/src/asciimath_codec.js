@@ -268,6 +268,7 @@ define([], function() {
                 last.text = '(' + last.text + ')';
             }
             last.text += '^' + group(inner);
+            last.power = true;
             last.kind = last.kind === 'func' ? 'func' : 'post';
         }
         return g.next;
@@ -474,13 +475,33 @@ define([], function() {
     }
 
     /**
+     * Brackets where a neighbour would otherwise bind only a part of a fraction or power (#181): a
+     * fraction that is divided, divides or has a factorial, a power with a factorial. 6/2/3 is not
+     * 6/(2/3), and in x^2! the factorial belongs to the 2.
+     *
+     * @param {Array<Object>} pieces Pieces from texPieces().
+     * @returns {Array<Object>} The same pieces.
+     */
+    function bindPieces(pieces) {
+        pieces.forEach(function(p, i) {
+            var before = i > 0 ? pieces[i - 1].text : '';
+            var after = i + 1 < pieces.length ? pieces[i + 1].text : '';
+            if ((p.kind === 'frac' && (before === '/' || after === '/' || after === '!')) || (p.power && after === '!')) {
+                p.text = '(' + p.text + ')';
+                p.kind = 'group';
+            }
+        });
+        return pieces;
+    }
+
+    /**
      * Tokens to AsciiMath.
      *
      * @param {Array<string>} t Tokens.
      * @returns {string} AsciiMath.
      */
     function texToAm(t) {
-        return joinPieces(texPieces(t));
+        return joinPieces(bindPieces(texPieces(t)));
     }
 
     /**

@@ -189,27 +189,21 @@ final class boundaries_178_test extends \advanced_testcase {
      * @return void
      */
     public function test_adaptive_quiz_without_an_attempt(): void {
-        global $DB;
+        global $DB, $SCRIPT;
         $adaptive = $this->adaptivequiz();
         $cmid = (int) $adaptive->cmid;
         $rendered = new \ReflectionMethod(editor_injector::class, 'resolve_rendered_questions');
         $rendered->setAccessible(true);
         $url = new \moodle_url('/mod/adaptivequiz/view.php', ['cmid' => $cmid]);
         $this->page($cmid, $url, 'mod-adaptivequiz-view');
-        $this->assertSame([], $rendered->invoke(null, $cmid)['slots']);
-        $this->assertSame([], $rendered->invoke(null, 99999999)['slots'], 'no such course module');
-        $this->assertSame([], $rendered->invoke(null, 0)['slots']);
-
-        // The start page has the type of the attempt page, and "id" instead of "cmid".
-        $is = new \ReflectionMethod(hook_callbacks::class, 'is_editor_page');
-        $is->setAccessible(true);
+        $saved = $SCRIPT;
         try {
-            $_GET = ['id' => $cmid];
-            $this->assertFalse($is->invoke(null));
-            $_GET = ['cmid' => $cmid];
-            $this->assertTrue($is->invoke(null));
+            $SCRIPT = '/mod/adaptivequiz/attempt.php';
+            $this->assertSame([], $rendered->invoke(null, $cmid)['slots']);
+            $this->assertSame([], $rendered->invoke(null, 99999999)['slots'], 'no such course module');
+            $this->assertSame([], $rendered->invoke(null, 0)['slots']);
         } finally {
-            $_GET = [];
+            $SCRIPT = $saved;
         }
 
         // An attempt whose instance is gone, and one of a user without the module's capability.

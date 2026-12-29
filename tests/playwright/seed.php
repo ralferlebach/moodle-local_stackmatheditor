@@ -243,6 +243,8 @@ $users['sme_modes_student'] = 'student';
 $users['sme_modes_off'] = 'student';
 // Issue #137: the normal paths without a mode, in their own quiz.
 $users['sme_integrity_student'] = 'student';
+// Issue #181: calculations whose value depends on what an operator takes.
+$users['sme_operands_student'] = 'student';
 // Issue #131 (owner, 18.12.2026): joins in textarea lines and algebraic inputs, end to end.
 $users['sme_joins_student'] = 'student';
 // Issue #150: the start of a calculation with CAS text, filled per variant, mode "chain".
@@ -677,6 +679,15 @@ if ($mountcm) {
         'timemodified' => time(),
     ]);
 }
+// Issue #181 (conversion-browser.spec.js): eight times "a calculation with the value 4", one per way an
+// operator can take the wrong part of what stands beside it.
+$operandscm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Operands Quiz',
+    array_fill(0, 8, 'stack_operands_181.xml')
+);
 // Issues #128/#129/#130: a column vector, a row vector, a sum of two vectors, a matrix, a vector as a
 // list and two matrices in a textarea (tests/fixtures/structures_128_130/), each graded
 // against its teacher answer. The matrix group is on for the quiz.
@@ -919,6 +930,7 @@ $exports = [
     'SME_INHERIT_QBE1' => $inheritcm ? (int) $inheritentries[0] : 0,
     'SME_SITEDEFAULT_CMID' => $sitedefaultcm,
     'SME_MOUNT_CMID' => $mountcm,
+    'SME_OPERANDS_CMID' => $operandscm,
     'SME_STRUCT_CMID' => $structurescm,
     'SME_FROZEN_CMID' => $frozencm,
     'SME_FROZEN_QBE' => $frozenqbe,

@@ -329,6 +329,86 @@ describe('a multi-line answer', () => {
         expect(document.querySelectorAll('.sme-toggle-input').length).toBe(0);
     });
 
+    test.each([
+        ['nothing but empty rows', '()nounand()', [['']]],
+        ['an empty row beside an equation', '(x=1)nounand()', [['x=1']]],
+        ['brackets around brackets', '((x=1))nounand(y=2)', [['x=1', 'y=2']]],
+        ['brackets that belong to the equation', '(a)=(b)nounand(y=2)', [['(a)=(b)', 'y=2']]],
+        ['the word inside a name', 'xnounand=1', 1],
+        ['the word at the start of a name', 'nounandy=1', 1],
+        ['the word in brackets', 'f(a nounand b)=c', 1],
+    ])('the rows of a stored system: %s', async(name, value, rows) => {
+        const ta = await open(value, 'equiv');
+        if (typeof rows === 'number') {
+            expect(lines().map((row) => row.length)).toEqual([rows]);
+        } else {
+            expect(lines()).toEqual(rows);
+        }
+        // Read, not rewritten.
+        expect(ta.value).toBe(value);
+    });
+
+    test.each([
+        ['(x=1) and (y=2)', ['x=1', 'y=2']],
+        ['(x=1)nounand(y=2)', ['x=1', 'y=2']],
+        ['(x=)nounand(y=2)', ['x=', 'y=2']],
+        ['(x=) and (y=2)', null],
+        ['(x=1] and (y=2)', null],
+        ['(x=1) and (y=2', null],
+        ['x=1', null],
+        ['', null],
+        [undefined, null],
+    ])('a line as a state of an equation system: %j', (line, parts) => {
+        expect(modules.textarea.systemParts(line)).toEqual(parts);
+    });
+
+    test('the size of the choosers: the slot\'s own, else the site\'s', async() => {
+        const seen = [];
+        const toolbar = {
+            build: (field, config, defs, max) => {
+                seen.push(max);
+                return $('<div>');
+            },
+            bindTypedStructures: () => undefined,
+        };
+        const textarea = loadAmd('textarea_fields', {
+            'jquery': $, 'core/str': strStub, 'local_stackmatheditor/stack_bridge': Bridge,
+            'local_stackmatheditor/toolbar': toolbar,
+        });
+        page([multi(1, 'a'), multi(2, 'b')]);
+        textarea.attach(context({slotMaxDimension: {1: 3}, maxDimension: 5}));
+        await settle();
+        page([multi(1, 'a')]);
+        textarea.attach(context({slotMaxDimension: undefined, maxDimension: undefined}));
+        await settle();
+        expect(seen).toEqual([3, 5, 0]);
+    });
+
+    test('locked and submitted in one go: the editor writes nothing over the answer', async() => {
+        const ta = await open('a\nb');
+        fieldsOf(steps()[0])[0].typedText('1');
+        ta.readOnly = true;
+        // The page submits before the browser has reported the change of the attribute.
+        Bridge.flushAll();
+        expect(ta.value).toBe('a\nb');
+        await settle();
+        expect([ta.value, ta.classList.contains(HIDDEN)]).toEqual(['a\nb', false]);
+        expect(document.querySelector('.sme-equiv-wrap')).toBeNull();
+    });
+
+    test('the toolbar after the active row of a system is gone', async() => {
+        const ta = await open('x=1 nounand y=2 nounand z=3', 'equiv');
+        const step = steps()[0];
+        fieldsOf(step)[2].focus();
+        document.activeElement.blur();
+        step.querySelectorAll('.sme-equiv-subdel')[2].click();
+        expect(lines()).toEqual([['x=1', 'y=2']]);
+        document.querySelector('.sme-tb-btn[title="plus"]').click();
+        await settle();
+        expect(lines()[0].filter((row) => row.indexOf('+') !== -1).length).toBe(1);
+        expect(ta.value).toMatch(/^\(.*\)nounand\(.*\)$/);
+    });
+
     test('a question that replaces another one gets its editor', async() => {
         await open('a');
         document.getElementById('que1').innerHTML = multi(1, 'p\nq');
