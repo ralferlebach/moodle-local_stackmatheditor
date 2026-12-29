@@ -32,6 +32,28 @@ done
 expect 2 python3 -I "$checker" "$fx/does-not-exist.yml"
 # The repository's workflows.
 expect 0 python3 -I "$checker"
+# #179: the CodeQL upload permission belongs to one job of one workflow. The same right in another
+# job or another workflow, and any further right in that job, is refused.
+allow="$(mktemp -d)"
+trap 'rm -rf "$allow"' EXIT
+write_case() {
+    # write_case <expected exit> <name> <file name> <sed script on codeql.yml>
+    sed "$4" .github/workflows/codeql.yml > "$allow/$3"
+    if [ "$1" -eq 1 ] && cmp -s "$allow/$3" .github/workflows/codeql.yml && [ "$3" = codeql.yml ]; then
+        fail=$((fail + 1)); printf 'FAIL  %s: the case changes nothing\n' "$2"; return
+    fi
+    python3 -I "$checker" "$allow/$3" >/tmp/wfcheck.out 2>&1
+    if [ $? -eq "$1" ] && { [ "$1" -eq 0 ] || grep -q ' R6 ' /tmp/wfcheck.out; }; then
+        pass=$((pass + 1)); printf 'ok    R6: %s\n' "$2"
+    else
+        fail=$((fail + 1)); printf 'FAIL  R6: %s\n' "$2"; cat /tmp/wfcheck.out
+    fi
+    rm -f "$allow/$3"
+}
+write_case 0 "codeql.yml, job analyze, security-events" codeql.yml ''
+write_case 1 "a further write right in that job" codeql.yml 's/^      actions: read$/      actions: write/'
+write_case 1 "the same right in another workflow" other.yml ''
+write_case 1 "the same right in another job of codeql.yml" codeql.yml 's/^  analyze:$/  scan:/; s/needs: \[analyze\]/needs: [scan]/; s/needs\.analyze\./needs.scan./'
 # The inventory lists every expression with its trust boundary.
 python3 -I "$checker" --inventory > /tmp/wfinventory.tsv
 if grep -q $'\trun\t' /tmp/wfinventory.tsv; then

@@ -89,7 +89,7 @@ Instanz, Test und Frage.
 
 #### NF-02 Kompatibilität
 - Moodle 4.4 und 4.5 (`$plugin->requires = 2024100700`)
-- `qtype_stack >= 2024010400`
+- `qtype_stack >= 2026111800`
 - `mod_quiz` und `mod_adaptivequiz`
 
 #### NF-03 Performance
@@ -172,8 +172,8 @@ local/stackmatheditor/
 | Quiz-Versuch | `mod-quiz-attempt` | — |
 | Quiz-Bewertung | `mod-quiz-review` | — |
 | Fragenvorschau | `mod-quiz-question-preview` | — |
-| AdaptiveQuiz-Versuch | `mod-adaptivequiz-view` | URL-Parameter `?cmid=` |
-| AdaptiveQuiz-View | `mod-adaptivequiz-view` | URL-Parameter `?id=` |
+| AdaptiveQuiz-Versuch | `mod-adaptivequiz-view` | ausgeführtes Skript `/mod/adaptivequiz/attempt.php` (`adaptivequiz_view::is_attempt_page()`, #182); kein Request-Parameter |
+| AdaptiveQuiz-View | `mod-adaptivequiz-view` | jedes andere Skript: weder Editor noch Versuchsdaten |
 
 ### 3.4 Capability-Modell
 

@@ -39,8 +39,8 @@
  */
 
 const {test, expect} = require('@playwright/test');
-const {env, loginAs, open, openPage, closePage, closeLeftovers, submitAllAndFinish, moodleJsReady, requireFixture} =
-    require('./helpers');
+const {env, loginAs, open, openPage, closePage, closeLeftovers, submitAllAndFinish, moodleJsReady, requireFixture,
+    quizAutosaveWatchesTiny} = require('./helpers');
 
 test.describe.configure({mode: 'serial', timeout: 300000});
 
@@ -121,7 +121,7 @@ function sentValues(request) {
  */
 async function checkNow(page, q) {
     const button = page.locator('.que').nth(q).locator('[type="submit"][name$="-submit"]');
-    const requested = page.waitForRequest((r) => r.method() === 'POST' && /\/mod\/quiz\//.test(r.url()), {timeout: 60000});
+    const requested = page.waitForRequest((r) => r.method() === 'POST' && /processattempt\.php/.test(r.url()), {timeout: 60000});
     const navigated = page.waitForNavigation({waitUntil: 'domcontentloaded', timeout: 90000});
     await button.focus();
     await page.keyboard.press('Enter');
@@ -374,6 +374,7 @@ test.describe('#107/#108: several free-text answers on one page, lifecycle', () 
         await loginAs(page, STUDENT, env('SME_USER_PASS'));
         await freshAttempt(page);
         await expect(tox(page)).toHaveCount(2, {timeout: 60000});
+        await quizAutosaveWatchesTiny(page);
         request = autosaved(page);
         await editArea(page, 1).click({position: {x: 30, y: 20}});
         await page.keyboard.type('Kept ');

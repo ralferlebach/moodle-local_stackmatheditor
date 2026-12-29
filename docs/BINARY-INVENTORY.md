@@ -3,7 +3,7 @@
 ## Binary files (QA-05.02)
 
 Every other tracked file is text. `tests/security/binary-inventory.sha256` holds the list with
-hashes; `tests/security/binary_inventory_test.sh` (Workflow security job, development and main)
+hashes; `tests/security/binary_inventory_test.sh` (jobs `Workflow security` of development and `Workflow lint` of main)
 fails for a binary that is not listed, has changed or has vanished.
 
 | File | sha256 | Size | What it is | How to review it | Origin |

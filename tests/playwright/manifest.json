@@ -15,6 +15,7 @@
   ],
   "adaptivequiz.spec.js": [
    "adaptivequiz.spec.js :: #111: mod_adaptivequiz with the module installed > #126: the adaptive quiz moves on to a question with the opposite index rule - the editor follows it",
+   "adaptivequiz.spec.js :: #111: mod_adaptivequiz with the module installed > #182: only the attempt page of the user who may attempt says anything about the attempt",
    "adaptivequiz.spec.js :: #111: mod_adaptivequiz with the module installed > student attempt: the editor runs with this adaptive quiz's own configuration",
    "adaptivequiz.spec.js :: #111: mod_adaptivequiz with the module installed > student: no configuration access, no configure link",
    "adaptivequiz.spec.js :: #111: mod_adaptivequiz with the module installed > teacher: the configure link of the adaptive quiz names its course module and opens it"
@@ -91,6 +92,14 @@
    "configure-links.spec.js :: #115: configure links, as a teacher and a student meet them > teacher preview: text link per STACK slot, text as text, opens the slot's question"
   ],
   "conversion-browser.spec.js": [
+   "conversion-browser.spec.js :: #181: an operator takes what the student sees beside it > ... with a space between: typed, graded, reloaded, continued, graded again",
+   "conversion-browser.spec.js :: #181: an operator takes what the student sees beside it > a factor before a fraction is no mixed number: typed, graded, reloaded, continued, graded again",
+   "conversion-browser.spec.js :: #181: an operator takes what the student sees beside it > a fraction after a division sign: typed, graded, reloaded, continued, graded again",
+   "conversion-browser.spec.js :: #181: an operator takes what the student sees beside it > a mixed number as a factor: typed, graded, reloaded, continued, graded again",
+   "conversion-browser.spec.js :: #181: an operator takes what the student sees beside it > a root after a division sign, with a space: typed, graded, reloaded, continued, graded again",
+   "conversion-browser.spec.js :: #181: an operator takes what the student sees beside it > an absolute value after a division sign: typed, graded, reloaded, continued, graded again",
+   "conversion-browser.spec.js :: #181: an operator takes what the student sees beside it > per cent after a division sign: typed, graded, reloaded, continued, graded again",
+   "conversion-browser.spec.js :: #181: an operator takes what the student sees beside it > the power of a fraction, with a space: typed, graded, reloaded, continued, graded again",
    "conversion-browser.spec.js :: tex2max in the browser: MathQuill -> STACK input (#96) > LaTeX written through MathQuill arrives in STACK as Maxima",
    "conversion-browser.spec.js :: tex2max in the browser: MathQuill -> STACK input (#96) > a nested root typed on the keyboard survives saving and reloading the attempt",
    "conversion-browser.spec.js :: tex2max in the browser: MathQuill -> STACK input (#96) > a value written into the STACK input from outside reaches the editor and back",
@@ -376,6 +385,14 @@
  },
  "firefox": {
   "conversion-browser.spec.js": [
+   "conversion-browser.spec.js :: #181: an operator takes what the student sees beside it > ... with a space between: typed, graded, reloaded, continued, graded again",
+   "conversion-browser.spec.js :: #181: an operator takes what the student sees beside it > a factor before a fraction is no mixed number: typed, graded, reloaded, continued, graded again",
+   "conversion-browser.spec.js :: #181: an operator takes what the student sees beside it > a fraction after a division sign: typed, graded, reloaded, continued, graded again",
+   "conversion-browser.spec.js :: #181: an operator takes what the student sees beside it > a mixed number as a factor: typed, graded, reloaded, continued, graded again",
+   "conversion-browser.spec.js :: #181: an operator takes what the student sees beside it > a root after a division sign, with a space: typed, graded, reloaded, continued, graded again",
+   "conversion-browser.spec.js :: #181: an operator takes what the student sees beside it > an absolute value after a division sign: typed, graded, reloaded, continued, graded again",
+   "conversion-browser.spec.js :: #181: an operator takes what the student sees beside it > per cent after a division sign: typed, graded, reloaded, continued, graded again",
+   "conversion-browser.spec.js :: #181: an operator takes what the student sees beside it > the power of a fraction, with a space: typed, graded, reloaded, continued, graded again",
    "conversion-browser.spec.js :: tex2max in the browser: MathQuill -> STACK input (#96) > LaTeX written through MathQuill arrives in STACK as Maxima",
    "conversion-browser.spec.js :: tex2max in the browser: MathQuill -> STACK input (#96) > a nested root typed on the keyboard survives saving and reloading the attempt",
    "conversion-browser.spec.js :: tex2max in the browser: MathQuill -> STACK input (#96) > a value written into the STACK input from outside reaches the editor and back",

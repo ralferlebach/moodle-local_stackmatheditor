@@ -42,7 +42,7 @@
 
 const {test, expect} = require('@playwright/test');
 const {execFileSync} = require('child_process');
-const {env, loginAs, open, openPage, closeLeftovers, requireFixture} = require('./helpers');
+const {env, loginAs, open, openPage, closeLeftovers, requireFixture, moodleJsReady, checkReady} = require('./helpers');
 
 test.describe.configure({mode: 'serial', timeout: 240000});
 
@@ -147,6 +147,8 @@ async function ready(page) {
     } catch (e) {
         throw new Error(`the editor of slot 2 did not appear: ${await diagnosis(page)}\n${e.message}`);
     }
+    // Boost moves the focus while the page starts, see attempt() in permissions.spec.js.
+    await moodleJsReady(page);
     const win = xdo('search', '--onlyvisible', '--class', 'chrom').trim().split('\n').pop();
     xdo('windowfocus', '--sync', win);
     xdo('mousemove', '--window', win, '200', '200');
@@ -193,6 +195,7 @@ test.describe('#106: a real German keyboard layout under X11', () => {
             await start.click();
         }
         await page.waitForURL(/attempt\.php/);
+        await moodleJsReady(page);
         await ready(page);
     });
 
@@ -219,7 +222,7 @@ test.describe('#106: a real German keyboard layout under X11', () => {
             expect(hit.composing).toBe(false);
 
             const button = page.locator(`${que(2)} [type="submit"][name$="-submit"]`);
-            await expect(button).toBeEnabled({timeout: 30000});
+            await checkReady(page, button);
             const requested = page.waitForRequest((r) => r.method() === 'POST' && /processattempt\.php/.test(r.url()),
                 {timeout: 90000});
             await Promise.all([page.waitForURL(/attempt\.php/, {waitUntil: 'domcontentloaded', timeout: 90000}), button.click()]);

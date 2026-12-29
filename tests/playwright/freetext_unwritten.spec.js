@@ -41,8 +41,8 @@
 
 const {execFileSync} = require('child_process');
 const {test, expect} = require('@playwright/test');
-const {env, loginAs, open, openPage, closePage, submitAllAndFinish, moodleJsReady, requireFixture} =
-    require('./helpers');
+const {env, loginAs, open, openPage, closePage, submitAllAndFinish, moodleJsReady, requireFixture,
+    quizAutosaveWatchesTiny} = require('./helpers');
 
 test.describe.configure({mode: 'serial', timeout: 360000});
 
@@ -310,6 +310,7 @@ test.describe('#108: an edit the answer cannot hold is never lost', () => {
         const page = await openPage(browser);
         await loginAs(page, STUDENT, env('SME_USER_PASS'));
         await freshAttempt(page);
+        await quizAutosaveWatchesTiny(page);
         const autosaved = page.waitForRequest(
             (r) => r.method() === 'POST' && /\/mod\/quiz\/autosave\.ajax\.php/.test(r.url()), {timeout: 150000});
         await saveThenOverflow(page);

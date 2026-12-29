@@ -155,10 +155,10 @@ final class get_subscripts_126_test extends \externallib_advanced_testcase {
         $this->assertSame([], $this->call($this->usage, []));
     }
 
-    public function test_someone_outside_the_course_is_refused(): void {
+    public function test_someone_outside_the_course_gets_nothing(): void {
         $stranger = $this->getDataGenerator()->create_user();
         $this->setUser($stranger);
-        $this->expectException(\require_login_exception::class);
-        $this->call($this->usage, [1]);
+        // The answer of an unknown usage (#175): no other tells that this one exists.
+        $this->assertSame([], $this->call($this->usage, [1]));
     }
 }

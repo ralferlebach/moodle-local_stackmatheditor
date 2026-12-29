@@ -39,7 +39,7 @@
 
 const {test, expect} = require('@playwright/test');
 const {execFileSync} = require('child_process');
-const {env, loginAs, open, openPage, closeLeftovers, requireFixture, moodleJsReady} = require('./helpers');
+const {env, loginAs, open, openPage, closeLeftovers, requireFixture, moodleJsReady, checkReady} = require('./helpers');
 
 test.describe.configure({mode: 'serial', timeout: 240000});
 
@@ -87,6 +87,7 @@ async function attempt(page) {
         await start.click();
     }
     await page.waitForURL(/attempt\.php/);
+    await moodleJsReady(page);
     await page.locator(`${que(2)} .sme-toggle-input`).waitFor({state: 'attached', timeout: 60000});
     await page.locator(`${que(3)} .sme-equiv-row`).first().waitFor({state: 'attached', timeout: 60000});
     await moodleJsReady(page);
@@ -151,7 +152,8 @@ async function scenario(page, slot, old, visible, info) {
         {timeout: 90000});
     const button = page.locator(`${que(slot)} [type="submit"][name$="-submit"]`);
     await button.scrollIntoViewIfNeeded();
-    await expect(button).toBeEnabled({timeout: 30000});
+    // STACK's validation answer moves the button; between press and release there is no click then.
+    await checkReady(page, button);
     // Pointerdown is where the bridge flushes first; the record is read before the button is
     // released, while the page is still there.
     const result = {pointerdown: {}};

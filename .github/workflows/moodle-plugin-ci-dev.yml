@@ -16,7 +16,7 @@
 #                 lint-php and javascript
 #   stale-files   db/removed_files.txt must not be present any more
 #   scorecard-candidate  OpenSSF Scorecard of this commit, not published (#124)
-#   ci-complete   single status check for branch protection
+#   ci-complete   all of the above in one status, "CI complete (development)"
 #
 # The full sequential matrix runs on main via moodle-plugin-ci-main.yml.
 #
@@ -86,7 +86,7 @@ jobs:
           path: plugin
       - name: Prepare log directory
         run: mkdir -p ci-logs
-      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.3'
           ini-values: max_input_vars=5000
@@ -137,7 +137,7 @@ jobs:
           path: plugin
       - name: Prepare log directory
         run: mkdir -p ci-logs
-      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.3'
           ini-values: max_input_vars=5000
@@ -203,7 +203,7 @@ jobs:
           path: plugin
       - name: Prepare log directory
         run: mkdir -p ci-logs
-      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.3'
           ini-values: max_input_vars=5000
@@ -330,7 +330,7 @@ jobs:
           path: plugin
       - name: Prepare log directory
         run: mkdir -p ci-logs
-      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.3'
           ini-values: max_input_vars=5000
@@ -407,6 +407,14 @@ jobs:
           --json=coverage/mathquill-fork.json --raw=coverage/mathquill-fork-raw.json
           --min-statements=85 --min-lines=85 --min-branches=80
           2>&1 | tee -a ../../../ci-logs/jest.log
+      # #178: every functional domain (tests/coverage-domains.json) and the fork's changes, each
+      # figure above 90 %; a source without a domain fails.
+      - name: JavaScript coverage per functional domain
+        working-directory: plugin/tests/jest
+        run: >-
+          node coverage_domains.js coverage/coverage-summary.json --fork=coverage/mathquill-fork.json
+          --above=90 --json=coverage/domains-js.json --text=coverage/domains-js.txt --sha="$GITHUB_SHA"
+          2>&1 | tee -a ../../../ci-logs/jest.log
       # The commit the report was made on, checked before the upload (#132 D01).
       - name: Record the commit of the JavaScript coverage report
         working-directory: plugin/tests/jest
@@ -422,6 +430,9 @@ jobs:
             plugin/tests/jest/coverage/commit.txt
             plugin/tests/jest/coverage/mathquill-fork.json
             plugin/tests/jest/coverage/mathquill-fork-raw.json
+            plugin/tests/jest/coverage/coverage-final.json
+            plugin/tests/jest/coverage/domains-js.json
+            plugin/tests/jest/coverage/domains-js.txt
           retention-days: 7
           if-no-files-found: error
       - name: Collect error summary
@@ -486,7 +497,7 @@ jobs:
           path: plugin
       - name: Prepare log directory
         run: mkdir -p ci-logs
-      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: ${{ matrix.php }}
           ini-values: max_input_vars=5000
@@ -572,10 +583,23 @@ jobs:
           SME_REQUIRE_CAS: '1'
           SME_REQUIRE_ADAPTIVEQUIZ: ${{ (matrix.moodle == 'MOODLE_405_STABLE' || (matrix.moodle == 'MOODLE_503_STABLE' && matrix.database == 'pgsql')) && '1' || '' }}
           MATRIX_COVERAGE: ${{ matrix.coverage }}
+      # #178: the scripts of cli/ as real processes on this site, each writing its own coverage data;
+      # for the script a process was started with Xdebug records the top level too.
+      - name: CLI scripts as processes, with coverage
+        if: ${{ matrix.coverage }}
+        run: |
+          php moodle/admin/cli/install_database.php --agree-license --fullname="SME CI" --shortname="SME CI" \
+            --adminuser=admin --adminpass='Admin!23' --adminemail=admin@example.com \
+            > ci-logs/cli-install.log 2>&1 || { tail -50 ci-logs/cli-install.log; exit 1; }
+          mkdir -p ci-logs/coverage-cli
+          bash plugin/tests/security/cli_entries_smoke.sh --web="$PWD/moodle" --coverage="$PWD/ci-logs/coverage-cli" \
+            2>&1 | tee ci-logs/cli-coverage.log
+          test "${PIPESTATUS[0]}" -eq 0
       # #123/#132: the plugin's whole runtime scope (tests/coverage.php, a file no test ran counts
       # at zero), lines and branches, 85 % lines and 80 % branches, at most the one expected skip
       # (review_2026_10_08_test skips where mod_adaptivequiz is installed). Missing or malformed
       # data, a scope file that cannot be measured or a figure below the minimum fails the cell.
+      # #178: each functional domain (tests/coverage-domains.json) above 90 % in every figure.
       # The Clover report (repository-relative paths) is what the Coveralls publication uploads.
       - name: PHP coverage (scope, lines, branches) and plugin report
         if: ${{ matrix.coverage }}
@@ -583,6 +607,7 @@ jobs:
           php plugin/tools/coverage_report.php ci-logs/coverage-raw.json \
             --clover=ci-logs/coverage-plugin.xml --json=ci-logs/coverage-php.json --text=ci-logs/coverage-php.txt \
             --min-lines="$COVERAGE_MIN_LINES" --min-branches="$COVERAGE_MIN_BRANCHES" \
+            --cli=ci-logs/coverage-cli --domains=plugin/tests/coverage-domains.json --above=90 \
             --junit=junit.xml --allowed-skips=1 --sha="$GITHUB_SHA" 2>&1 | tee ci-logs/coverage-report.log
           test "${PIPESTATUS[0]}" -eq 0
           # The report's own checks (#132 D01), with Xdebug as here, and this run's data.
@@ -600,6 +625,8 @@ jobs:
             ci-logs/coverage-plugin.xml
             ci-logs/coverage-php.json
             ci-logs/coverage-php.txt
+            ci-logs/coverage-raw.json
+            ci-logs/coverage-cli/
           retention-days: 7
           if-no-files-found: error
       - name: Collect error summary
@@ -650,7 +677,7 @@ jobs:
           path: plugin
       - name: Prepare log directory
         run: mkdir -p ci-logs
-      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.2'
           ini-values: max_input_vars=5000
@@ -875,7 +902,7 @@ jobs:
           path: plugin
       - name: Prepare log directory
         run: mkdir -p ci-logs
-      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.3'
           ini-values: max_input_vars=5000, memory_limit=2G
@@ -982,8 +1009,7 @@ jobs:
       - name: Install Semgrep (hashes verified) and the pinned registry snapshot
         run: |
           mkdir -p ci-logs
-          python3 -m venv "$RUNNER_TEMP/semgrep"
-          "$RUNNER_TEMP/semgrep/bin/pip" install --quiet --require-hashes -r .github/semgrep/requirements.txt
+          bash .github/semgrep/install-semgrep.sh "$RUNNER_TEMP/semgrep"
           echo "SEMGREP=$RUNNER_TEMP/semgrep/bin/semgrep" >> "$GITHUB_ENV"
           commit="$(sed -n 's/^commit //p' .github/semgrep/registry.lock)"
           git init -q "$RUNNER_TEMP/semgrep-rules"
@@ -1061,6 +1087,15 @@ jobs:
           # #96: release evidence requires every Playwright cell and the NVDA Windows job.
           bash tests/security/required_runs_test.sh | tee ci-logs/required-runs-test.log
           test "${PIPESTATUS[0]}" -eq 0
+          # #163: release evidence is about its own commit, with a valid audit, complete and uploaded.
+          bash tests/security/release_evidence_test.sh | tee ci-logs/release-evidence-test.log
+          test "${PIPESTATUS[0]}" -eq 0
+          # #172: the bill of materials is about its own ZIP, complete, and no release goes without it.
+          bash tests/security/sbom_test.sh | tee ci-logs/sbom-test.log
+          test "${PIPESTATUS[0]}" -eq 0
+          # #179: the required checks report exactly once; npm audit and the CodeQL evaluation fail closed.
+          bash tests/security/required_checks_test.sh | tee ci-logs/required-checks-test.log
+          test "${PIPESTATUS[0]}" -eq 0
           # #103: the NVDA site's tunnel waits for its name at the zone's name servers (cloudflared#1835).
           bash tests/security/quick_tunnel_test.sh | tee ci-logs/quick-tunnel-test.log
           test "${PIPESTATUS[0]}" -eq 0
@@ -1123,7 +1158,10 @@ jobs:
           retention-days: 30
 
   ci-complete:
-    name: CI complete
+    # Its own name (#179): a push to development and the pull request from it to main are about the
+    # same commit, and "CI complete" is the required status of that pull request. Two results of one
+    # name there, and GitHub shows the later one.
+    name: CI complete (development)
     needs: [lint-php, codeanalysis, quality, phpunit, behat, stale-files, workflow-security, sast, semgrep]
     runs-on: ubuntu-24.04
     timeout-minutes: 5

@@ -39,7 +39,6 @@ on:
 # the release and to remove the internal artefact (contents: write, actions: write).
 permissions:
   contents: read
-  checks: read
   actions: read
 
 concurrency:
@@ -56,10 +55,13 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       name: ${{ steps.zip.outputs.name }}
+      sbom: ${{ steps.sbom.outputs.sbom }}
+      toolchain: ${{ steps.sbom.outputs.toolchain }}
       internid: ${{ steps.intern.outputs.artifact-id }}
       release: ${{ steps.version.outputs.release }}
       version: ${{ steps.version.outputs.version }}
       maturity: ${{ steps.version.outputs.maturity }}
+      stack: ${{ steps.version.outputs.stack }}
       resolved: ${{ steps.ref.outputs.resolved }}
 
     steps:
@@ -90,50 +92,27 @@ jobs:
           echo "Gebaut wird aus $resolved"
           echo "resolved=$resolved" >> "$GITHUB_OUTPUT"
 
-      - name: Refuse to publish a commit the pipeline never passed
-        if: ${{ startsWith(github.ref, 'refs/tags/') }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_SHA: ${{ github.sha }}
-          GH_REPOSITORY: ${{ github.repository }}
-          GH_JOB: ${{ github.job }}
-        run: |
-          # The commit that was tested must be the commit that was tagged. Only conclusions
-          # count, so a run still in progress is not a pass; this job is excluded, or it would
-          # wait for itself.
-          sha="${GH_SHA}"
-          runs=$(gh api --paginate \
-            "repos/${GH_REPOSITORY}/commits/$sha/check-runs" \
-            --jq '.check_runs[] | select(.name != $ENV.GH_JOB) | [.name, .status, (.conclusion // "pending")] | @tsv')
-          if [ -z "$runs" ]; then
-            echo "Fuer diesen Commit gibt es keine Check-Runs - nicht veroeffentlichen."
-            exit 1
-          fi
-          echo "$runs" | while IFS=$'\t' read -r name status conclusion; do
-            printf '  %-60s %-12s %s\n' "$name" "$status" "$conclusion"
-          done
-          bad=$(echo "$runs" | awk -F'\t' '
-            $2 != "completed" { print; next }
-            $3 != "success" && $3 != "neutral" && $3 != "skipped" { print }
-          ')
-          if [ -n "$bad" ]; then
-            echo "Nicht abgeschlossene oder fehlgeschlagene Laeufe:"
-            echo "$bad"
-            exit 1
-          fi
-          echo "Alle Check-Runs auf $sha sind abgeschlossen und gruen."
-
       - name: Require the code gates and the release evidence on this commit
         if: ${{ startsWith(github.ref, 'refs/tags/') }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPOSITORY: ${{ github.repository }}
           GH_SHA: ${{ github.sha }}
+          STEPS_REF_OUTPUTS_RESOLVED: ${{ steps.ref.outputs.resolved }}
         run: |
-          # Check-runs only list what ran. The gates the release needs - main CI, Playwright on
-          # 4.5 and 5.3, NVDA, k6, JMeter - and the release evidence have to have run on exactly
-          # this commit, finished, and be green. The gates are checked directly, not only through
-          # the evidence: an evidence run made before they finished proves nothing.
+          # The commit that is built must be the commit that was tagged: a run started by hand on
+          # a tag with another ref as input would publish an archive the proof below is not about.
+          if [ "${STEPS_REF_OUTPUTS_RESOLVED}" != "${GH_SHA}" ]; then
+            echo "Gebaut wuerde ${STEPS_REF_OUTPUTS_RESOLVED:-?}, getaggt ist ${GH_SHA} - nicht veroeffentlichen."
+            exit 1
+          fi
+          # The gates the release needs - main CI, Playwright on 4.5 and 5.3, NVDA, k6, JMeter -
+          # and the release evidence have to have run on exactly this commit, finished, and be
+          # green: named workflows, not whatever check-runs the commit carries. That list also
+          # holds this run itself, which is never finished here, earlier attempts of it and runs
+          # of deleted refs; it blocked the release of 1.4.0 (#163). The gates are checked
+          # directly, not only through the evidence: an evidence run made before they finished
+          # proves nothing.
           rc=0
           bash plugin/.github/required-runs.sh "${GH_REPOSITORY}" "${GH_SHA}" release-evidence.yml || rc=$?
           if [ "$rc" -ne 0 ]; then
@@ -142,7 +121,7 @@ jobs:
           fi
 
       - name: Set up PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.3'
           coverage: none
@@ -168,9 +147,11 @@ jobs:
           version=$(read_version version)
           maturity=$(read_version maturity)
           component=$(read_version component)
-          if [ -z "$release" ] || [ -z "$version" ] || [ -z "$maturity" ]; then
+          # The declared STACK minimum, for the release notes (#176): one place says it.
+          stack=$(sed -n "s/^ *'qtype_stack' *=> *\([0-9]\{10\}\),.*/\1/p" plugin/version.php)
+          if [ -z "$release" ] || [ -z "$version" ] || [ -z "$maturity" ] || [ -z "$stack" ]; then
             echo "version.php liess sich nicht auslesen:"
-            echo "  release='$release' version='$version' maturity='$maturity'"
+            echo "  release='$release' version='$version' maturity='$maturity' stack='$stack'"
             exit 1
           fi
           if [ "$component" != "local_stackmatheditor" ]; then
@@ -180,6 +161,7 @@ jobs:
           echo "release=$release"   >> "$GITHUB_OUTPUT"
           echo "version=$version"   >> "$GITHUB_OUTPUT"
           echo "maturity=$maturity" >> "$GITHUB_OUTPUT"
+          echo "stack=$stack"       >> "$GITHUB_OUTPUT"
           echo "release=$release version=$version maturity=$maturity"
           case "$GITHUB_REF" in
             refs/tags/*) ;;
@@ -343,6 +325,34 @@ jobs:
             exit 1
           fi
 
+      # #172: what is in the archive - the plugin, the bundled MathQuill fork with its origin and
+      # licence, every file with its hash - bound to this ZIP's SHA-256, the commit and the tag. The
+      # tools that build and test it are a document of their own. A list that cannot be made or does
+      # not fit the archive ends the run: no release goes out without it.
+      - name: Write and check the bill of materials of exactly this ZIP
+        id: sbom
+        env:
+          STEPS_ZIP_OUTPUTS_NAME: ${{ steps.zip.outputs.name }}
+          STEPS_REF_OUTPUTS_RESOLVED: ${{ steps.ref.outputs.resolved }}
+        run: |
+          name="${STEPS_ZIP_OUTPUTS_NAME}"
+          sbom="${name%.zip}.cdx.json"
+          toolchain="${name%.zip}-toolchain.cdx.json"
+          tag=""
+          case "$GITHUB_REF" in
+            refs/tags/*) tag="${GITHUB_REF#refs/tags/}" ;;
+          esac
+          date=$(TZ=UTC git -C plugin log -1 --format=%cd --date=format-local:%Y-%m-%dT%H:%M:%SZ "${STEPS_REF_OUTPUTS_RESOLVED}")
+          python3 -I plugin/.github/tools/sbom.py create "$name" "$sbom" \
+            --commit "${STEPS_REF_OUTPUTS_RESOLVED}" --tag "$tag" --date "$date"
+          python3 -I plugin/.github/tools/sbom.py validate "$name" "$sbom" \
+            --commit "${STEPS_REF_OUTPUTS_RESOLVED}" --tag "$tag"
+          python3 -I plugin/.github/tools/sbom.py toolchain plugin "$toolchain" \
+            --commit "${STEPS_REF_OUTPUTS_RESOLVED}" --date "$date"
+          sha256sum "$sbom" "$toolchain" | tee "$sbom.sha256"
+          echo "sbom=$sbom" >> "$GITHUB_OUTPUT"
+          echo "toolchain=$toolchain" >> "$GITHUB_OUTPUT"
+
       # Reported for the release notes, not enforced (#99): the maturity is the maintainer's
       # declaration, not a test result.
       - name: Declared maturity
@@ -361,6 +371,10 @@ jobs:
           path: |
             ${{ steps.zip.outputs.name }}
             ${{ steps.zip.outputs.name }}.sha256
+            ${{ steps.sbom.outputs.sbom }}
+            ${{ steps.sbom.outputs.sbom }}.sha256
+            ${{ steps.sbom.outputs.toolchain }}
+          if-no-files-found: error
           retention-days: 7
 
       - name: Say where the archive is
@@ -427,7 +441,7 @@ jobs:
             tests/upgrade
 
       - name: Set up PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.3'
           extensions: pgsql, zip, gd, intl, soap, mbstring, curl, xml, exif
@@ -527,9 +541,10 @@ jobs:
         # The upgrade step rewrites data with SQL of its own (orphans, duplicates), so it runs on
         # both database families; the newest Moodle on PostgreSQL, the LTS on both.
         include:
-          - {moodle: MOODLE_405_STABLE, database: pgsql}
-          - {moodle: MOODLE_405_STABLE, database: mariadb}
-          - {moodle: MOODLE_503_STABLE, database: pgsql}
+          - {moodle: MOODLE_405_STABLE, database: pgsql, norm: ''}
+          # A norm function of the site's own survives the upgrade as well (#171).
+          - {moodle: MOODLE_405_STABLE, database: mariadb, norm: '--norm=betrag'}
+          - {moodle: MOODLE_503_STABLE, database: pgsql, norm: ''}
     services:
       postgres:
         image: postgres:17
@@ -551,6 +566,7 @@ jobs:
         options: --health-cmd="mariadb-admin ping -pmoodle" --health-interval 10s --health-timeout 5s --health-retries 5
     env:
       DB_TYPE: ${{ matrix.database }}
+      SEED_NORM: ${{ matrix.norm }}
     steps:
       - name: Check out the helper scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -563,7 +579,7 @@ jobs:
             tests/upgrade
 
       - name: Set up PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.3'
           extensions: pgsql, mysqli, zip, gd, intl, soap, mbstring, curl, xml, exif
@@ -608,7 +624,7 @@ jobs:
       - name: Seed what the published release leaves behind
         run: |
           web=moodle; [ -d moodle/public ] && web=moodle/public
-          php helpers/tests/upgrade/seed_before.php "$web"
+          php helpers/tests/upgrade/seed_before.php "$web" ${SEED_NORM:+"$SEED_NORM"}
 
       - name: Replace the plugin with the ZIP and upgrade
         run: |
@@ -668,7 +684,7 @@ jobs:
           mv unpacked/stackmatheditor plugin
 
       - name: Set up PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.3'
           extensions: pgsql, zip, gd, intl, soap, mbstring, curl, xml, exif
@@ -733,6 +749,22 @@ jobs:
         with:
           name: intern-pruefpaket
 
+      # What was tested is what is published, and the bill of materials is the one of this ZIP (#172).
+      - name: Refuse to publish without the bill of materials of this ZIP
+        env:
+          NAME: ${{ needs.artefact.outputs.name }}
+          SBOM: ${{ needs.artefact.outputs.sbom }}
+          TOOLCHAIN: ${{ needs.artefact.outputs.toolchain }}
+          RESOLVED: ${{ needs.artefact.outputs.resolved }}
+        run: |
+          test -n "$SBOM" && test -s "$SBOM" && test -s "$TOOLCHAIN"
+          sha256sum -c "$NAME.sha256" "$SBOM.sha256"
+          zip=$(sha256sum "$NAME" | cut -d' ' -f1)
+          jq -e --arg zip "$zip" --arg commit "$RESOLVED" '
+            .metadata.component.hashes == [{"alg": "SHA-256", "content": $zip}]
+            and any(.metadata.component.properties[]; .name == "sme:commit" and .value == $commit)
+            and any(.components[]; .name == "MathQuill" and .licenses[0].license.id == "MPL-2.0")' "$SBOM"
+
       # archive: false uploads each file as itself. Without it GitHub wraps the plugin ZIP in a
       # second ZIP - the nested archive browsers flagged as malware. The input needs
       # upload-artifact v7.
@@ -750,6 +782,14 @@ jobs:
           archive: false
           retention-days: 30
 
+      - name: Offer its bill of materials
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ needs.artefact.outputs.sbom }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Remove the internal copy
         env:
           GH_TOKEN: ${{ github.token }}
@@ -764,11 +804,15 @@ jobs:
 
       - name: Publish the release
         if: ${{ startsWith(github.ref, 'refs/tags/') }}
-        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           files: |
             ${{ needs.artefact.outputs.name }}
             ${{ needs.artefact.outputs.name }}.sha256
+            ${{ needs.artefact.outputs.sbom }}
+            ${{ needs.artefact.outputs.sbom }}.sha256
+            ${{ needs.artefact.outputs.toolchain }}
+          fail_on_unmatched_files: true
           prerelease: ${{ contains(needs.artefact.outputs.release, 'RC') || contains(needs.artefact.outputs.release, 'beta') }}
           body: |
             **local_stackmatheditor ${{ needs.artefact.outputs.release }}** - build `${{ needs.artefact.outputs.version }}`
@@ -778,9 +822,10 @@ jobs:
             | Commit | `${{ github.sha }}` |
             | Moodle | 4.5 LTS bis 5.3 |
             | PHP | getestet mit 8.2 bis 8.4 |
-            | Abhaengigkeit | qtype_stack (2024010400 oder neuer) |
+            | Abhaengigkeit | qtype_stack (${{ needs.artefact.outputs.stack }} oder neuer) |
             | Reifegrad | `${{ needs.artefact.outputs.maturity }}` (200 = MATURITY_STABLE) |
             | Pruefsumme | SHA-256, als eigene Datei beigelegt |
+            | Stueckliste (SBOM) | CycloneDX 1.6: Inhalt dieses ZIP; Entwicklungswerkzeuge getrennt (`-toolchain`) |
 
             Dieses Archiv wurde aus dem getaggten Commit erzeugt und, bevor es hier
             erschien, genau so geprueft: in frische Moodle-4.5- und -5.3-Installationen

@@ -66,6 +66,24 @@ final class admin_setting_size_132_test extends \advanced_testcase {
     }
 
     /**
+     * Markup that closes more than it opens: unchanged - nothing of the setting may be lost for a size.
+     *
+     * @return void
+     */
+    public function test_unbalanced_markup_is_unchanged(): void {
+        $select = '<select id="id_s_x" multiple><option>a</option></select>';
+        foreach (['</div>' . $select, 'before</div>between' . $select . '<p>after</p>'] as $html) {
+            $this->assertSame($html, admin_setting_multiselect_sized::size_select($html, 'id_s_x', 3));
+        }
+        $html = '<div id="sme-size-select-root"></div>' . $select;
+        $this->assertStringContainsString('size="3"', admin_setting_multiselect_sized::size_select($html, 'id_s_x', 3));
+        $this->assertStringContainsString(
+            '<div id="sme-size-select-root"></div>',
+            admin_setting_multiselect_sized::size_select($html, 'id_s_x', 3)
+        );
+    }
+
+    /**
      * No choices: nothing to size, core's output as it is.
      *
      * @return void

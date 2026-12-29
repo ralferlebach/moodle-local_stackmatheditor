@@ -150,3 +150,19 @@ php moodle/admin/cli/install.php \
   --adminpass="$MOODLE_ADMIN_PASS" --adminemail=ci@example.invalid
 
 echo "Site installed: $MOODLE_WWWROOT (web root: $web)"
+
+# Which STACK this site has, and which one the plugin asks for at least (#176): the support statement
+# of the README rests on this line of the CI log, so a site that cannot say it is no evidence.
+php -r '
+  define("CLI_SCRIPT", true);
+  require "moodle/config.php";
+  $plugin = new stdClass();
+  require $argv[1] . "/question/type/stack/version.php";
+  $stack = $plugin;
+  $plugin = new stdClass();
+  require $argv[1] . "/local/stackmatheditor/version.php";
+  $installed = (string) get_config("qtype_stack", "version");
+  printf("Installed: qtype_stack %s (%s) on Moodle %s; declared minimum: %s\n",
+      $installed, $stack->release, $CFG->release, $plugin->dependencies["qtype_stack"]);
+  exit($installed !== "" && $installed === (string) $stack->version ? 0 : 1);
+' -- "$web"

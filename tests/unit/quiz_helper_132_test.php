@@ -204,23 +204,26 @@ final class quiz_helper_132_test extends \advanced_testcase {
             ->create_attempt($this->quiz->id, $user->id);
         $qbeid = (int) config_manager::resolve_qbeid($this->stackid);
 
-        $slots = quiz_helper::load_attempt_stack_slots((int) $attempt->id, (int) $this->quiz->id);
+        $slots = quiz_helper::load_attempt_stack_slots((int) $attempt->id, [1, 2, 3], (int) $this->quiz->id);
         $this->assertSame([1 => $this->stackid], $slots['slotmap']);
         $this->assertSame([1 => $qbeid], $slots['qbeids']);
         $this->assertSame([$qbeid => $this->stackid], $slots['qbeidmap']);
         $this->assertSame((int) $attempt->uniqueid, $slots['usage']);
         // The second call of the request comes from the cache, the same answer.
-        $this->assertSame($slots, quiz_helper::load_attempt_stack_slots((int) $attempt->id, (int) $this->quiz->id));
+        $this->assertSame($slots, quiz_helper::load_attempt_stack_slots((int) $attempt->id, [1, 2, 3], (int) $this->quiz->id));
         // Without a quiz to check against, the attempt's own questions.
         $this->assertSame(
             [1 => $this->stackid],
-            quiz_helper::load_attempt_stack_slots((int) $attempt->id)['slotmap']
+            quiz_helper::load_attempt_stack_slots((int) $attempt->id, [1, 2, 3])['slotmap']
         );
 
         $empty = ['slotmap' => [], 'qbeids' => [], 'qbeidmap' => []];
         $otherquiz = $this->getDataGenerator()->create_module('quiz', ['course' => $this->course->id]);
-        $this->assertSame($empty, quiz_helper::load_attempt_stack_slots((int) $attempt->id, (int) $otherquiz->id));
-        $this->assertSame($empty, quiz_helper::load_attempt_stack_slots(987654));
+        $this->assertSame($empty, quiz_helper::load_attempt_stack_slots((int) $attempt->id, [1], (int) $otherquiz->id));
+        $this->assertSame($empty, quiz_helper::load_attempt_stack_slots(987654, [1]));
+        $this->assertSame(0, quiz_helper::get_quiz_instance_id(987654));
+        // Only the slots asked for.
+        $this->assertSame($empty, quiz_helper::load_attempt_stack_slots((int) $attempt->id, [], (int) $this->quiz->id));
     }
 
     /**
@@ -289,19 +292,6 @@ final class quiz_helper_132_test extends \advanced_testcase {
             $this->assertSame($quizview, quiz_helper::resolve_return_url($raw, $cmid), $raw);
         }
         $this->assertSame($adaptiveview, quiz_helper::resolve_return_url('', $cmid, 'adaptivequiz'));
-    }
-
-    /**
-     * Does a quiz hold a STACK question: this one yes, an empty quiz and no quiz no.
-     *
-     * @return void
-     */
-    public function test_quiz_has_stack_questions(): void {
-        $this->assertTrue(quiz_helper::quiz_has_stack_questions((int) $this->quiz->cmid));
-        $empty = $this->getDataGenerator()->create_module('quiz', ['course' => $this->course->id]);
-        $this->assertFalse(quiz_helper::quiz_has_stack_questions((int) $empty->cmid));
-        $this->assertFalse(quiz_helper::quiz_has_stack_questions(987654));
-        $this->assertSame(0, quiz_helper::get_quiz_instance_id(987654));
     }
 
     /**

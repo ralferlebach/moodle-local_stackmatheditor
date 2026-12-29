@@ -60,148 +60,21 @@ define([
     }
 
     /**
-     * Extract button elements from a group definition.
-     * Handles:
-     * - {label, elements: [...]}  (definitions.php)
-     * - {label, elements: {0:..}} (PHP object)
-     * - [...]                     (direct array)
+     * What a button does. The definitions (classes/definitions.php) name one of three things:
      *
-     * @param {*} group Group definition.
-     * @returns {Array} Array of button element objects.
-     */
-    function extractElements(group) {
-        if (!group) {
-            return [];
-        }
-        if (group.elements) {
-            var els = group.elements;
-            if (Array.isArray(els)) {
-                return els;
-            }
-            if (typeof els === 'object') {
-                return Object.values(els);
-            }
-        }
-        if (Array.isArray(group)) {
-            return group;
-        }
-        if (typeof group === 'object'
-            && !group.label
-            && !group.default_enabled) {
-            return Object.values(group);
-        }
-        return [];
-    }
-
-    /**
-     * Determine the MathQuill action and command
-     * from an element definition. Supports multiple
-     * property name conventions:
-     *
-     * - {cmd: "\\sqrt"}           → cmd("\\sqrt")
-     * - {write: "\\frac{}{}")}    → write("\\frac{}{}")
-     * - {latex: "\\pi"}           → cmd("\\pi")
-     * - {keystroke: "Backspace"}  → keystroke(...)
-     * - {matrix: {rows, columns}} → insertMatrix(...)
-     * - {action: "write", cmd: …} → explicit action
+     * - {popup: "matrix"}        opens a chooser; the structure is built from the structured model,
+     *                            never from a LaTeX string
+     * - {write: "\\frac{}{}"}    writes the LaTeX into the field
+     * - {cmd: "\\cdot"}          types the command
      *
      * @param {Object} el Element definition.
      * @returns {Object} {action, command} or null.
      */
     function resolveCommand(el) {
-        // "popup" property → the toolbar opens a chooser. The structure itself is built
-        // from the structured model, never from a LaTeX string.
-        if (el.popup) {
-            return {action: 'popup', command: el.popup};
-        }
-
-        // "matrix" property → insertMatrix action. A matrix is a structure with its own API in
-        // MathQuill, not a LaTeX string that could be written into the field.
-        if (el.matrix) {
-            return {action: 'matrix', command: el.matrix};
-        }
-
-        // Explicit action property.
-        if (el.action && el.cmd) {
-            return {action: el.action, command: el.cmd};
-        }
-
-        // "write" property → write action.
-        if (el.write) {
-            return {action: 'write', command: el.write};
-        }
-
-        // "cmd" property → cmd action.
-        if (el.cmd) {
-            return {action: 'cmd', command: el.cmd};
-        }
-
-        // "latex" property → cmd action.
-        if (el.latex) {
-            return {action: 'cmd', command: el.latex};
-        }
-
-        // "keystroke" property → keystroke action.
-        if (el.keystroke) {
-            return {
-                action: 'keystroke',
-                command: el.keystroke
-            };
-        }
-
-        // "command" property (alternative name).
-        if (el.command) {
-            return {action: 'cmd', command: el.command};
-        }
-
-        return null;
-    }
-
-    /**
-     * Determine the button label from an element definition.
-     *
-     * Checks properties in this priority order: display_html (raw HTML,
-     * no MathJax), display (plain text), display_latex / displayLatex
-     * (MathJax rendered), label containing backslash (MathJax rendered),
-     * label (plain text).
-     *
-     * @param {Object} el Element definition.
-     * @returns {Object} {html, latex, text, needsTypeset} or null.
-     */
-    function resolveLabel(el) {
-        // Property display_html: raw HTML label, highest priority, no MathJax.
-        if (el.display_html) {
-            return {
-                html: '<span class="sme-tb-lbl sme-tb-lbl-html">'
-                    + el.display_html + '</span>',
-                needsTypeset: false
-            };
-        }
-
-        // Property display: plain-text label.
-        if (el.display) {
-            return {html: null, text: el.display, needsTypeset: false};
-        }
-
-        // Property display_latex / displayLatex: MathJax-rendered label.
-        // The LaTeX goes in as text: MathJax typesets the text content, and a "<" or "&" in it
-        // stays a character instead of becoming markup (#122).
-        var dl = el.display_latex || el.displayLatex;
-        if (dl) {
-            return {html: null, latex: '\\(' + dl + '\\)', needsTypeset: true};
-        }
-
-        // Label containing backslash: treat as LaTeX, render with MathJax.
-        if (el.label && el.label.indexOf('\\') >= 0) {
-            return {html: null, latex: '\\(' + el.label + '\\)', needsTypeset: true};
-        }
-
-        // Plain label: render as text.
-        if (el.label) {
-            return {html: null, text: el.label, needsTypeset: false};
-        }
-
-        return null;
+        var action = ['popup', 'write', 'cmd'].filter(function(name) {
+            return el[name];
+        })[0];
+        return action ? {action: action, command: el[action]} : null;
     }
 
     /**
@@ -730,16 +603,14 @@ define([
      *
      * The visible content is a symbol ("√") or an abbreviation ("sin"); screen readers need the
      * word from the language pack, and voice users say what they see: the name holds both
-     * (WCAG 2.5.3, #147). A label MathJax typesets later shows other text than its source.
+     * (WCAG 2.5.3, #147).
      *
      * @param {jQuery} $btn Button with its face.
      * @param {Object} el Element definition.
-     * @param {?Object} labelInfo resolveLabel() of the element.
      */
-    function nameButton($btn, el, labelInfo) {
+    function nameButton($btn, el) {
         if (el.tooltip) {
-            $btn.attr('aria-label', ButtonName.forButton(el.tooltip,
-                labelInfo && labelInfo.needsTypeset ? '' : $btn.text()));
+            $btn.attr('aria-label', ButtonName.forButton(el.tooltip, $btn.text()));
         }
     }
 
@@ -752,10 +623,6 @@ define([
      * @returns {jQuery|null} Button or null.
      */
     function makeButton(el, target, defs) {
-        if (!el || typeof el !== 'object') {
-            return null;
-        }
-
         var resolved = resolveCommand(el);
         if (!resolved) {
             return null;
@@ -764,30 +631,25 @@ define([
         var action = resolved.action;
         var command = resolved.command;
 
-        var labelInfo = resolveLabel(el);
-
         var $btn = $('<button>')
             .attr('type', 'button')
             .addClass(
                 'btn btn-sm btn-outline-secondary'
                 + ' sme-tb-btn')
-            .attr('title',
-                el.tooltip || el.display
-                || el.label || command);
-        // Apply label.
-        if (labelInfo && labelInfo.html) {
+            .attr('title', el.tooltip || el.display || command);
+        if (el.display_html) {
+            var $face = $('<span>').addClass('sme-tb-lbl sme-tb-lbl-html');
             // Only display_html, a constant of classes/definitions.php (the fraction glyph
             // <sup>a</sup>&#x2044;<sub>b</sub>), never user or teacher content (#122).
             // nosemgrep: sme-dom-xss-html-sink, prohibit-jquery-html
-            $btn.html(labelInfo.html);
-        } else if (labelInfo && labelInfo.latex) {
-            $btn.append($('<span>').addClass('sme-tb-lbl').text(labelInfo.latex));
-        } else if (labelInfo && labelInfo.text) {
-            $btn.text(labelInfo.text);
+            $face.html(el.display_html);
+            // A jQuery element, not a string (#122).
+            // nosemgrep: jquery-insecure-method
+            $btn.append($face);
         } else {
-            $btn.text(command);
+            $btn.text(el.display || command);
         }
-        nameButton($btn, el, labelInfo);
+        nameButton($btn, el);
 
         // Prevent focus steal from MQ field.
         $btn.on('mousedown', function(e) {
@@ -832,14 +694,6 @@ define([
                     for (var steps = parseInt(el.left, 10) || 0; steps > 0; steps--) {
                         f.keystroke('Left');
                     }
-                } else if (action === 'keystroke') {
-                    f.keystroke(command);
-                } else if (action === 'matrix') {
-                    f.insertMatrix({
-                        rows: parseInt(command.rows, 10) || 2,
-                        columns: parseInt(command.columns, 10) || 2,
-                        environment: command.environment || 'pmatrix'
-                    });
                 } else {
                     f.cmd(command);
                 }
@@ -942,10 +796,7 @@ define([
                     return;
                 }
 
-                elements = extractElements(groups[key]);
-                if (!elements.length) {
-                    return;
-                }
+                elements = groups[key].elements || [];
 
                 var $grp = $('<span>')
                     .addClass('sme-tb-group')
@@ -970,54 +821,6 @@ define([
                 + ' buttons');
 
             return $bar;
-        },
-
-        /**
-         * Typeset toolbar labels via MathJax.
-         * Retries if MathJax not ready yet.
-         *
-         * @param {jQuery} $bar Toolbar element.
-         */
-        typeset: function($bar) {
-            if (!$bar || !$bar.length) {
-                return;
-            }
-
-            /**
-             * Try to typeset, retry if needed.
-             *
-             * @param {number} attempt Current attempt.
-             */
-            function tryTypeset(attempt) {
-                if (window.MathJax
-                    && window.MathJax.typesetPromise) {
-                    window.MathJax.typesetPromise(
-                        [$bar[0]]
-                    ).then(function() {
-                        dbg('MathJax typeset OK');
-                        return null;
-                    }).catch(function(e) {
-                        dbg('MathJax error: ' + e);
-                    });
-                    return;
-                }
-                if (window.MathJax
-                    && window.MathJax.Hub) {
-                    window.MathJax.Hub.Queue(
-                        ['Typeset',
-                            window.MathJax.Hub, $bar[0]]);
-                    return;
-                }
-                if (attempt < 10) {
-                    setTimeout(function() {
-                        tryTypeset(attempt + 1);
-                    }, 300);
-                }
-            }
-
-            setTimeout(function() {
-                tryTypeset(0);
-            }, 100);
         }
     };
 });

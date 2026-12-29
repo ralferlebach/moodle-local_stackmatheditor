@@ -44,9 +44,6 @@ if ($hassiteconfig) {
         ]
     ));
 
-    // Variable mode default.
-
-
     // Use percent-pi notation (%pi) instead of plain pi.
     $settings->add(new admin_setting_configcheckbox(
         'local_stackmatheditor/usepercentpi',
@@ -67,12 +64,12 @@ if ($hassiteconfig) {
         ]
     ));
 
-    // Maxima function a norm is written to.
+    // Maxima function a norm is written to; empty: the one that fits the vector format (#171).
     $settings->add(new admin_setting_configtext(
         'local_stackmatheditor/normfunction',
         get_string('setting_normfunction', 'local_stackmatheditor'),
         get_string('setting_normfunction_desc', 'local_stackmatheditor'),
-        'norm',
+        '',
         PARAM_ALPHANUMEXT
     ));
 

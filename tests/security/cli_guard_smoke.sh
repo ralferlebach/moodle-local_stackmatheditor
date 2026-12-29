@@ -71,6 +71,7 @@ CORE_GUARD=(
     tests/playwright/seed_adaptivequiz.php
     tests/playwright/env-report.php
     tests/playwright/attempt-state.php
+    tests/playwright/adaptive-right.php
     tests/playwright/editor-switch.php
     tests/playwright/inputmode-default.php
     tests/playwright/frozen-config.php

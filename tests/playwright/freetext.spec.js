@@ -35,8 +35,8 @@
 
 const {test, expect} = require('@playwright/test');
 const AxeBuilder = require('@axe-core/playwright').default;
-const {env, loginAs, open, openPage, closePage, closeLeftovers, submitAllAndFinish, moodleJsReady, requireFixture} =
-    require('./helpers');
+const {env, loginAs, open, openPage, closePage, closeLeftovers, submitAllAndFinish, moodleJsReady,
+    requireFixture, checkReady} = require('./helpers');
 
 test.describe.configure({mode: 'serial', timeout: 240000});
 
@@ -83,7 +83,8 @@ const extracted = (page) => page.locator('input[name$="_ans2"]');
  */
 async function checkQuestion(page) {
     const button = page.locator('.que [type="submit"][name$="-submit"]').first();
-    const requested = page.waitForRequest((r) => r.method() === 'POST' && /\/mod\/quiz\//.test(r.url()), {timeout: 60000});
+    await checkReady(page, button);
+    const requested = page.waitForRequest((r) => r.method() === 'POST' && /processattempt\.php/.test(r.url()), {timeout: 60000});
     const navigated = page.waitForNavigation({waitUntil: 'domcontentloaded', timeout: 90000});
     await button.click();
     const request = await requested;

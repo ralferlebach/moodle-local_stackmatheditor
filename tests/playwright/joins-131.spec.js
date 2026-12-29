@@ -38,7 +38,8 @@
  */
 
 const {test, expect} = require('@playwright/test');
-const {env, loginAs, open, openPage, closePage, requireFixture, submitAllAndFinish} = require('./helpers');
+const {env, loginAs, open, openPage, closePage, requireFixture, submitAllAndFinish, moodleJsReady, checkReady} =
+    require('./helpers');
 
 test.describe.configure({mode: 'serial', timeout: 300000});
 
@@ -202,6 +203,7 @@ async function freshAttempt(page, cmid) {
     if (await resume.count()) {
         await resume.click();
         await page.waitForURL(/attempt\.php/);
+        await moodleJsReady(page);
         await finish(page, cmid);
         await open(page, `/mod/quiz/view.php?id=${cmid}`);
     }
@@ -211,6 +213,7 @@ async function freshAttempt(page, cmid) {
         await start.click();
     }
     await page.waitForURL(/attempt\.php/);
+    await moodleJsReady(page);
     await ready(page);
 }
 
@@ -224,13 +227,12 @@ async function freshAttempt(page, cmid) {
 async function check(page, slot) {
     const button = page.locator(`[type="submit"][name$=":${slot}_-submit"]`);
     // STACK holds back the Check of a question while it validates that question's inputs; the
-    // validations of the other question on the page do not hold it back, so only this one's count.
+    // validations of the other question on the page do not hold it back, so only this one's wait counts.
     // (Waiting for both made the edited case wait for 16 CAS validations instead of 8; on a cold CAS
     // cache that took longer than 30 s, Playwright run of 22.12.2026, Moodle 4.5 Chromium part 1.)
-    const question = page.locator('.que').filter({has: button});
-    await expect(question.locator('.waiting, .loading')).toHaveCount(0, {timeout: 30000});
-    await expect(button).toBeEnabled();
-    const requested = page.waitForRequest((r) => r.method() === 'POST' && /\/mod\/quiz\//.test(r.url()), {timeout: 60000});
+    // An answer to the other question that is on its way does count: it moves the button (#170).
+    await checkReady(page, button);
+    const requested = page.waitForRequest((r) => r.method() === 'POST' && /processattempt\.php/.test(r.url()), {timeout: 60000});
     const navigated = page.waitForNavigation({waitUntil: 'domcontentloaded', timeout: 90000});
     await button.click();
     const request = await requested;
@@ -254,6 +256,7 @@ async function saveDraft(page) {
     await page.waitForURL(/summary\.php/, {timeout: 90000});
     await page.getByRole('button', {name: /Return to attempt/}).click();
     await page.waitForURL(/attempt\.php/, {timeout: 90000});
+    await moodleJsReady(page);
     await ready(page);
     return request;
 }
@@ -367,9 +370,11 @@ function joinsSuite(title, key, tag) {
                     await typeAtEnd(page, rowField(page, key, 0, 0), '+1');
                 }
                 // Algebraic: a row of the nounand system, the single field of the others.
-                for (const key of ['2:a1', '2:a2']) {
-                    await typeAtEnd(page, page.locator(`${lineOf(key)} .sme-system-row .mq-editable-field`).first(), '+1');
-                }
+                await typeAtEnd(page, page.locator(`${lineOf('2:a1')} .sme-system-row .mq-editable-field`).first(), '+1');
+                // The toolbar writes into the row the cursor is in (#178).
+                await typeAtEnd(page, page.locator(`${lineOf('2:a2')} .sme-system-row .mq-editable-field`).first(), '');
+                await page.locator(`${lineOf('2:a2')} .sme-tb-btn`).getByText('+', {exact: true}).click();
+                await page.keyboard.type('1');
                 for (const key of ['2:a3', '2:a4', '2:a5', '2:a6', '2:a7', '2:a8']) {
                     await typeAtEnd(page, page.locator(`${lineOf(key)} .mq-editable-field`).first(), '+1');
                 }

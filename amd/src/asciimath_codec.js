@@ -263,7 +263,12 @@ define([], function() {
             }
             last.text += '_' + inner;
         } else {
+            if (last.kind === 'frac') {
+                // The power of the whole fraction: 1/x^2 would be 1/(x^2).
+                last.text = '(' + last.text + ')';
+            }
             last.text += '^' + group(inner);
+            last.power = true;
             last.kind = last.kind === 'func' ? 'func' : 'post';
         }
         return g.next;
@@ -280,7 +285,7 @@ define([], function() {
     function fracPiece(t, i, out) {
         var g = readGroup(t, i + 1);
         var g2 = readGroup(t, g.next);
-        out.push({text: group(texToAm(g.tokens)) + '/' + group(texToAm(g2.tokens)), kind: 'post'});
+        out.push({text: group(texToAm(g.tokens)) + '/' + group(texToAm(g2.tokens)), kind: 'frac'});
         return g2.next;
     }
 
@@ -425,7 +430,7 @@ define([], function() {
      * Convert a token list to a list of AsciiMath pieces with their kind, for spacing.
      *
      * @param {Array<string>} t Tokens.
-     * @returns {Array<Object>} Pieces {text, kind}; kind is num|letter|name|func|op|group|post.
+     * @returns {Array<Object>} Pieces {text, kind}; kind is num|letter|name|func|op|group|frac|post.
      */
     function texPieces(t) {
         var out = [];
@@ -470,13 +475,33 @@ define([], function() {
     }
 
     /**
+     * Brackets where a neighbour would otherwise bind only a part of a fraction or power (#181): a
+     * fraction that is divided, divides or has a factorial, a power with a factorial. 6/2/3 is not
+     * 6/(2/3), and in x^2! the factorial belongs to the 2.
+     *
+     * @param {Array<Object>} pieces Pieces from texPieces().
+     * @returns {Array<Object>} The same pieces.
+     */
+    function bindPieces(pieces) {
+        pieces.forEach(function(p, i) {
+            var before = i > 0 ? pieces[i - 1].text : '';
+            var after = i + 1 < pieces.length ? pieces[i + 1].text : '';
+            if ((p.kind === 'frac' && (before === '/' || after === '/' || after === '!')) || (p.power && after === '!')) {
+                p.text = '(' + p.text + ')';
+                p.kind = 'group';
+            }
+        });
+        return pieces;
+    }
+
+    /**
      * Tokens to AsciiMath.
      *
      * @param {Array<string>} t Tokens.
      * @returns {string} AsciiMath.
      */
     function texToAm(t) {
-        return joinPieces(texPieces(t));
+        return joinPieces(bindPieces(texPieces(t)));
     }
 
     /**

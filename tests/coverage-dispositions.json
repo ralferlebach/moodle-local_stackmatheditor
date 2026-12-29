@@ -1,0 +1,122 @@
+{
+    "what": "Exits that PHP compiles and no run can take, for the branch figures of tools/coverage_report.php (#178). At the start of a foreach the compiled code has an exit past the whole loop. PHP takes it for an iterator without elements; an array, empty or not, always enters the loop's own check, whose two exits count. tests/security/coverage_report_test.sh shows both with real runs. An exit is left out only when its loop is listed here: file, function, the text of the line, and why the loop always runs over an array. A loop that is not listed counts, and as not taken until a test takes the exit - so does every loop over an iterator. An entry that matches no loop, or whose exit was taken, ends the report with an error. The raw figures, with every exit counted, are printed beside the others.",
+    "foreach_over_array": {
+        "backup/moodle2/restore_local_stackmatheditor_plugin.class.php": [
+            {"function": "after_restore_module", "loop": "foreach ($rows as $row) {", "why": "$DB->get_records_select() returns an array"}
+        ],
+        "classes/config_manager.php": [
+            {"function": "resolve_qbeids", "loop": "foreach ($records as $record) {", "why": "$DB->get_records_sql() returns an array"},
+            {"function": "get_configs", "loop": "foreach ($qbeids as $qbeid) {", "why": "array_values() in the same method"},
+            {"function": "get_configs", "loop": "foreach ($legacyrecs as $rec) {", "why": "$DB->get_records_select() returns an array"},
+            {"function": "get_configs", "loop": "foreach (self::newest_per_qbeid($records) as $qbeid => $rec) {", "why": "newest_per_qbeid(): array"},
+            {"function": "get_configs", "loop": "foreach ($configs as $qbeid => $cfg) {", "why": "built as an array in the same method"},
+            {"function": "newest_per_qbeid", "loop": "foreach ($records as $rec) {", "why": "array parameter"},
+            {"function": "get_instance_defaults", "loop": "foreach ($groups as $key => $group) {", "why": "definitions::get_element_groups(): array"}
+        ],
+        "classes/config_schema.php": [
+            {"function": "check", "loop": "foreach ($config as $key => $value) {", "why": "array parameter"},
+            {"function": "map", "loop": "foreach (is_array($value) ? array_keys(array_diff_key($value, $clean)) : [] as $name) {", "why": "array_keys() or []"}
+        ],
+        "classes/configure_controller.php": [
+            {"function": "handle", "loop": "foreach (array_keys($groups) as $key) {", "why": "array_keys() returns an array"},
+            {"function": "handle", "loop": "foreach ($contracts as $name => $contract) {", "why": "[] or one entry of stack_inputs::get_input_contracts(), an array of arrays"},
+            {"function": "handle", "loop": "foreach (array_keys($contracts) as $name) {", "why": "array_keys() returns an array"},
+            {"function": "handle", "loop": "foreach (definitions::input_modes() as $mode) {", "why": "definitions::input_modes(): array"}
+        ],
+        "classes/context_resolver.php": [
+            {"function": "get_extra_page_types", "loop": "foreach (preg_split('/[\\s,]+/', $raw, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $type) {", "why": "preg_split() returns an array, or []"}
+        ],
+        "classes/data_maintenance.php": [
+            {"function": "delete_orphans", "loop": "foreach (array_chunk($ids, 500) as $chunk) {", "why": "array_chunk() returns an array"},
+            {"function": "repair_duplicates", "loop": "foreach (self::find_duplicate_scopes() as $scope) {", "why": "find_duplicate_scopes(): array"},
+            {"function": "legacy_diagnosis", "loop": "foreach ($duplicates as $scope) {", "why": "describe_duplicate_scopes(): array"},
+            {"function": "repair_report", "loop": "foreach ($rows as $row) {", "why": "find_orphans(): array"},
+            {"function": "repair_report", "loop": "foreach ($scopes as $scope) {", "why": "find_duplicate_scopes(): array"}
+        ],
+        "classes/definitions.php": [
+            {"function": "export_button_catalogue", "loop": "foreach (self::get_element_groups() as $key => $group) {", "why": "get_element_groups(): array"},
+            {"function": "export_button_catalogue", "loop": "foreach ($group['elements'] ?? [] as $element) {", "why": "the literals of get_element_groups(), or []"},
+            {"function": "clean_input_modes", "loop": "foreach ($value as $name => $mode) {", "why": "only after is_array()"},
+            {"function": "get_group_labels_with_examples", "loop": "foreach ($groups as $key => $group) {", "why": "definitions::get_element_groups(): array"},
+            {"function": "get_group_labels_with_examples", "loop": "foreach (($group['elements'] ?? []) as $el) {", "why": "the literals of get_element_groups(), or []"},
+            {"function": "clean_input_mode_defaults", "loop": "foreach (self::input_modes() as $mode) {", "why": "input_modes(): array"},
+            {"function": "get_default_enabled", "loop": "foreach (self::get_element_groups() as $key => $group) {", "why": "get_element_groups(): array"},
+            {"function": "get_differential_operator_elements", "loop": "foreach ($operators as $semantic => $operator) {", "why": "array literal in the same method"},
+            {"function": "get_differential_operators", "loop": "foreach (['gradient', 'divergence', 'curl', 'laplacian'] as $semantic) {", "why": "array literal"},
+            {"function": "get_instance_input_mode_defaults", "loop": "foreach (self::input_modes() as $mode) {", "why": "input_modes(): array"},
+            {"function": "resolve_input_mode", "loop": "foreach ($allowed as $mode) {", "why": "array parameter"},
+            {"function": "get_required_words", "loop": "foreach (self::export_button_catalogue() as $button) {", "why": "export_button_catalogue(): array"},
+            {"function": "get_js_strings", "loop": "foreach ($keys as $key) {", "why": "array literal in the same method"},
+            {"function": "input_mode_defaults_on", "loop": "foreach (self::input_modes() as $mode) {", "why": "input_modes(): array"}
+        ],
+        "classes/dependency_resolver.php": [
+            {"function": "get_unavailable_groups", "loop": "foreach (self::get_group_status($questionid) as $key => $status) {", "why": "get_group_status(): array"},
+            {"function": "prefetch_question_variables", "loop": "foreach ($questionids as $questionid) {", "why": "array_values() in the same method"},
+            {"function": "check_group", "loop": "foreach ($requires as $requirement) {", "why": "array parameter"},
+            {"function": "get_group_status", "loop": "foreach (definitions::get_element_groups() as $key => $group) {", "why": "definitions::get_element_groups(): array"}
+        ],
+        "classes/external/get_config.php": [
+            {"function": "execute", "loop": "foreach ($asked as $qid) {", "why": "id_list::distinct(): array"},
+            {"function": "execute", "loop": "foreach ($entries as $qid => $qbeid) {", "why": "built as an array in the same method"}
+        ],
+        "classes/external/get_subscripts.php": [
+            {"function": "execute", "loop": "foreach ($slotquestions as $slot => $questionid) {", "why": "$DB->get_records_select_menu() returns an array"},
+            {"function": "execute", "loop": "foreach ($semantics[(int) $questionid] ?? [] as $name => $input) {", "why": "one entry of stack_inputs::get_subscript_semantics(), an array of arrays, or []"}
+        ],
+        "classes/form/configure_form.php": [
+            {"function": "definition", "loop": "foreach ($dependencies as $key => $status) {", "why": "dependency_resolver::get_group_status(): array, or []"},
+            {"function": "definition", "loop": "foreach ($status['requirements'] as $requirement) {", "why": "array literal of dependency_resolver::check_group()"},
+            {"function": "definition", "loop": "foreach (\\local_stackmatheditor\\definitions::input_modes() as $inputmode) {", "why": "definitions::input_modes(): array"},
+            {"function": "definition", "loop": "foreach ($semantics['inputs'] as $index => $input) {", "why": "array of stack_inputs::get_semantics_summary()"},
+            {"function": "definition", "loop": "foreach ($input['modes'] as $inputmode) {", "why": "array of stack_inputs::get_semantics_summary()"}
+        ],
+        "classes/output/configure_injector.php": [
+            {"function": "build_attempt_data", "loop": "foreach ($stackdata['slotmap'] as $slot => $qid) {", "why": "array of quiz_helper::load_page_stack_slots()"}
+        ],
+        "classes/output/editor_injector.php": [
+            {"function": "build_slot_enabled", "loop": "foreach ($slotconfigs as $slot => $cfg) {", "why": "array parameter"},
+            {"function": "build_slot_max_dimension", "loop": "foreach ($slotconfigs as $slot => $cfg) {", "why": "array parameter"},
+            {"function": "build_slot_input_modes", "loop": "foreach ($slotquestions as $slot => $questionid) {", "why": "array parameter"},
+            {"function": "build_slot_input_modes", "loop": "foreach ($wanted as $slot => $levels) {", "why": "built as an array in the same method"},
+            {"function": "build_slot_input_modes", "loop": "foreach ($contracts[$questionid] ?? [] as $name => $contract) {", "why": "one entry of stack_inputs::get_input_contracts(), an array of arrays, or []"},
+            {"function": "build_slot_insertstars", "loop": "foreach ($slotquestions as $slot => $questionid) {", "why": "array parameter"},
+            {"function": "build_slot_insertstars", "loop": "foreach ($semantics[$questionid] ?? [] as $name => $input) {", "why": "one entry of stack_inputs::get_subscript_semantics(), an array of arrays, or []"},
+            {"function": "build_slot_subscripts", "loop": "foreach ($slotquestions as $slot => $questionid) {", "why": "array parameter"},
+            {"function": "build_slot_subscripts", "loop": "foreach ($semantics[$questionid] ?? [] as $name => $input) {", "why": "one entry of stack_inputs::get_subscript_semantics(), an array of arrays, or []"},
+            {"function": "resolve_attempt_configs", "loop": "foreach ($stackdata['slotmap'] as $slot => $qid) {", "why": "array of quiz_helper::load_page_stack_slots()"},
+            {"function": "build_variable_modes", "loop": "foreach ($slotconfigs as $slot => $config) {", "why": "array parameter"},
+            {"function": "drop_unavailable_groups", "loop": "foreach (dependency_resolver::get_unavailable_groups($questionid) as $group) {", "why": "dependency_resolver::get_unavailable_groups(): array"},
+            {"function": "build_slot_student_toggle", "loop": "foreach ($slotconfigs as $slot => $cfg) {", "why": "array parameter"},
+            {"function": "build_slot_freetext_editor", "loop": "foreach ($slotconfigs as $slot => $cfg) {", "why": "array parameter"}
+        ],
+        "classes/privacy/provider.php": [
+            {"function": "export_user_data", "loop": "foreach ($contextlist->get_contexts() as $context) {", "why": "contextlist::get_contexts(): array"},
+            {"function": "export_user_data", "loop": "foreach ($records as $record) {", "why": "$DB->get_records_select() returns an array"},
+            {"function": "delete_data_for_user", "loop": "foreach ($contextlist->get_contexts() as $context) {", "why": "contextlist::get_contexts(): array"}
+        ],
+        "classes/quiz_helper.php": [
+            {"function": "do_load_attempt_slots", "loop": "foreach ($result['slotmap'] as $slot => $qid) {", "why": "array literal in the same method"},
+            {"function": "load_quiz_qbeids", "loop": "foreach ($DB->get_records_sql($sql, ['quizid' => $quizinstanceid]) as $row) {", "why": "$DB->get_records_sql() returns an array"},
+            {"function": "load_questions_via_refs", "loop": "foreach ($DB->get_records_sql($sql, ['quizid' => $quizid, 'qtype' => 'stack']) as $row) {", "why": "$DB->get_records_sql() returns an array"}
+        ],
+        "classes/stack_inputs.php": [
+            {"function": "get_allowwords", "loop": "foreach ($records as $record) {", "why": "$DB->get_records() returns an array"},
+            {"function": "get_insertstars", "loop": "foreach ($records as $record) {", "why": "$DB->get_records() returns an array"},
+            {"function": "get_subscript_semantics", "loop": "foreach ($records as $record) {", "why": "$DB->get_records_select() returns an array"},
+            {"function": "chain_first_member", "loop": "foreach ($members as $member) {", "why": "built as an array in the same method"},
+            {"function": "get_semantics_summary", "loop": "foreach (self::get_insertstars($questionid) as $name => $value) {", "why": "get_insertstars(): array"},
+            {"function": "get_input_contracts", "loop": "foreach ($records as $record) {", "why": "$DB->get_records_select() returns an array"}
+        ],
+        "cli/diagnose_legacy_config.php": [
+            {"function": "{main}", "loop": "foreach (\\local_stackmatheditor\\data_maintenance::legacy_diagnosis() as $line) {", "why": "data_maintenance::legacy_diagnosis(): array"}
+        ],
+        "cli/repair_config.php": [
+            {"function": "{main}", "loop": "foreach ($lines as $line) {", "why": "data_maintenance::repair_report(): array"}
+        ],
+        "db/upgrade.php": [
+            {"function": "xmldb_local_stackmatheditor_upgrade", "loop": "foreach (array_chunk($orphans, 500) as $chunk) {", "why": "array_chunk() returns an array"},
+            {"function": "xmldb_local_stackmatheditor_upgrade", "loop": "foreach ($scopes as $scope) {", "why": "$DB->get_records_sql() returns an array"},
+            {"function": "xmldb_local_stackmatheditor_upgrade", "loop": "foreach (['systems', 'chain'] as $inputmode) {", "why": "array literal"}
+        ]
+    }
+}

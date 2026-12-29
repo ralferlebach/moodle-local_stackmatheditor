@@ -16,7 +16,6 @@
 
 namespace local_stackmatheditor\output;
 
-use local_stackmatheditor\config_manager;
 use local_stackmatheditor\quiz_helper;
 use local_stackmatheditor\output\page_helper;
 
@@ -46,7 +45,6 @@ class configure_injector {
                 . ' pagetype=' . $PAGE->pagetype
         );
 
-        $configureurl = (new \moodle_url('/local/stackmatheditor/configure.php'))->out(false);
         $linktext = get_string('configure_editor', 'local_stackmatheditor');
         $quizlinktextraw = get_string('configure_quiz_nav', 'local_stackmatheditor');
         $modname = ($PAGE->cm && !empty($PAGE->cm->modname)) ? $PAGE->cm->modname : 'quiz';
@@ -54,7 +52,6 @@ class configure_injector {
 
         $linkdata = self::build_link_data(
             $cmid,
-            $configureurl,
             $returnurl,
             $linktext,
             $quizlinktextraw
@@ -80,7 +77,6 @@ class configure_injector {
      * Route to the correct data-builder based on the current page type.
      *
      * @param int    $cmid           Course module ID.
-     * @param string $configureurl   Base configure URL.
      * @param string $returnurl      Return URL after save.
      * @param string $linktext       Link text for question-level links.
      * @param string $quizlinktext   Link text for quiz-level nav option.
@@ -88,7 +84,6 @@ class configure_injector {
      */
     private static function build_link_data(
         int $cmid,
-        string $configureurl,
         string $returnurl,
         string $linktext,
         string $quizlinktext
@@ -96,13 +91,12 @@ class configure_injector {
         global $PAGE;
 
         if (in_array($PAGE->pagetype, ['mod-quiz-attempt', 'mod-quiz-review'])) {
-            return self::build_attempt_data($cmid, $configureurl, $returnurl, $linktext);
+            return self::build_attempt_data($cmid, $returnurl, $linktext);
         }
 
         if ($PAGE->pagetype === 'mod-quiz-edit') {
             return self::build_edit_data(
                 $cmid,
-                $configureurl,
                 $returnurl,
                 $linktext,
                 $quizlinktext
@@ -116,27 +110,17 @@ class configure_injector {
      * Build link data for quiz attempt and review pages.
      *
      * @param int    $cmid         Course module ID.
-     * @param string $configureurl Base configure URL.
      * @param string $returnurl    Return URL after save.
      * @param string $linktext     Link text for configure anchors.
      * @return array<mixed> Data array for the AMD module, or empty array if no STACK slots found.
      */
     private static function build_attempt_data(
         int $cmid,
-        string $configureurl,
         string $returnurl,
         string $linktext
     ): array {
-        $attemptid = optional_param('attempt', 0, PARAM_INT);
-        if (!$attemptid) {
-            return [];
-        }
-
-        // Links are built for this quiz's configuration page, so the attempt has to be one of its.
-        $stackdata = quiz_helper::load_attempt_stack_slots(
-            $attemptid,
-            quiz_helper::get_quiz_instance_id($cmid)
-        );
+        // The questions the page shows, of an attempt at this quiz.
+        $stackdata = quiz_helper::load_page_stack_slots($cmid);
         if (empty($stackdata['slotmap'])) {
             return [];
         }
@@ -152,7 +136,6 @@ class configure_injector {
         return [
             'mode' => 'attempt',
             'cmid' => $cmid,
-            'configureUrl' => $configureurl,
             'returnUrl' => $returnurl,
             'slots' => $slots,
             'linkText' => $linktext,
@@ -165,7 +148,6 @@ class configure_injector {
      * Includes a quiz-level configure URL for the navigation selector.
      *
      * @param int    $cmid          Course module ID.
-     * @param string $configureurl  Base configure URL.
      * @param string $returnurl     Return URL after save.
      * @param string $linktext      Link text for question-level anchors.
      * @param string $quizlinktext  Label for the quiz navigation selector option.
@@ -173,7 +155,6 @@ class configure_injector {
      */
     private static function build_edit_data(
         int $cmid,
-        string $configureurl,
         string $returnurl,
         string $linktext,
         string $quizlinktext
@@ -197,7 +178,6 @@ class configure_injector {
         return [
             'mode' => 'edit',
             'cmid' => $cmid,
-            'configureUrl' => $configureurl,
             'quizConfigureUrl' => $quizconfigureurl,
             'quizLinkText' => $quizlinktext,
             'returnUrl' => $returnurl,

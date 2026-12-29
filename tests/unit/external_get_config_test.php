@@ -110,7 +110,14 @@ final class external_get_config_test extends \advanced_testcase {
         // Asking quiz A about quiz B's question answers nothing.
         $this->assertSame([], get_config::execute((int) $cma->id, [(int) $question->id]));
 
-        // The same question through its own quiz is in scope and is answered for.
+        // The same question through its own quiz is in scope: for a student once their attempt has it
+        // open (#168), for a teacher without one.
+        $this->assertSame([], get_config::execute((int) $cmb->id, [(int) $question->id]));
+        $this->setUser($generator->create_and_enrol($course, 'teacher'));
+        $this->assertCount(1, get_config::execute((int) $cmb->id, [(int) $question->id]));
+        \mod_quiz\quiz_settings::create($quizb->id)->get_grade_calculator()->recompute_quiz_sumgrades();
+        $this->setUser($user);
+        $generator->get_plugin_generator('mod_quiz')->create_attempt($quizb->id, $user->id);
         $own = get_config::execute((int) $cmb->id, [(int) $question->id]);
         $this->assertCount(1, $own);
         $this->assertSame((int) $question->id, $own[0]['questionid']);

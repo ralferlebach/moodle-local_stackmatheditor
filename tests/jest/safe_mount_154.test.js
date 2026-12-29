@@ -1,5 +1,5 @@
 /**
- * @jest-environment jsdom
+ * @jest-environment ./jsdom_environment.js
  */
 // This file is part of Moodle - https://moodle.org/
 //
@@ -326,9 +326,9 @@ describe('#154 AK01/AK02: a step of the mount fails', () => {
 
     // Later steps than MathQuill: each module call the mount makes after the field stands.
     const steps = [
-        ['toolbar', 'typeset', algebraic], ['toolbar', 'bindTypedStructures', algebraic],
+        ['toolbar', 'bindTypedStructures', algebraic],
         ['text_commit', 'attach', algebraic], ['toolbar', 'build', algebraic],
-        ['toolbar', 'typeset', textarea], ['toolbar', 'build', textarea], ['text_commit', 'attach', textarea],
+        ['toolbar', 'build', textarea], ['text_commit', 'attach', textarea],
     ];
     test.each(steps)('%s.%s() throws (%#)', async(module, method, markup) => {
         const [input] = page([markup(1, 'x+1')]);
@@ -1082,12 +1082,12 @@ describe('#154 AK03: free-text answers', () => {
         let calls = 0;
         const real = loadAmd('toolbar', {'jquery': $, 'core/str': strStub});
         loadModules({'local_stackmatheditor/toolbar': Object.assign({}, real, {
-            typeset: (...args) => {
+            build: (...args) => {
                 calls++;
                 if (calls === 1) {
                     throw new Error('no toolbar');
                 }
-                return real.typeset(...args);
+                return real.build(...args);
             },
         })});
         const ctx = context(free());

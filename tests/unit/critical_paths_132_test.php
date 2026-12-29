@@ -174,6 +174,10 @@ final class critical_paths_132_test extends \advanced_testcase {
         config_manager::save_config($cmid, $this->qbeid, ['basic_operators' => true, '_enabled' => true]);
         $student = $this->getDataGenerator()->create_and_enrol($this->course, 'student');
         $this->setUser($student);
+        // A student is told about the questions of their own attempt (#168).
+        $this->assertSame([], get_config::execute($cmid, [$this->questionid]));
+        \mod_quiz\quiz_settings::create($this->quiz->id)->get_grade_calculator()->recompute_quiz_sumgrades();
+        $this->getDataGenerator()->get_plugin_generator('mod_quiz')->create_attempt($this->quiz->id, $student->id);
         $result = get_config::execute($cmid, [$this->questionid]);
         $clean = \core_external\external_api::clean_returnvalue(get_config::execute_returns(), $result);
         $this->assertCount(1, $clean);

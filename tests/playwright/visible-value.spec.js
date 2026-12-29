@@ -33,7 +33,8 @@
 
 const {test, expect} = require('@playwright/test');
 const {execFileSync} = require('child_process');
-const {env, loginAs, open, openPage, closeLeftovers, requireFixture, submitAllAndFinish} = require('./helpers');
+const {env, loginAs, open, openPage, closeLeftovers, requireFixture, submitAllAndFinish,
+    moodleJsReady, checkReady} = require('./helpers');
 
 test.describe.configure({mode: 'default', timeout: 180000});
 
@@ -131,6 +132,7 @@ async function attempt(page, fresh, editors = true) {
         await start.click();
     }
     await page.waitForURL(/attempt\.php/);
+    await moodleJsReady(page);
     if (editors) {
         await ready(page);
     }
@@ -215,7 +217,7 @@ async function typeEditor(page, slot, text) {
  */
 async function check(page, slot, how, editors = true) {
     const button = page.locator(`${que(slot)} [type="submit"][name$="-submit"]`);
-    const requested = page.waitForRequest((r) => r.method() === 'POST' && /\/mod\/quiz\//.test(r.url()),
+    const requested = page.waitForRequest((r) => r.method() === 'POST' && /processattempt\.php/.test(r.url()),
         {timeout: 60000});
     const navigated = page.waitForNavigation({waitUntil: 'domcontentloaded', timeout: 90000});
     // STACK validates the answer the student just changed and keeps this question's Check button
@@ -231,7 +233,8 @@ async function check(page, slot, how, editors = true) {
     //   answered at 1524182, screencast: button moved down).
     // So, as a student who presses a button that is there and active: wait until no validation of
     // this question is waiting or loading and Check is enabled, and check both again right before
-    // the key or the click.
+    // the key or the click. checkReady() also waits until MathJax has typeset the validation.
+    await checkReady(page, button);
     const validating = page.locator(`${que(slot)} .waiting, ${que(slot)} .loading`);
     await expect(async() => {
         await expect(validating).toHaveCount(0, {timeout: 1000});
@@ -261,7 +264,7 @@ async function check(page, slot, how, editors = true) {
 /**
  * STACK's own answer to a chain typed into slot 3, with the editor switched off for the whole
  * site (no editor script at all): the reference an answer with the editor must equal (#107 DoD 3,
- * E6 - on every STACK, the legacy STACK 4.12 included).
+ * E6 - on every STACK, the oldest supported one included).
  *
  * @param {import('@playwright/test').Page} page Student page.
  * @param {string} chain Lines.
@@ -497,15 +500,12 @@ test.describe('the visible answer is the stored answer (#100, #101)', () => {
         const text = await page.locator(que(3)).innerText();
         expect(text).not.toContain(FIRSTLINE_MESSAGE);
         // STACK's answer is exactly its own answer without the editor: the same summary, the same
-        // grade - on the legacy STACK 4.12 as well, whose summary has no answer-test prefix.
+        // grade - on the oldest supported STACK as well.
         expect(slot.summary).toBe(native.summary);
         expect(slot.fraction).toBe(native.fraction);
         // The step marks: the first line accepted, the second equivalent, the third - the wrong
-        // one - and everything after it not equivalent. STACK 4.13 and later name the answer test.
-        expect(slot.summary).toContain('(EMPTYCHAR,CHECKMARK,QMCHAR,QMCHAR)');
-        if (process.env.SME_PROFILE !== 'legacy') {
-            expect(slot.summary).toContain('ATEquivFirst:(EMPTYCHAR,CHECKMARK,QMCHAR,QMCHAR)');
-        }
+        // one - and everything after it not equivalent, under the name of the answer test.
+        expect(slot.summary).toContain('ATEquivFirst:(EMPTYCHAR,CHECKMARK,QMCHAR,QMCHAR)');
         await expect(page.locator(`${que(3)} .sme-equiv-row`)).toHaveCount(4);
     });
 

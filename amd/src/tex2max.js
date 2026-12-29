@@ -146,6 +146,51 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
     var EXPLICIT_SPACE = '\uE003';
 
     /**
+     * The name of a function right in front of its bracket: a word, or the command of a function.
+     *
+     * @type {RegExp}
+     */
+    var FUNCTION_IN_FRONT = new RegExp(
+        '(?:\\\\(?:a(?:rc)?)?(?:sin|cos|tan|cot|sec|csc)h?|\\\\(?:ln|log|exp)|(?<![A-Za-z0-9_\\\\])[A-Za-z]{2,}[A-Za-z0-9_]*)?'
+            + BOUNDARY + '*$'
+    );
+
+    /**
+     * Commands that stand between two operands, as part of a pattern: digits behind one of them
+     * are a number of their own, not the rest of a name (2\cdot4).
+     *
+     * @type {string}
+     */
+    var OPERATOR_COMMANDS = ['cdot', 'pm', 'mp', 'leq?', 'geq?', 'neq?', 'approx', 'to', 'rightarrow'].concat(
+        OperatorMap.SET_OPERATORS.concat(OperatorMap.LOGIC_OPERATORS).map(function(operator) {
+            return operator.tex.substring(1);
+        })
+    ).join('|');
+
+    /**
+     * Such a command right in front of the digits a text ends with.
+     *
+     * @type {RegExp}
+     */
+    // Built from the constants of OPERATOR_COMMANDS only, when the module loads (#181).
+    // nosemgrep: detect-non-literal-regexp
+    var OPERATOR_BEFORE_DIGITS = new RegExp('^\\\\(?:' + OPERATOR_COMMANDS + ')(?=[\\d.]+$)');
+
+    /**
+     * A mixed number, N\frac{p}{q}: the character or operator command in front of it, the whole number,
+     * and the two numbers of the fraction.
+     *
+     * @type {RegExp}
+     */
+    // Built from the constants of OPERATOR_COMMANDS only, when the module loads (#181).
+    // nosemgrep: detect-non-literal-regexp
+    var MIXED_NUMBER = new RegExp(
+        '(^|\\\\(?:' + OPERATOR_COMMANDS + ')|[^A-Za-z0-9_.^])(\\d+)' + BOUNDARY
+            + '?\\\\frac\\{\\s*(\\d+)\\s*\\}\\{\\s*(\\d+)\\s*\\}',
+        'g'
+    );
+
+    /**
      * Build a fast-lookup set from an array of strings.
      *
      * @param {Array} list Array of strings.
@@ -1204,6 +1249,30 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
     }
 
     /**
+     * Find the matching opening bracket for the closing bracket at pos.
+     *
+     * @param {string} s Input.
+     * @param {number} pos Index of ")", "]" or "}".
+     * @returns {number} Index of the matching bracket or -1.
+     */
+    function openingBracket(s, pos) {
+        var depth = 0;
+        var i;
+
+        for (i = pos; i >= 0; i--) {
+            if (')]}'.indexOf(s.charAt(i)) !== -1) {
+                depth++;
+            } else if ('([{'.indexOf(s.charAt(i)) !== -1) {
+                depth--;
+                if (depth === 0) {
+                    return i;
+                }
+            }
+        }
+        return -1;
+    }
+
+    /**
      * Return the top-level indices at which one of the given markers occurs.
      *
      * @param {string} s Input.
@@ -2001,13 +2070,65 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
                     continue;
                 }
 
-                s = s.substring(0, at) + build.apply(null, args) + s.substring(pos);
+                s = s.substring(0, at) + build.apply(null, args.concat(s.substring(0, at), s.substring(pos))) + s.substring(pos);
                 changed = true;
                 break;
             }
         }
 
         return s;
+    }
+
+    /**
+     * A converted quotient or root in brackets of its own, where what stands next to it would
+     * otherwise bind only a part of it: (2/x)^3 is not 2/x^3, and 6 divided by 2/3 is not 6/2/3.
+     * A space in between, typed or typographic, changes nothing about that (#181).
+     *
+     * @param {string} converted Maxima text of the quotient or root.
+     * @param {string} before What stands in front of a quotient.
+     * @param {string} after What stands behind it.
+     * @returns {string} The text, in brackets where they are needed.
+     */
+    function asOperand(converted, before, after) {
+        return /^(?:\\ |[\s\uE000])*(?:[\^!]|\\%)/.test(after) || /[/^](?:\\ |[\s\uE000])*$/.test(before)
+            ? '(' + converted + ')' : converted;
+    }
+
+    /**
+     * Where the operand begins that ends at a position: a number, an identifier with its
+     * subscript or a bracket group with the function in front of it, each with its powers and
+     * factorials.
+     *
+     * @param {string} s Partly converted text.
+     * @param {number} end Index after the operand.
+     * @returns {number} Index of its first character; end when there is none.
+     */
+    function operandStart(s, end) {
+        var pos = end;
+        var close;
+        var token;
+
+        do {
+            pos -= s.substring(0, pos).match(/(?:\\ |[\s\uE000!^_])*$/)[0].length;
+            close = s.charAt(pos - 1);
+            if (/[)}\]]/.test(close)) {
+                pos = openingBracket(s, pos - 1);
+                if (pos === -1) {
+                    return end;
+                }
+                // Only a name that can be a function: x(a+b) is a product, and so is \alpha(a+b).
+                token = close === ')' ? FUNCTION_IN_FRONT : /$/;
+            } else {
+                token = /(?:\uE050\d+\uE051|\\?[A-Za-z%][A-Za-z0-9_%]*|[\d.]+)$/;
+            }
+            token = s.substring(0, pos).match(token);
+            if (!token) {
+                return end;
+            }
+            pos -= token[0].replace(OPERATOR_BEFORE_DIGITS, '').length;
+        } while (/[\^_]$/.test(s.substring(0, pos)));
+
+        return pos;
     }
 
     /**
@@ -2049,7 +2170,7 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
                     continue;
                 }
 
-                s = s.substring(0, at) + build(index, arg.text) + s.substring(arg.end);
+                s = s.substring(0, at) + build(index, arg.text, s.substring(0, at), s.substring(arg.end)) + s.substring(arg.end);
                 changed = true;
                 break;
             }
@@ -2071,6 +2192,8 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
      * letter or digit, a token boundary keeps the two apart: x^{2}3 is x^2 times 3, never the
      * power x^23, and e^{x}y is e^x times y, never e^(xy).
      *
+     * A factorial behind the exponent applies to the power, where Maxima would read 2^3! as 2^(3!).
+     *
      * @param {string} s LaTeX.
      * @returns {string} String with Maxima exponents.
      */
@@ -2079,9 +2202,13 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
         var i = 0;
         var arg;
         var exponent;
+        var base;
+        var factorial = /^(?:\\ |[\s\uE000])*!/;
 
         while (i < s.length) {
-            arg = s.charAt(i) === '^' && s.charAt(i + 1) === '{' ? readLatexArgument(s, i + 1) : null;
+            arg = s.charAt(i) === '^' && (s.charAt(i + 1) === '{'
+                || (/[A-Za-z0-9]/.test(s.charAt(i + 1)) && factorial.test(s.substring(i + 2))))
+                ? readLatexArgument(s, i + 1) : null;
             if (!arg) {
                 out += s.charAt(i);
                 i++;
@@ -2089,6 +2216,12 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
             }
 
             exponent = convertSuperscripts(arg.text);
+            base = factorial.test(s.substring(arg.end)) ? operandStart(out, out.length) : out.length;
+            if (base !== out.length) {
+                out = out.substring(0, base) + '(' + out.substring(base) + '^(' + exponent + '))';
+                i = arg.end;
+                continue;
+            }
             if (/^\d+$/.test(exponent) || /^[A-Za-z]$/.test(exponent)) {
                 out += '^' + exponent;
                 if (/[A-Za-z0-9]/.test(s.charAt(arg.end))) {
@@ -2101,6 +2234,26 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
         }
 
         return out;
+    }
+
+    /**
+     * A percent sign is a hundredth of the operand in front of it: 6 divided by 50% is 6/(50/100).
+     *
+     * @param {string} s LaTeX with its powers converted.
+     * @returns {string} Text without percent signs.
+     */
+    function convertPercent(s) {
+        var at = s.indexOf('\\%');
+        var start;
+
+        while (at !== -1) {
+            start = operandStart(s, at);
+            s = s.substring(0, start)
+                + asOperand(s.substring(start, at) + '/100', s.substring(0, start), s.substring(at + 2))
+                + s.substring(at + 2);
+            at = s.indexOf('\\%');
+        }
+        return s;
     }
 
     /**
@@ -2476,6 +2629,10 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
         s = s.replace(/\s+/g, ' ').trim();
         s = extractIntegrals(s, opts, local);
         s = extractDerivatives(s, opts, local);
+        // Spacing commands carry no mathematical meaning, so they go before anything looks at what
+        // stands next to what (#181). After a control word one of them also ends the command's name.
+        // Not the row separator \\\\ with a sign behind it.
+        s = s.replace(/(\\[a-zA-Z]+)(?:\\[,;:!])+(?=[A-Za-z])/g, '$1 ').replace(/(?<!\\)\\[,;:!]/g, '');
         // A space after a control word only ends the command's name (LaTeX ignores it). In front
         // of anything but a letter or digit it carries nothing and would otherwise survive in
         // stack mode ("gamma (x)", "epsilon _0").
@@ -2500,14 +2657,15 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
         if (defs && defs.normFunction) {
             var normname = defs.normFunction;
             s = replaceInnermostDelimiters(s, '\\left\\|', '\\right\\|', function(content) {
-                return normname + '(' + content + ')';
+                return BOUNDARY + normname + '(' + content + ')';
             });
         }
         // The absolute value, while its delimiters are still distinguishable: after
         // \left and \right are stripped, |a||b| and ||x|| read the same and no rule can tell
-        // nesting from two separate values. MathQuill always writes the long form.
+        // nesting from two separate values. MathQuill always writes the long form. The boundary keeps
+        // the name apart from a command in front of it (\div\left|x\right|).
         s = replaceInnermostDelimiters(s, '\\left|', '\\right|', function(content) {
-            return 'abs(' + content + ')';
+            return BOUNDARY + 'abs(' + content + ')';
         });
         s = convertDifferentialOperators(s, local, defs);
         s = convertMatrixEnvironments(s, local, defs);
@@ -2521,31 +2679,30 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
         s = s.replace(/\\left/g, '');
         s = s.replace(/\\right/g, '');
 
+        // Before the fractions, which look at what divides them.
+        s = s.replace(/\\div(?![a-zA-Z])/g, '/');
+
         // All of these read their arguments with a bracket counter and repeat until nothing
         // changes: a regex that allows one level of braces inside an argument silently
         // corrupts the second level instead of failing.
-        s = replaceOptionalArgCommand(s, 'sqrt', function(index, radicand) {
-            return '(' + radicand + ')^(1/(' + index + '))';
+        s = replaceOptionalArgCommand(s, 'sqrt', function(index, radicand, before, after) {
+            return asOperand('(' + radicand + ')^(1/(' + index + '))', '', after);
         });
-        s = replaceBracedCommand(s, 'nthroot', 2, function(index, radicand) {
-            return '(' + radicand + ')^(1/(' + index + '))';
+        s = replaceBracedCommand(s, 'nthroot', 2, function(index, radicand, before, after) {
+            return asOperand('(' + radicand + ')^(1/(' + index + '))', '', after);
         });
         s = replaceBracedCommand(s, 'binom', 2, function(top, bottom) {
             return 'binomial(' + top + ',' + bottom + ')';
         });
-        s = replaceBracedCommand(s, 'frac', 2, function(numerator, denominator) {
-            return '(' + numerator + ')/(' + denominator + ')';
+        // A mixed number is one number: N\frac{p}{q} is (N+p/q), never the product, and what stands
+        // next to it applies to all of it. Only a whole number counts: the digits of an exponent, a
+        // subscript, a decimal or an identifier in front of a fraction are not the integer part
+        // (x^2\frac{1}{2} is x^2 times one half, not x^(2+1/2)). MathQuill leaves no space between
+        // an operator and a digit: 2\cdot4\frac{1}{2}.
+        s = s.replace(MIXED_NUMBER, '$1($2+$3/$4)');
+        s = replaceBracedCommand(s, 'frac', 2, function(numerator, denominator, before, after) {
+            return asOperand('(' + numerator + ')/(' + denominator + ')', before, after);
         });
-
-        // Mixed-fraction guard: N(p)/(q) → (N+p/q).
-        // Prevents N*(p/q) implicit multiplication; supports multi-digit integers.
-        // Only a whole number counts: the digits of an exponent, a subscript, a decimal or an
-        // identifier in front of a fraction are not the integer part (x^2\frac{1}{2} is
-        // x^2 times one half, not x^(2+1/2)).
-        s = s.replace(
-            new RegExp('(^|[^A-Za-z0-9_.^])(\\d+)' + BOUNDARY + '?\\((\\d+)\\)\\/\\((\\d+)\\)', 'g'),
-            '$1($2+$3/$4)'
-        );
 
         s = replaceBracedCommand(s, 'sqrt', 1, function(radicand) {
             return 'sqrt(' + radicand + ')';
@@ -2554,9 +2711,12 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
         // Decoration: the command disappears and its argument stays, at any depth.
         s = s.replace(/\\mathrm\{e\}/g, '%e');
         s = s.replace(/\\mathrm\{i\}/g, '%i');
+        // A bar or an arrow over more than one operand groups it, like brackets.
         ['vec', 'overline', 'mathbb', 'mathrm', 'text', 'operatorname'].forEach(function(cmd) {
-            s = replaceBracedCommand(s, cmd, 1, function(content) {
-                return content;
+            s = replaceBracedCommand(s, cmd, 1, function(content, before, after) {
+                var grouped = (cmd === 'vec' || cmd === 'overline') && (before + after).trim() !== ''
+                    && /[+\-*/^!]|\\(?:cdot|pm|mp|%)/.test(content);
+                return grouped ? '(' + content + ')' : content;
             });
         });
         s = convertSuperscripts(s);
@@ -2584,11 +2744,10 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
         s = s.replace(/\\e(?![a-zA-Z])/g, '%e');
         s = s.replace(/\\cdot/g, '*');
         s = s.replace(/\\times/g, '*');
-        s = s.replace(/\\div/g, '/');
         // A percent sign is a hundredth: STACK has no % operator ("Unknown operator: %"), so
         // 50\% is sent as 50/100. Typed Maxima constants (%pi, %e, %i, %phi, %gamma) stay.
         s = s.replace(/\\%(?=(?:pi|e|i|phi|gamma)(?![A-Za-z0-9_]))/g, '%');
-        s = s.replace(/\\%/g, '/100');
+        s = convertPercent(s);
         s = s.replace(/\\&/g, '&');
         s = s.replace(/\\leq?(?![a-zA-Z])/g, '<=');
         s = s.replace(/\\geq?(?![a-zA-Z])/g, '>=');

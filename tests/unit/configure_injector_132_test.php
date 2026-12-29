@@ -44,7 +44,11 @@ final class configure_injector_132_test extends \advanced_testcase {
         $PAGE = new \moodle_page();
         [$course, $cm] = get_course_and_cm_from_cmid($quiz->cmid);
         $PAGE->set_cm($cm, $course);
-        $PAGE->set_url('/mod/quiz/view.php', ['id' => $quiz->cmid]);
+        // The attempt and review pages as the quiz sets them up (#168): the attempt is in the page URL.
+        $PAGE->set_url(
+            isset($get['attempt']) ? '/mod/quiz/' . substr($pagetype, strlen('mod-quiz-')) . '.php' : '/mod/quiz/view.php',
+            $get + ['cmid' => $quiz->cmid]
+        );
         $PAGE->set_pagetype($pagetype);
         $saved = $_GET;
         $_GET = $get;
@@ -110,8 +114,11 @@ final class configure_injector_132_test extends \advanced_testcase {
         $stack = $questions->create_question('stack', 'test3', ['category' => $category->id]);
         quiz_add_quiz_question($stack->id, $quiz, 0, 1);
         \mod_quiz\quiz_settings::create($quiz->id)->get_grade_calculator()->recompute_quiz_sumgrades();
-        $user = $this->getDataGenerator()->create_user();
+        // A student's attempt, looked at by somebody who may review and configure.
+        $user = $this->getDataGenerator()->create_and_enrol($course, 'student');
+        $this->setUser($user);
         $attempt = $this->getDataGenerator()->get_plugin_generator('mod_quiz')->create_attempt($quiz->id, $user->id);
+        $this->setAdminUser();
         $js = $this->inject($quiz, 'mod-quiz-review', ['attempt' => $attempt->id]);
         $this->assertStringContainsString('local_stackmatheditor/configure_links', $js);
         $this->assertStringContainsString('\\"questionid\\":' . $stack->id, $js);

@@ -1,5 +1,5 @@
 /**
- * @jest-environment jsdom
+ * @jest-environment ./jsdom_environment.js
  */
 // This file is part of Moodle - https://moodle.org/
 //
@@ -101,7 +101,6 @@ describe('#115: the injected links on an attempt page', () => {
             + '<div id="question-5-2" class="que"><div class="info"></div></div>';
         Links._run({
             mode: 'attempt',
-            configureUrl: '/local/stackmatheditor/configure.php',
             cmid: 7,
             returnUrl: '/mod/quiz/attempt.php?attempt=3',
             linkText: '<b>Set up</b>',
@@ -125,7 +124,6 @@ describe('#115: the injected links on an attempt page', () => {
             + '<span class="actions"></span></li></ul><a href="#">&lt;i&gt;Named&lt;/i&gt;</a>';
         Links._run({
             mode: 'edit',
-            configureUrl: '/c.php',
             cmid: 7,
             linkText: 'Set <up>',
             questions: [

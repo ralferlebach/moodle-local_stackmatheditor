@@ -66,17 +66,18 @@ define(['jquery'], function($) {
     }
 
     /**
-     * Build the configure URL for a specific question or quiz.
+     * Build the configure URL for a specific question or quiz: always a page of this site, whatever
+     * the data element of the page holds (#179).
      *
-     * @param {string} base   Base configure URL.
      * @param {number} cmid   Course module ID.
      * @param {number} qbeid  Question bank entry ID.
      * @param {number} qid    Question ID.
      * @param {string} ret    Return URL.
      * @returns {string} Complete URL string.
      */
-    function buildUrl(base, cmid, qbeid, qid, ret) {
-        var url = base + '?cmid=' + encodeURIComponent(cmid);
+    function buildUrl(cmid, qbeid, qid, ret) {
+        var root = (window.M && window.M.cfg && window.M.cfg.wwwroot) || '';
+        var url = root + '/local/stackmatheditor/configure.php?cmid=' + encodeURIComponent(cmid);
         if (qbeid) {
             url += '&qbeid=' + encodeURIComponent(qbeid);
         }
@@ -196,8 +197,7 @@ define(['jquery'], function($) {
      * @returns {void}
      */
     function doAttemptSlot(data, slot, sd) {
-        var url = buildUrl(data.configureUrl, data.cmid,
-            sd.qbeid, sd.questionid, data.returnUrl);
+        var url = buildUrl(data.cmid, sd.qbeid, sd.questionid, data.returnUrl);
         var $w = $('<div>').addClass('sme-configure-wrapper mt-1')
             .append(createTextLink(url, data.linkText));
 
@@ -394,8 +394,7 @@ define(['jquery'], function($) {
      * @returns {bool}
      */
     function doEditQuestion(data, q) {
-        var url = buildUrl(data.configureUrl, data.cmid,
-            q.qbeid, q.questionid, data.returnUrl);
+        var url = buildUrl(data.cmid, q.qbeid, q.questionid, data.returnUrl);
         var $icon = createIconLink(url, data.linkText);
         var qid = intId(q.questionid);
 

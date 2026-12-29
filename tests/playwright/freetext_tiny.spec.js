@@ -42,8 +42,8 @@
 
 const {test, expect} = require('@playwright/test');
 const AxeBuilder = require('@axe-core/playwright').default;
-const {env, loginAs, open, openPage, closePage, closeLeftovers, submitAllAndFinish, moodleJsReady, requireFixture} =
-    require('./helpers');
+const {env, loginAs, open, openPage, closePage, closeLeftovers, submitAllAndFinish, moodleJsReady,
+    requireFixture, checkReady} = require('./helpers');
 
 test.describe.configure({mode: 'serial', timeout: 300000});
 
@@ -113,7 +113,8 @@ async function formattedReady(page) {
  */
 async function checkQuestion(page) {
     const button = page.locator('.que [type="submit"][name$="-submit"]').first();
-    const requested = page.waitForRequest((r) => r.method() === 'POST' && /\/mod\/quiz\//.test(r.url()), {timeout: 60000});
+    await checkReady(page, button);
+    const requested = page.waitForRequest((r) => r.method() === 'POST' && /processattempt\.php/.test(r.url()), {timeout: 60000});
     const navigated = page.waitForNavigation({waitUntil: 'domcontentloaded', timeout: 90000});
     await button.click();
     const request = await requested;
@@ -497,8 +498,10 @@ test.describe('#108: a STACK free-text answer in the text editor', () => {
         const pending = await pendingNow();
         test.info().annotations.push({type: 'pending-after-failed-import', description: JSON.stringify(pending)});
         // The answer still goes to STACK: Check sends what the student typed.
-        const sent = page.waitForRequest((r) => r.method() === 'POST' && /\/mod\/quiz\//.test(r.url()), {timeout: 60000});
-        await page.locator('.que').nth(0).locator('[type="submit"][name$="-submit"]').click();
+        const button = page.locator('.que').nth(0).locator('[type="submit"][name$="-submit"]');
+        await checkReady(page, button);
+        const sent = page.waitForRequest((r) => r.method() === 'POST' && /processattempt\.php/.test(r.url()), {timeout: 60000});
+        await button.click();
         const posted = (await sent).postData() || '';
         expect(posted.includes('Still `x+1`') || decodeURIComponent(posted.replace(/\+/g, ' ')).includes('Still `x+1`'))
             .toBe(true);
@@ -554,6 +557,26 @@ test.describe('#108: a STACK free-text answer in the text editor', () => {
             return el.getBoundingClientRect().right > window.innerWidth + 1;
         });
         expect(overflow).toBe(false);
+        // The width rule is for this editor alone (#174): an editor somebody else puts into the same
+        // question - here a second TinyMCE behind a textarea of its own - keeps what it is given.
+        const width = await page.evaluate(async() => {
+            const own = document.querySelector('.sme-ft-tiny + .tox-tinymce');
+            const area = document.createElement('textarea');
+            area.id = 'sme-foreign-editor';
+            own.closest('.que').querySelector('.formulation').appendChild(area);
+            const [foreign] = await window.tinymce.init({target: area, menubar: false, toolbar: 'bold', plugins: ''});
+            const box = foreign.getContainer();
+            const result = {
+                inQuestion: !!box.closest('.que'),
+                tinymce: box.classList.contains('tox-tinymce'),
+                own: getComputedStyle(own).maxWidth,
+                foreign: getComputedStyle(box).maxWidth,
+            };
+            foreign.remove();
+            area.remove();
+            return result;
+        });
+        expect(width).toEqual({inQuestion: true, tinymce: true, own: '100%', foreign: 'none'});
         // Keyboard: the arrow key selects the formula object before the caret, Enter opens it.
         await page.keyboard.press('End');
         await page.keyboard.press('ArrowLeft');

@@ -73,7 +73,7 @@ channel); leave OSPS-QA-05.01 "Unmet" with the deviation text of docs/BINARY-INV
 | 33 | `build_floss_tools` | Met | Only FLOSS tools (grunt, terser, babel, the MathQuill fork's make/TypeScript build). |
 | 34 | `test` | Met | PHPUnit, Jest, Playwright, Behat in the repository; tests/README.md and docs/TEST-ARCHITECTURE.md say how to run them. |
 | 35 | `test_invocation` | Met | moodle-plugin-ci phpunit/behat (the Moodle standard), npx jest, npx playwright test. |
-| 36 | `test_most` | Met | Coverage over the whole own runtime code (#132): PHP 92 % lines, 80 % branches; JavaScript 90 % statements, 82 % branches; minimum 85 % lines/statements and 80 % branches per language in CI; contract fixture for every toolbar button, browser suites for the user paths (docs/TEST-ARCHITECTURE.md). |
+| 36 | `test_most` | Met | Coverage over the whole own runtime code (#132): PHP 98 % lines, 95 % branches; JavaScript 98 % statements, 94 % branches; every functional domain above 90 % in each figure (#178) and at least 85 % lines/statements and 80 % branches per language, checked in CI; contract fixture for every toolbar button, browser suites for the user paths (docs/TEST-ARCHITECTURE.md). |
 | 37 | `test_continuous_integration` | Met | .github/workflows/moodle-plugin-ci-dev.yml and -main.yml on every push and PR. |
 | 38 | `test_policy` | Met | CONTRIBUTING.md item 2: new functionality comes with tests of it, a fixed bug with a failing-before test. |
 | 39 | `tests_are_added` | Met | docs/CHANGES.md 1.4.0: every issue of the release names its tests (e.g. #106 unicode_rest_106.test.js, #112 prefill_retry_112.test.js, #111 adaptivequiz.spec.js). |
@@ -92,7 +92,7 @@ channel); leave OSPS-QA-05.01 "Unmet" with the deviation text of docs/BINARY-INV
 | 54 | `crypto_random` | N/A | The plugin creates no keys or nonces (crypto inventory test: no rand/mt_rand/uniqid/Math.random in shipped code). |
 | 55 | `delivery_mitm` | Met | GitHub releases and moodle.org/plugins over HTTPS. |
 | 56 | `delivery_unsigned` | Met | No hash is retrieved over http; the CI's md5 comparison fetches over HTTPS. |
-| 57 | `vulnerabilities_fixed_60_days` | Met | No known unpatched medium+ vulnerability in the plugin or its shipped MathQuill. CI-only tool advisories (mcp/wcmatch in Semgrep, glob in Jest) are triaged in docs/SUPPLY-CHAIN.md: not shipped, not reachable. |
+| 57 | `vulnerabilities_fixed_60_days` | Met | No known unpatched medium+ vulnerability in the plugin or its shipped MathQuill. None is known in the CI-only tools either (25 December 2026, docs/DEPENDENCY-AUDIT.md). |
 | 58 | `vulnerabilities_critical_fixed` | Met | as above. |
 | 59 | `no_leaked_credentials` | Met | GitHub secret scanning and push protection (owner); the repository holds no credentials; CI uses only GITHUB_TOKEN. |
 | 60 | `static_analysis` | Met | Applied to the release candidate line on every push/PR (docs/SAST.md). Current evidence: dev CI run 48683700260 of a8bbdf3, SAST jobs 149640863478 (Moodle 4.5) and 149640863336 (5.3): PHPStan level 8 "[OK] No errors", Psalm types (errorLevel 2) "0 finding(s)" in the plugin (findings in included Moodle core code are reported apart and not the plugin's), Psalm taint "No errors found", Semgrep job 149640863239 green. From build 2026121400 each SAST job also writes `sast-record.md` (#121: commit, Moodle/STACK release and commit, tool versions and levels, number of plugin files analysed). History: the SAST jobs of 48373280422 were red only through their diagnostic step (#121, fixed in 2026121000). |

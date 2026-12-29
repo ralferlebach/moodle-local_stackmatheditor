@@ -1,5 +1,5 @@
 /**
- * @jest-environment jsdom
+ * @jest-environment ./jsdom_environment.js
  */
 // This file is part of Moodle - https://moodle.org/
 //
@@ -53,7 +53,7 @@ function row(r) {
  * @param {number} cmid Course module.
  */
 function run(questions, cmid) {
-    Links._run({mode: 'edit', configureUrl: '/local/stackmatheditor/configure.php', cmid, linkText: 'Configure editor',
+    Links._run({mode: 'edit', cmid, linkText: 'Configure editor',
         questions});
 }
 

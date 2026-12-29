@@ -71,6 +71,18 @@ describe('tex2max: matrix environments', () => {
         )).toBe('vnorm(v)');
     });
 
+    test.each([
+        // The automatic choice of the server for each vector format, and a name of the site's own (#171).
+        ['matrix', 'norm', 'norm(matrix([x],[y]))'],
+        ['list', 'Length', 'Length([x,y])'],
+        ['list', 'norm', 'norm([x,y])']
+    ])('vectors as %s, norm function %s: the norm is written and read again', (vectorFormat, normFunction, maxima) => {
+        const options = {defs: {vectorFormat, normFunction}};
+        const latex = '\\begin{Vmatrix}\\begin{pmatrix}x\\\\y\\end{pmatrix}\\end{Vmatrix}';
+        expect(tex2max.convert(latex, options)).toBe(maxima);
+        expect(tex2max.convert(max2tex.convert(maxima, options), options)).toBe(maxima);
+    });
+
     test('list mode writes vectors as lists, matrices stay matrices', () => {
         const defs = {defs: {vectorFormat: 'list'}};
         expect(tex2max.convert('\\begin{pmatrix}x&y&z\\end{pmatrix}', defs)).toBe('[x,y,z]');

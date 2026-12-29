@@ -39,6 +39,15 @@ names() {
     fi
 }
 
+echo '# Semgrep is installed without the Python packages of its command line (#164)'
+only_semgrep() {
+    # only_semgrep <requirements.txt>: one pinned package, Semgrep.
+    [ "$(sed -nE 's/^([A-Za-z0-9_.-]+)(\[[^]]*\])?[ =<>~!].*/\1/p' "$1")" = semgrep ]
+}
+expect 0 'requirements.txt pins Semgrep and nothing else' only_semgrep "$root/.github/semgrep/requirements.txt"
+{ cat "$root/.github/semgrep/requirements.txt"; echo 'mcp==1.29.0 --hash=sha256:0'; } > "$tmp/two-packages"
+expect 1 'a second package is refused' only_semgrep "$tmp/two-packages"
+
 echo '# The gate passes on the plugin'
 expect 0 'rule tests (positive and negative cases)' bash "$run" rules "$tmp/r-rules"
 expect 0 'full scan of the plugin' bash "$run" scan "$tmp/r-scan"
@@ -46,6 +55,11 @@ test -s "$tmp/r-scan/semgrep-shipped.json" && test -s "$tmp/r-scan/semgrep-shipp
     && { pass=$((pass + 1)); echo 'ok    JSON and SARIF reports written'; } \
     || { fail=$((fail + 1)); echo 'FAIL  reports missing'; }
 expect 0 'vendored MathQuill inventory' bash "$run" vendor "$tmp/r-vendor"
+if grep -q 'mathquill\.min\.js' "$tmp/r-vendor/semgrep-vendor.sarif"; then
+    pass=$((pass + 1)); echo 'ok    the minified build is scanned as JavaScript'
+else
+    fail=$((fail + 1)); echo 'FAIL  no finding in the minified build: not scanned as JavaScript'
+fi
 
 echo '# A finding in shipped code is red'
 probe="$root/amd/src/zz_semgrep_probe.js"
@@ -87,6 +101,32 @@ cp -r "$SEMGREP_RULES_DIR" "$tmp/changed-rules"
 first="$(grep -E '^[0-9a-f]{64}  ' "$root/.github/semgrep/registry.lock" | head -1 | cut -d' ' -f3)"
 echo '# changed' >> "$tmp/changed-rules/$first"
 expect 2 'registry rule file changed' env SEMGREP_RULES_DIR="$tmp/changed-rules" bash "$run" scan "$tmp/r-changed"
+# A stand-in whose SARIF run fails: the JSON run alone is not enough.
+{
+    echo '#!/usr/bin/env bash'
+    echo 'case " $* " in *" --sarif "*) exit 2 ;; esac'
+    printf 'exec %q "$@"\n' "$(command -v "${SEMGREP:-semgrep}")"
+} > "$tmp/no-sarif"
+chmod 755 "$tmp/no-sarif"
+expect 2 'the SARIF run fails' env SEMGREP="$tmp/no-sarif" bash "$run" scan "$tmp/r-nosarif"
+# A stand-in that reports nothing in JSON, as an engine that lost its results would.
+{
+    echo '#!/usr/bin/env bash'
+    printf 'engine=%q\n' "$(command -v "${SEMGREP:-semgrep}")"
+    echo 'case " $* " in'
+    echo '    *" --json "*) echo "{\"results\": [], \"errors\": [], \"paths\": {\"scanned\": [\"version.php\"]}}" ;;'
+    echo '    *) exec "$engine" "$@" ;;'
+    echo 'esac'
+} > "$tmp/no-results"
+chmod 755 "$tmp/no-results"
+expect 2 'the JSON report lost the findings' env SEMGREP="$tmp/no-results" bash "$run" scan "$tmp/r-noresults"
+names 'do not agree' 'the two reports are compared'
+# A rule that shares its id with another one is left out by the engine; the count notices.
+mkdir -p "$tmp/twice"
+cp "$root"/.github/semgrep/rules/* "$tmp/twice/"
+sed 's/id: sme-moodle-sql-taint/id: eval-use/' "$root/.github/semgrep/rules/moodle-sql.yaml" > "$tmp/twice/moodle-sql.yaml"
+expect 2 'a rule is left out by the engine' env SEMGREP_LOCAL_RULES="$tmp/twice" bash "$run" scan "$tmp/r-twice"
+names 'rules given' 'the rules used are compared with the rules given'
 expect 2 'semgrep missing' env SEMGREP="$tmp/no-semgrep" bash "$run" scan "$tmp/r-nosemgrep"
 expect 2 'unknown mode' bash "$run" nonsense "$tmp/r-nonsense"
 expect 2 'summary of a missing report' python3 -I "$root/.github/semgrep/semgrep_summary.py" "$tmp/none.json"

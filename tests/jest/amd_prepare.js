@@ -39,7 +39,6 @@
 
 const crypto = require('crypto');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const {createRequire} = require('module');
 const {pathToFileURL} = require('url');
@@ -84,7 +83,7 @@ function sha256(text) {
  * @returns {string} Directory.
  */
 function dir(instrumented = coverage()) {
-    return path.join(os.tmpdir(), `sme-amd-${sha256(ROOT).slice(0, 12)}-${instrumented ? 'coverage' : 'plain'}`);
+    return path.join(__dirname, 'node_modules', '.cache', `sme-amd-${sha256(ROOT).slice(0, 12)}-${instrumented ? 'coverage' : 'plain'}`);
 }
 
 /**

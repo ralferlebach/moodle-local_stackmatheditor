@@ -26,7 +26,7 @@
  */
 
 const {test, expect} = require('@playwright/test');
-const {env, loginAs, open} = require('./helpers');
+const {env, loginAs, open, moodleJsReady} = require('./helpers');
 
 test.describe.configure({mode: 'serial', timeout: 120000});
 
@@ -48,6 +48,7 @@ async function attempt(page) {
     }
 
     await page.waitForSelector('.sme-mq-container, .sme-toolbar', {timeout: 60000});
+    await moodleJsReady(page);
     await page.waitForTimeout(1500);
 }
 

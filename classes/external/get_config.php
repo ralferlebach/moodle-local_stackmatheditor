@@ -21,15 +21,18 @@ use core_external\external_function_parameters;
 use core_external\external_multiple_structure;
 use core_external\external_single_structure;
 use core_external\external_value;
+use local_stackmatheditor\attempt_view;
 use local_stackmatheditor\config_manager;
 use local_stackmatheditor\quiz_helper;
 
 /**
- * External API: retrieve MathQuill toolbar configuration for a set of questions.
+ * External API: the editor configuration that applies to questions of a quiz.
  *
- * Intended for future AJAX use (e.g. lazy-loading per-question config on the
- * quiz attempt page). Currently the editor_injector injects all configs server-
- * side; this endpoint provides a fallback for dynamic scenarios.
+ * A supported interface of the plugin. The plugin's own pages carry the configuration of the
+ * questions they show (output\editor_injector) and do not call it; it is there for clients that
+ * show a quiz's questions by other means, and the load test measures it (tests/load). The answer
+ * is the effective configuration - question over quiz default over site default - and nothing of
+ * the question itself: no text, no syntax hint, no model answer.
  *
  * @package    local_stackmatheditor
  * @copyright  2026 Ralf Erlebach
@@ -57,7 +60,9 @@ class get_config extends external_api {
      * Return toolbar configs for the given question IDs within a quiz.
      *
      * The caller has to prove three things before anything is answered: the course module
-     * is a quiz, the user may view it, and each question asked about is used by that quiz.
+     * is a quiz, the user may view it, and each question asked about is open to them there (#168):
+     * for who prepares or grades the quiz, every version of the questions its slots name; for
+     * everybody else, exactly the questions of their own latest attempt they may open now.
      * Question ids that fail the last test are dropped from the answer - fail closed - rather
      * than resolved against the whole question bank.
      *
@@ -88,16 +93,28 @@ class get_config extends external_api {
         // endpoint requires.
         require_capability('mod/quiz:view', $context);
 
-        // And a valid question id does not prove the question belongs to this quiz. Only the
-        // entries the quiz actually uses may be answered for; anything else is dropped rather
-        // than resolved globally.
-        $allowed = quiz_helper::load_quiz_qbeids((int) $cm->instance);
+        // And a valid question id does not prove the question is open to the caller. Anything else is
+        // dropped rather than resolved against the whole question bank.
+        $quizid = (int) $cm->instance;
+        $asked = id_list::distinct($params['questionids']);
+        if (attempt_view::is_staff($context)) {
+            // Who prepares or grades the quiz: the entries its slots name, in every version.
+            $resolved = config_manager::resolve_qbeids($asked);
+            $used = array_keys(quiz_helper::load_quiz_qbeids($quizid));
+        } else {
+            // Everybody else: exactly the questions their own latest attempt lets them open now, as on
+            // the attempt page (#168) - also the one drawn for a random slot. Another version of the
+            // same entry, or another question of the pool, is another question.
+            $resolved = config_manager::resolve_qbeids(
+                array_intersect($asked, attempt_view::accessible_questions($quizid))
+            );
+            $used = array_values($resolved);
+        }
 
-        // Question id => question bank entry id, in the order asked, of the quiz's own questions.
+        // Question id => question bank entry id, in the order asked.
         $entries = [];
-        $resolved = config_manager::resolve_qbeids($params['questionids']);
-        foreach (id_list::distinct($params['questionids']) as $qid) {
-            if (isset($resolved[$qid], $allowed[$resolved[$qid]])) {
+        foreach ($asked as $qid) {
+            if (isset($resolved[$qid]) && in_array($resolved[$qid], $used, true)) {
                 $entries[$qid] = $resolved[$qid];
             }
         }

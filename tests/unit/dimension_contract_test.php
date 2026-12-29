@@ -113,6 +113,16 @@ final class dimension_contract_test extends \advanced_testcase {
     }
 
     /**
+     * The limit the attempt page gets for the question: the merged configuration of its levels.
+     *
+     * @return int
+     */
+    private function page_limit(): int {
+        $method = new \ReflectionMethod(output\editor_injector::class, 'build_slot_max_dimension');
+        return $method->invoke(null, [1 => config_manager::get_config(self::CMID, self::QBEID)])[1];
+    }
+
+    /**
      * Inheritance site -> quiz -> question with values above the old client limit of 10.
      *
      * @return void
@@ -123,13 +133,13 @@ final class dimension_contract_test extends \advanced_testcase {
         $this->setAdminUser();
 
         set_config('maxstructureddimension', 11, 'local_stackmatheditor');
-        $this->assertSame(11, config_manager::get_effective_max_dimension(self::CMID, self::QBEID));
+        $this->assertSame(11, $this->page_limit());
 
         config_manager::save_quiz_default(self::CMID, ['matrix_operators' => 1, '_maxStructuredDimension' => 15]);
-        $this->assertSame(15, config_manager::get_effective_max_dimension(self::CMID, self::QBEID));
+        $this->assertSame(15, $this->page_limit());
 
         config_manager::save_config(self::CMID, self::QBEID, ['matrix_operators' => 1, '_maxStructuredDimension' => 20]);
-        $this->assertSame(20, config_manager::get_effective_max_dimension(self::CMID, self::QBEID));
+        $this->assertSame(20, $this->page_limit());
 
         // A value stored before the check existed (21) is read as the largest allowed one.
         $DB->set_field(
@@ -138,11 +148,11 @@ final class dimension_contract_test extends \advanced_testcase {
             '{"matrix_operators":1,"_maxStructuredDimension":21}',
             ['cmid' => self::CMID, 'questionbankentryid' => self::QBEID]
         );
-        $this->assertSame(20, config_manager::get_effective_max_dimension(self::CMID, self::QBEID));
+        $this->assertSame(20, $this->page_limit());
 
         // No value at the question: the quiz's 15.
         config_manager::save_config(self::CMID, self::QBEID, ['matrix_operators' => 1]);
-        $this->assertSame(15, config_manager::get_effective_max_dimension(self::CMID, self::QBEID));
+        $this->assertSame(15, $this->page_limit());
     }
 
     /**

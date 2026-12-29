@@ -59,13 +59,13 @@ cheaper layer can prove.
 
 ## Older STACK and real keyboard layouts
 
-- `tests/release/legacy/legacy_smoke.sh` (#107, #71): a Moodle 4.5 site with STACK 4.12.0, which has
-  no free-text input. The seed imports what that STACK can read; the classic-input suites run
-  strictly. It is the profile `legacy` of `tests/playwright/profiles.js` and a cell of
-  `playwright.yml` (Moodle 4.5, Chromium, STACK v4.12.0). Expectations that depend on STACK's
-  own output come from STACK itself: the equivalence case runs the same chain with the editor off
-  for the site first and requires the same PRT summary and grade with the editor (build
-  2026121000; 4.12 names no answer test in the summary, 4.13 and later write `ATEquivFirst:`).
+- `tests/release/legacy/legacy_smoke.sh` (#107, #71, #176): a Moodle 4.5 site with exactly the STACK
+  `version.php` declares as the minimum, STACK 4.15.0 since build 2026122700 (before: 4.12.0). It is the
+  profile `legacy` of `tests/playwright/profiles.js` and a cell of `playwright.yml` (Moodle 4.5,
+  Chromium, STACK tag v4.15.0), job name "... / legacy STACK"; the other cells follow STACK's master.
+  Expectations that depend on STACK's own output come from STACK itself: the equivalence case runs the
+  same chain with the editor off for the site first and requires the same PRT summary and grade with
+  the editor.
 - `tests/release/xkb/run-xkb.sh` with `keyboard-xkb.spec.js` (#106): the German layout under X11,
   keys sent through the X server; the profile `xkb`, run in the Chromium cells of
   `playwright.yml` (Xvfb, `setxkbmap de`, xdotool) with its own report and summary.
@@ -91,12 +91,13 @@ negative case for each rule. A profile that collects nothing - an XKB run withou
 is therefore red, never empty and green; the XKB run starts only on a site that was built and
 seeded.
 
-## Coverage (#123, #132)
+## Coverage (#123, #132, #178)
 
 Coverage is measured where the tests already run, in the same run, never in a suite of its own
 for the upload. Since build 2026121505 (#132) for both languages, with branches, over the whole
 own runtime code, with the 1.4 minimum: **85 % statements and lines, 80 % branches, per
-language** (1.5: 95 %, #133; 1.6: 99 %, #134 - not yet).
+language** (1.5: 95 %, #133; 1.6: 99 %, #134 - not yet). Since build 2026122800 (#178) every functional
+domain and the changes of the MathQuill fork have to be **above 90 % in each figure** as well.
 
 ### Scope (#132 AK01)
 
@@ -157,19 +158,64 @@ Measured here is what this repository's tests run of the fork's changes. The for
 suite (`test/unit/`, 848 cases on sme.9) tests the same changes in the fork and is not counted
 (it runs the fork's TypeScript build of its test page, not the shipped bundle).
 
+### Functional domains (#178)
+
+`tests/coverage-domains.json` names eleven domains of the PHP scope and five of the JavaScript, each file in
+exactly one; the fork's changes are a domain of their own. A file without a domain, in two domains or
+missing in the measurement ends the check with an error, so nothing can drop out.
+
+- PHP: `tools/coverage_report.php --domains=tests/coverage-domains.json --above=90` - lines, branches, blocks
+  and functions of each domain;
+- JavaScript and fork: `tests/jest/coverage_domains.js --above=90` - statements, lines, branches and
+  functions (the fork's report has no functions).
+
+"Above" is meant literally: 90.00 % is not above 90 %, compared as whole numbers. Both checks run in the
+development and the main pipeline, print the absolute counters and keep them as JSON (`coverage-php.json`,
+`domains-js.json`) next to the raw data (`coverage-raw.json`, `coverage-cli/`, `coverage-final.json`,
+`mathquill-fork-raw.json`). The minimums 85/85/80 per language stay.
+
+**The command line scripts** run as processes of their own (`tests/security/cli_entries_smoke.sh
+--coverage=<directory>`): each process writes what Xdebug saw of its script, and the report adds them up. For
+the script a process was started with, Xdebug records the top level too, so `cli/` has branches. What the
+PHPUnit run includes of these scripts does not count for them.
+
 ### Measurement (#132 AK02)
 
 | | PHP | JavaScript |
 |---|---|---|
 | Tool | Xdebug 3 (coverage mode, `XDEBUG_CC_BRANCH_CHECK`) via `tools/coverage_collect.php`, loaded before PHPUnit (`auto_prepend_file`, only with `SME_COVERAGE_RAW` set); report and checks `tools/coverage_report.php` | Istanbul (babel-plugin-istanbul 8.0.0, Jest 30 with jsdom 26) in `tests/jest/amd_prepare.js`, Jest's globalSetup, read by `tests/jest/amd_loader.js` (`SME_JS_COVERAGE=1`, `npm run coverage`): every source is instrumented under its own path in `amd/src`; the five ES-module sources (`tiny_*.js`) are turned into AMD by Babel 8 (`@babel/core` 8.1.9, `@babel/plugin-transform-modules-amd` 8.1.5 in `tests/jest/amd-transform`, its own lockfile, #147), instrumented before that, on the original code |
 | Statements / lines | Xdebug's executable lines; for PHP the statement figure is the line figure (PHPUnit's Clover counts statements per line too) | Istanbul statements and lines |
-| Branches | the arms of every decision in functions and methods: each exit of an Xdebug basic block with more than one exit (if/else, `&&` `||` `?:` `??`, each `case`, loop entered or not, catch) | Istanbul branches (the same notion) |
+| Branches | the arms of every decision in functions and methods: each exit of an Xdebug basic block with more than one exit (if/else, `&&` `||` `?:` `??`, each `case`, a loop going on or ending, catch), counted twice: raw, and without the exits past a loop over an array, see below | Istanbul branches (the same notion) |
 | Reports | `coverage-plugin.xml` (Clover, repository-relative paths, per file), `coverage-php.json` (per file: lines, branches, blocks, uncovered lines), `coverage-php.txt` | `coverage/coverage-final.json`, `lcov.info` (repository-relative), `cobertura-coverage.xml`, `coverage-summary.json` |
 | Minimum | `--min-lines=85 --min-branches=80`, at most one skipped test (`review_2026_10_08_test` skips where mod_adaptivequiz is installed) | `coverageThreshold` 85/85/80 in `jest.config.js` |
 
-Not measured as PHP branches: the top level of a file. Xdebug records no branch hits for the
+**The two PHP branch figures (#178, rule of build 2026122900).** Every report gives both, for each file, domain and
+in total:
+
+- **raw**: every exit Xdebug describes, without exception;
+- **branches**: the same without the exits that no run can take. There is one kind of them. The start of a
+  `foreach` has an exit past the whole loop; PHP takes it for an iterator without elements, never for an array -
+  an empty array enters the loop's own check, whose two arms count.
+
+Which loops always run over an array is not guessed from the source and does not depend on a run:
+`tests/coverage-dispositions.json` lists them one by one with file, function, line text and reason. A loop that is
+not listed counts, and as not taken until a test takes the exit; that holds for every loop over an iterator (five
+recordsets, two node lists, the navigation nodes) and for every loop somebody adds. The totals are the same for
+every run of the same source. An entry that matches no loop, or whose exit a run did take, ends the report
+with an error.
+
+At a `catch`, "this exception is another one" leads to the end of the function, where Xdebug records nothing any
+more, so it always reports this exit as not taken. It is a way through the program and stays in both figures as
+not taken ("unrecordable" in `coverage-php.json`); `untaken_exits_178_test::test_a_defect_is_not_an_empty_answer`
+tests such ways by their effect.
+
+The minimum of 80 % holds for both figures, the 90 % per domain for the second one. `tests/security/coverage_report_test.sh`
+proves the rule with real runs: every way through a loop, returns, exceptions and iterators, and each kind of wrong
+list. Build 2026122800 had left the exit out wherever no run had taken it; an untested iterator was hidden that way.
+
+Not measured as PHP branches: the top level of a file that is included. Xdebug records no branch hits for the
 top level of an included file - `settings.php` runs line by line under the admin tree and Xdebug
-still reports none of its arms taken - so a file's top level counts with its lines only. That is
+still reports none of its arms taken - so an included file's top level counts with its lines only. That is
 why `configure.php` and the CLI scripts only read their input and call a class
 (`configure_controller`, `data_maintenance::repair_report()`), whose branches are measured.
 Their lines are measured as well (re-audit 2026121800): `configure_controller_test.php` requests
@@ -219,7 +265,7 @@ runs `coverage_report.php check-upload` for each report: the flag's own format (
 takes the PHP Clover report, `jest` the LCOV report), repository-relative paths of the plugin, and
 the commit the report was made on (the PHP figures' `sha`, `coverage/commit.txt` of the Jest run)
 equal to the published `GITHUB_SHA`. `workflow_checks_test.sh` requires that check before both
-uploads in both workflows. `tests/security/coverage_report_test.sh` (46 cases, plus the run's own
+uploads in both workflows. `tests/security/coverage_report_test.sh` (101 cases, plus the run's own
 data in CI) runs in the coverage cell with Xdebug: complete data, an arm not taken, lines or
 branches below the minimum, a scope file never loaded (measured at zero), missing, unparsable
 and foreign data, data of another process than PHPUnit, data that names no process, a run that ran
@@ -230,7 +276,44 @@ flag, a flag that is none of the plugin's, an absolute path, a missing or malfor
 missing commit file, a report without a recorded commit and no commit to publish. `tools/coverage_gate.php` (Clover floor, #123) and its test stay as they
 are; the workflows use `coverage_report.php`.
 
-### Figures (CI run 50975066153 on development 51cc8d0, build 2026122200, 22 December 2026)
+### Figures of build 2026122900 (28 December 2026)
+
+Local runs on the delivered product code: Moodle 4.5.17, PHP 8.3.6, Xdebug 3.5.3, PostgreSQL 16, mod_adaptivequiz and
+CAS; Node 22, Jest 30. "Before" is development 4be4119 (build 2026122800): its own raw data, counted by the rule above.
+
+| PHP domain | Lines | Raw branches before | Raw branches | Branches before | Branches |
+|---|---|---|---|---|---|
+| Web services | 100.00 % (119/119) | 89.65 % (52/58) | 91.30 % (42/46) | 96.29 % (52/54) | 100.00 % (42/42) |
+| Attempts and access | 99.71 % (353/354) | 89.60 % (181/202) | 94.67 % (231/244) | 91.41 % (181/198) | 96.25 % (231/240) |
+| Stored configuration | 100.00 % (367/367) | 93.14 % (231/248) | 93.95 % (233/248) | 97.88 % (231/236) | 98.72 % (233/236) |
+| Editor definitions and STACK inputs | 99.86 % (723/724) | 89.78 % (290/323) | 91.02 % (294/323) | 96.98 % (290/299) | 98.32 % (294/299) |
+| Configuration page and settings | 99.29 % (701/706) | 86.92 % (226/260) | 90.62 % (232/256) | 91.12 % (226/248) | 95.08 % (232/244) |
+| Page output and navigation | 99.33 % (450/453) | 86.84 % (264/304) | 90.41 % (264/292) | 91.34 % (264/289) | 95.30 % (264/277) |
+| Backup and restore | 100.00 % (78/78) | 91.17 % (31/34) | 91.17 % (31/34) | 93.93 % (31/33) | 93.93 % (31/33) |
+| Privacy | 99.13 % (114/115) | 93.18 % (41/44) | 93.18 % (41/44) | 100.00 % (41/41) | 100.00 % (41/41) |
+| Upgrade | 100.00 % (53/53) | 86.66 % (26/30) | 86.66 % (26/30) | 100.00 % (26/26) | 100.00 % (26/26) |
+| Data repair | 100.00 % (202/202) | 95.76 % (113/118) | 95.76 % (113/118) | 100.00 % (113/113) | 100.00 % (113/113) |
+| Command line scripts | 100.00 % (25/25) | 83.33 % (10/12) | 83.33 % (10/12) | 100.00 % (10/10) | 100.00 % (10/10) |
+| **PHP together** | 99.65 % (3185/3196) | 89.71 % (1465/1633) | 92.10 % (1517/1647) | 94.69 % (1465/1547) | 97.18 % (1517/1561) |
+
+In "Upgrade" and "Command line scripts" every exit a run can take is taken; the raw figure stays below 90 % because four of
+30 and two of twelve exits lie past a loop over an array. Of the 44 exits open in the second figure 17 are the other
+exception at a `catch`. The other 28 are second checks of what Moodle or STACK guarantees, one by one with cause and risk
+in the evidence of the build.
+
+| JavaScript domain | Statements before | Statements | Branches before | Branches |
+|---|---|---|---|---|
+| Conversion | 98.09 % (2414/2461) | 98.13 % (2469/2516) | 96.11 % (1807/1880) | 96.26 % (1856/1928) |
+| Formula fields | 96.99 % (1808/1864) | 97.26 % (1813/1864) | 91.52 % (1252/1368) | 92.39 % (1264/1368) |
+| Toolbar and choosers | 97.62 % (659/675) | 97.62 % (659/675) | 93.39 % (438/469) | 93.39 % (438/469) |
+| Free text | 99.38 % (1447/1456) | 99.38 % (1447/1456) | 96.65 % (1010/1045) | 96.65 % (1010/1045) |
+| Page start, MathJax and links | 100.00 % (403/403) | 100.00 % (403/403) | 98.03 % (299/305) | 98.03 % (299/305) |
+| MathQuill fork (its own changes) | 98.76 % (560/567) | 98.76 % (560/567) | 91.73 % (222/242) | 91.73 % (222/242) |
+| **JavaScript together, without the fork** | 98.13 % (6731/6859) | 98.22 % (6793/6916) | 94.84 % (4806/5067) | 95.15 % (4867/5115) |
+
+Blocks, functions and lines of each domain, and the figures per file, are in the reports of the run.
+
+### Earlier figures (CI run 50975066153 on development 51cc8d0, build 2026122200, 22 December 2026)
 
 Raw counters of each build. The column 2026122200 is the CI run 50975066153 on development
 51cc8d0, whose content is build 2026122200: the PHPUnit cell 4.5 / PHP 8.2 / PostgreSQL with
@@ -306,7 +389,8 @@ scope. The fork's own figures rise with `tests/jest/mathquill_fork_paths_132.tes
 the matrix parser's padding and refusal, `text()`, `mathspeak()`, deleting out of a cell, Shift+Enter).
 The JavaScript figures are taken with Jest 30 and jsdom 26 (Dependabot, 18 December 2026); on the
 same code Jest 29 and Jest 30 count the same except one branch of `stack_bridge.js` (`e.submitter`,
-reported by jsdom 26 only).
+reported by jsdom 26 only). Since build 2026122500 the tests run in jsdom 31
+(`tests/jest/jsdom_environment.js`, #164).
 
 The fork's lines are counted differently from build 2026121800 on (re-audit 2026121701): the start
 lines of the scope's statements (524), as Istanbul counts lines, instead of every changed line a
@@ -328,25 +412,24 @@ Mocha suite tests them in the fork. Counted together with the plugin's JavaScrip
 scope AK01 names - the minimum holds. The fork has no minimum of its own; it stays in the common
 denominator (owner, re-audit 2026121506).
 
-Critical paths of the 2026121505 report (re-audit), and where they stand:
+Critical paths of the 2026121505 report (re-audit), and where they stand (line numbers of that build):
 
 | Path | Status |
 |---|---|
 | `configure_controller`: student switch inherited from the quiz (line 308) | tested, positive and negative (`critical_paths_132_test`) |
 | `configure_controller`: an absent form field keeps the stored size and free-text editor (355, 362) | tested |
-| `configure_controller`: `configure_capability()` null (85) | not reachable: the controller refuses every module but quiz and adaptivequiz before (line 69, tested in `configure_controller_test::test_refuses_other_modules`), and both have a capability; kept as the last guard |
+| `configure_controller`: `configure_capability()` null (85) | gone (#178): one table names the modules and their capabilities; any other module is refused (tested in `configure_controller_test::test_refuses_other_modules`) |
 | `configure_controller`: quiz-level `_enabled`/`_allowStudentToggle` read again (257, 298) | not reachable: `$config` already holds the quiz layer (`config_manager::get_config()` merges it), so the stored-value branch above always decides first; counted, kept |
-| `configure_controller`: question preview fails (192-196) | not reached by a test: needs a question type that throws while rendering; the boundary reports through `caught()` |
-| `quiz_helper`: unreadable `quiz_slots`, the `questionbankentryid` column (154-157, 182-186, 211-241, 435-492) | not reachable on supported Moodle: the column exists only before 4.x, and the failure paths need a database error; the scope rule ("nothing, never everything") is covered by the access tests of the supported path |
-| `config_manager`: the `questionid` layers (338-345, 481-508) | not reachable: no schema of this plugin has had that column; counted |
-| `config_manager::collapse_scope()` surplus rows (702-712) | not reachable while the unique index `cmid_qbeid_uix` exists (since 2026100801); used by the repair tool for older data |
+| `configure_controller`: question preview fails (192-196) | tested: a question whose STACK options are gone; the form is shown without the preview (`untaken_exits_178_test`) |
+| `quiz_helper`: unreadable `quiz_slots`, the `questionbankentryid` column (154-157, 182-186, 211-241, 435-492) | the code for the column of Moodle before 4.0 is gone (#178); the failure paths are tested with a database that refuses the read (`unreadable_data_178_test`) |
+| `config_manager`: the `questionid` layers (338-345, 481-508) | tested on a table with that column (`older_table_178_test`) |
+| `config_manager::collapse_scope()` surplus rows (702-712) | tested on a table without the unique index (`older_table_178_test`) |
 | `external/get_config.php` return description (130-138) | tested: the real result through core_external's own return check, and a refused outsider |
-| `external/get_subscripts.php` (120, 139) | 120: only without the attempt table of an installed module (adaptivequiz is required in the coverage cell); 139: a course module without context, not reachable through Moodle's API |
+| `external/get_subscripts.php` (120, 139) | 120, no attempt table: tested with a database that lacks it (`untaken_exits_178_test`); 139: gone |
 | `privacy/provider.php` (126) | the SQL text of `get_users_in_context()`; the method runs in `privacy_provider_test` (users found), Xdebug attributes the statement to the line of its interpolation - an artefact of the line count, not an untested path |
 | restore: a second row for one scope (106-110), no restored rows (126) | 126 tested (`critical_paths_132_test`); 106-110 need a backup with two rows for one scope, which the unique index prevents since 2026100801 |
 
-Known uncovered PHP code that no supported Moodle reaches is counted, not excluded; whether to keep
-or remove it is the owner's decision.
+Code that no supported Moodle reaches was removed for #178; what is still not run is counted, not excluded.
 
 ## Static analysis (#121, #122)
 

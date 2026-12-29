@@ -1,5 +1,5 @@
 /**
- * @jest-environment jsdom
+ * @jest-environment ./jsdom_environment.js
  */
 // This file is part of Moodle - https://moodle.org/
 //
@@ -21,8 +21,8 @@
  *
  * The client used to stop at 10: a quiz configured for 15 or 20 got a 10 x 10 grid. These cases
  * run the issue's values 2, 5, 10, 11, 15, 20, 21 and invalid ones through the grid, the vector
- * chooser, the keyboard, the pointer, the model and the serialiser, check that a structure larger
- * than the limit is not cut down by the chooser, and that points keep their own limit.
+ * chooser, the keyboard, the pointer, the model and the conversion, and check that a structure
+ * larger than the limit is not cut down by the chooser.
  *
  * @copyright  2026 Ralf Erlebach
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
@@ -32,6 +32,8 @@ const fs = require('fs');
 const path = require('path');
 const $ = require('jquery');
 const {loadAmd, loadDefinitions} = require('./amd_loader');
+
+const tex2max = loadAmd('tex2max');
 
 window.jQuery = $;
 // eslint-disable-next-line no-new-func
@@ -48,14 +50,12 @@ const STRINGS = {
 
 let Model;
 let Popup;
-let Serializer;
 let owner;
 
 beforeEach(() => {
     // One model instance shared by popup and test, as RequireJS shares it on a page.
     Model = loadAmd('structured_input');
     Popup = loadAmd('structured_popup', {'local_stackmatheditor/structured_input': Model});
-    Serializer = loadAmd('structured_serializer', {'local_stackmatheditor/structured_input': Model});
     Model.setLimits(CONTRACT);
     Popup.setStrings(STRINGS);
     document.body.innerHTML = '';
@@ -102,12 +102,6 @@ describe('#113: the contract', () => {
         expect(Model.createVector(20, 'column').elements).toHaveLength(20);
         expect(() => Model.createMatrix(21, 1)).toThrow();
         expect(() => Model.createVector(21, 'row')).toThrow();
-    });
-
-    test('points keep their own limit of 10 coordinates', () => {
-        expect(Model.MAX_POINT_COORDINATES).toBe(10);
-        expect(Model.createPoint(new Array(10).fill('1'), 'P').coordinates).toHaveLength(10);
-        expect(() => Model.createPoint(new Array(11).fill('1'), 'P')).toThrow();
     });
 });
 
@@ -176,7 +170,8 @@ describe('#113: what reaches STACK', () => {
     test.each([[15, 15], [20, 20], [20, 1], [1, 20]])('a %d x %d matrix becomes a Maxima matrix of that size', (rows, columns) => {
         const model = Model.createMatrix(rows, columns);
         model.rows = model.rows.map((row, r) => row.map((cell, c) => String(r * columns + c + 1)));
-        const maxima = Serializer.toMaxima(model, loadDefinitions({vectorFormat: 'matrix'}));
+        // The way the page takes: the model writes its LaTeX, the editor converts that.
+        const maxima = tex2max.convert(Model.toLatex(model), loadDefinitions({vectorFormat: 'matrix'}));
         const parsed = maxima.match(/^matrix\((.*)\)$/);
         expect(parsed).not.toBeNull();
         const rowsOut = parsed[1].match(/\[[^\]]*\]/g);

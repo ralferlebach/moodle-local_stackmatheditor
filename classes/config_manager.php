@@ -519,12 +519,7 @@ class config_manager {
             self::READ_ORDER
         );
         foreach (self::newest_per_qbeid($records) as $qbeid => $rec) {
-            if (isset($configs[$qbeid])) {
-                $configs[$qbeid] = self::merge_config_layer(
-                    $configs[$qbeid],
-                    self::decode_raw_config($rec->$col)
-                );
-            }
+            $configs[$qbeid] = self::merge_config_layer($configs[$qbeid], self::decode_raw_config($rec->$col));
         }
 
         // 3. Quiz-level default overrides lower layers for all slots.
@@ -539,10 +534,8 @@ class config_manager {
                     $configs[$qbeid] = self::merge_config_layer($cfg, $quizlayer);
                 }
             }
-        }
 
-        // 4. Exact question-level configs win last.
-        if ($cmid > 0) {
+            // 4. Exact question-level configs win last.
             [$insql, $params] = $DB->get_in_or_equal($qbeids, SQL_PARAMS_NAMED);
             $params['cmid'] = $cmid;
             $records = $DB->get_records_select(
@@ -552,12 +545,7 @@ class config_manager {
                 self::READ_ORDER
             );
             foreach (self::newest_per_qbeid($records) as $qbeid => $rec) {
-                if (isset($configs[$qbeid])) {
-                    $configs[$qbeid] = self::merge_config_layer(
-                        $configs[$qbeid],
-                        self::decode_raw_config($rec->$col)
-                    );
-                }
+                $configs[$qbeid] = self::merge_config_layer($configs[$qbeid], self::decode_raw_config($rec->$col));
             }
         }
 
@@ -894,21 +882,13 @@ class config_manager {
             return false;
         }
 
-        if ($cmid > 0) {
-            $quiz = self::get_quiz_default($cmid) ?? [];
-            if (isset($quiz['_allowStudentToggle']) && !$quiz['_allowStudentToggle']) {
-                return false;
-            }
+        if ($cmid <= 0) {
+            return true;
         }
+        $quiz = self::get_quiz_default($cmid) ?? [];
+        $question = $qbeid > 0 ? self::get_config($cmid, $qbeid) : [];
 
-        if ($cmid > 0 && $qbeid > 0) {
-            $question = self::get_config($cmid, $qbeid);
-            if (isset($question['_allowStudentToggle']) && !$question['_allowStudentToggle']) {
-                return false;
-            }
-        }
-
-        return true;
+        return (bool) ($quiz['_allowStudentToggle'] ?? true) && (bool) ($question['_allowStudentToggle'] ?? true);
     }
 
     /**
@@ -923,36 +903,5 @@ class config_manager {
         $value = get_config('local_stackmatheditor', 'allowstudenttoggle');
 
         return $value === false ? true : (bool) (int) $value;
-    }
-
-    /**
-     * Largest structure the choosers offer here.
-     *
-     * Ordinary inheritance, unlike the student switch: the most specific value wins, and a level
-     * that says nothing passes the question up. 0, null and an empty string are not dimensions -
-     * they mean "nothing stored here".
-     *
-     * @param int $cmid Course module ID (0 = ignore quiz/question level).
-     * @param int $qbeid Question bank entry ID (0 = ignore question level).
-     * @return int Effective maximum, always within the allowed range.
-     */
-    public static function get_effective_max_dimension(int $cmid = 0, int $qbeid = 0): int {
-        if ($cmid > 0 && $qbeid > 0) {
-            $question = self::get_config($cmid, $qbeid);
-            $value = definitions::clean_max_dimension($question['_maxStructuredDimension'] ?? null);
-            if ($value !== null) {
-                return $value;
-            }
-        }
-
-        if ($cmid > 0) {
-            $quiz = self::get_quiz_default($cmid) ?? [];
-            $value = definitions::clean_max_dimension($quiz['_maxStructuredDimension'] ?? null);
-            if ($value !== null) {
-                return $value;
-            }
-        }
-
-        return definitions::get_instance_max_dimension();
     }
 }

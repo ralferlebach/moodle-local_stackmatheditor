@@ -63,7 +63,7 @@ jobs:
           path: plugin
 
       - name: Set up PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.3'
           extensions: pgsql, gd, intl, zip, soap, mbstring, curl, xml, exif
@@ -234,10 +234,10 @@ jobs:
       # setup action installed an NVDA for a newer library than the one in package.json, and the
       # tests then found "NVDA not installed". The setup tool reads the NVDA build from the
       # installed library's manifest.json (schema 1). The versions below follow the Guidepup
-      # Playwright project's own NVDA CI (integration 0.21.0, library 0.40, setup 0.30.0, Node 24;
-      # guidepup/guidepup-playwright test-nvda.yml, 19.12.2026); the library here is 0.41.0
-      # (#144, within the integration's peer range >= 0.38). Pinned in package.json for the
-      # same reason.
+      # Playwright project's own NVDA CI (integration 0.22.0, library 0.40, setup 0.30.0, Node 24;
+      # guidepup/guidepup-playwright test-nvda.yml, 24.12.2026); the library here is 0.41.1
+      # (#160, within the integration's peer range >= 0.40, the same NVDA build as 0.41.0).
+      # Pinned in package.json for the same reason.
       - name: Prepare Windows for screen reader automation
         run: npx -y @guidepup/setup@0.30.0 setup --ci
 

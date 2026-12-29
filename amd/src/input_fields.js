@@ -127,14 +127,13 @@ define([
      *
      * The current value, not the value attribute: a browser that restored a form after reload,
      * a script that wrote the input, or a student who emptied it all leave the attribute behind,
-     * and reading the attribute would bring back an answer nobody sees any more (#101). The
-     * attribute is only the fallback for an element without a value property.
+     * and reading the attribute would bring back an answer nobody sees any more (#101).
      *
      * @param {HTMLElement} el Input or textarea.
      * @returns {string} Value.
      */
     function currentValue(el) {
-        return typeof el.value === 'string' ? el.value : (el.defaultValue || '');
+        return el.value;
     }
 
     /**
@@ -630,27 +629,20 @@ define([
         });
 
         $remove.on('click', function() {
-            var index = rows.indexOf(row);
-            if (rows.length <= 1 || index === -1) {
+            // The last row stays: a system without rows would be no answer field any more.
+            if (rows.length <= 1) {
                 return;
             }
+            var index = rows.indexOf(row);
             row.$row.remove();
             rows.splice(index, 1);
-            if (rows[index]) {
-                rows[index].mqField.focus();
-            } else if (rows[index - 1]) {
-                rows[index - 1].mqField.focus();
-            }
-            if (rows.changed) {
-                rows.changed();
-            }
+            rows[Math.min(index, rows.length - 1)].mqField.focus();
+            rows.changed();
             syncSystemToInput(rows, $input, convOpts, ctx.dbg);
         });
 
         rows.push(row);
-        if (rows.$tb) {
-            toolbar.bindTypedStructures(row.mqField, rows.$tb);
-        }
+        toolbar.bindTypedStructures(row.mqField, rows.$tb);
 
         /**
          * Show a part of the answer in the row. Nothing is written into the input.
@@ -1144,11 +1136,13 @@ define([
         var $wrap = $('<div>')
             .addClass('sme-input-wrap');
 
-        // Toolbar — mqField doesn't exist yet.
+        // The toolbar writes into the formula, in a relation system into the row the cursor was in
+        // last. Neither exists yet.
         var mqField = null;
+        var activeMqField = null;
         var $tb = toolbar.build(
             function() {
-                return mqField;
+                return activeMqField || mqField;
             },
             config, ctx.defs, maxDimensionForSlot(ctx, slot));
         $wrap.append($tb);
@@ -1163,9 +1157,7 @@ define([
         rebindSubscripts(ctx, slot, name, input, convOpts, $container, mount);
 
         $container.on('click', function() {
-            if (mqField) {
-                mqField.focus();
-            }
+            (activeMqField || mqField).focus();
         });
 
         // Insert BEFORE the input, keep input in
@@ -1195,7 +1187,6 @@ define([
         // STACK listens for from inside itself, so they arrive before it has returned and before
         // lastwritten can be updated - the flag is what covers that window.
         var syncingToInput = false;
-        var activeMqField = null;
         var getActiveField = null;
 
         if (systemParts) {
@@ -1229,21 +1220,6 @@ define([
                 return activeMqField;
             };
 
-            mqField = {
-                focus: function() {
-                    if (activeMqField) {
-                        activeMqField.focus();
-                    } else if (rows.length) {
-                        rows[0].mqField.focus();
-                    }
-                },
-                latex: function() {
-                    return rows.map(function(row) {
-                        return row.mqField.latex();
-                    }).join(' \\ ');
-                }
-            };
-
             systemParts.forEach(function(part) {
                 createSystemRow(
                     $rowsWrap,
@@ -1257,10 +1233,9 @@ define([
                 );
             });
 
-            if (rows.length) {
-                getActiveField(rows[0].mqField);
-                rows[0].$row.addClass('sme-system-row-active');
-            }
+            // A system has two rows at least (getRelationSystemParts()).
+            getActiveField(rows[0].mqField);
+            rows[0].$row.addClass('sme-system-row-active');
 
             $add.on('click', function() {
                 var row = createSystemRow(
@@ -1337,7 +1312,6 @@ define([
             };
             mount.listen(['input', 'change'], adoptIntoRows);
 
-            toolbar.typeset($tb);
             // Nothing is written at start (#112): the rows were read from the input, which holds
             // the answer. Writing their round trip - "(a) nounand (b)" - over it would change an
             // answer nobody touched and ask STACK to validate it. The switch is applied after the
@@ -1689,7 +1663,6 @@ define([
         mount.undo(Bridge.guardStaleValidation($input[0]));
 
         // Typeset toolbar (delayed for MathJax).
-        toolbar.typeset($tb);
 
         // An empty answer has no pre-fill, whatever is written into the input meanwhile.
         var prefilledLater = initialPending;

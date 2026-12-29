@@ -50,9 +50,9 @@ class admin_setting_multiselect_sized extends \admin_setting_configmultiselect {
     /**
      * Set the size attribute of the select element with the given id.
      *
-     * The markup is parsed and written back with the DOM extension. When the element is not found
-     * the markup is returned unchanged: the setting then shows core's default height, and nothing
-     * else changes.
+     * The markup is parsed and written back with the DOM extension. When the element is not found, or
+     * the markup closes elements it did not open, the markup is returned unchanged: the setting then
+     * shows core's default height, and nothing else changes.
      *
      * @param string $html Rendered setting.
      * @param string $id Id of the select element.
@@ -87,14 +87,13 @@ class admin_setting_multiselect_sized extends \admin_setting_configmultiselect {
         }
         $target->setAttribute('size', (string) $size);
 
-        $root = null;
-        foreach ($doc->getElementsByTagName('div') as $div) {
-            if ($div->getAttribute('id') === 'sme-size-select-root') {
-                $root = $div;
-                break;
-            }
+        // Markup that closes more than it opens ends the wrapper early: what stands behind it would be
+        // lost with it, the select among it.
+        $root = $target;
+        while ($root->parentNode instanceof \DOMElement) {
+            $root = $root->parentNode;
         }
-        if (!$root) {
+        if ($root !== $doc->documentElement) {
             return $html;
         }
         $out = '';

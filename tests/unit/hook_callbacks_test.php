@@ -92,7 +92,12 @@ final class hook_callbacks_test extends \advanced_testcase {
         } else {
             $PAGE->set_context(\context_course::instance($this->course->id));
         }
-        $PAGE->set_url('/mod/quiz/view.php', ['id' => $this->quiz->cmid]);
+        // An attempt page as the quiz sets it up (#168): the attempt is in the page URL.
+        if ($pagetype === 'mod-quiz-attempt' && isset($_GET['attempt'])) {
+            $PAGE->set_url('/mod/quiz/attempt.php', ['attempt' => $_GET['attempt'], 'cmid' => $this->quiz->cmid]);
+        } else {
+            $PAGE->set_url('/mod/quiz/view.php', ['id' => $this->quiz->cmid]);
+        }
         $PAGE->set_pagetype($pagetype);
     }
 
@@ -212,20 +217,31 @@ final class hook_callbacks_test extends \advanced_testcase {
     }
 
     /**
-     * The adaptive quiz's view page is an editor page only while an attempt runs (cmid in the
-     * request).
+     * The adaptive quiz's overview and attempt have one page type: only the script that runs an
+     * attempt makes an editor page, no parameter of the request (#182).
      *
      * @return void
      */
-    public function test_adaptive_quiz_view_page_needs_a_running_attempt(): void {
+    public function test_adaptive_quiz_needs_the_script_of_the_attempt(): void {
+        global $PAGE, $SCRIPT;
         $this->setUser($this->teacher);
-        $this->page('mod-adaptivequiz-view', false);
-        $this->assertStringNotContainsString('local_stackmatheditor/mathjax_shim', $this->hooks());
+        $saved = $SCRIPT;
         $_GET['cmid'] = $this->quiz->cmid;
         try {
+            foreach (['/mod/adaptivequiz/view.php' => false, '/mod/adaptivequiz/attempt.php' => true] as $script => $editor) {
+                $SCRIPT = $script;
+                $this->page('mod-adaptivequiz-view', false);
+                $PAGE->set_url('/mod/adaptivequiz/view.php', ['cmid' => $this->quiz->cmid]);
+                $js = $this->hooks();
+                $this->assertSame($editor, str_contains($js, 'local_stackmatheditor/mathjax_shim'), $script);
+                $this->assertSame($editor, str_contains($js, 'sme-runtime'), $script);
+            }
+            // The module refuses the attempt: Moodle's error page has the page type, not the address.
             $this->page('mod-adaptivequiz-view', false);
-            $this->assertStringContainsString('local_stackmatheditor/mathjax_shim', $this->hooks());
+            $PAGE->set_url('/');
+            $this->assertStringNotContainsString('local_stackmatheditor', $this->hooks());
         } finally {
+            $SCRIPT = $saved;
             unset($_GET['cmid']);
         }
     }

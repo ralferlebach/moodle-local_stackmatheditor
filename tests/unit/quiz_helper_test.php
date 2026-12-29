@@ -178,17 +178,6 @@ final class quiz_helper_test extends advanced_testcase {
     }
 
     /**
-     * quiz_has_stack_questions() returns false for a nonexistent cmid.
-     */
-    public function test_quiz_has_stack_questions_invalid(): void {
-        $result = quiz_helper::quiz_has_stack_questions(0);
-        $this->assertFalse(
-            $result,
-            'Nonexistent quiz must have no STACK questions'
-        );
-    }
-
-    /**
      * load_quiz_stack_questions() returns empty array for nonexistent quiz.
      *
      * @group local_stackmatheditor_db
@@ -210,7 +199,7 @@ final class quiz_helper_test extends advanced_testcase {
      */
     public function test_load_attempt_slots_nonexistent(): void {
         $this->resetAfterTest();
-        $result = quiz_helper::load_attempt_stack_slots(99999999);
+        $result = quiz_helper::load_attempt_stack_slots(99999999, [1]);
         $this->assertIsArray($result);
         $this->assertArrayHasKey('slotmap', $result);
         $this->assertArrayHasKey('qbeids', $result);

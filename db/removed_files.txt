@@ -35,3 +35,8 @@ docs/RELEASE-SIGNOFF.json
 docs/mathquill/mathquill-0002-typed-unicode-characters.patch
 docs/mathquill/mathquill-0003-typed-times-sign.patch
 docs/mathquill/mathquill-0004-composition.patch
+
+# 2026122700 (#173): an AMD module nothing loaded; the editor converts with tex2max and max2tex.
+amd/src/structured_serializer.js
+amd/build/structured_serializer.min.js
+amd/build/structured_serializer.min.js.map

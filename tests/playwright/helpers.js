@@ -273,6 +273,58 @@ async function moodleJsReady(page) {
 }
 
 /**
+ * Wait until a click on a question's Check button lands: STACK holds the button of a question whose
+ * input waits for its validation, and the answer of a running validation - of any question on the
+ * page - is inserted into the page and moves what is below it. When that happens between the press
+ * and the release of the mouse button there is no click and no request (Playwright run of 25.12.2026,
+ * 4.5, Firefox, #170; earlier 48604713801). Tests that check at once on purpose do not use this.
+ *
+ * The answer first appears as TeX source; MathJax typesets it a moment later, and that moves the button
+ * as well (recording of 28.12.2026, 5.3, Firefox: TeX at the press, typeset 0.1 s later, no request). So
+ * no TeX source may be left in the feedback, on a page that has MathJax. A question that a test puts into the
+ * page without telling MathJax keeps its source; unchanged for three seconds, nothing moves there any more.
+ *
+ * All conditions are read in one moment. Asked one after the other, an input that goes from "waiting"
+ * to "loading" in between is seen as neither, and an answer sent before its validation came back is
+ * stored but not graded. The quiz navigation's button belongs to no question, so only "loading" counts there.
+ *
+ * @param {import('@playwright/test').Page} page Attempt page.
+ * @param {import('@playwright/test').Locator} button Check button.
+ * @returns {Promise<void>}
+ */
+async function checkReady(page, button) {
+    await expect.poll(() => button.evaluate((el) => {
+        const mathjax = window.MathJax && (window.MathJax.typesetPromise || window.MathJax.Hub);
+        const source = mathjax ? [...document.querySelectorAll('.que .stackinputfeedback')].map((f) => f.innerText)
+            .filter((text) => /\\[([]/.test(text)).join() : '';
+        if (!el.smeSource || el.smeSource.text !== source) {
+            el.smeSource = {text: source, since: performance.now()};
+        }
+        return !el.disabled
+            && !document.querySelector('.que .stackinputfeedback.loading')
+            && !el.closest('.que')?.querySelector('.stackinputfeedback.waiting')
+            && (!source || performance.now() - el.smeSource.since > 3000);
+    }), {message: 'validated, typeset and Check enabled', timeout: 60000}).toBe(true);
+}
+
+/**
+ * Wait until the quiz's autosave watches the formatted (TinyMCE) editors of the attempt page.
+ *
+ * The quiz looks for TinyMCE when the page starts and then every 500 ms, and binds the editors only
+ * once it has found it (mod/quiz/yui/src/autosave, init_tinymce); it reports none of that as pending
+ * JavaScript. Text typed before that and nothing afterwards starts no autosave - in every
+ * TinyMCE question, with or without this plugin. The Playwright run of 25.12.2026 (4.5, Chromium)
+ * had typed everything 0.4 s after the page load, and waited for the request in vain.
+ *
+ * @param {import('@playwright/test').Page} page Attempt page with at least one TinyMCE editor.
+ * @returns {Promise<void>}
+ */
+async function quizAutosaveWatchesTiny(page) {
+    await page.waitForFunction(() => window.M && M.mod_quiz && M.mod_quiz.autosave
+        && M.mod_quiz.autosave.editor_change_handler, null, {timeout: 30000});
+}
+
+/**
  * End a Moodle user tour the way a user does, if this page shows one (PW-2).
  *
  * Moodle's shipped tours are on after a fresh install (CI): the dashboard tour's backdrop covers
@@ -324,5 +376,6 @@ async function settledBox(page, locator) {
 module.exports = {
     endUserTourIfShown,
     env, fillStable, loginAs, open, openPage, closePage, closeLeftovers, submitAllAndFinish, moodleJsReady,
+    quizAutosaveWatchesTiny, checkReady,
     strictFixtures, requireFixture, optionalSkip, settledBox,
 };

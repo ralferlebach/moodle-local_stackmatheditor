@@ -1,7 +1,7 @@
-# Static analysis (SAST): PHPStan, Psalm, Semgrep
+# Static analysis (SAST): PHPStan, Psalm, Semgrep, CodeQL
 
 Issues #121 (PHPStan/Psalm with the Moodle taint model) and #122 (Semgrep with Moodle SQL,
-Mustache and DOM-XSS rules). Both add to the existing CI; they replace no part of the test
+Mustache and DOM-XSS rules), since build 2026122800 also #179 (CodeQL). They add to the existing CI; they replace no part of the test
 matrix (#96) and are no release formality (#99). All tools run in CI only: nothing here is a
 runtime dependency, and none of the files is part of the release archive (`.github`,
 `.semgrepignore` and `tests/security` are `export-ignore`).
@@ -12,7 +12,8 @@ runtime dependency, and none of the files is part of the release archive (`.gith
 |---|---|---|
 | `moodle-plugin-ci-dev.yml` (push/PR to development) | `SAST / MOODLE_405_STABLE`, `SAST / MOODLE_503_STABLE` | PHPStan level 8, Psalm errorLevel 2, Psalm taint analysis, taint fixtures, negative tests |
 | same | `Semgrep` | rule tests, full scan, vendor inventory, negative tests |
-| `moodle-plugin-ci-main.yml` (push/PR to main) | the same three jobs | the same |
+| `moodle-plugin-ci-main.yml` (push/PR to main) | the same three jobs, and `Static rules`, which is green only when all three are | the same |
+| `codeql.yml` (push/PR to development and main, weekly) | `CodeQL Analyze (<language>, <event>)`, `CodeQL` | CodeQL for the workflows, JavaScript and Python, see below |
 
 Both workflows' `CI complete` needs `sast` and `semgrep`: a red analysis is a red build. No step
 has `continue-on-error` except the report upload; every report is uploaded with `if: always()`,
@@ -105,6 +106,8 @@ MOODLE_405_STABLE / MOODLE_503_STABLE and STACK `$STACK_BRANCH` with moodle-plug
 | escape `html` only | `format_string()`, `format_text()` | safe in element text, not in an attribute (they escape no quotes) and not in SQL |
 | flow, no escape | `clean_param()`, `shorten_text()` | `PARAM_RAW`/`PARAM_TEXT` change nothing a sink cares about |
 
+`stubs/optional-modules.phpstub` declares the three functions of `mod_adaptivequiz` the plugin calls where that
+module is installed (#182); the static jobs run without it, PHPStan reads the same file (`scanFiles`).
 `stubs/moodle-signatures.phpstub` corrects three Moodle signatures Psalm would otherwise misread:
 `get_coursemodule_from_id()` and `context_module::instance()` never return false with
 `MUST_EXIST`, and `xmldb_index`'s type parameter is the boolean `XMLDB_INDEX_UNIQUE`.
@@ -140,7 +143,7 @@ list of files, except the one rule about the PHP version.
 | Issue type | Findings | Scope | Reason |
 |---|---:|---|---|
 | `MissingClassConstType` | 31 in 8 files | plugin | typed class constants need PHP 8.3; the plugin supports Moodle 4.5 on PHP 8.1 |
-| `UnresolvableInclude` | 9 in 7 files | the 7 files | each is Moodle's `require_once($CFG->libdir . ...)` / `($CFG->dirroot . ...)` idiom; the declarations come from bootstrap, extraFiles and stubs |
+| `UnresolvableInclude` | 14 in 9 files (build 2026122900) | the 9 files | each is Moodle's `require_once($CFG->libdir . ...)` / `($CFG->dirroot . ...)` idiom; the declarations come from bootstrap, extraFiles and stubs |
 | `RedundantCastGivenDocblockType` | 10 in 6 files | the 6 files | Moodle documents ids and times as `int`, the database drivers return strings: the plugin's casts stay |
 | `RedundantConditionGivenDocblockType` | 4 in 4 files | the 4 files | `$PAGE->cm` and course-module lookups are documented as objects but are false/null for a missing module |
 | `DocblockTypeContradiction` | 6 in 3 files | the 3 files | as above (`!$cm`, `is_array($this->choices)` before `load_choices()`) |
@@ -198,8 +201,15 @@ output must go into `html_writer` content, not be echoed raw.
 
 ### Tool and rules
 
-* Semgrep CE 1.189.0, installed with `pip install --require-hashes -r
-  .github/semgrep/requirements.txt` (resolved for Python 3.12, the runner's Python).
+* Semgrep CE 1.190.0, the scan engine of Semgrep's own wheel: `.github/semgrep/install-semgrep.sh`
+  downloads the wheel (version and hashes in `.github/semgrep/requirements.txt`), unpacks it and starts the
+  engine directly. Semgrep's Python command line is not used, because it asks for versions of mcp and
+  wcmatch with known vulnerabilities (#164). The engine writes one report format per run, so a scan
+  runs twice, JSON and SARIF; the two have to hold the same number of open findings, and the rules used
+  have to be the rules given: the engine keeps one rule per id, so two rules of the snapshot that share
+  their id with another one are read under an id with their place in front. Compared with the Python
+  command line on the plugin, on MathQuill and on the test files of all 85 rules: the same findings in
+  the same places.
 * Local only: `--metrics=off`, `SEMGREP_SEND_METRICS=off`, `--disable-version-check`, no login,
   no `--config auto`, nothing is uploaded.
 * **Registry snapshot:** the rule files of `semgrep/semgrep-rules` at commit
@@ -282,11 +292,11 @@ reason. A `nosemgrep` that does not name every rule that fires is a Semgrep warn
 
 | Place | Rule | Reason |
 |---|---|---|
-| `toolbar.js` `$btn.html(labelInfo.html)` | `sme-dom-xss-html-sink`, `prohibit-jquery-html` | only `display_html`, a constant of `classes/definitions.php` (the fraction glyph) |
-| `configure_links.js` `$select.append($option)`, `input_fields.js` `$input.before($wrap)` | `jquery-insecure-method` | jQuery elements, not strings |
+| `toolbar.js` `$face.html(el.display_html)` | `sme-dom-xss-html-sink`, `prohibit-jquery-html` | only `display_html`, a constant of `classes/definitions.php` (the fraction glyph) |
+| `configure_links.js` `$select.append($option)`, `input_fields.js` `$input.before($wrap)`, `toolbar.js` `$btn.append($face)`, `hold_dialog.js` (2) | `jquery-insecure-method` | jQuery elements, not strings |
 | `input_fields.js` `$(input)`, `textarea_fields.js` `$(textarea)` | `jquery-insecure-selector` | the DOM element itself |
-| `configure_links.js` redirect to the configure page | `js-open-redirect-from-function` | the server's `moodle_url`, now checked to be on this site (`sameSite()`) |
-| `max2tex.js` (4), `tex2max.js` (4) `new RegExp(...)` | `detect-non-literal-regexp` | names from the site's configuration, now escaped with `escapeRegExp()`; or constant tables |
+| `configure_links.js` redirect to the configure page | `js-open-redirect-from-function` | the server's `moodle_url`, checked to be on this site (`sameSite()`) |
+| `max2tex.js` (4), `tex2max.js` (6) `new RegExp(...)` | `detect-non-literal-regexp` | names from the site's configuration, now escaped with `escapeRegExp()`; or constant tables |
 
 Code changed for the scan: LaTeX toolbar labels are text nodes (no markup from a label), the
 configure-link lookups compare ids and hrefs instead of building selectors and patterns, the
@@ -304,21 +314,53 @@ pre-rendered HTML, a wrong or too short justification). Syntax and context check
 ### Exit contract and negative tests (#122 AK05/D03)
 
 `run-semgrep.sh`: 0 green, 1 blocking finding / failed rule test / exception without reason,
-2 tool, setup, rule or scan error. Reports (JSON, SARIF, text, scope lists, loaded rules,
+2 tool, setup, rule or scan error. Reports (JSON, SARIF, scope lists, loaded rules,
 exceptions) are written also when the run fails.
 
-`tests/security/semgrep_checks_test.sh` (19 cases): rule tests, full scan and vendor inventory
+`tests/security/semgrep_checks_test.sh` (27 cases): only Semgrep itself is pinned; rule tests, full scan and vendor inventory
 green on the plugin; a DOM-XSS probe in `amd/src` and a SQL probe in `classes` are red and named,
 with reports; an exception without a reason is red; a broken rule is red in validation and scan;
 a rule test whose expected finding does not come is red; a missing or altered registry snapshot,
-a missing Semgrep, an unknown mode and a missing report are red.
+a failed SARIF run, a JSON report that lost findings, a rule the engine leaves out, a missing Semgrep, an unknown mode and a
+missing report are red.
 
 Run locally:
 
 ```
-python3 -m venv /tmp/sg && /tmp/sg/bin/pip install --require-hashes -r .github/semgrep/requirements.txt
+bash .github/semgrep/install-semgrep.sh /tmp/sg
 git init /tmp/rules && git -C /tmp/rules fetch --depth 1 https://github.com/semgrep/semgrep-rules <commit> \
     && git -C /tmp/rules checkout FETCH_HEAD
 SEMGREP=/tmp/sg/bin/semgrep SEMGREP_RULES_DIR=/tmp/rules bash .github/semgrep/run-semgrep.sh rules|scan|vendor /tmp/sg-reports
 SEMGREP=/tmp/sg/bin/semgrep SEMGREP_RULES_DIR=/tmp/rules bash tests/security/semgrep_checks_test.sh
 ```
+
+## CodeQL (#179)
+
+`.github/workflows/codeql.yml`, advanced setup: the languages `actions`, `javascript-typescript` and `python`
+with the query suite `security-extended` (`.github/codeql/codeql-config.yml`). CodeQL has no PHP; the
+plugin's PHP is analysed by PHPStan, Psalm and Semgrep. Left out are only copies and samples: `amd/build`
+and `mathquill.min.js` (generated from analysed sources) and the deliberately vulnerable samples of the
+Semgrep rules. The MathQuill fork's source is analysed.
+
+* The job `CodeQL` is a required status of pull requests to `main`. It runs always (GitHub counts a skipped
+  required job as passed) and is green when every language was analysed and accepted by code scanning
+  and no finding of high severity is open. The same commit is also analysed on the push to
+  `development`; that result has another name, so it cannot stand for the pull request's.
+* `.github/tools/codeql_findings.py` reads the reports: a language without a report, a report of a failed
+  or empty analysis and a finding of high severity (security severity 7.0 or more, or level error) that is not
+  in `.github/codeql/triage.json` fail. An entry names rule, file and the text of the line, with
+  the reason; when the line changes, the finding is open again, and the same text on a second line is a finding
+  of its own. Since build 2026122900 a report that cannot be placed is no green one either: a finding whose rule
+  the report does not describe (whatever its level), with two rules, without a line or with an unknown level; a
+  rule without a severity that can be read; a report without a list of results, without a run that says it
+  was successful, with an error notice, or with files CodeQL expected and did not extract. No triage entry
+  accepts a finding that cannot be placed. Findings below the threshold are listed one by one.
+* The one accepted finding: `js/incomplete-sanitization` in `mathquill.js` (`TextBlock`, unchanged upstream code).
+  The replacement before it has already written every backslash of the text as a command, so no typed
+  one is left to escape; the result is LaTeX for the answer field, not HTML.
+* Findings fixed in build 2026122800: a link built from an address the page delivered (now from Moodle's own
+  root address), cache files of the test tools in the shared temporary directory, an incomplete
+  replacement and an unescaped pattern in two tests.
+* Checks: `tests/security/required_checks_test.sh` (85 cases): the five required names, each exactly once, on
+  every pull request to `main` and never skipped; the findings gate; the npm gate.
+

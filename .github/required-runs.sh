@@ -15,7 +15,7 @@
 #
 # The Playwright run must contain one green job per cell of the support matrix (playwright.yml):
 # on Moodle 4.5 and 5.3 the two parts of the Chromium default profile and the job that checks both
-# parts together, Firefox, the legacy STACK 4.12 cell on 4.5, and the completion job - the job
+# parts together, Firefox, the cell with the oldest supported STACK ("legacy STACK") on 4.5, and the completion job - the job
 # names exactly as GitHub shows them (run 49712715922, build 2026121503). A run started for a
 # single branch, browser or variant does not satisfy it, and neither does a run with the job names
 # before the default profile was split (#96: the variants are checked by their real job names, not

@@ -8,6 +8,129 @@ Version numbers follow `version.php`: the release name (`1.4.0`) and the build
 (`YYYYMMDDNN`).
 
 
+1.4.0 (2026122900) - stable
+----------------------------
+
+Build 2026122900 continues on development 4be4119 (build 2026122800) with the re-audit of 28.12.2026: the issues
+#181, #182, #178 and #179. No new strings, no new table or column.
+
+* **What an operator applies to (#181):** a space that means nothing no longer changes the answer. `6 ÷ ⅔` typed
+  with a space after the division sign was sent as `6/(2)/(3)`, which is 1 and not 9; `(⅔)²` with a space before
+  the exponent as `2/3²`; roots, powers, factorials and mixed numbers the same way. A search with some 38 000
+  generated formulas found more of the kind, without any space: per cent and an absolute value after a division
+  sign (`6 ÷ 50 %`, `x ÷ |3|`), a mixed number after a multiplication sign, the factorial of a power, the
+  power of an overlined sum. All are sent with the brackets they need.
+* **What the editor shows of a stored answer (#181):** `4·½` came back as the mixed number `4½` and was sent as 4.5 when
+  the student went on; `2(1+½)`, `(1+½)²` and `√(1+½)` were drawn without their brackets. They are drawn as STACK
+  reads them. Free text had the same faults with `6/⅔` and the factorial of a power.
+* **Answers already stored are not changed, and grades are not touched.** Every earlier build of 1.4.0 and release
+  1.3.0 have faults of this kind. Whether attempts are graded again is for the teacher or the site to decide.
+* **Adaptive quiz (#182):** data about a running attempt is put into the attempt page of the user who may continue it,
+  and into no other page of the activity. The same check answers the web service `get_subscripts`.
+* **#178:** the branch figure of the PHP coverage follows a fixed rule: only loops listed with a reason are left out, and the
+  raw figure stands beside it in every report. Tests for ways nobody had taken; both figures rise.
+  A setting's markup that closes too many elements is left as it is instead of being cut.
+* **#179:** the evaluations of `npm audit` and CodeQL refuse a report that contradicts itself or that they cannot place.
+
+
+1.4.0 (2026122800) - stable
+----------------------------
+
+Build 2026122800 continues on development a323719 (build 2026122700) with the re-audit of 28.12.2026 and
+the issues #178 and #179. No new strings, no new table or column.
+
+* **Answers that were read differently from what the formula showed (found with #178):** what stands next to a
+  fraction or a root now applies to all of it. `(2/x)³`, written as a fraction with a power, was sent to
+  STACK as `(2)/(x)^3`, which is `2/x³`; `6 ÷ ⅔` as `6/(2)/(3)`, which is 1 and not 9; the square of a cube
+  root as `x^((1/3)^2)`; a mixed number after `÷` was no mixed number. They are sent with the brackets they
+  need. In free text the power of a fraction had the same fault. **Answers already stored are not
+  changed.** A stored `(2)/(x)^3` is now shown as what STACK reads, `2/x³`, and stored values such as
+  `sin(x)/(2)` or `log(x)/(log(2))`, which the editor could not draw, are shown.
+* **Relation systems in a one-line input (found with #178):** the toolbar writes into the row the cursor is in.
+  Its buttons did nothing there.
+* **#168:** the web service `get_config` follows the quiz attempt exactly.
+* **#171:** the upgrade test expects what the change promised: a stored norm function stays, a new site
+  follows the vector format. It also upgrades from the tagged 1.4.0 and from a site with a name of its own.
+* **#178:** the coverage is measured and enforced per functional domain: sixteen domains and the changes of
+  the MathQuill fork, each above 90 % in every figure. The command line scripts are measured as processes of
+  their own. Code no supported version could reach is gone instead of being left out of the figures.
+* **#179:** CodeQL (advanced setup) analyses JavaScript, Python and the workflows. `CI complete`, `npm audit`,
+  `Static rules`, `Workflow lint` and `CodeQL` report on every pull request to `main`, each exactly once and
+  never skipped. What CodeQL found is fixed or, once, explained in `.github/codeql/triage.json`.
+* **#170:** the browser tests press *Check* only once STACK's validation is typeset as well. The button moved when
+  MathJax drew the formula between the press and the release. Every test that clicks *Check* waits the same way now.
+
+
+1.4.0 (2026122700) - stable
+----------------------------
+
+Build 2026122700 continues on development c386ee2 (build 2026122501) with the findings of the self-audit
+of 25.12.2026 and its re-audit. No database change, no new strings; 97 unused strings are gone.
+
+* **Requirement (#176):** the plugin now needs **STACK 4.15.0** (build 2026111800). On a site with an older
+  STACK Moodle does not install or update the plugin: update STACK and the plugins it depends on
+  first. The former minimum had never been tested. The CI checks exactly the declared minimum in a cell
+  of its own, and its log names the STACK build of every test site.
+* **Security (#168, #169, #175):** what the plugin tells the browser about the questions of an attempt
+  follows the quiz's own view: the page shown, the navigation method, questions that depend on the
+  previous one, the review options and rights. That holds for the data of the attempt and review pages,
+  the configuration links and the web services `get_config` and `get_subscripts`; a request they do not
+  answer gets the same empty answer whatever the reason. The configuration page of an activity looks up
+  no question. Teachers who prepare, preview or grade a quiz see what they saw before.
+* **#171:** the function a norm `‖v‖` is written to follows the vector format on a new site, as the help
+  always said: `Length` with vectors as lists, `norm` with vectors as matrices. A site that has a name
+  stored keeps it - `norm` too, which earlier builds stored as the default. To switch such a site to the
+  automatic choice, empty the setting *Maxima function for a norm*.
+* **#174:** the width rule for the formatted free-text editor applies to this plugin's editor only, not
+  to other TinyMCE editors in a question. The README says what the plugin keeps in the student's browser,
+  where and for how long.
+* **#173:** removed what nothing used: 97 language strings, four PHP helpers, one AMD module and the
+  geometry part of another. The web service `get_config` stays a supported interface and is documented
+  as one.
+* **#172:** a release carries a software bill of materials (SBOM, CycloneDX) of exactly its ZIP, with the
+  origin and licence of the bundled MathQuill fork; the development tools are listed separately. Without a
+  valid one the release workflow stops.
+* **#170:** browser tests type only once Moodle's page scripts are done, press *Check* only once STACK's
+  validation is in, and check the request that was sent and what is stored.
+
+
+1.4.0 (2026122501) - stable
+----------------------------
+
+Build 2026122501 continues on development 2ca056e (build 2026122500) with two browser tests that acted
+before Moodle's page was ready. What a site gets differs from build 2026122500 only in the version
+number and this file. No database change, no new strings.
+
+* **#166:** the two tests of the quiz's autosave with the formatted editor wait until the quiz watches
+  TinyMCE. The quiz looks for it only every 500 ms; text typed before that starts no autosave.
+* The tests of permissions, toolbar layout, JSXGraph and the German keyboard wait until Moodle's page
+  scripts are done. Boost moves the focus to the course index button shortly after the page load, and
+  keys pressed before that went there instead of into the matrix chooser.
+
+
+1.4.0 (2026122500) - stable
+----------------------------
+
+Build 2026122500 continues on development f3ffc58 after the release attempt of 24.12.2026. It changes
+the build and test tools and the documentation; what a site gets differs from build 2026122400 only in
+the version number and this file. No database change, no new strings.
+
+* **#163:** the release workflow no longer stops at its own unfinished run, at an earlier attempt or at a
+  run of a deleted tag. It asks for the required workflows and the release evidence on the tagged commit,
+  as before, and for nothing else. Started by hand on a tag it builds only the tagged commit.
+* **#163:** the release evidence certifies only the commit it was started on. An audit that gave no valid
+  result (network error, empty or cut-off answer, a lock file left out) is red instead of "no findings",
+  and so is evidence that is incomplete or was not uploaded.
+* **#164:** no known vulnerability is left in the test and build tools. jsdom 31 with parse5 8.1.1 in the Jest
+  tests; Semgrep's scan engine without its Python packages (mcp, wcmatch); glob 15 and minimatch 11 for
+  Jest. None of it was ever part of the plugin.
+* Updates: semver 7.8.6 (#157), setup-php 2.41.0 and action-gh-release 3.1.1 (#159), Guidepup 0.41.1 and
+  its Playwright binding 0.22.0 (#160), Playwright 1.66.1 (#161), Semgrep 1.190.0 (#162). jQuery stays
+  3.7.1 in the tests, the version every supported Moodle ships (#158); Dependabot no longer proposes a
+  new major version of it.
+* A browser test with the editor off waits until STACK listens to its inputs (`structures.spec.js`).
+
+
 1.4.0 (2026122400) - stable
 ----------------------------
 

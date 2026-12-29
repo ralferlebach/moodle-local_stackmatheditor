@@ -28,7 +28,7 @@
  */
 
 const {test, expect} = require('@playwright/test');
-const {env, loginAs, openPage, closePage} = require('./helpers');
+const {env, loginAs, openPage, closePage, moodleJsReady} = require('./helpers');
 
 // Local reference: 40-60 s per test.
 test.describe.configure({mode: 'serial', timeout: 120000});
@@ -76,6 +76,8 @@ async function openAttempt(page) {
         await start.click();
     }
     await page.waitForSelector('.sme-toolbar', {timeout: 30000});
+    // Boost opens and closes its drawers while the page starts, see attempt() in permissions.spec.js.
+    await moodleJsReady(page);
 }
 
 /**
