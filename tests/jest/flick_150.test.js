@@ -76,6 +76,17 @@ describe('the finger', () => {
         [5, 6, 7, 8].forEach((place) => expect(seen[place]).toBeGreaterThanOrEqual(38));
     });
 
+    test('the thresholds: 18 pixels are still a tap, 150 still a flick, in every direction', () => {
+        const at = (angle, distance) => Gesture.place(
+            distance * Math.cos(angle * Math.PI / 180), distance * Math.sin(angle * Math.PI / 180));
+        expect([Gesture.TAP, Gesture.FAR]).toEqual([18, 150]);
+        expect([17.99, 18, 18.01, 150, 150.01].map((dx) => Gesture.place(dx, 0))).toEqual([0, 0, 3, 3, -1]);
+        expect([17.99, 18, 18.01, 150, 150.01].map((dy) => Gesture.place(0, -dy))).toEqual([0, 0, 2, 2, -1]);
+        [[0, 3], [45, 7], [90, 4], [135, 8], [180, 1], [225, 5], [270, 2], [315, 6]].forEach(([angle, place]) => {
+            expect([17.9, 18.1, 149.9, 150.1].map((distance) => at(angle, distance))).toEqual([0, place, place, -1]);
+        });
+    });
+
     test('no place lies outside the window, wherever the key is', () => {
         const place = {width: 64, height: 46, gap: 4};
         [[360, 640], [390, 844], [844, 390], [820, 1180]].forEach(([width, height]) => {
@@ -454,6 +465,20 @@ describe('on the page', () => {
         expect(it.wrap.querySelector('.sme-flick-open')).toBeNull();
     });
 
+    test('the browser sends no click after a finger on a key: it would hit what lies there by then', () => {
+        const it = flicking();
+        const touch = (element, cancelable = true) => {
+            const event = new window.Event('touchstart', {bubbles: true, cancelable});
+            element.dispatchEvent(event);
+            return event.defaultPrevented;
+        };
+        expect(touch(it.key('foot0').querySelector('.sme-flick-face'))).toBe(true);
+        expect(touch(it.key('foot6'))).toBe(true);
+        // The pages and the choice are clicked; a touch that scrolls already cannot be stopped.
+        expect(touch(document.querySelector('.sme-flick-tab'))).toBe(false);
+        expect(touch(it.key('foot6'), false)).toBe(false);
+    });
+
     test('touching the keys does not take the focus from the formula', () => {
         const it = flicking();
         ['mousedown', 'contextmenu'].forEach((type) => {
@@ -570,18 +595,123 @@ describe('a controller', () => {
         expect(log).toEqual([['say', 'controller_unsupported']]);
     });
 
+    // What the button would do once: "write 0" for A, "erase" for B, "done" for Start.
+    const once = (number) => ({0: ['write', 0], 1: ['press', 'erase'], 9: ['press', 'done']})[number];
+    const commands = () => log.filter((entry) => ['write', 'press', 'show'].indexOf(entry[0]) !== -1);
+
     test('of two controllers the one that is used; what is held when it takes over is no press', () => {
         pads.push(controller({index: 1}));
         reader.read();
         log = [];
         press(0, true, 1);
         reader.read();
-        expect(log).toEqual([]);
+        expect(commands()).toEqual([]);
         press(0, false, 1);
         reader.read();
         press(0, true, 1);
         reader.read();
-        expect(log).toEqual([['write', 0]]);
+        expect(commands()).toEqual([['write', 0]]);
+    });
+
+    describe.each([0, 1, 9])('button %i is held while somebody else gets the controller', (number) => {
+        const again = () => {
+            reader.read();
+            reader.read();
+            // Held: nothing yet.
+            expect(commands()).toEqual([]);
+            press(number, false);
+            reader.read();
+            press(number);
+            reader.read();
+            reader.read();
+            expect(commands()).toEqual([once(number)]);
+        };
+
+        test('the field loses the focus and gets it back', () => {
+            press(number);
+            reader.start();
+            reader.stop();
+            reader.start();
+            again();
+        });
+
+        test('pressed while the focus was elsewhere', () => {
+            reader.start();
+            reader.stop();
+            press(number);
+            reader.start();
+            again();
+        });
+
+        test('pressed while the page was hidden', () => {
+            reader.read();
+            hidden = true;
+            reader.read();
+            press(number);
+            reader.read();
+            hidden = false;
+            again();
+        });
+
+        test('plugged in again with the same number', () => {
+            reader.read();
+            const same = pads;
+            pads = [];
+            reader.read();
+            pads = same;
+            press(number);
+            again();
+        });
+
+        test('the press by which the browser learns of the controller', () => {
+            pads = [];
+            reader.read();
+            pads = [controller()];
+            press(number);
+            again();
+        });
+    });
+
+    test('a stick held to one side points only after it has been in the middle', () => {
+        pads[0].axes = [0, 0, 0, -1];
+        reader.start();
+        reader.read();
+        reader.stop();
+        reader.start();
+        reader.read();
+        pads[0].axes = [0, 0, 0, 0];
+        reader.read();
+        expect(commands()).toEqual([]);
+        pads[0].axes = [0, 0, 0, -1];
+        reader.read();
+        expect(commands()).toEqual([['show', 2]]);
+        // Leaving the field takes the place back; it is not written later.
+        reader.stop();
+        pads[0].axes = [0, 0, 0, 0];
+        reader.start();
+        reader.read();
+        expect(commands()).toEqual([['show', 2]]);
+        expect(log).toContainEqual(['hide']);
+    });
+
+    test('a stick that does not rest exactly in the middle does nothing', () => {
+        reader.read();
+        log = [];
+        [[0.2, -0.2, 0.2, 0.2], [-0.3, 0.3, 0, 0.29]].forEach((axes) => {
+            pads[0].axes = axes;
+            reader.read();
+        });
+        expect(commands()).toEqual([]);
+        expect(log).toEqual([]);
+    });
+
+    test('a browser without controllers', () => {
+        delete window.navigator.getGamepads;
+        const plain = Gamepad.create({say: () => undefined, point: () => undefined, hide: () => undefined});
+        expect(plain.read()).toBe(false);
+        const it = flicking();
+        it.flick('tab0');
+        expect(it.latex()).toBe('7');
     });
 
     test('nothing while the page is hidden, without a controller, or where the page may not ask', () => {

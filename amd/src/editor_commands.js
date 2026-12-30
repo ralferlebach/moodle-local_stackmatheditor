@@ -183,19 +183,33 @@ define([
     }
 
     /**
+     * The indices of a name: "x", "y", "2" is _{x_{y_{2}}}, an index with an index.
+     *
+     * @param {string[]} parts Indices from the outermost to the innermost, letters and digits.
+     * @returns {string} LaTeX, '' without an index.
+     */
+    function indexLatex(parts) {
+        return parts.reduceRight(function(inner, part) {
+            return '_{' + part + inner + '}';
+        }, '');
+    }
+
+    /**
      * A variable as MathQuill writes it.
      *
-     * @param {string} name Name for STACK.
+     * @param {string} name Name for STACK, checked by isVariable(): letters, digits and single underscores.
      * @param {string[]} greek Names that are Greek letters.
      * @returns {{latex: string, steps: number}} LaTeX, and how often the cursor steps to pass it.
      */
     function written(name, greek) {
         var parts = name.split('_');
         var letter = greek.indexOf(parts[0]) !== -1;
-        var index = parts.slice(1).join('_');
+        var index = parts.slice(1);
         return {
-            latex: (letter ? '\\' + parts[0] + ' ' : parts[0]) + (index ? '_{' + index.replace(/_/g, '\\_') + '}' : ''),
-            steps: (letter ? 1 : parts[0].length) + (index ? index.length + 2 : 0)
+            latex: (letter ? '\\' + parts[0] + ' ' : parts[0]) + indexLatex(index),
+            steps: (letter ? 1 : parts[0].length) + index.reduce(function(sum, part) {
+                return sum + part.length + 2;
+            }, 0)
         };
     }
 
@@ -306,8 +320,7 @@ define([
             field.typedText(parts[0]);
         }
         if (parts.length > 1) {
-            // An index of an index has no other spelling in STACK than one name: F_a_b.
-            field.write('_{' + parts.slice(1).join('\\_') + '}');
+            field.write(indexLatex(parts.slice(1)));
         }
         if (isLong && /^([A-Za-z0-9]|\\[A-Za-z]+)$/.test(latexOf(cursor[1]))) {
             field.cmd('\\cdot');

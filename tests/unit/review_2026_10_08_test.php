@@ -150,11 +150,8 @@ final class review_2026_10_08_test extends \advanced_testcase {
      * @return void
      */
     public function test_adaptive_quiz_without_the_module(): void {
-        global $DB;
-
-        if ($DB->get_manager()->table_exists('adaptivequiz_question')) {
-            $this->markTestSkipped('mod_adaptivequiz is installed on this site');
-        }
+        $this->resetAfterTest();
+        unset_config('version', 'mod_adaptivequiz');
         $this->assertFalse(quiz_helper::adaptivequiz_has_stack_questions(1));
         $this->assertFalse(quiz_helper::adaptivequiz_has_stack_questions(0));
     }
@@ -181,6 +178,7 @@ final class review_2026_10_08_test extends \advanced_testcase {
             $table->add_field('questioncategory', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
             $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
             $dbman->create_temp_table($table);
+            set_config('version', 2024042100, 'mod_adaptivequiz');
             $created = true;
         }
 

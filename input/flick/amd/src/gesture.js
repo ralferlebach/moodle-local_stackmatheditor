@@ -60,7 +60,7 @@ define([], function() {
         if (distance > FAR) {
             return -1;
         }
-        if (distance < TAP) {
+        if (distance <= TAP) {
             return 0;
         }
         angle = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360;

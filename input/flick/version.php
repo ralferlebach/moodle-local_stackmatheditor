@@ -24,12 +24,12 @@
 
 defined('MOODLE_INTERNAL') || die();
 
-$plugin->version      = 2026122901;
+$plugin->version      = 2026123000;
 $plugin->requires     = 2024100700;
 $plugin->supported    = [405, 503];
 $plugin->component    = 'smeinput_flick';
 $plugin->maturity     = MATURITY_STABLE;
 $plugin->release      = '1.5.0';
 $plugin->dependencies = [
-    'local_stackmatheditor' => 2026122901,
+    'local_stackmatheditor' => 2026123000,
 ];

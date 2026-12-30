@@ -73,6 +73,15 @@ class smeinput extends \core\plugininfo\base {
     }
 
     /**
+     * The link of a method in the plugin overview: where it is switched on and off.
+     *
+     * @return \moodle_url
+     */
+    public function get_settings_url(): \moodle_url {
+        return self::get_manage_url();
+    }
+
+    /**
      * A method holds no data; without it the others and the STACK input remain.
      *
      * @return bool

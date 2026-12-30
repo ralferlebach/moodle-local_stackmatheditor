@@ -83,3 +83,22 @@ describe.each(INPUT_METHODS)('input/%s', (method) => {
         [].concat(...asked).forEach((key) => expect(exported).toContain(key));
     });
 });
+
+describe('where data goes (Q5)', () => {
+    const dir = path.join(ROOT, 'amd', 'src');
+    const sources = fs.readdirSync(dir).filter((file) => file.endsWith('.js')).map((file) => [file,
+        fs.readFileSync(path.join(dir, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')]);
+    const having = (pattern) => sources.filter(([, text]) => pattern.test(text)).map(([file]) => file);
+
+    test('the editor asks its own site one question and sends no answer', () => {
+        expect(having(/fetch\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|\$\.(ajax|get|post)\(/)).toEqual([]);
+        expect(having(/core\/ajax/)).toEqual(['mathquill_init.js']);
+        const text = sources.find(([file]) => file === 'mathquill_init.js')[1];
+        expect(text.match(/methodname: '[^']+'/g)).toEqual(["methodname: 'local_stackmatheditor_get_subscripts'"]);
+        expect(text).toMatch(/args: \{usageid: usage, slots: slots\}/);
+    });
+
+    test('the choice of the method stays in the browser', () => {
+        expect(having(/localStorage|sessionStorage|document\.cookie/)).toEqual(['freetext_tiny.js', 'input_methods.js']);
+    });
+});

@@ -143,6 +143,7 @@ final class input_methods_test extends \advanced_testcase {
             $this->assertSame($name, $method->get_id());
             $info = \core_plugin_manager::instance()->get_plugin_info('smeinput_' . $name);
             $this->assertInstanceOf(plugininfo\smeinput::class, $info);
+            $this->assertStringContainsString('section=local_stackmatheditor', $info->get_settings_url()->out(false));
             $this->assertEquals($parent->versiondisk, $info->versiondisk, $name . ': the parent\'s build');
             $this->assertEquals(['local_stackmatheditor' => $parent->versiondisk], $info->dependencies);
             $this->assertSame('local_stackmatheditor', $info->get_parent_plugin());

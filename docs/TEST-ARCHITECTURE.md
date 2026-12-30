@@ -147,7 +147,7 @@ the IME composition (sme.9, 0004) - are measured on the shipped bundle since bui
   differs - a shortened inventory, a changed counting, another bundle - ends with exit 2 until the
   pin is changed on purpose. It reports the
   scope on its own and together with the plugin's JavaScript and checks the sum (the JavaScript
-  scope of AK01) against 85/85/80; the fork has no minimum of its own (owner, re-audit
+  scope of AK01) against 95/95/80; the fork has no minimum of its own (owner, re-audit
   2026121506). `--json` writes the figures with the comparison, `--raw` the compact raw report
   (each statement and branch of the scope with span, changed lines and counters); in CI both are
   part of the artefact `coverage-js-dev`/`coverage-js-main`. Its own tests:
@@ -172,7 +172,7 @@ missing in the measurement ends the check with an error, so nothing can drop out
 "Above" is meant literally: 90.00 % is not above 90 %, compared as whole numbers. Both checks run in the
 development and the main pipeline, print the absolute counters and keep them as JSON (`coverage-php.json`,
 `domains-js.json`) next to the raw data (`coverage-raw.json`, `coverage-cli/`, `coverage-final.json`,
-`mathquill-fork-raw.json`). The minimums 85/85/80 per language stay.
+`mathquill-fork-raw.json`). The minimums per language (95/95/80, #133) apply beside them.
 
 **The command line scripts** run as processes of their own (`tests/security/cli_entries_smoke.sh
 --coverage=<directory>`): each process writes what Xdebug saw of its script, and the report adds them up. For
@@ -184,10 +184,10 @@ PHPUnit run includes of these scripts does not count for them.
 | | PHP | JavaScript |
 |---|---|---|
 | Tool | Xdebug 3 (coverage mode, `XDEBUG_CC_BRANCH_CHECK`) via `tools/coverage_collect.php`, loaded before PHPUnit (`auto_prepend_file`, only with `SME_COVERAGE_RAW` set); report and checks `tools/coverage_report.php` | Istanbul (babel-plugin-istanbul 8.0.0, Jest 30 with jsdom 26) in `tests/jest/amd_prepare.js`, Jest's globalSetup, read by `tests/jest/amd_loader.js` (`SME_JS_COVERAGE=1`, `npm run coverage`): every source is instrumented under its own path in `amd/src`; the five ES-module sources (`tiny_*.js`) are turned into AMD by Babel 8 (`@babel/core` 8.1.9, `@babel/plugin-transform-modules-amd` 8.1.5 in `tests/jest/amd-transform`, its own lockfile, #147), instrumented before that, on the original code |
-| Statements / lines | Xdebug's executable lines; for PHP the statement figure is the line figure (PHPUnit's Clover counts statements per line too) | Istanbul statements and lines |
+| Statements / lines | Xdebug's executable lines. **For PHP both figures are one measurement:** Xdebug has no counter for statements, so `statements` in the Clover file are the executable lines (`tools/coverage_report.php`; PHPUnit's own Clover does the same, and Coveralls counts lines). The 95 % for PHP statements are therefore the 95 % for lines, not a second, independent proof (method of #132) | Istanbul statements and lines |
 | Branches | the arms of every decision in functions and methods: each exit of an Xdebug basic block with more than one exit (if/else, `&&` `||` `?:` `??`, each `case`, a loop going on or ending, catch), counted twice: raw, and without the exits past a loop over an array, see below | Istanbul branches (the same notion) |
 | Reports | `coverage-plugin.xml` (Clover, repository-relative paths, per file), `coverage-php.json` (per file: lines, branches, blocks, uncovered lines), `coverage-php.txt` | `coverage/coverage-final.json`, `lcov.info` (repository-relative), `cobertura-coverage.xml`, `coverage-summary.json` |
-| Minimum | `--min-lines=85 --min-branches=80`, at most one skipped test (`review_2026_10_08_test` skips where mod_adaptivequiz is installed) | `coverageThreshold` 85/85/80 in `jest.config.js` |
+| Minimum (#133) | `--min-lines=95 --min-branches=80` | `coverageThreshold` 95/95/80 in `jest.config.js` for the plugin's modules, and the same figures for modules and fork together (`mathquill_fork_coverage.js`): the common figure is the one that counts |
 
 **The two PHP branch figures (#178, rule of build 2026122900).** Every report gives both, for each file, domain and
 in total:
@@ -495,7 +495,7 @@ No deprecation comes from the plugin's runtime code.
 | server-side compatibility stays in the PHPUnit/CI matrix | dev and main PHPUnit matrix (Moodle 4.5 - 5.3, PHP 8.2 - 8.4, pgsql and mariadb), unchanged |
 | release evidence knows the browser variants | `playwright.yml`: Chromium with every suite and Firefox with the cross-browser suites, Moodle 4.5 and 5.3 (R6); `release-evidence.yml` collects the measured items |
 | AdaptiveQuiz paths without a browser where possible | `backup_restore_adaptivequiz_test.php`, `configure_capability_test.php` with `SME_REQUIRE_ADAPTIVEQUIZ=1` on the 4.5 cell and the 5.3 pgsql cell (mod_adaptivequiz 2.6, question bank model; #111) |
-| no silent coverage loss | coverage minimum 85/85/80 per language over the whole runtime scope (#132, above); PHPUnit, Jest and Playwright counts in the evidence of each build |
+| no silent coverage loss | coverage minimum 95/95/80 (until 1.4: 85/85/80) per language over the whole runtime scope (#132, above); PHPUnit, Jest and Playwright counts in the evidence of each build |
 | upgrade and concurrency gates unchanged in strength | main CI jobs unchanged; locally run on build 2026120801 against the release archive (above) |
 
 The prohibitions of #96 (deleting tests, `@skip`/`@wip`, weakened assertions, removed production
@@ -515,6 +515,41 @@ site may not have (an optional plugin, NVDA), it skips with the reason, and `SME
 | Undo and redo give STACK the same values, held states and the automatic index included; the history outlives a change of the method | `editor_history_150`, `input_method_fields_150` |
 | A method that fails at any moment; a proposed formula (for 1.6), with a method that exists in the test only | `editor_session_150` |
 | Finger, places in the window, arrangements, controller | `flick_150`, `tests/playwright/flick.spec.js` (Chromium with touch events, Firefox with the mouse, a stand-in for the controller) |
+| An answer on its whole way - STACK's input, request, stored step, reload, grade - with the Flick keys and with a controller; choice, focus, selection, ABC, plugin overview | `tests/playwright/flick-answer.spec.js` (Moodle 4.5 and 5.3, Chromium and Firefox) |
 | Upgrade from 1.3 and 1.4 settings, restore of older backups | `upgrade_150_test.php`, `config_schema_153_test.php`, `tests/upgrade/verify_after.php` |
 
 Not covered by a workflow: real phones, a tablet and a real controller (`MANUAL-ACCEPTANCE.md`, section 2b).
+
+### The requirements of 1.5 and their tests
+
+P and Q are the numbers of the specification. "Device" is `MANUAL-ACCEPTANCE.md`, section 2b.
+
+| No. | Requirement, short | Tests |
+|---|---|---|
+| P1 | Two subplugins, each switched off alone in the plugin overview | `input_methods_test::test_the_methods_are_plugins`; `flick-answer.spec.js` "Moodle's plugin overview" (the administrator's way: link, box, save, overview, attempt) |
+| P2 | A method only sends commands | `input_method_contract_150` |
+| P3 | Choice at the field; what is unfinished stays | `input_method_fields_150` "the choice at a field", "back and forth ..."; `flick.spec.js` "the choice works at this field at once" |
+| P4 | What site, quiz and question allow together | `input_methods_test::test_every_combination`, `configure_access_test`, `config_schema_153_test`; `input_method_fields_150` "without a method ..." |
+| P5 | The choice is kept in the browser | `input_methods_150` "the start", "a browser without storage"; `flick.spec.js` "the choice works ... from the next page on" |
+| P6 | Upgrade | `upgrade_150_test`, `upgrade_step_test`, `tests/upgrade/verify_after.php` |
+| P7 | A method that fails | `editor_session_150` "a method that fails"; `flick.spec.js` "a method that cannot be loaded" |
+| P8 | Undo and redo give STACK the same values | `editor_history_150`, `input_method_fields_150` "undo and the choice" (digits at the end, held states, automatic index, rows) |
+| P9 | The history survives the choice, not the reload | `flick-answer.spec.js` "the history survives choosing another method" |
+| P10 | Selecting with a finger and the mouse | `selection_150`; `flick-answer.spec.js` "a finger selects", "the mouse selects"; device |
+| P11 | Buttons take in what is selected | `editor_commands_150` "something selected" (every template) |
+| P12 | Commands for lines | `input_method_fields_150` "lines", "an equation system in one input"; `flick.spec.js` "several lines and equations" |
+| P13 | Tap, eight directions, abort, hold | `flick_150` "the finger", "on the page" (18 and 150 pixels are inside, in every direction) |
+| P14 | Every symbol has a place | `same_value_150` "every symbol a question can offer is on the Flick keys"; `flick_150` "the layout" |
+| P15 | Variables per level; suggestions for authors only | `variables_test`; `flick_150` "variables: on their key" |
+| P16 | Arrangements | `flick_150` "three arrangements"; `flick.spec.js` five window sizes, every key and page, axe |
+| P17 | "ABC" and back | `flick_150` "the keyboard of the device and back"; `flick-answer.spec.js` "ABC and back"; device |
+| P18 | Controller | `flick_150` "a controller"; `flick.spec.js` "a controller writes while the field has the focus"; `flick-answer.spec.js` "a controller: the same value on the whole way"; device |
+| P19 | A proposed formula (interface for 1.6) | `editor_session_150` "a proposed formula"; `input_method_fields_150` "a proposal ..." |
+| Q1 | The same value with every method | `same_value_150` (five variable modes), `editor_commands_150` "a name with more than one index" |
+| Q2 | An upgrade changes nothing at first | as P6 |
+| Q3 | A failure keeps the answer | as P7 |
+| Q4 | Everything without a flick | `flick_150` "with the keyboard", "names for a screen reader"; `flick.spec.js` "without a finger", axe |
+| Q5 | No answer leaves the site; the choice stays in the browser | `input_method_contract_150` "where data goes": one web service of the own site, asked with usage and slots, never with an answer. The choice: `localStorage`, `input_methods_150`. Privacy API: `privacy_provider_test`, null providers of the methods in `input_methods_test` |
+| Q6 | Moodle 4.5 to 5.3, STACK from 2026111800 | the matrix of `moodle-plugin-ci-dev.yml` and `playwright.yml` |
+| Q7 | Coverage | "Coverage" above |
+| Q8 | One ZIP | `.github/check-components.sh`, `tests/release/smoke.php`, `docs_package_smoke_125` |

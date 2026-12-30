@@ -348,7 +348,7 @@ jobs:
           SME_MQ_COVERAGE: '1'
         run: npm run coverage
       # #132 AK01: the lines the MathQuill fork changed (tests/jest/mathquill_fork_changes.json),
-      # reported on their own and checked with the plugin's JavaScript as one scope, 85/85/80.
+      # reported on their own and checked with the plugin's JavaScript as one scope, 95/95/80.
       # Fail-closed (re-audit 2026121506): the report must be one of the bundle's own instrumentation
       # with every counter; the scope is every statement and branch a changed line belongs to. The
       # figures with the comparison (mathquill-fork.json) and the compact raw report of the scope
@@ -574,7 +574,7 @@ jobs:
             --json=coverage-php.json --text=coverage-php.txt \
             --min-lines="$COVERAGE_MIN_LINES" --min-branches="$COVERAGE_MIN_BRANCHES" \
             --cli=coverage-cli --domains=plugin/tests/coverage-domains.json --above=90 \
-            --junit=junit.xml --allowed-skips=1 --sha="$GITHUB_SHA"
+            --junit=junit.xml --allowed-skips=0 --sha="$GITHUB_SHA"
           bash plugin/tests/security/coverage_report_test.sh coverage-raw.json
         env:
           COVERAGE_MIN_LINES: '95'

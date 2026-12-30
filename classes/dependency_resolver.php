@@ -106,10 +106,6 @@ class dependency_resolver {
             return $cached['v'];
         }
 
-        if (!$DB->get_manager()->table_exists('qtype_stack_options')) {
-            return null;
-        }
-
         $value = $DB->get_field(
             'qtype_stack_options',
             'questionvariables',
@@ -139,7 +135,7 @@ class dependency_resolver {
             array_unique(array_filter(array_map('intval', $questionids))),
             fn(int $id): bool => !is_array($cache->get($id))
         ));
-        if (!$questionids || !$DB->get_manager()->table_exists('qtype_stack_options')) {
+        if (!$questionids) {
             return;
         }
         [$insql, $params] = $DB->get_in_or_equal($questionids, SQL_PARAMS_NAMED, 'qid');

@@ -100,4 +100,21 @@ final class variables_test extends \advanced_testcase {
         $this->assertSame([], variables::suggestions(0));
         $this->assertSame([], variables::suggestions($id + 1000));
     }
+
+    /**
+     * Only the page that configures a question asks for suggestions; nothing a student gets is built from them.
+     *
+     * @return void
+     */
+    public function test_suggestions_are_for_authors(): void {
+        $asking = [];
+        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(__DIR__ . '/../../classes'));
+        foreach ($files as $file) {
+            $code = $file->getExtension() === 'php' ? file_get_contents($file->getPathname()) : '';
+            if (str_contains($code, 'variables::suggestions(')) {
+                $asking[] = $file->getFilename();
+            }
+        }
+        $this->assertSame(['configure_controller.php'], $asking);
+    }
 }

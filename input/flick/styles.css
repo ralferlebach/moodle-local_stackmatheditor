@@ -57,12 +57,13 @@
 .sme-flick-note {
     max-width: 920px;
     margin: 0 auto;
-    font-size: 0.8125rem;
-    text-align: center;
-}
-
-.sme-flick-note:not(:empty) {
+    /* One line is always kept free: a hint that moved the keys would move the field away from the finger that
+       is about to tap a second time. */
+    min-height: calc(1.4em + 4px);
     padding-bottom: 4px;
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    text-align: center;
 }
 
 .sme-flick-pads {

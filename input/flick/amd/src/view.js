@@ -425,6 +425,13 @@ define([
                 on.leave();
             }
         });
+        // A key has done its work when the finger leaves it. The click the browser sends after that would hit
+        // what lies there by then: "Flick" after "ABC", a button of the page after "done".
+        root.addEventListener('touchstart', function(event) {
+            if (event.cancelable && event.target.closest('.sme-flick-key')) {
+                event.preventDefault();
+            }
+        }, {passive: false});
         root.addEventListener('click', function(event) {
             var tab = event.target.closest('[data-tab]');
             var button = event.target.closest('.sme-flick-key');

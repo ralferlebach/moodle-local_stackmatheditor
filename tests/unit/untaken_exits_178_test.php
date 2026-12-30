@@ -73,22 +73,21 @@ final class untaken_exits_178_test extends \advanced_testcase {
     }
 
     /**
-     * Call something with a database that has only some tables.
+     * Call something with a database that says how often it is asked for its schema: never.
      *
      * @param callable $call What to call.
-     * @param string[] $tables The tables that exist.
      * @param array $answers Method of the database => its answer.
      * @param \Throwable|null $error Thrown by every read that has no answer.
      * @return array{0: mixed, 1: string[]} The answer, and the SQL that was asked with record_exists_sql().
      */
-    private function with_tables(callable $call, array $tables, array $answers = [], ?\Throwable $error = null): array {
+    private function with_database(callable $call, array $answers = [], ?\Throwable $error = null): array {
         global $DB;
         $real = $DB;
         $asked = [];
-        $manager = $this->getMockBuilder(\database_manager::class)->disableOriginalConstructor()->getMock();
-        $manager->method('table_exists')->willReturnCallback(fn($table) => in_array($table, $tables, true));
         $DB = $this->getMockBuilder(\moodle_database::class)->disableOriginalConstructor()->getMock();
-        $DB->method('get_manager')->willReturn($manager);
+        $DB->method('get_manager')->willReturnCallback(function () {
+            throw new \Error('The request path asks for the schema of the database');
+        });
         $DB->method('record_exists_sql')->willReturnCallback(function ($sql) use (&$asked) {
             $asked[] = $sql;
             return true;
@@ -182,52 +181,80 @@ final class untaken_exits_178_test extends \advanced_testcase {
     }
 
     /**
-     * The pool of an adaptive quiz is read from the tables the installed version has.
+     * The pool of an adaptive quiz is read from what the installed module has: from 2.6 its linked question
+     * banks as well, in every other version its categories, and nothing at all without the module.
      *
      * @return void
      */
-    public function test_the_pool_follows_the_tables_of_the_module(): void {
+    public function test_the_pool_follows_the_installed_module(): void {
         $has = fn() => quiz_helper::adaptivequiz_has_stack_questions(7);
         $belongs = fn() => quiz_helper::question_belongs_to_cm(3, 5);
         $module = ['get_field_sql' => 'adaptivequiz', 'get_record_sql' => (object) ['id' => 3, 'instance' => 7,
             'modname' => 'adaptivequiz']];
-        $cases = [
-            'up to 2.5: single categories' => [['adaptivequiz_question'], ['{adaptivequiz_question}'], ['{adaptivequiz_qbank}']],
-            'whole question banks only' => [['adaptivequiz_qbank'], ['{adaptivequiz_qbank}'], ['{adaptivequiz_question}']],
-            'from 2.6: both' => [['adaptivequiz_question', 'adaptivequiz_qbank'], ['{adaptivequiz_question}',
-                'UNION', '{adaptivequiz_qbank}'], []],
-        ];
-        foreach ($cases as $name => [$tables, $in, $notin]) {
+        $banks = class_exists('\\mod_adaptivequiz\\item_bank');
+        // The version of 2.5, of the module's branch for Moodle 4.5, the last one without and the first with banks.
+        $cases = [2023042100 => false, 2024042100 => false, 2026030099 => false, 2026030100 => $banks, 2026090100 => $banks];
+        foreach ($cases as $version => $expected) {
+            set_config('version', $version, 'mod_adaptivequiz');
+            $this->assertTrue(adaptivequiz_provider::is_installed());
+            $this->assertSame($expected, adaptivequiz_provider::has_item_banks(), "version $version");
             foreach ([[$has, []], [$belongs, $module]] as [$call, $answers]) {
-                [$answer, $asked] = $this->with_tables($call, $tables, $answers);
-                $this->assertTrue($answer, $name);
-                $this->assertCount(1, $asked, $name);
-                foreach ($in as $text) {
-                    $this->assertStringContainsString($text, $asked[0], $name);
-                }
-                foreach ($notin as $text) {
-                    $this->assertStringNotContainsString($text, $asked[0], $name);
-                }
+                [$answer, $asked] = $this->with_database($call, $answers);
+                $this->assertTrue($answer);
+                $this->assertCount(1, $asked);
+                $this->assertStringContainsString('{adaptivequiz_question}', $asked[0]);
+                $this->assertSame($expected, str_contains($asked[0], '{adaptivequiz_qbank}'), "version $version");
             }
         }
-        // Neither table: no pool, and nothing is asked.
-        $this->assertSame([false, []], $this->with_tables($has, []));
-        $this->assertSame([false, []], $this->with_tables($belongs, [], $module));
+        // No module: no pool, and nothing is asked.
+        unset_config('version', 'mod_adaptivequiz');
+        $this->assertFalse(adaptivequiz_provider::is_installed());
+        $this->assertFalse(adaptivequiz_provider::has_item_banks());
+        $this->assertSame([false, []], $this->with_database($has));
+        $this->assertSame([false, []], $this->with_database($belongs, $module));
     }
 
     /**
-     * Tables of STACK or the adaptive quiz that are not there: nothing is known, nothing is asked.
+     * A question usage of no quiz on a site without mod_adaptivequiz: its table is not asked.
      *
      * @return void
      */
-    public function test_missing_tables(): void {
-        \cache_helper::purge_all();
-        $this->assertSame([], $this->with_tables(fn() => stack_inputs::get_insertstars($this->questionid), [])[0]);
-        $this->assertNull($this->with_tables(fn() => dependency_resolver::get_question_variables($this->questionid), [])[0]);
-        // A usage of no quiz on a site without mod_adaptivequiz.
+    public function test_a_usage_without_the_adaptive_quiz(): void {
+        unset_config('version', 'mod_adaptivequiz');
+        $this->assertFalse(adaptivequiz_provider::is_installed());
         $allowed = fn() => $this->call(get_subscripts::class, 'allowed_slots', 12);
-        $this->assertSame([], $this->with_tables($allowed, [], ['get_record' => false])[0]);
+        $this->assertSame([], $this->with_database($allowed, ['get_record' => false])[0]);
         $this->assertDebuggingNotCalled();
+    }
+
+    /**
+     * What a page needs of a STACK question is read without asking the database for its schema.
+     *
+     * @return void
+     */
+    public function test_no_request_asks_for_the_schema(): void {
+        \cache_helper::purge_all();
+        $none = ['get_records' => [], 'get_records_select' => [], 'get_records_select_menu' => [], 'get_field' => false,
+            'get_in_or_equal' => ['= :a', ['a' => 1]]];
+        $id = $this->questionid;
+        foreach (['get_insertstars', 'get_allowwords'] as $method) {
+            $this->assertSame([], $this->with_database(fn() => stack_inputs::$method($id), $none)[0]);
+        }
+        foreach (['get_subscript_semantics', 'get_input_contracts'] as $method) {
+            $this->assertSame([], $this->with_database(fn() => stack_inputs::$method([$id]), $none)[0]);
+        }
+        $this->with_database(fn() => dependency_resolver::prefetch_question_variables([$id]), $none);
+        $this->assertNull($this->with_database(fn() => dependency_resolver::get_question_variables($id + 1), $none)[0]);
+        // Only maintenance (upgrade, privacy, CLI) looks at tables; it is no part of a page.
+        $asking = [];
+        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(__DIR__ . '/../../classes'));
+        foreach ($files as $file) {
+            $code = $file->getExtension() === 'php' ? file_get_contents($file->getPathname()) : '';
+            if (preg_match('/(table|field)_exists\(/', $code)) {
+                $asking[] = $file->getFilename();
+            }
+        }
+        $this->assertSame(['data_maintenance.php'], $asking);
     }
 
     /**
@@ -337,7 +364,7 @@ final class untaken_exits_178_test extends \advanced_testcase {
      */
     public function test_rendered_hints_that_cannot_be_read(): void {
         $hint = fn() => (new rendered_hints(5))->syntax_hint(1, $this->questionid, 'ans1');
-        [$answer] = $this->with_tables($hint, [], ['record_exists' => true], new \dml_read_exception('refused'));
+        [$answer] = $this->with_database($hint, ['record_exists' => true], new \dml_read_exception('refused'));
         $this->assertNull($answer);
         $this->assertDebuggingCalled();
 
@@ -385,7 +412,7 @@ final class untaken_exits_178_test extends \advanced_testcase {
         foreach ($lookups as $name => $call) {
             \cache_helper::purge_all();
             try {
-                $this->with_tables($call, [], [], $defect);
+                $this->with_database($call, [], $defect);
                 $this->fail("$name: answered");
             } catch (\Error $e) {
                 $this->assertSame($defect, $e, $name);
@@ -401,7 +428,7 @@ final class untaken_exits_178_test extends \advanced_testcase {
         $PAGE->set_cm($cm, $course);
         $hook = new \core\hook\output\before_footer_html_generation($PAGE->get_renderer('core'));
         get_config('local_stackmatheditor');
-        $this->with_tables(fn() => hook_callbacks::before_footer($hook), [], [], $defect);
+        $this->with_database(fn() => hook_callbacks::before_footer($hook), [], $defect);
         $messages = implode(' ', array_column($this->getDebuggingMessages(), 'message'));
         $this->resetDebugging();
         $this->assertStringContainsString('configure injection', $messages);

@@ -318,9 +318,10 @@ final class boundaries_178_test extends \advanced_testcase {
         $context = \context_module::instance($adaptive->cmid);
         // The settings are cached on every site.
         get_config('local_stackmatheditor');
+        $this->assertTrue(adaptivequiz_provider::is_installed());
         $real = $DB;
         $DB = $this->getMockBuilder(\moodle_database::class)->disableOriginalConstructor()->getMock();
-        $DB->method('get_manager')->willThrowException(new \dml_read_exception('refused'));
+        $DB->method('record_exists_sql')->willThrowException(new \dml_read_exception('refused'));
         try {
             local_stackmatheditor_extend_settings_navigation($nav, $context);
         } finally {

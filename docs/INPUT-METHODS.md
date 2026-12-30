@@ -85,5 +85,53 @@ A surface must not touch MathQuill, the STACK input or the converters, and must 
 page; `tests/jest/input_method_contract_150.test.js` refuses it. An element outside `place` that may take the
 focus needs the class `sme-method-keep`, or the field counts as left.
 
+## Fingers, keys and the controller
+
+What a finger or a controller does is the method's own business; for the Flick keys it is this. The tests hold the
+sources to it (`flick_150`, `flick-answer.spec.js`).
+
+**Finger, pen and mouse** (`input/flick/amd/src/gesture.js`), distances in CSS pixels from where the pointer went down:
+
+| Distance | Means |
+|---|---|
+| up to 18, 18 included | a tap: the symbol in the middle |
+| above 18, up to 150, 150 included | a flick: one of eight directions, the four main ones wider than the corners |
+| above 150 | nothing, the student changed their mind |
+| held for 450 ms without moving away | the places stay open and are tapped one by one; a touch beside them closes them |
+
+A second pointer, `pointercancel` (the system took the finger) and a page that loses the pointer write nothing. A key
+has done its work when the finger leaves it: the click browsers send after a touch is prevented on the keys, or it
+would hit what lies there by then.
+
+**Controller** (`input/flick/amd/src/gamepad.js`), standard mapping of the Gamepad API only:
+
+| Control | Number | Does |
+|---|---|---|
+| Left stick | axes 0, 1 | marks one of the nine keys of the page; with RT one of the seven keys below |
+| Right stick | axes 2, 3 | shows one of the eight places of that key; letting go writes it |
+| A | 0 | writes the middle of the marked key |
+| B | 1 | deletes; while a place is pointed at it takes that back and writes nothing |
+| X, Y | 2, 3 | new line, or a new equation where there are only equations; first variable |
+| LB, RB | 4, 5 | page before, page after |
+| LT, RT (held) | 6, 7 | the sticks work the operations, the keys below |
+| Back, Start | 8, 9 | undo; done, the field is left |
+| Directions | 12 to 15 | move the cursor; with RT they select |
+
+A stick points from 0.6 of its way on and rests below 0.35; in between it keeps what it had.
+
+**Who has the controller:**
+
+- It is read only while the field has the focus and the page is visible, once per frame. A page such as a game that
+  reads the same controller has to stop while a field of the editor has the focus (`focusin` on
+  `.sme-input-wrap`, `stackmatheditor:method`), and starts again when the focus is gone.
+- What is held at the moment of taking over - the focus comes, the page becomes visible, the controller is connected
+  again, another controller is used - was not meant for the formula. The first look only notes it. A button counts
+  when it was let go and is pressed anew, and then once; the right stick when it has been in its middle.
+- When the focus goes, the page is hidden or the controller is gone, an open place is closed and not written. Nothing
+  is written later.
+- Of several controllers the one that is used is read.
+- A controller without the standard mapping is reported once and not guessed at; a browser without the API, or a page
+  that may not ask for it, has the keys, the keyboard and the mouse.
+
 In this repository a new method is also added to the list in `.github/check-components.sh`; the release stops at
 a component that is not on it.

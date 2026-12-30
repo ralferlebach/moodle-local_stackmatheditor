@@ -25,6 +25,7 @@
  */
 
 const {BUTTONS, idOf, modules, editor, definitions} = require('./method_harness');
+const {loadAmd} = require('./amd_loader');
 
 let mods;
 
@@ -124,6 +125,45 @@ describe('variables', () => {
         expect(valueOf(['Kosten'], mode)).toBe('Kosten');
         expect(valueOf(['F_res'], mode)).toBe('F_res');
         expect(valueOf(['phi'], mode)).toBe('phi');
+    });
+
+    test.each([
+        ['F_res', 'F_{res}'], ['phi_0', '\\phi_{0}'], ['Phi_a_1', '\\Phi_{a_{1}}'], ['v_x_y_2', 'v_{x_{y_{2}}}'], ['A1_b', 'A1_{b}']
+    ])('%s: the same value after inserting, undo and redo, and when the answer is shown again', (name, latex) => {
+        const defs = definitions({variables: [name]});
+        const it = editor(mods, {defs});
+        const plain = (text) => text.replace(/\\(phi|Phi) /, '\\$1');
+        it.run({type: 'variable', name});
+        expect(plain(it.latex())).toBe(latex);
+        expect(it.value()).toBe(name);
+        it.run({type: 'edit', action: 'undo'});
+        expect(it.value()).toBe('');
+        it.run({type: 'edit', action: 'redo'});
+        expect(it.value()).toBe(name);
+        // The next sign is behind the variable, not in its index.
+        it.run(text('+1'));
+        expect(it.value().replace(/ /g, '')).toBe(`${name}+1`);
+        it.run({type: 'move', to: 'start'}, text('2'), {type: 'move', to: 'end'}, {type: 'variable', name});
+        expect(it.value().replace(/ /g, '')).toMatch(/^2\*?/);
+        // In front of an integrand the cursor has to come back over the whole name.
+        const integral = editor(mods, {defs});
+        integral.run(insert('integral_operators:∫', {variables: [name]}), text('7'));
+        expect(integral.value().replace(/ /g, '')).toBe(`integrate(7,${name})`);
+        // From STACK's value back to the formula and to the value again.
+        const shown = editor(mods, {defs, latex: loadAmd('max2tex', {}).convert(name, defs)});
+        expect(shown.value()).toBe(name);
+    });
+
+    test('the names the server lets through are the names the editor inserts', () => {
+        // classes/variables.php, clean_name(): /^[A-Za-z][A-Za-z0-9]*(_[A-Za-z0-9]+)*$/
+        const server = /^[A-Za-z][A-Za-z0-9]*(_[A-Za-z0-9]+)*$/;
+        const php = require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'classes', 'variables.php'), 'utf8');
+        expect(php).toContain(server.source);
+        ['x', 'x1', 'F_res', 'a_b_c', 'phi_0', '1a', '_a', 'a_', 'a__b', 'a-b', 'a b', 'a\\b', '\\phi', 'a_{b}', 'ä', 'a$', "a'", 'a\n']
+            .forEach((name) => {
+                const it = editor(mods);
+                expect([name, it.run({type: 'variable', name})[0].ok]).toEqual([name, server.test(name)]);
+            });
     });
 
     test('a long name keeps apart from its neighbours', () => {
@@ -276,5 +316,45 @@ describe('the other commands', () => {
         const popup = document.querySelector('.sme-structured-popup');
         expect(popup).not.toBeNull();
         expect(it.latex()).toBe('');
+    });
+});
+
+describe('a name with more than one index (build 2026123000)', () => {
+    const MODES = ['stack', 'explicit_single', 'explicit_multi', 'space_single', 'space_multi'];
+    const Max2tex = loadAmd('max2tex', {});
+
+    test.each([
+        ['a_b_c', 'a_{b_{c}}'], ['v_x_y_2', 'v_{x_{y_{2}}}'], ['x_1_2+1', 'x_{1_{2}}+1'], ['a_b_c^2', null], ['d*a_b_c', null],
+        ['F_res', 'F_{res}'], ['sin(a_b_c)', null]
+    ])('%s is shown and read as the same name', (value, latex) => {
+        const shown = Max2tex.convert(value, definitions());
+        if (latex) {
+            expect(shown.replace(/ /g, '')).toBe(latex);
+        }
+        MODES.forEach((variableMode) => {
+            const it = editor(mods, {latex: shown});
+            expect([variableMode, it.value({variableMode}).replace(/[ ]/g, '')])
+                .toEqual([variableMode, value]);
+        });
+    });
+
+    test('what stands behind the index does not become a part of the name', () => {
+        const convert = (latex) => loadAmd('tex2max', {}).convert(latex, {variableMode: 'explicit_single', defs: definitions()});
+        expect(convert('a_{b}d')).toBe('a_b*d');
+        expect(convert('a_{b_{c}}d')).toBe('a_b_c*d');
+    });
+
+    test.each([
+        ['Kosten', '\\int 7\\mathrm{d}Kosten', 'integrate(7,Kosten)'],
+        ['A1', '\\int 7dA1', 'integrate(7,A1)'],
+        ['Kosten_fix', '\\int_{0}^{1}7\\mathrm{d}Kosten_{fix}', 'integrate(7,Kosten_fix,0,1)'],
+        ['Kosten', '\\frac{\\partial^{3}}{\\partial Kosten^{2}\\partial x}\\left(7\\right)', 'diff(7,Kosten,2,x,1)'],
+        ['a_b_c', '\\frac{\\partial}{\\partial a_{b_{c}}}\\left(7\\right)', 'diff(7,a_b_c)'],
+        // Letters that are no name of the question stay a variable and what stands behind it.
+        ['Zeit', '\\int 7\\mathrm{d}x\\cdot y', 'integrate(7,x)*y']
+    ])('the question knows %s: %s', (name, latex, value) => {
+        const defs = definitions();
+        defs.variables = [name];
+        expect(loadAmd('tex2max', {}).convert(latex, {defs}).replace(/ /g, '')).toBe(value);
     });
 });

@@ -68,4 +68,4 @@ $string['tab_num'] = 'Numbers';
 $string['tab_rel'] = 'Relations, sets, logic';
 $string['tabs'] = 'Choose the keys on the left';
 $string['undo'] = 'Undo';
-$string['wraps_hint'] = 'Selected. Marked keys put it inside, Delete removes it.';
+$string['wraps_hint'] = 'Selected. Marked keys put it inside.';

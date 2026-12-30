@@ -8,6 +8,37 @@ Version numbers follow `version.php`: the release name (`1.5.0`) and the build
 (`YYYYMMDDNN`).
 
 
+1.5.0 (2026123000) - stable
+----------------------------
+
+Build 2026123000 continues on development b48b656 (build 2026122901) with the re-audit of 30.12.2026: the issues #117,
+#118 and #133. No new strings (one hint is shorter), no new table or column, no upgrade step.
+
+* **Undo gave STACK the old number:** in an input of one line, undo and redo between numbers that differ only in their
+  last digits (`a*77` and `a*7`) changed the formula and not the answer. MathQuill exchanges such digits without
+  reporting it. The same held for a proposed formula. Several lines and equation systems were not affected.
+* **Variables with more than one index:** `v_x_y_2` was inserted as `v_x_y2`, and a stored `a_b_c` became `a_bc` as
+  soon as the student went on writing (the latter in 1.4, too). Integrals and derivatives know the question's names
+  as a whole: `d Kosten` was read as `d K` times `osten`.
+* **Flick keys (#117):** "ABC" did nothing when it was touched, because the click that browsers send after a touch hit
+  "Flick" at the same place; "done" could press a button of the page in the same way. A touch beside a short formula
+  no longer takes the keys away. A finger that moved exactly 18 pixels still taps. A hint above the keys no longer
+  moves the field away from the finger that is about to tap again. Where a page exchanges the question, the keys
+  of the old one are gone in Firefox, too.
+* **Controller (#118):** a button that is held when the field gets the focus, the page becomes visible, the controller is
+  connected again or another one takes over no longer writes, deletes or leaves the field. It counts when it is
+  pressed anew. What every button and stick does is in `docs/INPUT-METHODS.md`.
+* **Plugin overview:** an input method that was switched off in the settings stayed "enabled" there. Its row has a
+  link to the setting now.
+* **No questions about tables while a page is built:** STACK's tables are there because STACK is required;
+  `mod_adaptivequiz` is recognised by its version and its classes. Upgrade, privacy and the command line still look.
+* **CodeQL:** the reported line (`js/incomplete-sanitization`) is gone. It was no hole - names consist of letters, digits
+  and underscores -, but it was the place of the fault with several indices.
+* **Coverage (#133):** the documents say what is measured: for PHP, statements are the executable lines of Xdebug, one
+  measurement and not two; for JavaScript the common figure of modules and MathQuill changes counts.
+* Four files of 1.4 that had stayed in the repository are gone (`db/removed_files.txt`).
+
+
 1.5.0 (2026122901) - stable
 ----------------------------
 

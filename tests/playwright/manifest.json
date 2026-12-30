@@ -135,6 +135,16 @@
    "equiv.spec.js :: equivalence reasoning input (#23) > Enter in a system copies every relation of it",
    "equiv.spec.js :: equivalence reasoning input (#23) > the \"Add line\" button copies the active step and the answer follows at once"
   ],
+  "flick-answer.spec.js": [
+   "flick-answer.spec.js :: ABC and back: the keyboard of the device writes, composed input too, and the keys go on",
+   "flick-answer.spec.js :: Flick keys: the same value in the input, the request, the stored step, after a reload and in the grade",
+   "flick-answer.spec.js :: Moodle's plugin overview: each input method can be switched off alone",
+   "flick-answer.spec.js :: a controller: the same value on the whole way; a button that is held when the focus comes writes nothing",
+   "flick-answer.spec.js :: a finger selects: double tap, once more, dragging; scrolling and an interrupted touch select nothing",
+   "flick-answer.spec.js :: leaving the field, the plain input, a jump and an exchanged question never write an old answer",
+   "flick-answer.spec.js :: the history survives choosing another method, in both directions, and is empty after a reload",
+   "flick-answer.spec.js :: the mouse selects: double click and dragging"
+  ],
   "flick.spec.js": [
    "flick.spec.js :: 1180 x 820: every symbol of every key lies in the window, the field above the keys",
    "flick.spec.js :: 360 x 640: every symbol of every key lies in the window, the field above the keys",
@@ -436,6 +446,16 @@
    "equiv.spec.js :: equivalence reasoning input (#23) > Enter copies the current step, and the copy is what gets edited",
    "equiv.spec.js :: equivalence reasoning input (#23) > Enter in a system copies every relation of it",
    "equiv.spec.js :: equivalence reasoning input (#23) > the \"Add line\" button copies the active step and the answer follows at once"
+  ],
+  "flick-answer.spec.js": [
+   "flick-answer.spec.js :: ABC and back: the keyboard of the device writes, composed input too, and the keys go on",
+   "flick-answer.spec.js :: Flick keys: the same value in the input, the request, the stored step, after a reload and in the grade",
+   "flick-answer.spec.js :: Moodle's plugin overview: each input method can be switched off alone",
+   "flick-answer.spec.js :: a controller: the same value on the whole way; a button that is held when the focus comes writes nothing",
+   "flick-answer.spec.js :: a finger selects: double tap, once more, dragging; scrolling and an interrupted touch select nothing",
+   "flick-answer.spec.js :: leaving the field, the plain input, a jump and an exchanged question never write an old answer",
+   "flick-answer.spec.js :: the history survives choosing another method, in both directions, and is empty after a reload",
+   "flick-answer.spec.js :: the mouse selects: double click and dragging"
   ],
   "flick.spec.js": [
    "flick.spec.js :: 1180 x 820: every symbol of every key lies in the window, the field above the keys",

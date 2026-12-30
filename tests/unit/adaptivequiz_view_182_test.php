@@ -384,7 +384,8 @@ final class adaptivequiz_view_182_test extends \advanced_testcase {
 
     /**
      * Two running attempts of one student, as a double click on "Start" leaves them: the runtime data
-     * belongs to the attempt the module itself takes, whichever of the two was changed last.
+     * belongs to the attempt the module itself takes, whichever of the two was changed last, and also when
+     * both were changed in the same second and the database alone decides (whichever row was written last).
      *
      * @return void
      */
@@ -397,9 +398,11 @@ final class adaptivequiz_view_182_test extends \advanced_testcase {
         $this->setUser($student);
         $activity = $DB->get_record('adaptivequiz', ['id' => $this->adaptive->id], '*', MUST_EXIST);
         $shown = [$firstusage => [1], $secondusage => [2]];
-        foreach ([[$firstid, $secondid], [$secondid, $firstid]] as [$newer, $older]) {
+        $orders = [[$firstid, $secondid, 1000], [$secondid, $firstid, 1000], [$firstid, $secondid, 2000],
+            [$secondid, $firstid, 2000]];
+        foreach ($orders as [$newer, $older, $time]) {
             $DB->set_field('adaptivequiz_attempt', 'timemodified', 2000, ['id' => $newer]);
-            $DB->set_field('adaptivequiz_attempt', 'timemodified', 1000, ['id' => $older]);
+            $DB->set_field('adaptivequiz_attempt', 'timemodified', $time, ['id' => $older]);
             $usage = $this->usage_of_the_module($activity, (int) $student->id);
             $this->assertSame(['usage' => $usage, 'slots' => $shown[$usage]], $this->page(self::ATTEMPT));
         }

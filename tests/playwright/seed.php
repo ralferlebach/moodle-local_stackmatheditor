@@ -260,6 +260,7 @@ $users['sme_equiv_touch'] = 'student';
 // Issues #117/#118: the Flick keys with a finger, the keyboard and a controller.
 $users['sme_flick_student'] = 'student';
 $users['sme_flick_other'] = 'student';
+$users['sme_flick_answer'] = 'student';
 // Issues #107/#108: STACK's extractors, Try again, Redo and the input-method simulation.
 $users['sme_extract_text'] = 'student';
 $users['sme_extract_tiny'] = 'student';

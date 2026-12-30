@@ -138,7 +138,7 @@ function editor(mods, spec = {}) {
     }
     it.session.opened();
     it.latex = () => it.field.latex();
-    it.value = (options) => mods.tex2max.convert(it.field.latex(), defs, options || {variableMode: 'stack'});
+    it.value = (options) => mods.tex2max.convert(it.field.latex(), Object.assign({defs, variableMode: 'stack'}, options));
     it.run = (...commands) => commands.map((command) => it.session.execute(command));
     return it;
 }

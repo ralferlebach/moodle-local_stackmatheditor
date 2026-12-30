@@ -398,7 +398,7 @@ jobs:
           SME_MQ_COVERAGE: '1'
         run: npm run coverage 2>&1 | tee ../../../ci-logs/jest.log
       # #132 AK01: the lines the MathQuill fork changed (tests/jest/mathquill_fork_changes.json),
-      # reported on their own and checked with the plugin's JavaScript as one scope, 85/85/80.
+      # reported on their own and checked with the plugin's JavaScript as one scope, 95/95/80.
       # Fail-closed (re-audit 2026121506): the report must be one of the bundle's own instrumentation
       # with every counter; the scope is every statement and branch a changed line belongs to. The
       # figures with the comparison (mathquill-fork.json) and the compact raw report of the scope
@@ -611,7 +611,7 @@ jobs:
             --clover=ci-logs/coverage-plugin.xml --json=ci-logs/coverage-php.json --text=ci-logs/coverage-php.txt \
             --min-lines="$COVERAGE_MIN_LINES" --min-branches="$COVERAGE_MIN_BRANCHES" \
             --cli=ci-logs/coverage-cli --domains=plugin/tests/coverage-domains.json --above=90 \
-            --junit=junit.xml --allowed-skips=1 --sha="$GITHUB_SHA" 2>&1 | tee ci-logs/coverage-report.log
+            --junit=junit.xml --allowed-skips=0 --sha="$GITHUB_SHA" 2>&1 | tee ci-logs/coverage-report.log
           test "${PIPESTATUS[0]}" -eq 0
           # The report's own checks (#132 D01), with Xdebug as here, and this run's data.
           bash plugin/tests/security/coverage_report_test.sh ci-logs/coverage-raw.json 2>&1 | tee ci-logs/coverage-report-test.log

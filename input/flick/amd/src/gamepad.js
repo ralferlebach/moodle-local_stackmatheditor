@@ -121,6 +121,35 @@ define([
         }
 
         /**
+         * Start with a controller: what is held at this moment was not meant for the formula. A button counts
+         * when it is pressed anew, the right stick when it has been in its middle.
+         *
+         * @param {Gamepad} pad Controller.
+         */
+        function takeOver(pad) {
+            release();
+            before = {};
+            Object.keys(BUTTONS).forEach(function(name) {
+                before[name] = down(pad, name);
+            });
+            current = pad.index;
+            resting = true;
+        }
+
+        /**
+         * No controller speaks for the formula now: the field has lost the focus, the page is hidden, or the
+         * controller is gone. The next one, the same one included, starts with takeOver().
+         */
+        function release() {
+            if (flick !== -1) {
+                surface.hide();
+            }
+            current = -1;
+            marked = '';
+            flick = -1;
+        }
+
+        /**
          * The controller to read: the one used last, or the one that is being used now.
          *
          * @returns {?Gamepad}
@@ -148,13 +177,7 @@ define([
                 return pad.index === current;
             })[0] || pads[0] || null;
             if (found && found.index !== current) {
-                // Whatever is down on it when it takes over is not a new press.
-                before = {};
-                Object.keys(BUTTONS).forEach(function(name) {
-                    before[name] = current !== -1 && down(found, name);
-                });
-                current = found.index;
-                flick = -1;
+                takeOver(found);
             }
             return found;
         }
@@ -243,10 +266,9 @@ define([
             var pad = browser.hidden() ? null : choose();
             if (!pad) {
                 if (marked) {
-                    marked = '';
-                    flick = -1;
                     surface.point('', -1);
                 }
+                release();
                 return false;
             }
             if (flick === -1) {
@@ -274,15 +296,13 @@ define([
             start: function() {
                 if (!running) {
                     running = true;
-                    // What is held when the field gets the focus was not meant for it.
-                    current = -1;
-                    marked = '';
+                    release();
                     tick();
                 }
             },
             stop: function() {
                 running = false;
-                flick = -1;
+                release();
                 if (request) {
                     browser.cancel(request);
                     request = 0;

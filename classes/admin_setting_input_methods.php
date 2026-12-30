@@ -37,6 +37,9 @@ class admin_setting_input_methods extends \admin_setting_configmulticheckbox {
         if (is_array($data) && !array_filter($data)) {
             return get_string('error_noinputmethod', 'local_stackmatheditor');
         }
-        return parent::write_setting($data);
+        $error = parent::write_setting($data);
+        // The plugin overview remembers which methods are enabled.
+        \core_plugin_manager::reset_caches();
+        return $error;
     }
 }

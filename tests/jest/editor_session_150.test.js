@@ -109,6 +109,24 @@ test('focus: attached once, one surface on the page, detached when the focus is 
     expect(it.session.has(null)).toBe(false);
 });
 
+test('an editor that is taken off the page with its question loses its surface, also where no focus event says so', async() => {
+    const method = probe();
+    const it = withProbe(method);
+    it.field.focus();
+    // Something else on the page changes: nothing happens.
+    document.body.appendChild(document.createElement('p'));
+    await later();
+    expect(names(method.log)).not.toContain('detach');
+    it.wrap.remove();
+    await later();
+    expect(names(method.log).filter((name) => name === 'detach')).toHaveLength(1);
+    // Put back, it is an editor as before.
+    document.body.appendChild(it.wrap);
+    it.field.blur();
+    it.field.focus();
+    expect(names(method.log).slice(-2)).toEqual(['attach', 'update']);
+});
+
 test('another method: the first one is gone, the page is told, the answer stays', () => {
     const method = probe();
     const it = withProbe(method, {}, {latex: 'x+1'});

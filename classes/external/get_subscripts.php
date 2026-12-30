@@ -21,6 +21,7 @@ use core_external\external_function_parameters;
 use core_external\external_multiple_structure;
 use core_external\external_single_structure;
 use core_external\external_value;
+use local_stackmatheditor\adaptivequiz_provider;
 use local_stackmatheditor\adaptivequiz_view;
 use local_stackmatheditor\attempt_view;
 use local_stackmatheditor\stack_inputs;
@@ -122,7 +123,7 @@ class get_subscripts extends external_api {
             $context = self::activity_context('quiz', (int) $attempt->quiz, 'mod/quiz:view');
             return $context === null ? [] : attempt_view::accessible_slots($attempt);
         }
-        if ($DB->get_manager()->table_exists('adaptivequiz_attempt') !== true) {
+        if (!adaptivequiz_provider::is_installed()) {
             return [];
         }
         $attempt = $DB->get_record('adaptivequiz_attempt', ['uniqueid' => $usageid]);

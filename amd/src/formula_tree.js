@@ -95,6 +95,24 @@ define([], function() {
     }
 
     /**
+     * Show another formula in a field, as a change of the answer.
+     *
+     * MathQuill reports what it draws anew, but it exchanges digits at the end ("12" to "17") without a
+     * word: the student would see one answer and STACK would have the other. So the change is reported here;
+     * a second report of the same content writes nothing.
+     *
+     * @param {Object} mq MathQuill field.
+     * @param {string} latex Formula.
+     */
+    function replace(mq, latex) {
+        var ctrl = mq.__controller;
+        mq.latex(latex);
+        if (ctrl && typeof ctrl.handle === 'function') {
+            ctrl.handle('edit');
+        }
+    }
+
+    /**
      * Put the cursor of a field where a path says (see cursorPath()). A path that does not fit
      * (the copy was changed before the focus) leaves the cursor at the end of the field: the
      * documented fallback.
@@ -398,6 +416,7 @@ define([], function() {
 
     return /** @alias module:local_stackmatheditor/formula_tree */ {
         cursorPath: cursorPath,
+        replace: replace,
         placeCursor: placeCursor,
         cursorOf: cursorOf,
         hasSelection: hasSelection,

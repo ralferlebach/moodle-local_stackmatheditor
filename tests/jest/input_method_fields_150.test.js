@@ -221,6 +221,42 @@ describe('undo and the choice', () => {
         expect(forth).toEqual(values);
     });
 
+    test.each([
+        ['line', 'a*7', ['a*77', 'a*771', 'a*77', 'a*7', 'a*77', 'a*771']], ['line', '12', ['127', '1271', '127', '12', '127', '1271']],
+        ['line', 'x-3', ['x-37', 'x-371', 'x-37', 'x-3', 'x-37', 'x-371']],
+        ['line', '1.5', ['1.57', '1.571', '1.57', '1.5', '1.57', '1.571']],
+        ['textarea', 'x=1', ['x=17', 'x=171', 'x=17', 'x=1', 'x=17', 'x=171']],
+        ['equiv', 'x=1', ['x=17', 'x=171', 'x=17', 'x=1', 'x=17', 'x=171']]
+    ])('%s "%s": where only the digits at the end change, STACK gets them, too', async(type, start, values) => {
+        // MathQuill exchanges such digits without a word to anybody (updateLatexMathEfficiently).
+        const it = await page(type, start);
+        it.focus(0);
+        host.execute({type: 'move', to: 'end'});
+        const seen = [];
+        for (const digit of ['7', '1']) {
+            host.execute({type: 'text', text: digit});
+            await settle();
+            seen.push(it.value());
+        }
+        for (const action of ['undo', 'undo', 'redo', 'redo']) {
+            await it.edit(action);
+            seen.push(it.value());
+        }
+        expect(seen).toEqual(values);
+    });
+
+    test('a proposal that changes only the digits at the end is written, too', async() => {
+        const it = await page('line', '12');
+        it.focus(0);
+        expect(host.propose('17', false).ok).toBe(true);
+        const accept = Array.from(it.que.querySelectorAll('.sme-proposal button, .sme-proposal-accept'))[0];
+        accept.click();
+        await settle();
+        expect([it.latex(), it.value()]).toEqual([['17'], '17']);
+        await it.edit('undo');
+        expect(it.value()).toBe('12');
+    });
+
     test('a digit that became an index is taken back and brought again', async() => {
         const it = await page('line', '', {subscripts: {1: {ans1: {c: 1, s: 1}}}});
         it.focus(0);

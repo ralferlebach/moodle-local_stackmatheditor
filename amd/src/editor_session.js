@@ -201,7 +201,7 @@ define([
                 return;
             }
             field = given.field();
-            field.latex(state.rows[0][0]);
+            Tree.replace(field, state.rows[0][0]);
             Tree.placeCursor(field, state.path);
         });
         var commands = Commands.create(adapter, catalogue, history);
@@ -209,6 +209,8 @@ define([
         var surface = null;
         var current = '';
         var focused = false;
+        // Watches, while the field has the focus, whether the editor is still on the page.
+        var absence = null;
         var proposal = null;
         var retired = false;
         // A method that failed while there was no place to say so.
@@ -461,7 +463,7 @@ define([
                     }
                     history.changed();
                     history.boundary();
-                    target.latex(confirmed);
+                    Tree.replace(target, confirmed);
                     target.moveToRightEnd();
                     history.changed();
                     history.boundary();
@@ -479,6 +481,16 @@ define([
          * The focus came into the editor.
          */
         function enter() {
+            if (typeof window.MutationObserver === 'function' && !absence) {
+                // A page that exchanges the question takes the field away; not every browser says that the focus
+                // is gone with it (Firefox does not).
+                absence = new window.MutationObserver(function() {
+                    if (!place.isConnected) {
+                        leave();
+                    }
+                });
+                absence.observe(document.body, {childList: true, subtree: true});
+            }
             if (active && active !== session) {
                 active.leave();
             }
@@ -496,6 +508,10 @@ define([
          * The focus is gone, or the editor is.
          */
         function leave() {
+            if (absence) {
+                absence.disconnect();
+                absence = null;
+            }
             if (active === session) {
                 active = null;
             }
@@ -548,6 +564,13 @@ define([
                     adapter.rows.move(event.key === 'ArrowUp' ? -1 : 1);
                 }
                 before = null;
+            });
+            // Beside a short formula there is nothing that takes the focus; the field must not lose it there, or
+            // the surface goes, the page moves, and the click that follows misses the field.
+            wrap.addEventListener('mousedown', function(event) {
+                if (focused && !event.target.closest('.mq-editable-field, button, select, input, textarea, a, [tabindex]')) {
+                    event.preventDefault();
+                }
             });
             wrap.addEventListener('focusin', function(event) {
                 if (session.has(event.target)) {

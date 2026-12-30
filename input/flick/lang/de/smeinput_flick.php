@@ -68,4 +68,4 @@ $string['tab_num'] = 'Zahlen';
 $string['tab_rel'] = 'Vergleiche, Mengen, Logik';
 $string['tabs'] = 'Tasten auf der linken Seite wählen';
 $string['undo'] = 'Rückgängig';
-$string['wraps_hint'] = 'Markiert. Hervorgehobene Tasten fassen es ein, Löschen entfernt es.';
+$string['wraps_hint'] = 'Markiert. Hervorgehobene Tasten fassen es ein.';

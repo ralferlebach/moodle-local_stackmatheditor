@@ -26,126 +26,15 @@
  */
 
 const {test, expect} = require('@playwright/test');
-const path = require('path');
-const {execFileSync} = require('child_process');
 const AxeBuilder = require('@axe-core/playwright').default;
-const {env, loginAs, open, openPage, closePage, closeLeftovers, submitAllAndFinish, moodleJsReady} = require('./helpers');
+const {closePage, closeLeftovers, submitAllAndFinish, moodleJsReady} = require('./helpers');
+const {PHONE, field, que, key, siteMethods, stored, attempt, focus, flick, expectValue, connectController,
+    controller} = require('./flick-helpers');
 
 test.describe.configure({timeout: 180000});
 
 const STUDENT = 'sme_flick_student';
 const OTHER = 'sme_flick_other';
-// Playwright's Firefox has neither isMobile nor the DevTools protocol for touches: there the mouse flicks.
-const PHONE = process.env.SME_BROWSER === 'firefox' ? {viewport: {width: 390, height: 844}}
-    : {viewport: {width: 390, height: 844}, hasTouch: true, isMobile: true};
-const field = (slot) => `[name$=":${slot}_ans1"]`;
-const que = (slot) => `.que:has(${field(slot)})`;
-const key = (id) => `.sme-flick-key[data-key="${id}"]`;
-const STEPS = [[0, 0], [-1, 0], [0, -1], [1, 0], [0, 1], [-1, -1], [1, -1], [1, 1], [-1, 1]];
-
-/**
- * Read or set the methods the site allows.
- *
- * @param {?string} value New value, null to read.
- * @returns {string} Value before.
- */
-function siteMethods(value) {
-    const code = `define('CLI_SCRIPT', true); require('${path.join(__dirname, '..', '..', '..', '..', 'config.php')}');`
-        + "echo (string) get_config('local_stackmatheditor', 'allowedmethods');"
-        + (value === null ? '' : `set_config('allowedmethods', '${value}', 'local_stackmatheditor'); purge_caches(['muc' => true]);`);
-    return execFileSync('php', ['-r', code]).toString().trim();
-}
-
-/**
- * What the question engine stored.
- *
- * @param {string} user Username.
- * @returns {Object} attempt-state.php output.
- */
-const stored = (user) => JSON.parse(
-    execFileSync('php', [path.join(__dirname, 'attempt-state.php'), user, env('SME_FLICK_CMID')]).toString());
-
-/**
- * A new attempt, the previous one finished first.
- *
- * @param {import('@playwright/test').Browser} browser Browser.
- * @param {string} user Username.
- * @param {Object} [options] Context options.
- * @param {Function} [before] Called with the page before the attempt is opened.
- * @returns {Promise<import('@playwright/test').Page>} Page.
- */
-async function attempt(browser, user, options, before) {
-    const page = await openPage(browser, options);
-    await loginAs(page, user, env('SME_USER_PASS'));
-    const state = stored(user);
-    if (state.attempt && state.state === 'inprogress') {
-        await open(page, `/mod/quiz/summary.php?attempt=${state.attempt}&cmid=${env('SME_FLICK_CMID')}`);
-        await submitAllAndFinish(page);
-    }
-    if (before) {
-        await before(page);
-    }
-    await open(page, `/mod/quiz/view.php?id=${env('SME_FLICK_CMID')}`);
-    await page.getByRole('button', {name: /Attempt quiz|Re-attempt quiz|Continue/}).click();
-    const start = page.getByRole('button', {name: /Start attempt/});
-    if (await start.count()) {
-        await start.click();
-    }
-    await page.waitForURL(/attempt\.php/);
-    await moodleJsReady(page);
-    await page.waitForTimeout(800);
-    return page;
-}
-
-/**
- * Put the focus into the formula field of a slot and wait for the keys.
- *
- * @param {import('@playwright/test').Page} page Page.
- * @param {number} slot Slot.
- * @param {number} [row] Row.
- */
-async function focus(page, slot, row = 0) {
-    await page.locator(`${que(slot)} .mq-editable-field`).nth(row).click();
-    await page.locator('.sme-flick').waitFor();
-}
-
-/**
- * Use a key: with a real touch where the page has one, else with the mouse.
- *
- * @param {import('@playwright/test').Page} page Page.
- * @param {string} id Key.
- * @param {number} [at] Place.
- */
-async function flick(page, id, at = 0) {
-    const box = await page.locator(key(id)).boundingBox();
-    const from = {x: box.x + box.width / 2, y: box.y + box.height / 2};
-    const to = {x: from.x + STEPS[at][0] * 25, y: from.y + STEPS[at][1] * 25};
-    if (await page.evaluate(() => navigator.maxTouchPoints > 0)) {
-        const cdp = await page.context().newCDPSession(page);
-        await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [from]});
-        if (at) {
-            await cdp.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [to]});
-        }
-        await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
-        await cdp.detach();
-    } else {
-        await page.mouse.move(from.x, from.y);
-        await page.mouse.down();
-        await page.mouse.move(to.x, to.y, {steps: 3});
-        await page.mouse.up();
-    }
-}
-
-/**
- * STACK's own input.
- *
- * @param {import('@playwright/test').Page} page Page.
- * @param {number} slot Slot.
- * @param {string} value Expected value without spaces.
- */
-async function expectValue(page, slot, value) {
-    await expect.poll(async() => (await page.locator(field(slot)).inputValue()).replace(/ /g, ''), {timeout: 6000}).toBe(value);
-}
 
 let before;
 
@@ -325,29 +214,8 @@ test('a method that cannot be loaded: the toolbar takes over, the answer can be 
 });
 
 test('a controller writes while the field has the focus, and only then', async({browser}) => {
-    const page = await attempt(browser, OTHER, {}, (p) => p.addInitScript(() => {
-        const pad = {index: 0, mapping: 'standard', connected: true, axes: [0, 0, 0, 0],
-            buttons: Array.from({length: 17}, () => ({pressed: false, value: 0}))};
-        window.smePad = pad;
-        navigator.getGamepads = () => [pad];
-    }));
-    const frames = () => page.waitForTimeout(80);
-    const press = async(button) => {
-        await page.evaluate((b) => {
-            window.smePad.buttons[b] = {pressed: true, value: 1};
-        }, button);
-        await frames();
-        await page.evaluate((b) => {
-            window.smePad.buttons[b] = {pressed: false, value: 0};
-        }, button);
-        await frames();
-    };
-    const stick = async(axes) => {
-        await page.evaluate((a) => {
-            window.smePad.axes = a;
-        }, axes);
-        await frames();
-    };
+    const page = await attempt(browser, OTHER, {}, connectController);
+    const {frames, press, stick} = controller(page);
     await press(0);
     await expectValue(page, 1, '');
     await focus(page, 1);
