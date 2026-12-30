@@ -46,7 +46,9 @@
  *                                for the "+" (add row) buttons; plus a non-bubbling keydown /
  *                                keyup Enter mirror on the original input;
  * - stackmatheditor:beforecheck  on a STACK Check button, after all editors were flushed;
- * - stackmatheditor:beforesubmit on the form, after all editors were flushed.
+ * - stackmatheditor:beforesubmit on the form, after all editors were flushed;
+ * - stackmatheditor:method       on the original input, when another input method is used there
+ *                                (raised by editor_session.js, 1.5).
  * Apart from the hold above, the editor never cancels, replaces or isolates the native events.
  *
  * @module     local_stackmatheditor/stack_bridge

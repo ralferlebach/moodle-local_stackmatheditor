@@ -83,17 +83,35 @@
             </errorLevel>
         </RiskyTruthyFalsyComparison>
         <!--
-            PropertyNotSetInConstructor (5 on 5.3, 2 on 4.5): Moodle's admin settings declare
+            PropertyNotSetInConstructor (9 on 5.3, 5 on 4.5): Moodle's admin settings declare
             properties their constructors do not set ($choices/$optgroups are filled by
-            load_choices(), 5.x adds $searchmatchtype); the plugin's two settings subclass them and
+            load_choices(), 5.x adds $searchmatchtype); the plugin's four settings subclass them and
             inherit that.
         -->
         <PropertyNotSetInConstructor>
             <errorLevel type="suppress">
                 <file name="PLUGIN_DIR/classes/admin_setting_multiselect_sized.php" />
                 <file name="PLUGIN_DIR/classes/admin_setting_max_dimension.php" />
+                <file name="PLUGIN_DIR/classes/admin_setting_input_methods.php" />
+                <file name="PLUGIN_DIR/classes/admin_setting_variables.php" />
             </errorLevel>
         </PropertyNotSetInConstructor>
+        <!--
+            TypeDoesNotContainType, UnsafeInstantiation (1 each): the class of an input method is found by the
+            name of its subplugin, as Moodle does for every plugin type; is_subclass_of() on the line before
+            the instantiation decides. The constructor of an input method takes nothing
+            (docs/INPUT-METHODS.md).
+        -->
+        <TypeDoesNotContainType>
+            <errorLevel type="suppress">
+                <file name="PLUGIN_DIR/classes/input_methods.php" />
+            </errorLevel>
+        </TypeDoesNotContainType>
+        <UnsafeInstantiation>
+            <errorLevel type="suppress">
+                <file name="PLUGIN_DIR/classes/input_methods.php" />
+            </errorLevel>
+        </UnsafeInstantiation>
         <!--
             ImplementedParamTypeMismatch (1): core_privacy's interface documents its parameter as
             "context" inside its own namespace, which Psalm reads as

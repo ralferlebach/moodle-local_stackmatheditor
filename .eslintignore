@@ -1,3 +1,4 @@
 amd/build/
+input/*/amd/build/
 thirdparty/
 node_modules/

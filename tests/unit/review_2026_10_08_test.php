@@ -255,12 +255,20 @@ final class review_2026_10_08_test extends \advanced_testcase {
                     [$name, $alias] = $this->name_after($tokens, $i);
                     $short = $alias ?? substr($name, (int) strrpos('\\' . $name, '\\'));
                     $uses[strtolower($short)] = ltrim($name, '\\');
-                } else if ($token[0] === T_CLASS && is_array($tokens[$i + 2] ?? null)) {
+                } else if (
+                    // The word in "name::class" declares nothing.
+                    $token[0] === T_CLASS && is_array($tokens[$i + 2] ?? null)
+                        && (!is_array($tokens[$i - 1]) || $tokens[$i - 1][0] !== T_DOUBLE_COLON)
+                ) {
                     $class = ltrim($namespace . '\\' . $tokens[$i + 2][1], '\\');
                 } else if ($token[0] === T_DOUBLE_COLON) {
                     $before = $tokens[$i - 1];
                     $method = $tokens[$i + 1] ?? null;
                     if (!is_array($before) || !is_array($method) || $method[0] !== T_STRING || ($tokens[$i + 2] ?? null) !== '(') {
+                        continue;
+                    }
+                    if ($before[0] === T_VARIABLE) {
+                        // Only the running code knows which class that is.
                         continue;
                     }
                     $target = $this->resolve_class($before[1], $namespace, $uses, $class);
@@ -315,8 +323,10 @@ final class review_2026_10_08_test extends \advanced_testcase {
 
         foreach ($this->plugin_php_files() as $relative => $path) {
             if (preg_match_all('/^\s*\*\s*@package\s+(\S+)/m', file_get_contents($path), $matches)) {
+                // An input method is a component of its own (1.5).
+                $own = preg_match('#^input/([a-z]+)/#', $relative, $m) ? 'smeinput_' . $m[1] : 'local_stackmatheditor';
                 foreach ($matches[1] as $package) {
-                    if ($package !== 'local_stackmatheditor') {
+                    if ($package !== $own) {
                         $wrong[] = "{$relative}: {$package}";
                     }
                 }

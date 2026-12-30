@@ -543,7 +543,7 @@ describe('freetext_fields: the switch to plain text with an edit that cannot be 
             'local_stackmatheditor/toolbar': {
                 build: () => $('<div class="sme-toolbar"></div>'),
                 typeset: () => undefined,
-                bindTypedStructures: () => undefined
+                opened: () => undefined, bindTypedStructures: () => undefined
             },
             'local_stackmatheditor/a11y': {useStrings: () => undefined, label: () => undefined, labelEditor: () => undefined},
             'core/modal_save_cancel': {},

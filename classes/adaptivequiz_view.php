@@ -80,16 +80,11 @@ final class adaptivequiz_view {
         if (!can_access_course($course, null, '', true) || !$cm->uservisible) {
             return $none;
         }
-        $attempts = $DB->get_records(
-            'adaptivequiz_attempt',
-            ['instance' => $cm->instance, 'userid' => $USER->id, 'attemptstate' => 'inprogress'],
-            'id DESC',
-            '*',
-            0,
-            1
-        );
-        $attempt = reset($attempts);
-        $slots = $attempt ? self::running_slots($attempt, $cm->context) : [];
+        $attempt = self::running_attempt((int) $cm->instance);
+        if (!$attempt) {
+            return $none;
+        }
+        $slots = self::running_slots($attempt, $cm->context);
         if (!$slots) {
             return $none;
         }
@@ -100,6 +95,30 @@ final class adaptivequiz_view {
             'slot, questionid'
         );
         return ['usage' => (int) $attempt->uniqueid, 'slots' => array_map('intval', $questions)];
+    }
+
+    /**
+     * The running attempt the module's own page takes, should the user have more than one (#182).
+     *
+     * A double click on "Start" can leave two. Up to Moodle 4.5 the module takes the first row the
+     * database returns, later versions take the one changed last. The query is the module's own -
+     * same conditions, same order -, so the runtime data belongs to the question on the page.
+     *
+     * @param int $instanceid Adaptive quiz.
+     * @return \stdClass|null Row of adaptivequiz_attempt.
+     */
+    private static function running_attempt(int $instanceid): ?\stdClass {
+        global $DB, $USER;
+        $first = is_callable('\\mod_adaptivequiz\\local\\attempt\\attempt::find_in_progress_for_user');
+        $attempts = $DB->get_records(
+            'adaptivequiz_attempt',
+            ['instance' => $instanceid, 'userid' => $USER->id, 'attemptstate' => 'inprogress'],
+            $first ? '' : 'timemodified DESC',
+            '*',
+            0,
+            $first ? 2 : 1
+        );
+        return $attempts ? reset($attempts) : null;
     }
 
     /**

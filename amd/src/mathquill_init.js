@@ -29,8 +29,9 @@ define([
     'jquery',
     'core/ajax',
     'local_stackmatheditor/mathjax_compat',
-    'local_stackmatheditor/subscripts'
-], function($, Ajax, mjCompat, Subscripts) {
+    'local_stackmatheditor/subscripts',
+    'local_stackmatheditor/input_methods'
+], function($, Ajax, mjCompat, Subscripts, InputMethods) {
     'use strict';
 
     /**
@@ -308,7 +309,6 @@ define([
             slotVarModes: slotVarModes,
             slotEnabled: slotEnabled,
             defaultEnabled: runtime.defaultEnabled !== false,
-            slotStudentToggle: runtime.slotStudentToggle || {},
             slotMaxDimension: runtime.slotMaxDimension || {},
             maxDimension: runtime.maxDimension || 0,
             // Free-text editor per slot and site default, and the optional adapter's options (#108).
@@ -326,7 +326,6 @@ define([
             initialFields: Subscripts.initialFields(document),
             // For a field swapped in later: the rule of the question its slot holds now (#126).
             fetchSubscripts: fetchSubscripts,
-            allowStudentToggle: runtime.allowStudentToggle !== false,
             instanceDefaults: instanceDefaults,
             instanceVarMode: instanceVarMode,
             localeComma: localeComma,
@@ -336,6 +335,20 @@ define([
             dbg: dbg
         };
 
+        InputMethods.configure(ctx, runtime);
+        // The input methods first (1.5): a field is built with the keys it starts with. One that cannot
+        // be loaded does not keep the editors; each field then has another method or its STACK input.
+        InputMethods.load(InputMethods.first(ctx), function() {
+            loadFields(ctx);
+        });
+    }
+
+    /**
+     * Load the modules that build the editors.
+     *
+     * @param {Object} ctx Shared context.
+     */
+    function loadFields(ctx) {
         // Lazy-load field modules.
         require(
             ['local_stackmatheditor/input_fields'],

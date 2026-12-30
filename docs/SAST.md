@@ -288,13 +288,16 @@ skipped silently. `--max-target-bytes=0` scans large files too.
 Every `nosemgrep` names its rule ids and has its reason in the comment line directly above it;
 `nosemgrep_inventory.py` lists them (`semgrep-exceptions.tsv`) and fails the scan when one has no
 reason. A `nosemgrep` that does not name every rule that fires is a Semgrep warning, which
-`--strict` turns red. Current exceptions, all in `amd/src`:
+`--strict` turns red. Current exceptions, in `amd/src` and `input/*/amd/src`:
 
 | Place | Rule | Reason |
 |---|---|---|
-| `toolbar.js` `$face.html(el.display_html)` | `sme-dom-xss-html-sink`, `prohibit-jquery-html` | only `display_html`, a constant of `classes/definitions.php` (the fraction glyph) |
-| `configure_links.js` `$select.append($option)`, `input_fields.js` `$input.before($wrap)`, `toolbar.js` `$btn.append($face)`, `hold_dialog.js` (2) | `jquery-insecure-method` | jQuery elements, not strings |
+| `softkeyboard/method.js`, `flick/view.js` `innerHTML` | `sme-dom-xss-html-sink`, `insecure-document-method`, `insecure-innerhtml` | only `display_html`, a constant of `classes/definitions.php` (the fraction glyph) |
+| `configure_links.js` `$select.append($option)`, `input_fields.js` `$input.before($wrap)`, `hold_dialog.js` (2) | `jquery-insecure-method` | jQuery elements, not strings |
 | `input_fields.js` `$(input)`, `textarea_fields.js` `$(textarea)` | `jquery-insecure-selector` | the DOM element itself |
+| `editor_commands.js`, `formula_tree.js` (3) | `prototype-pollution-loop` | walking the neighbours of a MathQuill node; the keys are the constants -1 and 1 |
+| `editor_session.js` `surface[name]()` | `unsafe-dynamic-method` | one of the four names of the contract, from the same file |
+| `input_methods.js` `require([...])` | `detect-non-literal-require` | the module name of an installed subplugin, from the server |
 | `configure_links.js` redirect to the configure page | `js-open-redirect-from-function` | the server's `moodle_url`, checked to be on this site (`sameSite()`) |
 | `max2tex.js` (4), `tex2max.js` (6) `new RegExp(...)` | `detect-non-literal-regexp` | names from the site's configuration, now escaped with `escapeRegExp()`; or constant tables |
 

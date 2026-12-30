@@ -95,16 +95,16 @@ seeded.
 
 Coverage is measured where the tests already run, in the same run, never in a suite of its own
 for the upload. Since build 2026121505 (#132) for both languages, with branches, over the whole
-own runtime code, with the 1.4 minimum: **85 % statements and lines, 80 % branches, per
-language** (1.5: 95 %, #133; 1.6: 99 %, #134 - not yet). Since build 2026122800 (#178) every functional
+own runtime code, with the 1.5 minimum: **95 % statements and lines, 80 % branches, per
+language** (#133; 1.4: 85 %, #132; 1.6: 99 %, #134 - not yet), the input methods included. Since build 2026122800 (#178) every functional
 domain and the changes of the MathQuill fork have to be **above 90 % in each figure** as well.
 
 ### Scope (#132 AK01)
 
 | Language | In the scope | Left out, and why |
 |---|---|---|
-| PHP | `tests/coverage.php`: `classes/`, `backup/`, `cli/`, `configure.php`, `db/upgrade.php`, `lib.php`, `settings.php` - every executable runtime file | `version.php`, `db/access.php`, `db/events.php`, `db/hooks.php`, `db/services.php` (declarations: one array or constants, no branch); `lang/` (strings); `tests/`, `tools/`, `.github/` (development code); `thirdparty/` (the vendored MathQuill build, below) |
-| JavaScript | every `amd/src/*.js` (37 files, `tests/jest/coverage_scope.test.js` checks the list against the directory), and the lines of the shipped MathQuill bundle that the fork changed (below) | `amd/build/` (generated from `amd/src`, the same code), the upstream lines of `thirdparty/mathquill` (vendor code), `tests/` |
+| PHP | `tests/coverage.php`: `classes/`, `input/*/classes/`, `backup/`, `cli/`, `configure.php`, `db/upgrade.php`, `lib.php`, `settings.php` - every executable runtime file | `version.php`, `db/access.php`, `db/events.php`, `db/hooks.php`, `db/services.php` (declarations: one array or constants, no branch); `lang/` (strings); `tests/`, `tools/`, `.github/` (development code); `thirdparty/` (the vendored MathQuill build, below) |
+| JavaScript | every `amd/src/*.js` and `input/*/amd/src/*.js` (53 files, `tests/jest/coverage_scope.test.js` checks the list against the directories), and the lines of the shipped MathQuill bundle that the fork changed (below) | `amd/build/` (generated from `amd/src`, the same code), the upstream lines of `thirdparty/mathquill` (vendor code), `tests/` |
 
 A file of the scope that no test runs counts with nothing covered: PHP - `tools/coverage_report.php`
 compiles it under Xdebug in a process of its own (a class file returns before declaring
@@ -416,10 +416,10 @@ Critical paths of the 2026121505 report (re-audit), and where they stand (line n
 
 | Path | Status |
 |---|---|
-| `configure_controller`: student switch inherited from the quiz (line 308) | tested, positive and negative (`critical_paths_132_test`) |
+| `configure_controller`: input methods inherited from the quiz (up to 1.4 the student switch) | tested, positive and negative (`critical_paths_132_test`, `input_methods_test`) |
 | `configure_controller`: an absent form field keeps the stored size and free-text editor (355, 362) | tested |
 | `configure_controller`: `configure_capability()` null (85) | gone (#178): one table names the modules and their capabilities; any other module is refused (tested in `configure_controller_test::test_refuses_other_modules`) |
-| `configure_controller`: quiz-level `_enabled`/`_allowStudentToggle` read again (257, 298) | not reachable: `$config` already holds the quiz layer (`config_manager::get_config()` merges it), so the stored-value branch above always decides first; counted, kept |
+| `configure_controller`: quiz-level `_enabled` read again (257, 298) | not reachable: `$config` already holds the quiz layer (`config_manager::get_config()` merges it), so the stored-value branch above always decides first; counted, kept |
 | `configure_controller`: question preview fails (192-196) | tested: a question whose STACK options are gone; the form is shown without the preview (`untaken_exits_178_test`) |
 | `quiz_helper`: unreadable `quiz_slots`, the `questionbankentryid` column (154-157, 182-186, 211-241, 435-492) | the code for the column of Moodle before 4.0 is gone (#178); the failure paths are tested with a database that refuses the read (`unreadable_data_178_test`) |
 | `config_manager`: the `questionid` layers (338-345, 481-508) | tested on a table with that column (`older_table_178_test`) |
@@ -503,3 +503,18 @@ checks, DOM mocks instead of browser behaviour, string tests instead of STACK/CA
 smaller matrix) are rules, not tasks; none of them was done. Where a scenario needs something a
 site may not have (an optional plugin, NVDA), it skips with the reason, and `SME_STRICT_FIXTURES=1`
 (CI) makes a missing fixture a failure.
+
+## Input methods (1.5)
+
+| What | Test |
+|---|---|
+| An input method has the host and nothing else: no MathQuill, no STACK input, no converter, no keys of the page | `tests/jest/input_method_contract_150.test.js`, read from the sources |
+| The same formula gives STACK the same value with the toolbar, the Flick keys and the keyboard, in all five variable modes; every symbol of `classes/definitions.php` has a Flick place | `tests/jest/same_value_150.test.js` |
+| Site, quiz and question: every combination of three lists; the student's choice; a method that is not installed | `tests/unit/input_methods_test.php`, `tests/jest/input_methods_150.test.js` |
+| What is selected goes into the symbol; variables; matrices of a size; rows | `editor_commands_150`, `selection_150`, `input_method_fields_150` |
+| Undo and redo give STACK the same values, held states and the automatic index included; the history outlives a change of the method | `editor_history_150`, `input_method_fields_150` |
+| A method that fails at any moment; a proposed formula (for 1.6), with a method that exists in the test only | `editor_session_150` |
+| Finger, places in the window, arrangements, controller | `flick_150`, `tests/playwright/flick.spec.js` (Chromium with touch events, Firefox with the mouse, a stand-in for the controller) |
+| Upgrade from 1.3 and 1.4 settings, restore of older backups | `upgrade_150_test.php`, `config_schema_153_test.php`, `tests/upgrade/verify_after.php` |
+
+Not covered by a workflow: real phones, a tablet and a real controller (`MANUAL-ACCEPTANCE.md`, section 2b).

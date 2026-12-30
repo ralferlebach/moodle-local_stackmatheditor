@@ -381,4 +381,46 @@ final class adaptivequiz_view_182_test extends \advanced_testcase {
         $this->setUser($this->getDataGenerator()->create_and_enrol($this->course, 'student'));
         $this->assertSame(['usage' => null, 'slots' => []], $this->page(self::ATTEMPT));
     }
+
+    /**
+     * Two running attempts of one student, as a double click on "Start" leaves them: the runtime data
+     * belongs to the attempt the module itself takes, whichever of the two was changed last.
+     *
+     * @return void
+     */
+    public function test_two_running_attempts_follow_the_module(): void {
+        global $DB;
+        [$student, $firstusage, $firstid] = $this->student_with_attempt();
+        [$other, $secondusage, $secondid] = $this->student_with_attempt(2);
+        $DB->set_field('adaptivequiz_attempt', 'userid', $student->id, ['id' => $secondid]);
+        $this->assertNotSame($student->id, $other->id);
+        $this->setUser($student);
+        $activity = $DB->get_record('adaptivequiz', ['id' => $this->adaptive->id], '*', MUST_EXIST);
+        $shown = [$firstusage => [1], $secondusage => [2]];
+        foreach ([[$firstid, $secondid], [$secondid, $firstid]] as [$newer, $older]) {
+            $DB->set_field('adaptivequiz_attempt', 'timemodified', 2000, ['id' => $newer]);
+            $DB->set_field('adaptivequiz_attempt', 'timemodified', 1000, ['id' => $older]);
+            $usage = $this->usage_of_the_module($activity, (int) $student->id);
+            $this->assertSame(['usage' => $usage, 'slots' => $shown[$usage]], $this->page(self::ATTEMPT));
+        }
+    }
+
+    /**
+     * The question usage of the running attempt the installed version of the module takes.
+     *
+     * @param \stdClass $activity Row of adaptivequiz.
+     * @param int $userid Student.
+     * @return int
+     */
+    private function usage_of_the_module(\stdClass $activity, int $userid): int {
+        $old = '\\mod_adaptivequiz\\local\\attempt\\attempt';
+        if (method_exists($old, 'find_in_progress_for_user')) {
+            $record = $old::find_in_progress_for_user($activity, $userid)->read_attempt_data();
+            // The module reads one record where there are two; Moodle says so.
+            $this->assertDebuggingCalled();
+            return (int) $record->uniqueid;
+        }
+        $new = '\\mod_adaptivequiz\\local\\attempt';
+        return (int) (new $new($activity, $userid))->get_attempt()->uniqueid;
+    }
 }

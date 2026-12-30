@@ -29,7 +29,11 @@
 
 const {loadAmd} = require('./amd_loader');
 
-const Toggle = loadAmd('editor_toggle');
+const Methods = loadAmd('input_methods');
+const Toggle = loadAmd('editor_toggle', {'local_stackmatheditor/input_methods': Methods});
+const ONLY = {allowed: ['softkeyboard'], start: 'softkeyboard'};
+const BOTH = {allowed: ['none', 'softkeyboard'], start: 'softkeyboard'};
+const startsOff = (methods = BOTH) => Methods.start({defaultInputMethods: methods}, '1', 'line') === 'none';
 
 describe('editor toggle', () => {
     let input;
@@ -177,13 +181,13 @@ describe('editor toggle', () => {
         const toggle = build();
 
         toggle.apply(false, true);
-        expect(Toggle.startsOff()).toBe(false);
+        expect(startsOff()).toBe(false);
 
         toggle.apply(false, false);
-        expect(Toggle.startsOff()).toBe(true);
+        expect(startsOff()).toBe(true);
 
         toggle.apply(true, false);
-        expect(Toggle.startsOff()).toBe(false);
+        expect(startsOff()).toBe(false);
     });
 
     test('blocked storage does not break the switch', () => {
@@ -197,7 +201,7 @@ describe('editor toggle', () => {
 
         const toggle = build();
         expect(() => toggle.apply(false, false)).not.toThrow();
-        expect(Toggle.startsOff()).toBe(false);
+        expect(startsOff()).toBe(false);
         expect(toolbar.classList.contains(Toggle.HIDDEN_CLASS)).toBe(true);
 
         setItem.mockRestore();
@@ -300,46 +304,117 @@ describe('the switch on a system of equations (#13)', () => {
 });
 
 describe('the switch is a permission, not a preference (#73)', () => {
-    // The runtime decides from the server-resolved per-slot flag; these cases mirror what
-    // mayToggleEditor() in input_fields.js is given.
-    function mayToggle(ctx, slot) {
-        if (ctx.allowStudentToggle === false) {
-            return false;
-        }
-        const perslot = ctx.slotStudentToggle || {};
-        if (Object.prototype.hasOwnProperty.call(perslot, slot)) {
-            return !!perslot[slot];
-        }
-        return true;
-    }
+    // The server decides per slot which methods a field may use (1.5); "none" is the switch.
+    const may = (ctx, slot) => Methods.allowed(ctx, slot, 'line').includes('none');
 
-    test('the site can take it away for every slot', () => {
-        const ctx = {allowStudentToggle: false, slotStudentToggle: {1: true}};
-        expect(mayToggle(ctx, '1')).toBe(false);
-    });
+    beforeEach(() => window.localStorage.clear());
 
-    test('a slot decides for itself when the site allows it', () => {
-        const ctx = {allowStudentToggle: true, slotStudentToggle: {1: true, 2: false}};
-        expect(mayToggle(ctx, '1')).toBe(true);
-        expect(mayToggle(ctx, '2')).toBe(false);
-    });
-
-    test('a slot the server said nothing about keeps the switch', () => {
-        expect(mayToggle({allowStudentToggle: true, slotStudentToggle: {}}, '3')).toBe(true);
-        expect(mayToggle({}, '3')).toBe(true);
+    test('a slot decides for itself, and the page default where it says nothing', () => {
+        const ctx = {defaultInputMethods: BOTH, slotInputMethods: {1: BOTH, 2: ONLY}};
+        expect(may(ctx, '1')).toBe(true);
+        expect(may(ctx, '2')).toBe(false);
+        expect(may(ctx, '3')).toBe(true);
+        expect(may({defaultInputMethods: ONLY}, '3')).toBe(false);
+        // Without any word from the server: what 1.4 offered.
+        expect(may({}, '3')).toBe(true);
     });
 
     test('a remembered preference cannot bring the switch back', () => {
-        // The author switched it off; the browser remembers the editor as off. The editor has
-        // to stay on, and no switch is offered.
-        window.localStorage.setItem(Toggle.STORAGE_KEY, '1');
-        expect(Toggle.startsOff()).toBe(true);
+        // The author switched it off; the browser remembers the editor as off, in the way of 1.4. The
+        // editor has to stay on, and no switch is offered.
+        window.localStorage.setItem('local_stackmatheditor_editor_off', '1');
+        expect(startsOff()).toBe(true);
+        expect(startsOff(ONLY)).toBe(false);
+    });
+});
 
-        const ctx = {allowStudentToggle: false, slotStudentToggle: {1: false}};
-        const allowed = mayToggle(ctx, '1');
-        const editorOn = allowed ? !Toggle.startsOff() : true;
+describe('the list, where the student may choose between two methods (1.5)', () => {
+    let input;
+    let editor;
+    let used;
+    let shown;
+    let toggle;
+    const select = () => toggle.element.querySelector('select');
+    const pick = (name) => {
+        select().value = name;
+        select().dispatchEvent(new window.Event('change'));
+    };
 
-        expect(allowed).toBe(false);
-        expect(editorOn).toBe(true);
+    /**
+     * A field with two methods.
+     *
+     * @param {string[]} names Methods.
+     * @param {Object} [over] Overrides of the choice.
+     */
+    function build(names, over = {}) {
+        used = 'softkeyboard';
+        shown = true;
+        toggle = Toggle.create({
+            input, editor: [editor],
+            strings: {inputmethod_choice: 'Method', inputmethod_none: 'No editor', toggle_editor_off: 'Off.'},
+            methods: Object.assign({
+                names, label: (name) => 'The ' + name, current: () => used,
+                choose: (name, done) => {
+                    used = name;
+                    done();
+                },
+            }, over),
+            toInput: () => undefined,
+            toEditor: () => shown,
+        });
+        document.body.append(toggle.element);
+        toggle.apply(true, true);
+    }
+
+    beforeEach(() => {
+        window.localStorage.clear();
+        document.body.innerHTML = '';
+        input = document.createElement('input');
+        editor = document.createElement('div');
+        document.body.append(editor, input);
+    });
+
+    test('it names every method, is labelled, and shows the one in use', () => {
+        build(['none', 'softkeyboard', 'flick']);
+        expect([...select().options].map((o) => [o.value, o.textContent])).toEqual([
+            ['none', 'No editor'], ['softkeyboard', 'The softkeyboard'], ['flick', 'The flick']]);
+        expect(toggle.element.querySelector('label').getAttribute('for')).toBe(select().id);
+        expect(toggle.element.querySelector('label').textContent).toBe('Method');
+        expect(select().id).not.toMatch(/_ans/);
+        expect(select().value).toBe('softkeyboard');
+    });
+
+    test('a choice works at once here and is remembered for every field from the next page on', () => {
+        build(['none', 'softkeyboard', 'flick']);
+        pick('flick');
+        expect(used).toBe('flick');
+        expect(Methods.remembered()).toBe('flick');
+        expect(toggle.element.querySelector('[aria-live]').textContent).toBe('The flick');
+        pick('none');
+        expect(editor.classList.contains(Toggle.HIDDEN_CLASS)).toBe(true);
+        expect(Methods.remembered()).toBe('none');
+        expect(toggle.element.querySelector('[aria-live]').textContent).toBe('Off.');
+        pick('softkeyboard');
+        expect(editor.classList.contains(Toggle.HIDDEN_CLASS)).toBe(false);
+        expect(used).toBe('softkeyboard');
+    });
+
+    test('an answer the editor cannot show keeps the plain input, whatever method is chosen', () => {
+        build(['none', 'softkeyboard', 'flick']);
+        pick('none');
+        shown = false;
+        pick('flick');
+        expect(editor.classList.contains(Toggle.HIDDEN_CLASS)).toBe(true);
+        expect(select().value).toBe('none');
+        expect(used).toBe('softkeyboard');
+    });
+
+    test('a method that fails is not shown as chosen', () => {
+        build(['softkeyboard', 'flick'], {choose: (name, done) => done()});
+        pick('flick');
+        expect(select().value).toBe('softkeyboard');
+        used = 'flick';
+        toggle.refresh();
+        expect(select().value).toBe('flick');
     });
 });

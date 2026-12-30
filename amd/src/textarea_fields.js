@@ -27,7 +27,9 @@ define([
     'jquery',
     'local_stackmatheditor/tex2max',
     'local_stackmatheditor/max2tex',
-    'local_stackmatheditor/toolbar',
+    'local_stackmatheditor/input_methods',
+    'local_stackmatheditor/editor_session',
+    'local_stackmatheditor/formula_tree',
     'local_stackmatheditor/operator_map',
     'local_stackmatheditor/stack_bridge',
     'local_stackmatheditor/local_validation',
@@ -41,7 +43,9 @@ define([
     $,
     tex2max,
     max2tex,
-    toolbar,
+    InputMethods,
+    Session,
+    Tree,
     OperatorMap,
     Bridge,
     LocalValidation,
@@ -714,107 +718,6 @@ define([
     }
 
     /**
-     * Where the cursor is in a MathQuill field, as a path that fits an identical copy (#130 AK01).
-     *
-     * From the root block down: for each level the index of the command in its block and the
-     * index of the block in that command (a matrix cell, a numerator, an exponent ...), and at
-     * the end the number of nodes left of the cursor. A copy has the same structure as its
-     * source, so the same path names the corresponding cell there.
-     *
-     * @param {Object} mq MathQuill field.
-     * @returns {?Object[]} Path ({command, block} per level, then {offset}), or null.
-     */
-    function cursorPath(mq) {
-        var ctrl = mq && mq.__controller;
-        var cursor = ctrl && ctrl.cursor;
-        if (!cursor || !cursor.parent) {
-            return null;
-        }
-        // The nodes left of the cursor: the index of its left neighbour, plus one.
-        var offset = cursor[-1] ? indexAmong(cursor.parent, cursor[-1]) + 1 : 0;
-        var path = [{offset: offset}];
-        var block;
-        for (block = cursor.parent; block && block !== ctrl.root; block = block.parent && block.parent.parent) {
-            var command = block.parent;
-            if (!command || !command.parent) {
-                return null;
-            }
-            path.unshift({command: indexAmong(command.parent, command), block: indexAmong(command, block)});
-            if (path[0].command < 0 || path[0].block < 0) {
-                return null;
-            }
-        }
-        return block === ctrl.root ? path : null;
-    }
-
-    /**
-     * The index of a MathQuill node among its parent's children (-1 and 1: left and right).
-     *
-     * @param {Object} parent MathQuill node.
-     * @param {Object} child MathQuill node.
-     * @returns {number} Index, or -1.
-     */
-    function indexAmong(parent, child) {
-        var i = 0;
-        for (var c = parent.ends ? parent.ends[-1] : null; c; c = c[1]) {
-            if (c === child) {
-                return i;
-            }
-            i++;
-        }
-        return -1;
-    }
-
-    /**
-     * The n-th child of a MathQuill node, or null.
-     *
-     * @param {Object} parent MathQuill node.
-     * @param {number} n Index.
-     * @returns {?Object} Child.
-     */
-    function childAt(parent, n) {
-        var c = parent && parent.ends ? parent.ends[-1] : null;
-        for (var i = 0; c && i < n; i++) {
-            c = c[1];
-        }
-        return c || null;
-    }
-
-    /**
-     * Put the cursor of a field where a path says (see cursorPath()). A path that does not fit
-     * (the copy was changed before the focus) leaves the cursor at the end of the field: the
-     * documented fallback.
-     *
-     * @param {Object} mq MathQuill field.
-     * @param {?Object[]} path Path.
-     * @returns {boolean} The path fitted.
-     */
-    function placeCursor(mq, path) {
-        var ctrl = mq && mq.__controller;
-        if (!ctrl || !ctrl.cursor || !path || !path.length) {
-            return false;
-        }
-        var block = ctrl.root;
-        for (var i = 0; i < path.length - 1 && block; i++) {
-            block = childAt(childAt(block, path[i].command), path[i].block);
-        }
-        if (!block) {
-            return false;
-        }
-        var offset = path[path.length - 1].offset;
-        if (offset === 0) {
-            ctrl.cursor.insAtLeftEnd(block);
-            return true;
-        }
-        var node = childAt(block, offset - 1);
-        if (!node) {
-            return false;
-        }
-        ctrl.cursor.insRightOf(node);
-        return true;
-    }
-
-    /**
      * Copy every row of a step (an equation system keeps all its rows).
      *
      * @param {Object} step Step data object.
@@ -1023,7 +926,8 @@ define([
 
         this.convOpts = {
             commaDecimal: this.commaDecimal,
-            defs: ctx.defs,
+            // With the names of the question's variables (1.5).
+            defs: InputMethods.defsFor(ctx, this.slot),
             variableMode: this.varMode,
             // #106: a typed "×" is the cross product only where the question offers it.
             crossProduct: !!(this.config && this.config.vector_products)
@@ -1147,9 +1051,8 @@ define([
         explainSubscripts(this.$wrap, this.subscripts, this.ctx);
         explainLines(this.$wrap, this.inputType, this.ctx, this.systems);
         this.rebindSubscripts();
-        this.$tb = toolbar.build(function() {
-            return self.activeField();
-        }, this.config, this.ctx.defs, this.maxDimension());
+        this.openSession();
+        this.$tb = this.session.$el;
         this.$wrap.append(this.$tb);
 
         this.$rows = $('<div>').addClass('sme-equiv-rows');
@@ -1221,6 +1124,171 @@ define([
     };
 
     /**
+     * Open the session of the editor: the input method, the commands on its rows and the history (1.5).
+     *
+     * @returns {void}
+     */
+    EquivEditor.prototype.openSession = function() {
+        var self = this;
+        this.methods = InputMethods.allowed(this.ctx, this.slot, 'lines');
+        this.startsOff = InputMethods.start(this.ctx, this.slot, 'lines') === InputMethods.NONE;
+        this.session = Session.create({
+            adapter: {
+                field: function() {
+                    return self.activeField();
+                },
+                locked: function() {
+                    return self.locked || isLocked(self.$ta[0]) || !self.$rows || self.isHidden();
+                },
+                snapshot: function() {
+                    return self.snapshot();
+                },
+                restore: function(state) {
+                    self.restore(state);
+                },
+                rows: {
+                    state: function() {
+                        var step = self.rows[self.activeStepIdx];
+                        return {
+                            lines: true, equations: self.inputType === 'equiv' || self.systems,
+                            deleteline: self.rows.length > 1, deleteequation: !!step && step.fields.length > 1
+                        };
+                    },
+                    move: function(direction) {
+                        self.moveRow(direction);
+                    },
+                    run: function(action) {
+                        return self.rowCommand(action);
+                    }
+                }
+            },
+            config: this.config,
+            defs: this.convOpts.defs,
+            maxdimension: this.maxDimension(),
+            methods: this.methods.filter(function(name) {
+                return name !== InputMethods.NONE;
+            }),
+            start: InputMethods.startShown(this.ctx, this.slot, 'lines'),
+            variables: InputMethods.variables(this.ctx, this.slot),
+            comma: this.commaDecimal,
+            MQ: this.ctx.MQ,
+            name: A11y.labelEditor,
+            input: this.$ta[0],
+            giveUp: function() {
+                // No input method works: the textarea, as if the editor were switched off.
+                self.mount.later(function() {
+                    self.toggle.apply(false, true);
+                });
+            }
+        });
+        this.mount.undo(function() {
+            self.session.close(true);
+        });
+        this.session.watch(this.$wrap[0]);
+    };
+
+    /**
+     * Every row with the place of the cursor, for the history (1.5). A row nobody changed keeps its
+     * stored spelling in it (copyOfField()).
+     *
+     * @returns {Object} {rows: LaTeX per step and field, steps: copies, step, field, path}.
+     */
+    EquivEditor.prototype.snapshot = function() {
+        var steps = this.rows.map(copyOfStep);
+        var field = this.activeField();
+        return {
+            rows: steps.map(function(step) {
+                return step.map(function(copy) {
+                    return copy.latex;
+                });
+            }),
+            steps: steps, step: this.activeStepIdx, field: this.activeFieldIdx, path: field ? Tree.cursorPath(field) : null
+        };
+    };
+
+    /**
+     * Show a state of the history again and hand it to STACK like any other change.
+     *
+     * @param {Object} state Result of snapshot().
+     * @returns {void}
+     */
+    EquivEditor.prototype.restore = function(state) {
+        var self = this;
+        this.loading = true;
+        this.rows = [];
+        this.$rows.empty();
+        state.steps.forEach(function(step) {
+            self.addStep(step);
+        });
+        this.focusStep(state.step, state.field, state.path);
+        this.loading = false;
+        this.syncNow();
+    };
+
+    /**
+     * Go to the row above or below, the rows of an equation system included.
+     *
+     * @param {number} direction -1 or 1.
+     * @returns {void}
+     */
+    EquivEditor.prototype.moveRow = function(direction) {
+        var step = this.activeStepIdx;
+        var field = this.activeFieldIdx + direction;
+        if (!this.rows[step]) {
+            return;
+        }
+        if (!this.rows[step].fields[field]) {
+            step += direction;
+            if (!this.rows[step]) {
+                return;
+            }
+            field = direction < 0 ? this.rows[step].fields.length - 1 : 0;
+        }
+        this.focusStep(step, field);
+    };
+
+    /**
+     * Carry out a command on the rows (editor_commands.js).
+     *
+     * @param {string} action 'new', 'above', 'below', 'delete', 'equation' or 'deleteequation'.
+     * @returns {boolean} False when it does not apply here.
+     */
+    EquivEditor.prototype.rowCommand = function(action) {
+        var at = this.activeStepIdx;
+        var step = this.rows[at];
+        var target;
+        if (!step) {
+            return false;
+        }
+        target = this.copyFocus(step, this.activeFieldIdx);
+        if (action === 'new') {
+            // A copy of the line, as with Enter (#130).
+            this.addStep(copyOfStep(step), at + 1);
+            this.focusStep(at + 1, target.fieldIdx, target.path);
+        } else if (action === 'above' || action === 'below') {
+            at += action === 'below' ? 1 : 0;
+            this.addStep([''], at);
+            this.focusStep(at, 0);
+        } else if (action === 'delete' && this.rows.length > 1) {
+            this.removeStep(at);
+            this.focusStep(Math.min(at, this.rows.length - 1), 0);
+            return true;
+        } else if (action === 'equation' && (this.inputType === 'equiv' || this.systems)) {
+            // A copy of the row it follows, as with the "+" of a step (#130 AK03).
+            this.addField(at, copyOfField(step.fields[target.fieldIdx]), target.fieldIdx + 1);
+            this.focusStep(at, target.fieldIdx + 1, target.path);
+        } else if (action === 'deleteequation' && step.fields.length > 1) {
+            this.removeField(at, this.activeFieldIdx);
+            return true;
+        } else {
+            return false;
+        }
+        this.debouncedSync();
+        Bridge.signalEnter(this.$ta[0], {trigger: 'button', inputType: this.inputType, slot: this.slot});
+        return true;
+    };
+
+    /**
      * Is the editor switched off? Then the textarea is what the student sees.
      *
      * @returns {boolean} True while the editor is hidden.
@@ -1281,6 +1349,7 @@ define([
             self.rebuildFrom(current);
             self.$ta.val(current);
             self.lastwritten = current;
+            self.session.adopted();
         };
 
         this.mount.listen(['input', 'change'], adopt);
@@ -1296,38 +1365,39 @@ define([
      */
     EquivEditor.prototype.buildToggle = function() {
         var self = this;
-        var slot = String(this.ctx.extractSlot(this.$ta.attr('name') || '') || '');
-        var maytoggle = true;
-        var perslot = this.ctx.slotStudentToggle || {};
-
-        if (this.ctx.allowStudentToggle === false) {
-            maytoggle = false;
-        } else if (Object.prototype.hasOwnProperty.call(perslot, slot)) {
-            maytoggle = !!perslot[slot];
-        }
-
         this.toggle = Toggle.create({
             input: this.$ta[0],
             editor: [this.$tb[0], this.$rows[0], this.$addBtn ? this.$addBtn[0] : null],
             strings: (this.ctx.defs && this.ctx.defs.strings) || {},
+            methods: {
+                names: this.methods,
+                label: function(name) {
+                    return InputMethods.info(name).label || name;
+                },
+                current: this.session.method,
+                choose: this.session.choose
+            },
             toInput: function() {
                 // Called while the editor is still visible.
                 self.writeEditorState();
+                self.session.close(false);
             },
             toEditor: this.mount.guard(function() {
                 self.takeSteps();
                 // Also when nothing changed: an editor that started switched off has not been
                 // asked yet.
                 self.requireShown();
+                self.session.adopted();
             })
         });
+        this.session.onchange = this.toggle.refresh;
 
-        if (maytoggle) {
+        if (this.methods.length > 1) {
             this.$wrap.prepend(this.toggle.element);
         }
 
         this.mount.later(function() {
-            var off = maytoggle && Toggle.startsOff();
+            var off = self.startsOff || self.session.method() === '';
             if (self.locked || isLocked(self.$ta[0])) {
                 // Locked before it stood (#112): the textarea is all there is.
                 self.retire();
@@ -1341,6 +1411,7 @@ define([
                 self.requireShown();
             }
             self.toggle.apply(!off, true);
+            self.session.opened();
             self.mount.stand(off);
         });
     };
@@ -1475,7 +1546,7 @@ define([
         this.setActive(stepIdx, targetIdx);
         // A copied line gets the cursor where it was in its source: the same row of a system,
         // the same matrix cell (#130 AK01). Without a fitting path: the end of the row.
-        if (path && !placeCursor(step.fields[targetIdx].mq, path)) {
+        if (path && !Tree.placeCursor(step.fields[targetIdx].mq, path)) {
             step.fields[targetIdx].mq.moveToRightEnd();
         }
         step.fields[targetIdx].mq.focus();
@@ -1493,7 +1564,7 @@ define([
         if (fieldIdx < 0 || !step || !step.fields[fieldIdx]) {
             return {fieldIdx: 0, path: null};
         }
-        return {fieldIdx: fieldIdx, path: cursorPath(step.fields[fieldIdx].mq)};
+        return {fieldIdx: fieldIdx, path: Tree.cursorPath(step.fields[fieldIdx].mq)};
     };
 
     /**
@@ -1557,6 +1628,7 @@ define([
         mq.smeIndicesAttached = true;
         Subscripts.attach(mq, {
             exclude: this.subscripts.exclude,
+            takeBack: this.session.history.takeBack,
             convert: function(latex) {
                 return tex2max.convert(latex, self.convOpts);
             }
@@ -1633,6 +1705,9 @@ define([
                 edit: function() {
                     fieldData.maxima = maximaFromLatex(mq.latex(), self.convOpts);
                     self.debouncedSync();
+                    if (!self.loading) {
+                        self.session.changed();
+                    }
                 },
                 enter: function() {
                     var pos = self.indexOfField(mq);
@@ -1669,8 +1744,8 @@ define([
         } else {
             stepData.fields.push(fieldData);
         }
-        // A typed integral sign starts the integral template where the toolbar offers it (#106).
-        toolbar.bindTypedStructures(mq, self.$tb);
+        // A typed integral sign starts the integral template where the question offers it (#106).
+        self.session.add(mq);
 
         $mqWrap.on('click', function() {
             mq.focus();
@@ -1877,7 +1952,8 @@ define([
             var subPath = null;
             if (focusField >= 0 && stepData.fields[focusField]) {
                 templateValue = copyOfField(stepData.fields[focusField]);
-                subPath = self.activeStepIdx === self.rows.indexOf(stepData) ? cursorPath(stepData.fields[focusField].mq) : null;
+                subPath = self.activeStepIdx === self.rows.indexOf(stepData)
+                    ? Tree.cursorPath(stepData.fields[focusField].mq) : null;
             }
             self.addField(self.rows.indexOf(stepData), templateValue, focusField + 1);
             self.focusStep(self.rows.indexOf(stepData), focusField + 1, subPath);
@@ -2047,7 +2123,9 @@ define([
             // and where it says nothing the page default decides.
             var aknown = ctx.slotEnabled
                 && Object.prototype.hasOwnProperty.call(ctx.slotEnabled, aslot);
-            if (aknown ? !ctx.slotEnabled[aslot] : ctx.defaultEnabled === false) {
+            if ((aknown ? !ctx.slotEnabled[aslot] : ctx.defaultEnabled === false)
+                    // Where no input method is allowed the student has the plain textarea (1.5).
+                    || !InputMethods.any(ctx, aslot, 'lines')) {
                 ctx.dbg('Textarea ' + aname + ' -> slot ' + aslot + ' not enabled, skipping');
                 return;
             }

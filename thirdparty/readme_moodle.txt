@@ -179,6 +179,10 @@ To update this library:
      mathquill.css
      fonts/Symbola.{eot,svg,ttf,woff,woff2}
 
+   The Symbola font (George Douros, version 7.21) is not covered by
+   MathQuill's licence. Its own licence field reads: "Fonts in this site are
+   free for any use" (docs/BINARY-INVENTORY.md in the repository).
+
    The basic build (mathquill-basic.*) and the Symbola-basic fonts are not
    used by this plugin and are not imported.
 

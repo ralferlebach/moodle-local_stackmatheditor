@@ -90,11 +90,15 @@ final class configure_form_132_test extends \advanced_testcase {
      * @return void
      */
     public function test_checkbox_labels(): void {
+        global $CFG;
         $this->resetAfterTest();
-        $this->assertStringContainsString(
-            get_string('configure_enabled_checkboxlabel_adaptivequiz', 'local_stackmatheditor'),
-            $this->render('quiz', 'adaptivequiz')
-        );
+        // The help of the adaptive quiz comes from the module, which a site need not have.
+        if (file_exists($CFG->dirroot . '/mod/adaptivequiz/version.php')) {
+            $this->assertStringContainsString(
+                get_string('configure_enabled_checkboxlabel_adaptivequiz', 'local_stackmatheditor'),
+                $this->render('quiz', 'adaptivequiz')
+            );
+        }
         $this->assertStringContainsString(
             get_string('configure_enabled_checkboxlabel_quiz', 'local_stackmatheditor'),
             $this->render('quiz', 'quiz')

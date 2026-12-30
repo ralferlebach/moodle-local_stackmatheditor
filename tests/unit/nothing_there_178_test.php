@@ -62,7 +62,7 @@ final class nothing_there_178_test extends \advanced_testcase {
             [
                 'build_variable_modes' => [[]],
                 'build_slot_enabled' => [[]],
-                'build_slot_student_toggle' => [[], []],
+                'build_slot_input_methods' => [[], []],
                 'build_slot_max_dimension' => [[]],
                 'build_slot_freetext_editor' => [[]],
                 'build_slot_subscripts' => [[]],

@@ -24,12 +24,12 @@
 
 defined('MOODLE_INTERNAL') || die();
 
-$plugin->version      = 2026122900;
+$plugin->version      = 2026122901;
 $plugin->requires     = 2024100700;
 $plugin->supported    = [405, 503];
 $plugin->component    = 'local_stackmatheditor';
 $plugin->maturity     = MATURITY_STABLE;
-$plugin->release      = '1.4.0';
+$plugin->release      = '1.5.0';
 $plugin->dependencies = [
     'qtype_stack' => 2026111800,
 ];

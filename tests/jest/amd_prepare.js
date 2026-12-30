@@ -87,6 +87,29 @@ function dir(instrumented = coverage()) {
 }
 
 /**
+ * The sources of the plugin and of its input methods (subplugins, 1.5).
+ *
+ * @returns {string[]} Absolute paths.
+ */
+function sources() {
+    const input = path.join(ROOT, 'input');
+    return [AMD_SRC].concat(fs.readdirSync(input).sort().map((name) => path.join(input, name, 'amd', 'src')))
+        .flatMap((folder) => fs.readdirSync(folder).filter((f) => f.endsWith('.js')).sort().map((f) => path.join(folder, f)));
+}
+
+/**
+ * Where the prepared form of a source is.
+ *
+ * @param {string} file Absolute path of the source.
+ * @param {boolean} [instrumented] Coverage run; default: this run's mode.
+ * @returns {string} Path.
+ */
+function entry(file, instrumented = coverage()) {
+    // Two input methods may have a module of the same name.
+    return path.join(dir(instrumented), path.relative(ROOT, file).split(path.sep).join('_') + '.json');
+}
+
+/**
  * Babel 8 and the AMD plugin from tests/jest/amd-transform; Istanbul's plugin from tests/jest.
  *
  * @returns {Promise<{babel: Object, amd: Function, istanbul: Function}>} The tools.
@@ -121,7 +144,7 @@ function transform(use, file, source, instrumented) {
     const plugins = [];
     let initial = null;
     if (instrumented) {
-        plugins.push([use.istanbul, {cwd: ROOT, include: ['amd/src/**/*.js'],
+        plugins.push([use.istanbul, {cwd: ROOT, include: ['amd/src/**/*.js', 'input/*/amd/src/**/*.js'],
             excludeNodeModules: true, useInlineSourceMaps: false,
             onCover: (f, fileCoverage) => {
                 initial = fileCoverage;
@@ -145,23 +168,24 @@ async function globalSetup() {
     const target = dir(instrumented);
     fs.mkdirSync(target, {recursive: true});
     let use = null;
-    for (const name of fs.readdirSync(AMD_SRC).filter((f) => f.endsWith('.js')).sort()) {
-        const file = path.join(AMD_SRC, name);
+    for (const file of sources()) {
         const source = fs.readFileSync(file, 'utf8');
         if (!instrumented && !isEsm(source)) {
             continue;
         }
         use = use || await tools();
-        const entry = transform(use, file, source, instrumented);
+        const prepared = transform(use, file, source, instrumented);
         // Written whole: a second run of the same checkout never reads half an entry.
-        const out = path.join(target, name + '.json');
-        fs.writeFileSync(out + '.' + process.pid, JSON.stringify(entry));
+        const out = entry(file, instrumented);
+        fs.writeFileSync(out + '.' + process.pid, JSON.stringify(prepared));
         fs.renameSync(out + '.' + process.pid, out);
     }
 }
 
 module.exports = globalSetup;
 module.exports.dir = dir;
+module.exports.entry = entry;
+module.exports.sources = sources;
 module.exports.isEsm = isEsm;
 module.exports.sha256 = sha256;
 module.exports.transform = transform;

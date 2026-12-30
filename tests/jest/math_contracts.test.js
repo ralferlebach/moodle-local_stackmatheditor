@@ -61,6 +61,9 @@ const SITE_DEFAULTS = {
  */
 const NO_OWN_CONTRACT = {};
 
+/** Digits and letters write what typing writes (1.5); see KEYBOARD_GROUPS in tests/unit/cas_contract_test.php. */
+const KEYBOARD_GROUPS = ['numbers', 'letters'];
+
 /**
  * Definitions for one contract: production defaults plus the contract's own site settings.
  *
@@ -121,7 +124,7 @@ describe('the contract fixture (#96)', () => {
         );
         const missing = buttons
             .map((button) => button.group + '|' + button.template)
-            .filter((key) => !covered.has(key) && !(key in NO_OWN_CONTRACT));
+            .filter((key) => !covered.has(key) && !(key in NO_OWN_CONTRACT) && !KEYBOARD_GROUPS.includes(key.split('|')[0]));
 
         expect(missing).toEqual([]);
     });
@@ -129,7 +132,7 @@ describe('the contract fixture (#96)', () => {
     test('no toolbar group exists without a contract', () => {
         const groups = new Set(contracts.map((contract) => contract.group));
         const missing = [...new Set(buttons.map((button) => button.group))]
-            .filter((group) => !groups.has(group));
+            .filter((group) => !groups.has(group) && !KEYBOARD_GROUPS.includes(group));
 
         expect(missing).toEqual([]);
     });

@@ -107,37 +107,43 @@ final class critical_paths_132_test extends \advanced_testcase {
     }
 
     /**
-     * The student switch of a question inherits its quiz's: the same value stores nothing, the
-     * other value is the question's own.
+     * The input methods of a question: the same as its quiz's stores nothing, fewer is the question's
+     * own, and what the quiz took away is not in the form and cannot be given back (1.5).
      *
      * @return void
      */
-    public function test_question_switch_follows_the_quiz(): void {
+    public function test_question_methods_follow_the_quiz(): void {
         $cmid = (int) $this->quiz->cmid;
         set_config('enabled', 3, 'local_stackmatheditor');
-        set_config('allowstudenttoggle', 1, 'local_stackmatheditor');
-        // The site allows the switch; this quiz does not.
-        config_manager::save_quiz_default($cmid, ['_allowStudentToggle' => 0]);
+        set_config('allowedmethods', 'none,softkeyboard,flick', 'local_stackmatheditor');
+        // The site allows three methods; this quiz takes "without the editor" away.
+        config_manager::save_quiz_default($cmid, ['_inputMethods' => ['softkeyboard', 'flick']]);
+        $form = ['enabled' => 1, 'groups' => ['basic_operators'], 'maxdimension' => '', 'freetexteditor' => ''];
+        $allowed = fn(): array => input_methods::resolve(config_manager::get_config($cmid, $this->qbeid))['allowed'];
 
         // The question submits what the quiz says: nothing of its own is stored, it follows the quiz.
-        $this->submit(['enabled' => 1, 'allowstudenttoggle' => 0, 'groups' => ['basic_operators'],
-            'maxdimension' => '', 'freetexteditor' => ''], $this->qbeid);
-        $own = config_manager::get_own_config($cmid, $this->qbeid);
-        $this->assertArrayNotHasKey('_allowStudentToggle', $own);
-        $this->assertFalse(config_manager::get_effective_student_toggle($cmid, $this->qbeid));
+        $this->submit($form + ['inputmethod_softkeyboard' => 1, 'inputmethod_flick' => 1], $this->qbeid);
+        $this->assertArrayNotHasKey('_inputMethods', config_manager::get_own_config($cmid, $this->qbeid));
+        $this->assertSame(['softkeyboard', 'flick'], $allowed());
 
-        // The question allows it against the quiz: stored as its own.
-        $this->submit(['enabled' => 1, 'allowstudenttoggle' => 1, 'groups' => ['basic_operators'],
-            'maxdimension' => '', 'freetexteditor' => ''], $this->qbeid);
+        // One less: stored as its own. A method the form did not offer is ignored.
+        $this->submit(
+            $form + ['inputmethod_softkeyboard' => 0, 'inputmethod_flick' => 1, 'inputmethod_none' => 1,
+                'defaultmethod' => 'flick'],
+            $this->qbeid
+        );
         $own = config_manager::get_own_config($cmid, $this->qbeid);
-        $this->assertSame(1, (int) $own['_allowStudentToggle']);
+        $this->assertSame(['flick'], $own['_inputMethods']);
+        $this->assertSame('flick', $own['_defaultMethod']);
+        $this->assertSame(['flick'], $allowed());
 
-        // A quiz that allows it: the question's "allowed" is inherited, not stored.
-        config_manager::save_quiz_default($cmid, ['_allowStudentToggle' => 1]);
-        config_manager::save_config($cmid, $this->qbeid, ['basic_operators' => true]);
-        $this->submit(['enabled' => 1, 'allowstudenttoggle' => 1, 'groups' => ['basic_operators'],
-            'maxdimension' => '', 'freetexteditor' => ''], $this->qbeid);
-        $this->assertArrayNotHasKey('_allowStudentToggle', config_manager::get_own_config($cmid, $this->qbeid));
+        // The quiz withdraws Flick: nothing is left, and the student has the STACK input.
+        config_manager::save_quiz_default($cmid, ['_inputMethods' => ['softkeyboard']]);
+        $this->assertSame(['none'], $allowed());
+        // Saving the question now does not forget its wish for the day Flick comes back.
+        $this->submit($form + ['inputmethod_softkeyboard' => 1], $this->qbeid);
+        $this->assertSame(['softkeyboard', 'flick'], config_manager::get_own_config($cmid, $this->qbeid)['_inputMethods']);
+        $this->assertSame(['softkeyboard'], $allowed());
     }
 
     /**

@@ -35,6 +35,10 @@ else
     for d in classes backup cli db; do
         [ -d "$PLUGIN_DIR/$d" ] && files="$files        <directory name=\"$PLUGIN_DIR/$d\" />"$'\n'
     done
+    # The input methods (subplugins, 1.5); their language files are declarations, as the plugin's own.
+    for d in "$PLUGIN_DIR"/input/*/classes; do
+        [ -d "$d" ] && files="$files        <directory name=\"$d\" />"$'\n'
+    done
     for f in "$PLUGIN_DIR"/*.php; do
         files="$files        <file name=\"$f\" />"$'\n'
     done

@@ -274,7 +274,10 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
             buildWordSet(d.greek || []),
             buildWordSet(d.reservedWords || []),
             getUnitSet(d),
-            buildWordSet(d.percentConstants || [])
+            buildWordSet(d.percentConstants || []),
+            // The variables the author named for this answer (1.5): "Kosten" is one of them, never a
+            // product of six letters.
+            buildWordSet(d.variables || [])
         ];
         var si;
         var keys;

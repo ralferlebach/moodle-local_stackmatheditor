@@ -80,7 +80,11 @@ absent key inherits. `classes/config_schema.php` is the one place that knows its
 |---|---|
 | a toolbar group (`definitions::get_element_groups()`) | true/false; `0`, `1`, `"0"`, `"1"` as earlier versions stored them |
 | a group of an earlier version (`hyperbolic`, `analysis_operators`, `constants_nature`, `statistical_operators`) | the same; kept where it is stored, not delivered |
-| `_enabled`, `_allowStudentToggle` | true/false, as above |
+| `_enabled` | true/false, as above |
+| `_inputMethods` | list of input methods (`none`, `softkeyboard`, `flick`, ...) this level allows; one that is not installed is kept and passed over |
+| `_defaultMethod` | the input method to start with |
+| `_variables` | `first`: up to five names, `second`: up to four |
+| `_allowStudentToggle` | up to 1.4; read from a backup, stored as `_inputMethods` |
 | `_variableMode` | one of the known modes (the runtime uses STACK's own setting) |
 | `_maxStructuredDimension` | a whole number from 2 to 20 |
 | `_freetextEditor` | `formatted`, `text` |

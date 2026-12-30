@@ -181,7 +181,7 @@ function sme_cov_check_upload(array $args) {
             $formats[$opts['flag']]);
     }
     foreach ($paths as $path) {
-        $wanted = $format === 'lcov' ? '~^amd/src/[^/][^\0]*\.js$~' : '~^(?!/)(?!.*\.\./)[^\0]+\.php$~';
+        $wanted = $format === 'lcov' ? '~^(input/[a-z]+/)?amd/src/[^/][^\0]*\.js$~' : '~^(?!/)(?!.*\.\./)[^\0]+\.php$~';
         if (!preg_match($wanted, $path)) {
             sme_cov_fail(1, "check-upload: $path is no repository-relative path of the plugin's " .
                 ($format === 'lcov' ? 'amd/src' : 'PHP') . ' files');

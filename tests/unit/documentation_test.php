@@ -53,6 +53,12 @@ final class documentation_test extends \advanced_testcase {
             }
         }
 
+        // And the two lists of variables.
+        if (in_array('variables', $names, true)) {
+            $names = array_diff($names, ['variables']);
+            array_push($names, 'variablesfirst', 'variablessecond');
+        }
+
         sort($names);
 
         return $names;
@@ -353,14 +359,15 @@ final class documentation_test extends \advanced_testcase {
      * The package names a PHP source gives that are not this plugin's.
      *
      * @param string $source PHP source.
+     * @param string $own Component the file belongs to.
      * @return string[]
      */
-    private function foreign_packages(string $source): array {
+    private function foreign_packages(string $source, string $own = 'local_stackmatheditor'): array {
         $found = [];
         foreach (token_get_all($source) as $token) {
             if (is_array($token) && $token[0] === T_DOC_COMMENT) {
                 preg_match_all('/^[\s*\/]*@package[ \t]*(\S*)/m', $token[1], $m);
-                $found = array_merge($found, array_diff($m[1], ['local_stackmatheditor']));
+                $found = array_merge($found, array_diff($m[1], [$own]));
             }
         }
         return array_values($found);
@@ -387,7 +394,9 @@ final class documentation_test extends \advanced_testcase {
         $checked = 0;
         foreach ($files as $file) {
             if ($file->getExtension() === 'php') {
-                $this->assertSame([], $this->foreign_packages(file_get_contents($file->getPathname())), $file->getPathname());
+                // An input method is a component of its own (1.5).
+                $own = preg_match('#/input/([a-z]+)/#', $file->getPathname(), $m) ? 'smeinput_' . $m[1] : 'local_stackmatheditor';
+                $this->assertSame([], $this->foreign_packages(file_get_contents($file->getPathname()), $own), $file->getPathname());
                 $checked++;
             }
         }

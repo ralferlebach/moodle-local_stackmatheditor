@@ -98,8 +98,6 @@ function context() {
         },
         slotEnabled: null,
         defaultEnabled: true,
-        allowStudentToggle: true,
-        slotStudentToggle: {},
         maxDimension: 5,
         slotMaxDimension: {},
         dbg: () => undefined,
@@ -277,7 +275,7 @@ describe('#100: single-line input', () => {
     });
 
     test('a started-off editor (remembered choice) writes nothing at start and on submit', async() => {
-        Toggle.remember(true);
+        window.localStorage.setItem('local_stackmatheditor_input_method', 'none');
         const {que, input} = await oneInput('sin(x)');
         expect(que.querySelector('.sme-mq-container').classList.contains(Toggle.HIDDEN_CLASS)).toBe(true);
         expect(input.value).toBe('sin(x)');

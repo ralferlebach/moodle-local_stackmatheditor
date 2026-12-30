@@ -86,8 +86,27 @@
             {"function": "resolve_attempt_configs", "loop": "foreach ($stackdata['slotmap'] as $slot => $qid) {", "why": "array of quiz_helper::load_page_stack_slots()"},
             {"function": "build_variable_modes", "loop": "foreach ($slotconfigs as $slot => $config) {", "why": "array parameter"},
             {"function": "drop_unavailable_groups", "loop": "foreach (dependency_resolver::get_unavailable_groups($questionid) as $group) {", "why": "dependency_resolver::get_unavailable_groups(): array"},
-            {"function": "build_slot_student_toggle", "loop": "foreach ($slotconfigs as $slot => $cfg) {", "why": "array parameter"},
+            {"function": "build_slot_input_methods", "loop": "foreach ($slotconfigs as $slot => $cfg) {", "why": "array parameter"},
             {"function": "build_slot_freetext_editor", "loop": "foreach ($slotconfigs as $slot => $cfg) {", "why": "array parameter"}
+        ],
+        "classes/input_methods.php": [
+            {"function": "installed", "loop": "foreach (array_keys(\\core_component::get_plugin_list('smeinput')) as $name) {", "why": "array_keys() returns an array"},
+            {"function": "labels", "loop": "foreach (self::installed() as $name => $method) {", "why": "installed(): array"},
+            {"function": "clean_list", "loop": "foreach ($value as $name) {", "why": "only after is_array()"},
+            {"function": "resolve", "loop": "foreach ($wanted as $name) {", "why": "array literal in the same method"},
+            {"function": "export_for_js", "loop": "foreach (self::installed() as $name => $method) {", "why": "installed(): array"}
+        ],
+        "classes/variables.php": [
+            {"function": "greek_letters", "loop": "foreach ($lower as $index => $name) {", "why": "array in the same method"},
+            {"function": "clean", "loop": "foreach (self::LISTS as $list => $max) {", "why": "a constant array"},
+            {"function": "clean", "loop": "foreach (is_array($value[$list] ?? null) ? $value[$list] : [] as $entry) {", "why": "only after is_array(), or []"},
+            {"function": "problem", "loop": "foreach ($names as $name) {", "why": "split(): array"},
+            {"function": "site", "loop": "foreach (array_keys(self::LISTS) as $list) {", "why": "array_keys() returns an array"},
+            {"function": "suggestions", "loop": "foreach ($DB->get_fieldset_select('qtype_stack_inputs', 'tans', 'questionid = ?', [$questionid]) as $answer) {", "why": "$DB->get_fieldset_select() returns an array"},
+            {"function": "suggestions", "loop": "foreach (array_unique($used[1]) as $name) {", "why": "array_unique() returns an array"}
+        ],
+        "input/flick/classes/method.php": [
+            {"function": "get_js_strings", "loop": "foreach (self::JS_STRINGS as $key) {", "why": "a constant array"}
         ],
         "classes/privacy/provider.php": [
             {"function": "export_user_data", "loop": "foreach ($contextlist->get_contexts() as $context) {", "why": "contextlist::get_contexts(): array"},

@@ -376,6 +376,9 @@ jobs:
       - name: stylelint (CSS)
         if: ${{ always() }}
         run: moodle-plugin-ci grunt --max-lint-warnings 0 -t stylelint 2>&1 | tee ci-logs/stylelint.log
+      - name: The same for the input methods (subplugins)
+        if: ${{ always() }}
+        run: bash plugin/.github/check-components.sh grunt plugin moodle 2>&1 | tee ci-logs/grunt-input.log
       # Two lockfiles (#147): Jest 30 on Babel 7, and Babel 8 for the ES modules of amd/src
       # (tests/jest/amd-transform, loaded by tests/jest/amd_prepare.js). Plain npm ci each.
       - name: Install Jest
@@ -384,7 +387,7 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm ci --prefix amd-transform --no-audit --no-fund
-      # One run: the tests and their coverage (#132) - every source in amd/src, 85 % statements and
+      # One run: the tests and their coverage (#132) - every source in amd/src, 95 % statements and
       # lines, 80 % branches (jest.config.js coverageThreshold); below that the step fails.
       - name: Jest with coverage
         if: ${{ always() }}
@@ -405,7 +408,7 @@ jobs:
         run: >-
           node mathquill_fork_coverage.js coverage-mathquill/raw --plugin-summary=coverage/coverage-summary.json
           --json=coverage/mathquill-fork.json --raw=coverage/mathquill-fork-raw.json
-          --min-statements=85 --min-lines=85 --min-branches=80
+          --min-statements=95 --min-lines=95 --min-branches=80
           2>&1 | tee -a ../../../ci-logs/jest.log
       # #178: every functional domain (tests/coverage-domains.json) and the fork's changes, each
       # figure above 90 %; a source without a domain fails.
@@ -596,7 +599,7 @@ jobs:
             2>&1 | tee ci-logs/cli-coverage.log
           test "${PIPESTATUS[0]}" -eq 0
       # #123/#132: the plugin's whole runtime scope (tests/coverage.php, a file no test ran counts
-      # at zero), lines and branches, 85 % lines and 80 % branches, at most the one expected skip
+      # at zero), lines and branches, 95 % lines and 80 % branches, at most the one expected skip
       # (review_2026_10_08_test skips where mod_adaptivequiz is installed). Missing or malformed
       # data, a scope file that cannot be measured or a figure below the minimum fails the cell.
       # #178: each functional domain (tests/coverage-domains.json) above 90 % in every figure.
@@ -614,7 +617,7 @@ jobs:
           bash plugin/tests/security/coverage_report_test.sh ci-logs/coverage-raw.json 2>&1 | tee ci-logs/coverage-report-test.log
           test "${PIPESTATUS[0]}" -eq 0
         env:
-          COVERAGE_MIN_LINES: '85'
+          COVERAGE_MIN_LINES: '95'
           COVERAGE_MIN_BRANCHES: '80'
       - name: Keep the plugin coverage report
         if: ${{ matrix.coverage }}

@@ -95,8 +95,6 @@ function context() {
         },
         slotEnabled: null,
         defaultEnabled: true,
-        allowStudentToggle: true,
-        slotStudentToggle: {},
         maxDimension: 5,
         slotMaxDimension: {},
         dbg: () => undefined,

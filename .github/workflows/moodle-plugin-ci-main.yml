@@ -230,6 +230,9 @@ jobs:
       - name: Grunt (ESLint, AMD build freshness, stylelint, gherkinlint)
         if: ${{ always() && matrix.grunt }}
         run: moodle-plugin-ci grunt --max-lint-warnings 0 2>&1 | tee ci-logs/grunt.log
+      - name: The same for the input methods (subplugins)
+        if: ${{ always() && matrix.grunt }}
+        run: bash plugin/.github/check-components.sh grunt plugin moodle 2>&1 | tee ci-logs/grunt-input.log
       - name: PHPUnit tests
         if: ${{ always() }}
         run: moodle-plugin-ci phpunit --fail-on-warning --testdox 2>&1 | tee ci-logs/phpunit.log
@@ -335,7 +338,7 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm ci --prefix amd-transform --no-audit --no-fund
-      # The tests and their coverage in one run (#132): 85 % statements and lines, 80 % branches
+      # The tests and their coverage in one run (#132): 95 % statements and lines, 80 % branches
       # over every source in amd/src (jest.config.js coverageThreshold).
       - name: Jest tests with coverage
         working-directory: tests/jest
@@ -355,7 +358,7 @@ jobs:
         run: >-
           node mathquill_fork_coverage.js coverage-mathquill/raw --plugin-summary=coverage/coverage-summary.json
           --json=coverage/mathquill-fork.json --raw=coverage/mathquill-fork-raw.json
-          --min-statements=85 --min-lines=85 --min-branches=80
+          --min-statements=95 --min-lines=95 --min-branches=80
       # #178: every functional domain (tests/coverage-domains.json) and the fork's changes, each
       # figure above 90 %; a source without a domain fails.
       - name: JavaScript coverage per functional domain
@@ -562,7 +565,7 @@ jobs:
             || { tail -50 cli-install.log; exit 1; }
           mkdir -p coverage-cli
           bash plugin/tests/security/cli_entries_smoke.sh --web="$PWD/moodle" --coverage="$PWD/coverage-cli"
-      # #123/#132: scope, lines and branches as in the development workflow; 85 % lines, 80 %
+      # #123/#132: scope, lines and branches as in the development workflow; 95 % lines, 80 %
       # branches, at most the one expected skip. #178: each functional domain
       # (tests/coverage-domains.json) above 90 % in every figure.
       - name: PHP coverage (scope, lines, branches) for this plugin
@@ -574,7 +577,7 @@ jobs:
             --junit=junit.xml --allowed-skips=1 --sha="$GITHUB_SHA"
           bash plugin/tests/security/coverage_report_test.sh coverage-raw.json
         env:
-          COVERAGE_MIN_LINES: '85'
+          COVERAGE_MIN_LINES: '95'
           COVERAGE_MIN_BRANCHES: '80'
       # The plugin-only report the figures were measured on, for the publication job (#123).
       - name: Keep the plugin coverage report

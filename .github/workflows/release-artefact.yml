@@ -218,19 +218,7 @@ jobs:
           exit $status
 
       - name: Verify that every AMD module has its committed build
-        run: |
-          cd plugin
-          missing=""
-          for src in amd/src/*.js; do
-            name=$(basename "$src" .js)
-            [ -f "amd/build/$name.min.js" ] || missing="$missing $name.min.js"
-            [ -f "amd/build/$name.min.js.map" ] || missing="$missing $name.min.js.map"
-          done
-          if [ -n "$missing" ]; then
-            echo "In amd/build fehlen:$missing"
-            exit 1
-          fi
-          echo "amd/build vollstaendig ($(ls amd/src/*.js | wc -l) Module)."
+        run: bash plugin/.github/check-components.sh builds plugin
 
       - name: Build the ZIP
         id: zip
@@ -293,6 +281,7 @@ jobs:
             stackmatheditor/db/access.php \
             stackmatheditor/db/events.php \
             stackmatheditor/db/upgrade.php \
+            stackmatheditor/db/subplugins.json \
             stackmatheditor/classes/observer.php \
             stackmatheditor/classes/data_maintenance.php \
             stackmatheditor/cli/repair_config.php \
@@ -318,12 +307,12 @@ jobs:
             exit 1
           fi
           echo "Alle Pflichtdateien im Archiv vorhanden."
-          # #108: one component. A second version.php would be a second plugin.
-          extra=$(unzip -Z1 "${STEPS_ZIP_OUTPUTS_NAME}" | grep '/version\.php$' | grep -vx 'stackmatheditor/version.php' || true)
-          if [ -n "$extra" ]; then
-            echo "Das Archiv enthält eine weitere Plugin-Komponente: $extra"
-            exit 1
-          fi
+          # One plugin and exactly its own input methods (1.5): any other version.php would be a
+          # second plugin in the package.
+          mkdir listing && unzip -q "${STEPS_ZIP_OUTPUTS_NAME}" -d listing
+          bash plugin/.github/check-components.sh versions listing/stackmatheditor
+          bash plugin/.github/check-components.sh builds listing/stackmatheditor
+          rm -r listing
 
       # #172: what is in the archive - the plugin, the bundled MathQuill fork with its origin and
       # licence, every file with its hash - bound to this ZIP's SHA-256, the commit and the tag. The
@@ -720,6 +709,8 @@ jobs:
           moodle-plugin-ci add-plugin --branch "$DFEXPLICITVAILDATE_BRANCH" maths/moodle-qbehaviour_dfexplicitvaildate
           moodle-plugin-ci add-plugin --branch "$DFCBMEXPLICITVAILDATE_BRANCH" maths/moodle-qbehaviour_dfcbmexplicitvaildate
           moodle-plugin-ci add-plugin --branch "$IMPORTASVERSION_BRANCH" maths/moodle-qbank_importasversion
+          # #111: as in the 4.5 cell of the CI, so the adaptive quiz tests run from the ZIP too.
+          moodle-plugin-ci add-plugin --branch master vtos/moodle-mod_adaptivequiz
           moodle-plugin-ci install --plugin ./plugin --db-host=127.0.0.1
 
       - name: PHPUnit from the archive

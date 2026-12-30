@@ -155,8 +155,6 @@ function context(more = {}) {
         },
         slotEnabled: null,
         defaultEnabled: true,
-        allowStudentToggle: true,
-        slotStudentToggle: {},
         maxDimension: 5,
         slotMaxDimension: {},
         dbg: (msg) => log.push(msg),
@@ -326,9 +324,9 @@ describe('#154 AK01/AK02: a step of the mount fails', () => {
 
     // Later steps than MathQuill: each module call the mount makes after the field stands.
     const steps = [
-        ['toolbar', 'bindTypedStructures', algebraic],
-        ['text_commit', 'attach', algebraic], ['toolbar', 'build', algebraic],
-        ['toolbar', 'build', textarea], ['text_commit', 'attach', textarea],
+        ['touch_select', 'attach', algebraic], ['touch_select', 'attach', textarea],
+        ['text_commit', 'attach', algebraic], ['editor_session', 'create', algebraic],
+        ['editor_session', 'create', textarea], ['text_commit', 'attach', textarea],
     ];
     test.each(steps)('%s.%s() throws (%#)', async(module, method, markup) => {
         const [input] = page([markup(1, 'x+1')]);
@@ -520,13 +518,13 @@ describe('#154 AK01/AK02: MathQuill draws nothing of the answer and does not say
     };
     test.each(Object.entries(answers).flatMap(([name, [markup, value]]) => [
         [name, 'no switch', false, markup, value], [name, 'with the switch', true, markup, value],
-    ]))('%s, %s', async(name, how, allowStudentToggle, markup, value) => {
+    ]))('%s, %s', async(name, how, maySwitch, markup, value) => {
         const [input, other] = page([markup(1, value), algebraic(2, 'c')]);
         const events = [];
         ['input', 'change', 'stackmatheditor:input'].forEach((type) => input.addEventListener(type, () => events.push(type)));
         const hidden = watchHiding(input);
 
-        attachAll(context({allowStudentToggle}));
+        attachAll(context(maySwitch ? {} : {defaultInputMethods: {allowed: ['softkeyboard'], start: 'softkeyboard'}}));
         await settle();
 
         expectNative(input, value);
@@ -546,7 +544,7 @@ describe('#154 AK01/AK02: MathQuill draws nothing of the answer and does not say
         ['one line', algebraic, 'x^2/2', 1], ['system', algebraic, '(x=1) nounand (y=2)', 2], ['lines', textarea, 'x=1\nx=2', 2],
     ])('%s: the setter ignores a drawable answer too', async(name, markup, value, nth) => {
         const [input] = page([markup(1, value)]);
-        attachAll(context({allowStudentToggle: false, MQ: silentMathQuill((field) => field === nth)}));
+        attachAll(context({defaultInputMethods: {allowed: ['softkeyboard'], start: 'softkeyboard'}, MQ: silentMathQuill((field) => field === nth)}));
         await settle();
         expectNative(input, value);
     });
@@ -567,7 +565,7 @@ describe('#154 AK01/AK02: MathQuill draws nothing of the answer and does not say
     test.each(Object.entries(answers).flatMap(([name, [markup, value]]) => [
         [name, 'unchanged', markup, value, value], [name, 'changed', markup, value, value + ' '],
     ]))('%s, started switched off, switched on %s: the field stays', async(name, how, markup, value, now) => {
-        window.localStorage.setItem(Toggle.STORAGE_KEY, '1');
+        window.localStorage.setItem('local_stackmatheditor_editor_off', '1');
         const [input, other] = page([markup(1, value), algebraic(2, 'c')]);
         const events = [];
         ['input', 'change', 'stackmatheditor:input'].forEach((type) => input.addEventListener(type, () => events.push(type)));
@@ -605,7 +603,7 @@ describe('#154 AK01/AK02: MathQuill draws nothing of the answer and does not say
     ])('%s, started switched off, switched on unchanged: a drawable answer has its editor', async(
         name, markup, value, expected
     ) => {
-        window.localStorage.setItem(Toggle.STORAGE_KEY, '1');
+        window.localStorage.setItem('local_stackmatheditor_editor_off', '1');
         const [input] = page([markup(1, value)]);
         attachAll(context());
         await settle();
@@ -750,7 +748,7 @@ describe('#154 AK01/AK02: the input changes while its editor is being built', ()
         name, how, start, event, markup, stored, now, rows, edited
     ) => {
         if (start === 'off') {
-            window.localStorage.setItem(Toggle.STORAGE_KEY, '1');
+            window.localStorage.setItem('local_stackmatheditor_editor_off', '1');
         }
         const [input, other] = page([markup(1, stored), algebraic(2, 'c')]);
         attachAll(context());
@@ -802,7 +800,7 @@ describe('#154 AK01/AK02: the input changes while its editor is being built', ()
         name, how, start, event, markup, stored, now
     ) => {
         if (start === 'off') {
-            window.localStorage.setItem(Toggle.STORAGE_KEY, '1');
+            window.localStorage.setItem('local_stackmatheditor_editor_off', '1');
         }
         const [input, other] = page([markup(1, stored), algebraic(2, 'c')]);
         const hidden = watchHiding(input);

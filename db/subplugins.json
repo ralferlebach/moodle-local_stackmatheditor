@@ -1,0 +1,8 @@
+{
+    "plugintypes": {
+        "smeinput": "local/stackmatheditor/input"
+    },
+    "subplugintypes": {
+        "smeinput": "input"
+    }
+}

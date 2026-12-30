@@ -21,7 +21,8 @@
  *       [--domains=<coverage-domains.json>] [--sources=<amd/src>]
  *
  * Reads Istanbul's summary of `npm run coverage` and tests/coverage-domains.json, which names the
- * domain of every source in amd/src. A source without a domain, a domain with a source that does
+ * domain of every source in amd/src ("tex2max.js") and of the input methods ("flick/layout.js" for
+ * input/flick/amd/src/layout.js, 1.5). A source without a domain, a domain with a source that does
  * not exist, a source in two domains or one the summary does not have ends with exit 2: nothing
  * can drop out of the figures. The changes of the MathQuill fork (mathquill_fork_coverage.js
  * --json) are a domain of their own; Istanbul's functions are not part of that report.
@@ -104,8 +105,23 @@ const domains = (read(opts.domains) || {}).js;
 if (!domains || !Object.keys(domains).length) {
     fail(2, `no JavaScript domains in ${opts.domains}`);
 }
-const sources = fs.readdirSync(opts.sources).filter((file) => file.endsWith('.js')).sort();
-const summary = new Map(Object.entries(read(input)).filter(([name]) => name !== 'total').map(([name, entry]) => [path.basename(name), entry]));
+const scripts = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((file) => file.endsWith('.js')).sort() : []);
+const inputs = path.resolve(opts.sources, '..', '..', 'input');
+const sources = fs.readdirSync(opts.sources).filter((file) => file.endsWith('.js')).sort()
+    .concat(...(fs.existsSync(inputs) ? fs.readdirSync(inputs).sort() : [])
+        .map((method) => scripts(path.join(inputs, method, 'amd', 'src')).map((file) => `${method}/${file}`)));
+
+/**
+ * The name of a source in the domains.
+ *
+ * @param {string} name Path in the summary.
+ * @returns {string} "tex2max.js", or "flick/layout.js" for an input method.
+ */
+function sourceName(name) {
+    const own = /[/\\]input[/\\]([a-z]+)[/\\]amd[/\\]src[/\\]([^/\\]+)$/.exec(name);
+    return own ? `${own[1]}/${own[2]}` : path.basename(name);
+}
+const summary = new Map(Object.entries(read(input)).filter(([name]) => name !== 'total').map(([name, entry]) => [sourceName(name), entry]));
 const owner = new Map();
 const result = {};
 const files = {};

@@ -253,9 +253,9 @@ final class untaken_exits_178_test extends \advanced_testcase {
         $configs = config_manager::get_configs(0, [$qbeid]);
         $this->assertSame([$qbeid], array_keys($configs));
         $this->assertArrayNotHasKey('_maxStructuredDimension', $configs[$qbeid]);
-        $this->assertTrue(config_manager::get_effective_student_toggle());
-        set_config('allowstudenttoggle', 0, 'local_stackmatheditor');
-        $this->assertFalse(config_manager::get_effective_student_toggle());
+        $this->assertSame(['none', 'softkeyboard'], input_methods::resolve($configs[$qbeid])['allowed']);
+        set_config('allowedmethods', 'softkeyboard', 'local_stackmatheditor');
+        $this->assertSame(['softkeyboard'], input_methods::resolve($configs[$qbeid])['allowed']);
     }
 
     /**
@@ -529,7 +529,7 @@ final class untaken_exits_178_test extends \advanced_testcase {
         global $DB, $PAGE;
         $qbeid = (int) config_manager::resolve_qbeid($this->questionid);
         // The quiz takes the student switch away from its questions, the site grants it.
-        config_manager::save_quiz_default((int) $this->quiz->cmid, ['_allowStudentToggle' => false]);
+        config_manager::save_quiz_default((int) $this->quiz->cmid, ['_inputMethods' => ['softkeyboard']]);
         $serve = function () use ($qbeid): string {
             global $PAGE;
             $PAGE = new \moodle_page();
@@ -542,7 +542,7 @@ final class untaken_exits_178_test extends \advanced_testcase {
             return $html;
         };
         $this->assertStringContainsString('que stack', $serve());
-        set_config('allowstudenttoggle', 0, 'local_stackmatheditor');
+        set_config('allowedmethods', 'none', 'local_stackmatheditor');
         $DB->delete_records('qtype_stack_options', ['questionid' => $this->questionid]);
         \question_bank::notify_question_edited($this->questionid);
         $html = $serve();

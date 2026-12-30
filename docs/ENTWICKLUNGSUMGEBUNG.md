@@ -154,7 +154,7 @@ Alles aus `local/stackmatheditor/`:
 | `make check` | PHPCS, PHPDoc, Mustache, Gherkin, PHPCPD, ESLint, AMD-Build, Jest, PHPUnit, Concurrent writes |
 | `make fix` | PHPDoc- und Style-Autofix, danach AMD-Rebuild und ESLint |
 | `make lint-php` | nur PHPCS, Moodle-Standard |
-| `make lint-js` | ESLint über `amd/src/` |
+| `make lint-js` | ESLint über `amd/src/` und `input/*/amd/src/` |
 | `make amd` | AMD-Build (Ergebnis committen!) |
 | `make jest` | Jest-Tests der Konvertierungsmodule (mit den echten Server-Definitionen) |
 | `make phpunit` | PHPUnit-Testsuite dieses Plugins |
@@ -451,6 +451,19 @@ und die CI wird rot aus einem Grund, den man im Diff nicht sieht. Die Patch-ZIPs
 werden deshalb immer mit LF ausgeliefert.
 
 ---
+
+### Eingabearten sind eigene Plugins (ab 1.5)
+
+`input/softkeyboard` und `input/flick` sind Subplugins vom Typ `smeinput` mit eigener `version.php`, eigenen Sprachdateien
+und eigenem `amd/build`. Folgen für die Arbeit:
+
+- Ein neuer Build ändert alle drei `version.php`; `.github/check-components.sh versions .` prüft es.
+- `moodle-plugin-ci grunt` und `grunt amd --root=local/stackmatheditor` sehen nur das Hauptplugin. `make amd` und
+  `.github/check-components.sh grunt . <Moodle>` bauen und prüfen auch die Subplugins.
+- PHPUnit, Jest, Playwright und die Abdeckung laufen für alles zusammen; die Tests liegen im Hauptplugin.
+- Eine neue Eingabeart wird in die Liste in `check-components.sh` und in `tests/coverage-domains.json` eingetragen.
+  Wie man eine schreibt: `docs/INPUT-METHODS.md`.
+- Nach einer Änderung an JavaScript im Browser: Moodle liefert die Module aller Plugins in einer Datei. Caches leeren.
 
 ## 12. Auslieferung
 

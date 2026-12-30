@@ -27,7 +27,7 @@ namespace local_stackmatheditor;
  * @copyright  2026 Ralf Erlebach
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_stackmatheditor\config_manager::activation_to_store
- * @covers     \local_stackmatheditor\config_manager::student_toggle_to_store
+ * @covers     \local_stackmatheditor\input_methods::to_store
  * @covers     \local_stackmatheditor\config_manager::get_own_config
  */
 final class form_persistence_test extends \advanced_testcase {
@@ -154,72 +154,36 @@ final class form_persistence_test extends \advanced_testcase {
         $source = file_get_contents($CFG->dirroot . '/local/stackmatheditor/classes/configure_controller.php');
 
         $this->assertStringContainsString('config_manager::get_own_config(', $source);
-        foreach (['_enabled', '_allowStudentToggle', '_maxStructuredDimension'] as $key) {
+        foreach (['_enabled', '_maxStructuredDimension'] as $key) {
             $this->assertStringContainsString("isset(\$own['{$key}'])", $source, $key);
         }
+        $this->assertStringContainsString("clean_list(\$own['_inputMethods']", $source);
         // The merged configuration must not come back as the "existing" value.
         $this->assertStringNotContainsString("isset(\$config['_enabled']) ? (bool)", $source);
-        $this->assertStringNotContainsString("isset(\$config['_allowStudentToggle']) ? (bool)", $source);
+        $this->assertStringNotContainsString("\$config['_inputMethods']", $source);
     }
 
     /**
-     * The switch: a pre-filled checkbox that was not touched is not an override (#73).
+     * The input methods: boxes that were not touched are not an override, an absent field keeps the
+     * author's choice, and no box ticked never leaves a level without one (#73, 1.5).
      *
      * @return void
      */
-    public function test_an_untouched_switch_keeps_inheriting(): void {
-        // Nothing stored, the form shows what is inherited, saved unchanged: nothing stored.
-        $this->assertNull(config_manager::student_toggle_to_store(null, true, true, true));
-        $this->assertNull(config_manager::student_toggle_to_store(null, true, false, false));
-        // Changed against what is inherited: stored.
-        $this->assertFalse(config_manager::student_toggle_to_store(null, true, false, true));
-        $this->assertTrue(config_manager::student_toggle_to_store(null, true, true, false));
-        // A value of its own stays its own, even when it now equals the inherited one.
-        $this->assertTrue(config_manager::student_toggle_to_store(true, true, true, true));
-        $this->assertFalse(config_manager::student_toggle_to_store(false, true, false, false));
-    }
-
-    /**
-     * The switch: an absent field keeps the author's choice.
-     *
-     * @return void
-     */
-    public function test_student_switch_survives_a_disabled_editor(): void {
-        // Editor on, allowed: stored.
-        $this->assertTrue(config_manager::student_toggle_to_store(null, true, true));
-        // Editor on, not allowed: stored.
-        $this->assertFalse(config_manager::student_toggle_to_store(true, true, false));
-        // Editor off: the checkbox is disabled and not submitted; the stored choice stays.
-        $this->assertTrue(config_manager::student_toggle_to_store(true, false, null));
-        // Editor off, even when something was submitted: the stored choice stays.
-        $this->assertTrue(config_manager::student_toggle_to_store(true, false, false));
-        // Nothing stored, editor off: still nothing.
-        $this->assertNull(config_manager::student_toggle_to_store(null, false, null));
-    }
-
-    /**
-     * Switching the editor back on restores the switch (#73, item 17).
-     *
-     * @return void
-     */
-    public function test_reenabling_the_editor_restores_the_switch(): void {
-        $this->resetAfterTest();
-        $this->setAdminUser();
-        set_config('enabled', 3, 'local_stackmatheditor');
-        set_config('allowstudenttoggle', 1, 'local_stackmatheditor');
-
-        // Allowed with the editor on.
-        config_manager::save_quiz_default(77, ['_enabled' => 1, '_allowStudentToggle' => 1]);
-        $this->assertTrue(config_manager::get_effective_student_toggle(77));
-
-        // The editor is switched off; the form does not submit the disabled checkbox.
-        $toggle = config_manager::student_toggle_to_store(true, false, null);
-        config_manager::save_quiz_default(77, ['_enabled' => 0, '_allowStudentToggle' => (int) $toggle]);
-        $this->assertFalse(config_manager::get_effective_student_toggle(77), 'no editor, no switch');
-
-        // And back on: the author's choice is still there.
-        config_manager::save_quiz_default(77, ['_enabled' => 1, '_allowStudentToggle' => (int) $toggle]);
-        $this->assertTrue(config_manager::get_effective_student_toggle(77));
+    public function test_untouched_methods_keep_inheriting(): void {
+        $above = ['none', 'softkeyboard', 'flick'];
+        // Everything the level above allows: nothing stored, whatever was stored before.
+        $this->assertNull(input_methods::to_store(null, $above, $above));
+        $this->assertNull(input_methods::to_store(['flick'], $above, ['flick', 'none', 'softkeyboard']));
+        // Fewer: stored, in the order of the choice.
+        $this->assertSame(['none', 'flick'], input_methods::to_store(null, $above, ['flick', 'none']));
+        // The editor is off here, the boxes are disabled and not submitted: the stored choice stays.
+        $this->assertSame(['flick'], input_methods::to_store(['flick'], $above, null));
+        $this->assertNull(input_methods::to_store(null, $above, null));
+        // The form refuses an empty choice; nothing it lets through can empty a level either.
+        $this->assertSame(['flick'], input_methods::to_store(['flick'], $above, []));
+        $this->assertNull(input_methods::to_store(null, ['softkeyboard'], ['flick']));
+        // What the level above does not allow at the moment was not in the form.
+        $this->assertSame(['softkeyboard', 'flick'], input_methods::to_store(['flick'], ['softkeyboard'], ['softkeyboard']));
     }
 
     /**

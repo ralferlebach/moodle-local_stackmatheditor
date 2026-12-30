@@ -57,8 +57,8 @@ final class dimension_contract_test extends \advanced_testcase {
         $this->assertStringContainsString("var limits = {min: {$contract['min']}, max: {$contract['max']}, "
             . "fallback: {$contract['default']}};", $js);
         $this->assertStringNotContainsString('MAX_DIMENSION = ', $js);
-        $toolbar = file_get_contents($CFG->dirroot . '/local/stackmatheditor/amd/src/toolbar.js');
-        $this->assertStringContainsString('Model.setLimits(defs.structuredDimension)', $toolbar);
+        $toolbar = file_get_contents($CFG->dirroot . '/local/stackmatheditor/amd/src/editor_session.js');
+        $this->assertStringContainsString('Model.setLimits(own.structuredDimension)', $toolbar);
     }
 
     /**

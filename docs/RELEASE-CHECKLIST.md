@@ -14,7 +14,7 @@ the full matrix (`moodle-plugin-ci-main.yml`):
 | PHPUnit across the declared Moodle / PHP / database matrix | main |
 | Behat, including the STACK CAS preflight | dev |
 | Jest, ESLint, AMD build freshness, stylelint | dev + main |
-| Coverage minimum (#132: 85 % lines/statements, 80 % branches, PHP and JavaScript each; #178: every functional domain and the MathQuill fork above 90 % in each figure) | dev + main |
+| Coverage minimum (#132, #133: 95 % lines/statements, 80 % branches, PHP and JavaScript each; #178: every functional domain and the MathQuill fork above 90 % in each figure) | dev + main |
 | `npm audit`, `Static rules` (SAST and Semgrep), `Workflow lint` | main, required for the merge; the same checks in dev |
 | `CodeQL` (`codeql.yml`) | every pull request to main, required for the merge; also on pushes to dev + main |
 | Release artefact, stale files | main |
@@ -103,7 +103,7 @@ The order, all of it on one commit, the final commit of `main`:
    `load-jmeter.yml` on `main` and wait until all five are green.
 3. Start `release-evidence.yml` on `main` and wait until it is green.
 4. Check that `main` still is that commit, and push the tag `v<release>` on it
-   (`git tag v1.4.0 <commit> && git push origin v1.4.0`). Do not create the release on GitHub's
+   (`git tag v1.5.0 <commit> && git push origin v1.5.0`). Do not create the release on GitHub's
    release page: that makes the tag and an empty release in one go, before anything is tested.
 
 Then two separate steps, in this order:
@@ -146,6 +146,7 @@ no workflow waits for it (#99).
   and do not need repeating by hand.
 * Real Android devices: the first soft-keyboard input in a fresh field, in Chrome, Opera,
   Firefox and Firefox Klar, and with a keyboard other than Gboard.
+* The Flick keys on an iPhone, an Android phone and an iPad, and a real controller (section 2b there).
 * The decision on every open P0 and P1: closed, or accepted as a residual risk with reason, name
   and date in `docs/RESIDUAL-RISKS.md`. That is the maintainer's decision, not a workflow gate -
   but an open functional P1 is a failing or missing test, and those keep the CI red.

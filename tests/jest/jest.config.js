@@ -50,6 +50,6 @@ module.exports = {
         'cobertura', 'text', 'text-summary'],
     // #132: the 1.4 minimum for the plugin's JavaScript; a run below it fails.
     coverageThreshold: {
-        global: {statements: 85, lines: 85, branches: 80},
+        global: {statements: 95, lines: 95, branches: 80},
     },
 };

@@ -60,7 +60,7 @@ const OWN_RUN = {'a11y-nvda.spec.js': 'nvda', 'keyboard-xkb.spec.js': 'xkb'};
 const FIREFOX = ['smoke.spec.js', 'editor-rendering.spec.js', 'visible-value.spec.js', 'multiline.spec.js',
     'equiv.spec.js', 'units-and-systems.spec.js', 'unicode.spec.js', 'dimension.spec.js', 'readonly-review.spec.js',
     'mathjax-lifecycle.spec.js', 'jsxgraph.spec.js', 'interop.spec.js', 'toolbar_layout.spec.js',
-    'conversion-browser.spec.js', 'structures.spec.js'];
+    'conversion-browser.spec.js', 'structures.spec.js', 'flick.spec.js'];
 
 /** The classic suites, run on the oldest supported STACK (#107 E6, #176). */
 const LEGACY = ['smoke.spec.js', 'editor-rendering.spec.js', 'capture-flush.spec.js', 'visible-value.spec.js',

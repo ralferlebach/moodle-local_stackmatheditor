@@ -4,8 +4,45 @@ Changes
 All notable changes to **local_stackmatheditor**, newest first. The short version is in the
 README under *Motivation for this plugin*; this file is the full record, version by version.
 
-Version numbers follow `version.php`: the release name (`1.4.0`) and the build
+Version numbers follow `version.php`: the release name (`1.5.0`) and the build
 (`YYYYMMDDNN`).
+
+
+1.5.0 (2026122901) - stable
+----------------------------
+
+Build 2026122901 continues on 1.4.0 (build 2026122900). No new table or column. One upgrade step (2026122901): the
+site's permission to switch the editor off becomes the list of input methods, on the site and in every stored
+configuration; two groups are added to the stored symbol groups. New strings (en, de).
+
+**An update changes nothing for students at first.** The Flick keys are installed and not allowed.
+
+* **Input methods (#117):** the editor is a framework now. What a student types with is a subplugin of type
+  `smeinput` in `input/`: `softkeyboard`, the toolbar as before, and `flick`, new. Students choose at the field, or
+  work without the editor; site, quiz and question say what may be chosen, and what applies is what all of them
+  allow. A method that fails is replaced by the toolbar where that is allowed, else by the STACK input; the answer
+  stays. How to write another one: `docs/INPUT-METHODS.md`. New event `stackmatheditor:method`.
+* **Flick keys (#117):** a tap writes the symbol in the middle of a key, a flick one of the eight around it,
+  holding the key keeps them open to be tapped. Arrangements for a phone upright, a phone on its side and a tablet;
+  no symbol lies outside the window. "ABC" gets the keyboard of the device, "Flick" the keys. Everything can be
+  done without a flick, with the keyboard and with a screen reader.
+* **Controller (#118):** the left stick chooses a key, the right stick a symbol. Only while the field has the focus,
+  and only controllers whose buttons the browser knows.
+* **Undo and redo** for symbols, structures, lines, equation systems and matrices, with every input method: 100
+  steps, Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z. The history is the answer's and is gone with the page.
+* **Something selected goes into a symbol:** brackets, fraction, root, power, function and integral take in what is
+  selected. Until now the buttons deleted it. A double tap selects, further taps select more, dragging works too.
+* **Lines:** up and down go to the next line; commands for new, empty and deleted lines and equations.
+* **Variables** per site, quiz and question, up to five and four, for the keys of an input method. A name such as
+  `Kosten` goes to STACK as a whole in every variable mode.
+* **New symbols:** factorial and binomial coefficient (group "Combinatorics", off by default). The groups
+  "Numbers" and "Letters" are for input methods with keys of their own; the toolbar does not show them.
+* **Prepared for 1.6 (#119, #120):** an input method can propose a whole formula; the student confirms it first.
+* **#182:** of two running attempts at an adaptive quiz the page data follows the one the module itself shows.
+* **Coverage minimum (#133):** 95 % of the lines and statements, PHP and JavaScript each, subplugins included
+  (1.4: 85 %).
+* **Release run:** the smoke test writes STACK's Maxima settings before it imports a question and says why an import
+  failed; the tests from the ZIP have the adaptive quiz; the package may contain exactly its own input methods.
 
 
 1.4.0 (2026122900) - stable

@@ -198,8 +198,10 @@ describe('boot(): the context every field module gets', () => {
     async function context(params) {
         load().init(Object.assign({}, PARAMS, params || {}));
         await loadMathQuill();
+        // The input methods come first; the field modules wait for them (1.5).
+        requests.filter((r) => /^smeinput_/.test(r.ids[0])).forEach((r) => r.ok({create: () => ({})}));
         const received = [];
-        requests.forEach((r) => r.ok({init: (ctx) => received.push(ctx)}));
+        requests.filter((r) => !/^smeinput_/.test(r.ids[0])).forEach((r) => r.ok({init: (ctx) => received.push(ctx)}));
         expect(received).toHaveLength(3);
         // One object for all three: what one module learns, the others see.
         expect(received[1]).toBe(received[0]);
@@ -211,9 +213,10 @@ describe('boot(): the context every field module gets', () => {
         json('sme-definitions', {groups: {basic: {}}, functions: ['sin'], unitSymbols: ['m']});
         json('sme-runtime', {
             slotConfigs: {3: {basic: true}}, slotVarModes: {3: 'multi'}, slotEnabled: {3: false},
-            defaultEnabled: false, slotStudentToggle: {3: true}, slotMaxDimension: {3: 5}, maxDimension: 8,
+            defaultEnabled: false, slotInputMethods: {3: {allowed: ['none', 'flick'], start: 'flick'}}, slotMaxDimension: {3: 5}, maxDimension: 8,
             slotFreetextEditor: {3: 'tiny'}, freetextEditor: 'mathquill', freetextTiny: {plugin: 1},
-            slotSubscripts: {3: {ans1: {c: 1, s: 0}}}, subscriptsUsage: 12, allowStudentToggle: false,
+            slotSubscripts: {3: {ans1: {c: 1, s: 0}}}, subscriptsUsage: 12, defaultInputMethods: {allowed: ['none'], start: 'none'},
+            inputMethods: {flick: {module: 'smeinput_flick/method', kinds: ['line']}},
             instanceDefaults: {basic: false},
         }, true);
         document.body.insertAdjacentHTML('beforeend', '<input name="q12:3_ans1" data-stack-input-type="algebraic">');
@@ -224,7 +227,7 @@ describe('boot(): the context every field module gets', () => {
         expect(ctx.slotVarModes).toEqual({3: 'multi'});
         expect(ctx.slotEnabled).toEqual({3: false});
         expect(ctx.defaultEnabled).toBe(false);
-        expect(ctx.slotStudentToggle).toEqual({3: true});
+        expect(ctx.slotInputMethods).toEqual({3: {allowed: ['none', 'flick'], start: 'flick'}});
         expect(ctx.slotMaxDimension).toEqual({3: 5});
         expect(ctx.maxDimension).toBe(8);
         expect(ctx.slotFreetextEditor).toEqual({3: 'tiny'});
@@ -232,7 +235,7 @@ describe('boot(): the context every field module gets', () => {
         expect(ctx.freetextTiny).toEqual({plugin: 1});
         expect(ctx.slotSubscripts).toEqual({3: {ans1: {c: 1, s: 0}}});
         expect(ctx.subscriptsUsage).toBe(12);
-        expect(ctx.allowStudentToggle).toBe(false);
+        expect(ctx.defaultInputMethods).toEqual({allowed: ['none'], start: 'none'});
         expect(ctx.instanceDefaults).toEqual({basic: false});
         expect(ctx.instanceVarMode).toBe('multi');
         // The STACK inputs the page was built with (Subscripts.initialFields).
@@ -244,7 +247,7 @@ describe('boot(): the context every field module gets', () => {
         expect(ctx.defs).toEqual({});
         expect(ctx.slotConfigs).toEqual({});
         expect(ctx.defaultEnabled).toBe(true);
-        expect(ctx.allowStudentToggle).toBe(true);
+        expect(ctx.defaultInputMethods).toBeNull();
         expect(ctx.maxDimension).toBe(0);
         expect(ctx.freetextEditor).toBe('text');
         expect(ctx.freetextTiny).toBeNull();

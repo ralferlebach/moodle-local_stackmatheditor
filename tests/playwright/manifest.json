@@ -135,6 +135,19 @@
    "equiv.spec.js :: equivalence reasoning input (#23) > Enter in a system copies every relation of it",
    "equiv.spec.js :: equivalence reasoning input (#23) > the \"Add line\" button copies the active step and the answer follows at once"
   ],
+  "flick.spec.js": [
+   "flick.spec.js :: 1180 x 820: every symbol of every key lies in the window, the field above the keys",
+   "flick.spec.js :: 360 x 640: every symbol of every key lies in the window, the field above the keys",
+   "flick.spec.js :: 390 x 844: every symbol of every key lies in the window, the field above the keys",
+   "flick.spec.js :: 820 x 1180: every symbol of every key lies in the window, the field above the keys",
+   "flick.spec.js :: 844 x 390: every symbol of every key lies in the window, the field above the keys",
+   "flick.spec.js :: a controller writes while the field has the focus, and only then",
+   "flick.spec.js :: a method that cannot be loaded: the toolbar takes over, the answer can be written",
+   "flick.spec.js :: on a phone: write, undo, submit, graded; nothing scrolls sideways",
+   "flick.spec.js :: several lines and equations with the keys",
+   "flick.spec.js :: the choice works at this field at once, at the others from the next page on",
+   "flick.spec.js :: without a finger: keyboard alone, and the way back to the field"
+  ],
   "freetext.spec.js": [
    "freetext.spec.js :: #107: formula regions in a STACK free-text answer > insert, undo/redo, edit, check, reload and review with the editor",
    "freetext.spec.js :: #107: formula regions in a STACK free-text answer > keyboard only, accessibility and a narrow touch screen",
@@ -423,6 +436,19 @@
    "equiv.spec.js :: equivalence reasoning input (#23) > Enter copies the current step, and the copy is what gets edited",
    "equiv.spec.js :: equivalence reasoning input (#23) > Enter in a system copies every relation of it",
    "equiv.spec.js :: equivalence reasoning input (#23) > the \"Add line\" button copies the active step and the answer follows at once"
+  ],
+  "flick.spec.js": [
+   "flick.spec.js :: 1180 x 820: every symbol of every key lies in the window, the field above the keys",
+   "flick.spec.js :: 360 x 640: every symbol of every key lies in the window, the field above the keys",
+   "flick.spec.js :: 390 x 844: every symbol of every key lies in the window, the field above the keys",
+   "flick.spec.js :: 820 x 1180: every symbol of every key lies in the window, the field above the keys",
+   "flick.spec.js :: 844 x 390: every symbol of every key lies in the window, the field above the keys",
+   "flick.spec.js :: a controller writes while the field has the focus, and only then",
+   "flick.spec.js :: a method that cannot be loaded: the toolbar takes over, the answer can be written",
+   "flick.spec.js :: on a phone: write, undo, submit, graded; nothing scrolls sideways",
+   "flick.spec.js :: several lines and equations with the keys",
+   "flick.spec.js :: the choice works at this field at once, at the others from the next page on",
+   "flick.spec.js :: without a finger: keyboard alone, and the way back to the field"
   ],
   "interop.spec.js": [
    "interop.spec.js :: STACK widgets next to the editor (#102, #103, #104) > GeoGebra angles in radians on two local boards; a question part removed and put back",

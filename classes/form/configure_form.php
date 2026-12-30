@@ -17,6 +17,8 @@
 namespace local_stackmatheditor\form;
 
 use local_stackmatheditor\definitions;
+use local_stackmatheditor\input_methods;
+use local_stackmatheditor\variables;
 
 /**
  * Form for configuring MathQuill toolbar per question or per quiz/activity.
@@ -219,29 +221,11 @@ class configure_form extends \moodleform {
             );
         }
 
-        // The student switch. Not only in the override modes: with the editor on everywhere
-        // (mode 1) a quiz or a question must still be able to take the switch away - and in
-        // mode 1 there is no activation checkbox for it to sit under. Mode 0 has no editor, so there is no switch to allow.
+        // The input methods (1.5). Not only in the override modes: with the editor on everywhere
+        // (mode 1) a quiz or a question must still be able to take a method away. Mode 0 has no
+        // editor, so there is nothing to choose.
         if ($instancemode !== 0) {
-            $mform->addElement(
-                'advcheckbox',
-                'allowstudenttoggle',
-                get_string('configure_studenttoggle_label', 'local_stackmatheditor'),
-                get_string('configure_studenttoggle_checkboxlabel', 'local_stackmatheditor'),
-                ['id' => 'id_sme_allowstudenttoggle'],
-                [0, 1]
-            );
-            $mform->setType('allowstudenttoggle', PARAM_INT);
-            $mform->addHelpButton(
-                'allowstudenttoggle',
-                'configure_studenttoggle_label',
-                'local_stackmatheditor'
-            );
-            // Only where an activation checkbox exists: a rule against a field that is not on the
-            // form disables the switch for good, which is how mode 1 lost it.
-            if ($instancemode === 2 || $instancemode === 3) {
-                $mform->disabledIf('allowstudenttoggle', 'enabled', 'notchecked');
-            }
+            $this->input_method_fields($customdata, $instancemode);
         }
 
         // Toolbar groups section.
@@ -278,6 +262,8 @@ class configure_form extends \moodleform {
         );
         $mform->setType('maxdimension', PARAM_RAW_TRIMMED);
         $mform->addHelpButton('maxdimension', 'setting_maxstructureddimension', 'local_stackmatheditor');
+
+        $this->variable_fields($customdata);
 
         // Editor for free-text answers (#108). Empty inherits from the level above.
         $mform->addElement(
@@ -507,6 +493,90 @@ class configure_form extends \moodleform {
     }
 
     /**
+     * Which input methods students may choose, and which one a field starts with (1.5).
+     *
+     * One checkbox for each method the level above allows; a level can only take away.
+     *
+     * @param mixed[] $customdata Form data of the controller.
+     * @param int $instancemode Activation mode of the site.
+     * @return void
+     */
+    private function input_method_fields(array $customdata, int $instancemode): void {
+        $mform = $this->_form;
+        $methods = $customdata['inputmethods'] ?? input_methods::labels();
+        $fields = [];
+        $first = true;
+        foreach ($methods as $name => $label) {
+            $field = 'inputmethod_' . $name;
+            $mform->addElement(
+                'advcheckbox',
+                $field,
+                $first ? get_string('configure_inputmethods', 'local_stackmatheditor') : '',
+                s($label),
+                ['id' => 'id_sme_' . $field],
+                [0, 1]
+            );
+            $mform->setType($field, PARAM_INT);
+            if ($first) {
+                $mform->addHelpButton($field, 'configure_inputmethods', 'local_stackmatheditor');
+                $first = false;
+            }
+            $fields[] = $field;
+        }
+        $mform->addElement(
+            'select',
+            'defaultmethod',
+            get_string('setting_defaultmethod', 'local_stackmatheditor'),
+            ['' => get_string('setting_freetexteditor_inherit', 'local_stackmatheditor')] + $methods,
+            ['id' => 'id_sme_defaultmethod']
+        );
+        $mform->setType('defaultmethod', PARAM_ALPHANUM);
+        $mform->addHelpButton('defaultmethod', 'setting_defaultmethod', 'local_stackmatheditor');
+        $fields[] = 'defaultmethod';
+        // Only where an activation checkbox exists: a rule against a field that is not on the form
+        // disables the others for good.
+        if ($instancemode === 2 || $instancemode === 3) {
+            foreach ($fields as $field) {
+                $mform->disabledIf($field, 'enabled', 'notchecked');
+            }
+        }
+    }
+
+    /**
+     * The variables on the keys of an input method (1.5).
+     *
+     * @param mixed[] $customdata Form data of the controller.
+     * @return void
+     */
+    private function variable_fields(array $customdata): void {
+        $mform = $this->_form;
+        foreach (array_keys(variables::LISTS) as $list) {
+            $field = 'variables' . $list;
+            $mform->addElement(
+                'text',
+                $field,
+                get_string('setting_' . $field, 'local_stackmatheditor'),
+                ['size' => 40, 'id' => 'id_sme_' . $field]
+            );
+            $mform->setType($field, PARAM_RAW_TRIMMED);
+            $mform->addHelpButton($field, 'setting_variables', 'local_stackmatheditor');
+        }
+        // Read from the question, for who may edit it; nothing of it reaches the attempt page.
+        $suggestions = $customdata['variablesuggestions'] ?? [];
+        if ($suggestions) {
+            $mform->addElement(
+                'static',
+                'variablesuggestions',
+                '',
+                \html_writer::span(
+                    get_string('variables_suggestions', 'local_stackmatheditor', s(implode(', ', $suggestions))),
+                    'text-muted small sme-variable-suggestions'
+                )
+            );
+        }
+    }
+
+    /**
      * The values of the input mode strings for a resolved mode (#148).
      *
      * @param mixed[] $resolved The mode and its origin, as definitions::resolve_input_mode() gives them.
@@ -543,6 +613,22 @@ class configure_form extends \moodleform {
                         'max' => \local_stackmatheditor\definitions::MAX_STRUCTURED_DIMENSION,
                     ]
                 );
+            }
+        }
+
+        // At least one input method. Without the fields - the editor is off here - nothing is checked.
+        $methods = array_filter(
+            $data,
+            static fn($name): bool => str_starts_with((string) $name, 'inputmethod_'),
+            ARRAY_FILTER_USE_KEY
+        );
+        if ($methods && !array_filter($methods)) {
+            $errors[array_key_first($methods)] = get_string('error_noinputmethod', 'local_stackmatheditor');
+        }
+        foreach (array_keys(variables::LISTS) as $list) {
+            $problem = variables::problem((string) ($data['variables' . $list] ?? ''), $list);
+            if ($problem !== null) {
+                $errors['variables' . $list] = $problem;
             }
         }
 

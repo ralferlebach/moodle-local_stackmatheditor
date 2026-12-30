@@ -685,6 +685,53 @@
     outline-offset: 2px;
 }
 
+/* The choice between several input methods (1.5), where the switch is with one. */
+.sme-method-choice {
+    align-items: center;
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 0.25rem;
+}
+
+.sme-method-choice .sme-method-label {
+    color: var(--bs-secondary-color, var(--gray-700, #495057));
+    font-size: 0.85rem;
+    margin: 0;
+}
+
+.sme-method-choice .sme-method-select {
+    max-width: 16rem;
+    width: auto;
+}
+
+/* An input method that did not work, and what took its place. */
+.sme-method-note {
+    font-size: 0.85rem;
+    margin-bottom: 0.25rem;
+}
+
+/* A formula an input method proposes; it is no answer before the student says so. */
+.sme-proposal {
+    border: 1px solid var(--bs-gray-500, #8f959e);
+    border-radius: 4px;
+    margin-top: 0.5rem;
+    padding: 0.5rem;
+}
+
+.sme-proposal-title {
+    font-weight: 600;
+}
+
+.sme-proposal-field {
+    display: block;
+    margin: 0.25rem 0;
+}
+
+.sme-proposal-actions {
+    display: flex;
+    gap: 0.5rem;
+}
+
 .sme-hidden {
     display: none;
 }

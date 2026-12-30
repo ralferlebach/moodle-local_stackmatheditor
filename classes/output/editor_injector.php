@@ -20,8 +20,10 @@ use local_stackmatheditor\adaptivequiz_view;
 use local_stackmatheditor\config_manager;
 use local_stackmatheditor\dependency_resolver;
 use local_stackmatheditor\definitions;
+use local_stackmatheditor\input_methods;
 use local_stackmatheditor\quiz_helper;
 use local_stackmatheditor\stack_inputs;
+use local_stackmatheditor\variables;
 use local_stackmatheditor\output\page_helper;
 
 /**
@@ -75,8 +77,9 @@ class editor_injector {
 
         // Build per-slot enabled map.
         $slotenabled = self::build_slot_enabled($slotconfigs);
-        // And, for every slot that has an editor, whether students may switch it off.
-        $slottoggle = self::build_slot_student_toggle($slotconfigs, $slotenabled);
+        // And, for every slot that has an editor, the input methods and the variables on their keys.
+        $slotmethods = self::build_slot_input_methods($slotconfigs, $slotenabled);
+        $slotvariables = array_map([variables::class, 'resolve'], $slotconfigs);
         // Largest structure the choosers offer in each slot.
         $slotmax = self::build_slot_max_dimension($slotconfigs);
         // And which editor free-text answers get (#108).
@@ -104,6 +107,8 @@ class editor_injector {
             $instancedefaults
         );
         $freetextdefault = self::resolve_freetext_editor($instancedefaults);
+        $defaultmethods = input_methods::resolve($instancedefaults);
+        $methodnames = array_merge($defaultmethods['allowed'], ...array_column($slotmethods, 'allowed'));
 
         // AMD init call.
         $PAGE->requires->js_call_amd(
@@ -126,8 +131,14 @@ class editor_injector {
             // per-question configuration, and the page gate does not decide per quiz, so without
             // this the runtime would enable everything.
             'defaultEnabled'   => config_manager::get_effective_enabled($cmid),
-            'slotStudentToggle' => !empty($slottoggle) ? $slottoggle : new \stdClass(),
-            'allowStudentToggle' => config_manager::get_instance_student_toggle(),
+            // The input methods (1.5): where their modules are, what each slot may use and starts
+            // with, and the same for a field the slot map says nothing about.
+            'inputMethods'     => (object) input_methods::export_for_js($methodnames),
+            'slotInputMethods' => !empty($slotmethods) ? $slotmethods : new \stdClass(),
+            'defaultInputMethods' => $defaultmethods,
+            // The variables on the keys. The names only; nothing the question keeps to itself.
+            'slotVariables'    => !empty($slotvariables) ? $slotvariables : new \stdClass(),
+            'defaultVariables' => variables::resolve($instancedefaults),
             'slotMaxDimension' => !empty($slotmax) ? $slotmax : new \stdClass(),
             'maxDimension'     => definitions::get_instance_max_dimension(),
             'instanceDefaults' => $instancedefaults,
@@ -591,33 +602,23 @@ class editor_injector {
     }
 
     /**
-     * Per-slot permission for the student switch.
+     * The input methods of every slot that has an editor (1.5).
      *
-     * A subordinate permission: no editor, no switch, and any level that says no is final. The
-     * merged slot config carries the quiz and question values, so the AND is over the site
-     * setting and whatever the config holds.
+     * A slot whose levels together leave no method - or only "none" - keeps the plain STACK input: the
+     * runtime then builds no editor there.
      *
      * @param mixed[] $slotconfigs Slot => merged config array.
      * @param mixed[] $slotenabled Slot => whether the editor is active there.
-     * @return array<mixed> Slot => bool.
+     * @return array<int|string, array{allowed: string[], start: string}> Slot => methods.
      */
-    private static function build_slot_student_toggle(
-        array $slotconfigs,
-        array $slotenabled
-    ): array {
-        $site = config_manager::get_instance_student_toggle();
-        $toggle = [];
-
+    private static function build_slot_input_methods(array $slotconfigs, array $slotenabled): array {
+        $methods = [];
         foreach ($slotconfigs as $slot => $cfg) {
-            if (empty($slotenabled[$slot]) || !$site) {
-                $toggle[$slot] = false;
-                continue;
-            }
-            $toggle[$slot] = !array_key_exists('_allowStudentToggle', $cfg)
-                || (bool) $cfg['_allowStudentToggle'];
+            $methods[$slot] = empty($slotenabled[$slot])
+                ? ['allowed' => [input_methods::NONE], 'start' => input_methods::NONE]
+                : input_methods::resolve($cfg);
         }
-
-        return $toggle;
+        return $methods;
     }
 
     /**

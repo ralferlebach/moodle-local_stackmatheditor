@@ -166,6 +166,17 @@ function toolbarFor(field, max = 5, target = null) {
 }
 
 /**
+ * Press a button as a finger or the mouse does: the pointer first. It ends the moment in which a
+ * chooser swallows the click that follows its confirmation.
+ *
+ * @param {jQuery} $button Button.
+ */
+function press($button) {
+    $button[0].dispatchEvent(new window.Event('pointerdown', {bubbles: true}));
+    $button[0].click();
+}
+
+/**
  * Type into the field the way a keyboard does.
  *
  * @param {Object} field MathQuill field.
@@ -396,7 +407,7 @@ describe('#128: inserting vectors through the real toolbar into MathQuill', () =
     test('3 x 1: three editable cells, the cursor in the first; typed values reach Maxima', () => {
         const field = makeField();
         const bar = toolbarFor(field);
-        bar.vector.trigger('click');
+        press(bar.vector);
         dimensionButton(3).click();
 
         expect(field.matrixAtCursor()).toEqual(expect.objectContaining({rows: 3, columns: 1}));
@@ -412,7 +423,7 @@ describe('#128: inserting vectors through the real toolbar into MathQuill', () =
     test('1 x 3 through orientation then dimension', () => {
         const field = makeField();
         const bar = toolbarFor(field);
-        bar.vector.trigger('click');
+        press(bar.vector);
         orientationButton('row').click();
         dimensionButton(3).click();
         type(field, '1', '{Right}', '2', '{Right}', '3');
@@ -422,13 +433,13 @@ describe('#128: inserting vectors through the real toolbar into MathQuill', () =
     test('a second vector of the same size after leaving the first: each request inserts', () => {
         const field = makeField();
         const bar = toolbarFor(field);
-        bar.vector.trigger('click');
+        press(bar.vector);
         dimensionButton(3).click();
         type(field, '1', '{Down}', '2', '{Down}', '3');
         // Out of the vector, an operator, and the same chooser again.
         type(field, '{Right}', '+');
         expect(field.matrixAtCursor()).toBeNull();
-        bar.vector.trigger('click');
+        press(bar.vector);
         expect(dimensionButton(3).getAttribute('aria-pressed')).toBe('true');
         dimensionButton(3).click();
         type(field, '4', '{Down}', '5', '{Down}', '6');
@@ -437,7 +448,7 @@ describe('#128: inserting vectors through the real toolbar into MathQuill', () =
 
         // And a third one.
         type(field, '{Right}', '-');
-        bar.vector.trigger('click');
+        press(bar.vector);
         dimensionButton(3).click();
         expect(structures(field.latex())).toBe(3);
     });
@@ -451,7 +462,7 @@ describe('#129: recognising an existing structure', () => {
             isVector: true, orientation: 'column', dimension: 3, cells: ['a', 'b', 'c'],
         }));
         const bar = toolbarFor(field);
-        bar.vector.trigger('click');
+        press(bar.vector);
         expect(dimensionButton(3).getAttribute('aria-pressed')).toBe('true');
         expect(orientationButton('column').getAttribute('aria-pressed')).toBe('true');
     });
@@ -479,7 +490,7 @@ describe('#129: recognising an existing structure', () => {
         expect(Toolbar.structureAtCursor(two)).toBeNull();
         const before = two.latex();
         const bar = toolbarFor(two);
-        bar.vector.trigger('click');
+        press(bar.vector);
         dimensionButton(2).click();
         // Neither vector changed, the selection was not replaced: a new one follows it.
         expect(two.latex().startsWith(before)).toBe(true);
@@ -517,7 +528,7 @@ describe('#129: changing an existing vector', () => {
             return orig.call(this, name, ...rest);
         })(field.__controller.handle);
         const bar = toolbarFor(field);
-        bar.vector.trigger('click');
+        press(bar.vector);
         dimensionButton(3).click();
         expect(field.latex()).toBe(before);
         expect(edits).not.toHaveBeenCalled();
@@ -527,7 +538,7 @@ describe('#129: changing an existing vector', () => {
         const field = columnField();
         const before = field.latex();
         const bar = toolbarFor(field);
-        bar.vector.trigger('click');
+        press(bar.vector);
         orientationButton('row').click();
         expect(field.latex()).toBe(before);
         dimensionButton(3).click();
@@ -535,7 +546,7 @@ describe('#129: changing an existing vector', () => {
         expect(field.latex()).toBe('y+\\begin{pmatrix}-1&\\frac{1}{2}&x_{1}\\end{pmatrix}+z');
         expect(Toolbar.structureAtCursor(field)).toEqual(expect.objectContaining({orientation: 'row'}));
 
-        bar.vector.trigger('click');
+        press(bar.vector);
         expect(orientationButton('row').getAttribute('aria-pressed')).toBe('true');
         orientationButton('column').click();
         dimensionButton(3).click();
@@ -546,7 +557,7 @@ describe('#129: changing an existing vector', () => {
         const field = makeField('\\begin{bmatrix}a&&c\\end{bmatrix}');
         type(field, '{Left}');
         const bar = toolbarFor(field);
-        bar.vector.trigger('click');
+        press(bar.vector);
         orientationButton('column').click();
         dimensionButton(3).click();
         expect(field.matrixAtCursor().cells).toEqual([['a'], [''], ['c']]);
@@ -556,7 +567,7 @@ describe('#129: changing an existing vector', () => {
     test('grow 3 -> 5 adds two empty components at the end', () => {
         const field = columnField();
         const bar = toolbarFor(field);
-        bar.vector.trigger('click');
+        press(bar.vector);
         dimensionButton(5).click();
         expect(window.confirm).not.toHaveBeenCalled();
         expect(field.matrixAtCursor().cells.map((r) => r[0])).toEqual(['-1', '\\frac{1}{2}', 'x_{1}', '', '']);
@@ -567,13 +578,13 @@ describe('#129: changing an existing vector', () => {
         const before = field.latex();
         const bar = toolbarFor(field);
         window.confirm = jest.fn(() => false);
-        bar.vector.trigger('click');
+        press(bar.vector);
         dimensionButton(2).click();
         expect(window.confirm).toHaveBeenCalledWith('This removes 1 filled cells. Continue?');
         expect(field.latex()).toBe(before);
 
         window.confirm = jest.fn(() => true);
-        bar.vector.trigger('click');
+        press(bar.vector);
         dimensionButton(2).click();
         expect(field.latex()).toBe('y+\\begin{pmatrix}-1\\\\\\frac{1}{2}\\end{pmatrix}+z');
     });
@@ -581,7 +592,7 @@ describe('#129: changing an existing vector', () => {
     test('transpose and shrink in one step: only the component that really goes counts', () => {
         const field = columnField();
         const bar = toolbarFor(field);
-        bar.vector.trigger('click');
+        press(bar.vector);
         orientationButton('row').click();
         dimensionButton(2).click();
         expect(window.confirm).toHaveBeenCalledWith('This removes 1 filled cells. Continue?');
@@ -591,7 +602,7 @@ describe('#129: changing an existing vector', () => {
     test('transpose and grow in one step', () => {
         const field = columnField();
         const bar = toolbarFor(field);
-        bar.vector.trigger('click');
+        press(bar.vector);
         orientationButton('row').click();
         dimensionButton(4).click();
         expect(window.confirm).not.toHaveBeenCalled();
@@ -603,7 +614,7 @@ describe('#129: changing an existing vector', () => {
         const before = field.latex();
         window.confirm = jest.fn(() => false);
         const bar = toolbarFor(field);
-        bar.vector.trigger('click');
+        press(bar.vector);
         orientationButton('row').click();
         dimensionButton(2).click();
         expect(field.latex()).toBe(before);
@@ -613,7 +624,7 @@ describe('#129: changing an existing vector', () => {
         const field = makeField('\\begin{pmatrix}1\\\\2\\end{pmatrix}+\\begin{pmatrix}3\\\\4\\end{pmatrix}');
         type(field, '{Left}');
         const bar = toolbarFor(field);
-        bar.vector.trigger('click');
+        press(bar.vector);
         orientationButton('row').click();
         dimensionButton(2).click();
         expect(field.latex()).toBe('\\begin{pmatrix}1\\\\2\\end{pmatrix}+\\begin{pmatrix}3&4\\end{pmatrix}');
@@ -622,7 +633,7 @@ describe('#129: changing an existing vector', () => {
     test('a target that is gone when the chooser confirms: nothing is changed or inserted', () => {
         const field = columnField();
         const bar = toolbarFor(field);
-        bar.vector.trigger('click');
+        press(bar.vector);
         field.latex('q');
         dimensionButton(5).click();
         expect(field.latex()).toBe('q');
@@ -632,7 +643,7 @@ describe('#129: changing an existing vector', () => {
         const first = columnField();
         let current = first;
         const bar = toolbarFor(first, 5, () => current);
-        bar.vector.trigger('click');
+        press(bar.vector);
         current = makeField('w');
         const before = first.latex();
         dimensionButton(5).click();
@@ -645,7 +656,7 @@ describe('#129: changing an existing vector', () => {
         type(field, '{Left}');
         const before = field.latex();
         const bar = toolbarFor(field, 4);
-        bar.vector.trigger('click');
+        press(bar.vector);
         const note = document.querySelector('.sme-structured-popup-note');
         expect(note.textContent).toBe(LANG.structure_too_large);
         expect(document.querySelector('.sme-vector-popup').getAttribute('aria-describedby')).toBe(note.id);
@@ -664,7 +675,7 @@ describe('#129: changing an existing matrix', () => {
      * @param {number} columns Columns.
      */
     function chooseMatrix(bar, rows, columns) {
-        bar.matrix.trigger('click');
+        press(bar.matrix);
         const cell = document.querySelector(
             '.sme-matrix-grid-cell[data-row="' + rows + '"][data-column="' + columns + '"]'
         );
@@ -677,7 +688,7 @@ describe('#129: changing an existing matrix', () => {
         const field = makeField('\\begin{bmatrix}1&2&3\\\\4&5&6\\end{bmatrix}');
         type(field, '{Left}');
         const bar = toolbarFor(field);
-        bar.matrix.trigger('click');
+        press(bar.matrix);
         expect(document.querySelector('.sme-structured-popup-label').textContent).toBe('2 × 3 matrix');
         Popup.close();
 
@@ -742,7 +753,7 @@ describe('#129 AK02/AK07: a chooser whose place is gone changes nothing', () => 
         const field = makeField(LARGE);
         type(field, '{Left}');
         const bar = toolbarFor(field, 4);
-        bar.vector.trigger('click');
+        press(bar.vector);
         field.latex('k+1');
         const edits = editsOf(field);
         dimensionButton(2).click();
@@ -757,7 +768,7 @@ describe('#129 AK02/AK07: a chooser whose place is gone changes nothing', () => 
         type(first, '{Left}');
         let current = first;
         const bar = toolbarFor(first, 4, () => current);
-        bar.vector.trigger('click');
+        press(bar.vector);
         const before = first.latex();
         current = makeField('w');
         const edits = editsOf(current);
@@ -772,7 +783,7 @@ describe('#129 AK02/AK07: a chooser whose place is gone changes nothing', () => 
         const field = makeField(TWO);
         type(field, '{Shift-Left}', '{Shift-Left}', '{Shift-Left}');
         const bar = toolbarFor(field);
-        bar.vector.trigger('click');
+        press(bar.vector);
         field.latex('a');
         const edits = editsOf(field);
         dimensionButton(3).click();
@@ -786,7 +797,7 @@ describe('#129 AK02/AK07: a chooser whose place is gone changes nothing', () => 
         type(field, '{Shift-Left}', '{Shift-Left}', '{Shift-Left}');
         let current = field;
         const bar = toolbarFor(field, 5, () => current);
-        bar.matrix.trigger('click');
+        press(bar.matrix);
         const before = field.latex();
         current = makeField('v');
         const cell = document.querySelector('.sme-matrix-grid-cell[data-row="2"][data-column="2"]');
@@ -801,7 +812,7 @@ describe('#129 AK02/AK07: a chooser whose place is gone changes nothing', () => 
         type(field, '{Left}');
         const before = field.latex();
         const bar = toolbarFor(field, 4);
-        bar.vector.trigger('click');
+        press(bar.vector);
         key(document.querySelector('.sme-vector-popup'), 'Escape');
         expect(field.latex()).toBe(before);
         expect(notice()).toBeNull();
@@ -811,7 +822,7 @@ describe('#129 AK02/AK07: a chooser whose place is gone changes nothing', () => 
         const field = makeField(LARGE);
         type(field, '{Left}');
         const bar = toolbarFor(field, 4);
-        bar.vector.trigger('click');
+        press(bar.vector);
         field.latex('k');
         dimensionButton(2).click();
         expect(notice()).not.toBeNull();
@@ -820,7 +831,7 @@ describe('#129 AK02/AK07: a chooser whose place is gone changes nothing', () => 
         field.latex(LARGE);
         type(field, '{Left}');
         const before = field.latex();
-        bar.vector.trigger('click');
+        press(bar.vector);
         dimensionButton(2).click();
         expect(field.latex().startsWith(before)).toBe(true);
         expect(structures(field.latex())).toBe(2);
@@ -831,7 +842,7 @@ describe('#129 AK02/AK07: a chooser whose place is gone changes nothing', () => 
         const field = makeField('\\begin{pmatrix}a\\\\b\\end{pmatrix}');
         type(field, '{Left}', '{Up}');
         const bar = toolbarFor(field);
-        bar.vector.trigger('click');
+        press(bar.vector);
         field.latex('c');
         dimensionButton(4).click();
         expect(field.latex()).toBe('c');

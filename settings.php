@@ -124,14 +124,34 @@ if ($hassiteconfig) {
         ]
     ));
 
-    // May students switch the editor off while answering? Subordinate to the activation
-    // above: with no editor there is no switch, whatever this says.
-    $settings->add(new admin_setting_configcheckbox(
-        'local_stackmatheditor/allowstudenttoggle',
-        get_string('setting_allowstudenttoggle', 'local_stackmatheditor'),
-        get_string('setting_allowstudenttoggle_desc', 'local_stackmatheditor'),
-        '1'
+    // The input methods students may choose from (1.5), and the one a field starts with. Subordinate
+    // to the activation above: with no editor there is nothing to choose.
+    $inputmethodlabels = \local_stackmatheditor\input_methods::labels();
+    $settings->add(new \local_stackmatheditor\admin_setting_input_methods(
+        'local_stackmatheditor/allowedmethods',
+        get_string('setting_allowedmethods', 'local_stackmatheditor'),
+        get_string('setting_allowedmethods_desc', 'local_stackmatheditor'),
+        array_fill_keys(\local_stackmatheditor\input_methods::SITE_DEFAULT, 1),
+        $inputmethodlabels
     ));
+    $settings->add(new admin_setting_configselect(
+        'local_stackmatheditor/defaultmethod',
+        get_string('setting_defaultmethod', 'local_stackmatheditor'),
+        get_string('setting_defaultmethod_desc', 'local_stackmatheditor'),
+        \local_stackmatheditor\input_methods::SOFTKEYBOARD,
+        $inputmethodlabels
+    ));
+
+    // The variables on the keys of an input method (1.5).
+    foreach (array_keys(\local_stackmatheditor\variables::LISTS) as $variablelist) {
+        $settings->add(new \local_stackmatheditor\admin_setting_variables(
+            'local_stackmatheditor/variables' . $variablelist,
+            get_string('setting_variables' . $variablelist, 'local_stackmatheditor'),
+            get_string('setting_variables' . $variablelist . '_desc', 'local_stackmatheditor'),
+            '',
+            PARAM_RAW_TRIMMED
+        ));
+    }
 
     // CAS function names for the differential operators. Empty means the operator is not
     // offered: Maxima's gradient, divergence and curl live in the vect package and depend on the

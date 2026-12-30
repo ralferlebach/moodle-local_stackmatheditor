@@ -1,6 +1,6 @@
 # Manual acceptance - what a person has to do and write down
 
-**Status for 1.4.0:** neither section is a condition of the release. The automated NVDA run on Windows
+**Status for 1.4.0 and 1.5.0:** neither section is a condition of the release. The automated NVDA run on Windows
 and the automated input tests are the evidence (#69, #106); the sections below describe how a person
 can go further.
 
@@ -62,6 +62,32 @@ For each browser, in a **freshly focused** field, without pressing Enter first:
 
 The last row covers an alternative input method; any keyboard other than Gboard will do. Chrome
 and Firefox are already ticked in #72; Opera and Firefox Klar are still open there.
+
+## 2b. Flick keys and controller on real devices (#117, #118)
+
+**Setup:** *Input methods for students* allows "Flick keys"; a quiz with one algebraic input, one text area and one
+equivalence reasoning; two variables of the question set. A student account.
+
+| # | Step | Expected |
+|---|---|---|
+| a | Choose "Flick keys" at the field, tap into it | The keys come up from below; the keyboard of the device does not |
+| b | Tap 7, flick 8 to the left, flick 3 upwards | 7, then 8 with the first variable, then ³; the page does not scroll and nothing is marked |
+| c | Hold `=`, tap one of the places | The places stay open until one is tapped or the page is |
+| d | Double tap a number, tap it again, then tap the fraction | The number, then the term is selected and becomes the numerator |
+| e | Drag a finger over the formula | It is selected as far as the finger goes; up and down still scrolls |
+| f | "ABC", type `x`, then "Flick" | The keyboard of the device comes and goes |
+| g | Turn the device | The other arrangement; every place can be seen; the formula is above the keys |
+| h | Text area: new line, up, delete the line, undo | The answer follows |
+| i | Check, reload, submit | Graded as the typed answer |
+| j | Controller (USB): left stick, right stick, let go, B, X, the directions | A key is marked, a symbol written, deleted, a line added, the cursor moved; nothing when the field is left |
+
+| Device, system, browser | a | b | c | d | e | f | g | h | i | j | Date, by |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| iPhone, Safari | | | | | | | | | | | |
+| Android phone, Chrome | | | | | | | | | | | |
+| iPad, Safari | | | | | | | | | | | |
+| Laptop, Firefox, controller by USB | | | | | | | | | | | |
+| Android phone, controller by USB-C | | | | | | | | | | | |
 
 ## 2a. Typed mathematical characters on real keyboards (#106)
 

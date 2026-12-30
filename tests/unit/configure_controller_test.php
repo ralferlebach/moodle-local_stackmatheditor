@@ -328,7 +328,8 @@ final class configure_controller_test extends \advanced_testcase {
      */
     public function test_saving_the_quiz_form_stores_the_quiz_default(): void {
         set_config('enabled', 2, 'local_stackmatheditor');
-        $this->submit(['enabled' => 1, 'groups' => ['basic_operators', 'trigonometry'], 'allowstudenttoggle' => 0,
+        $this->submit(['enabled' => 1, 'groups' => ['basic_operators', 'trigonometry'],
+            'inputmethod_none' => 0, 'inputmethod_softkeyboard' => 1, 'variablesfirst' => 't, φ', 'variablessecond' => 'Kosten',
             'maxdimension' => '4', 'freetexteditor' => definitions::FREETEXT_EDITOR_TEXT]);
         $own = config_manager::get_own_config($this->cmid);
         $this->assertTrue($own['_enabled']);
@@ -337,20 +338,24 @@ final class configure_controller_test extends \advanced_testcase {
         $this->assertFalse($own['greek_lower']);
         $this->assertSame(4, (int) $own['_maxStructuredDimension']);
         $this->assertSame(definitions::FREETEXT_EDITOR_TEXT, $own['_freetextEditor']);
-        // The site allows the switch; this quiz does not: stored, as it differs.
-        $this->assertSame(0, (int) $own['_allowStudentToggle']);
+        // The site allows to work without the editor; this quiz does not: stored, as it differs.
+        $this->assertSame(['softkeyboard'], $own['_inputMethods']);
+        $this->assertSame(['first' => ['t', 'phi'], 'second' => ['Kosten']], $own['_variables']);
         $this->assertSame(definitions::IMPLICIT_STACK, $own['_variableMode']);
 
         // Switched off again: the quiz has its own value now, so it stays explicit; an empty size
         // and an empty free-text editor inherit.
-        $this->submit(['enabled' => 0, 'groups' => ['basic_operators'], 'maxdimension' => '', 'freetexteditor' => '']);
+        $this->submit(['enabled' => 0, 'groups' => ['basic_operators'], 'maxdimension' => '', 'freetexteditor' => '',
+            'variablesfirst' => '', 'variablessecond' => '']);
         $own = config_manager::get_own_config($this->cmid);
         $this->assertFalse($own['_enabled']);
         $this->assertArrayNotHasKey('_maxStructuredDimension', $own);
         $this->assertArrayNotHasKey('_freetextEditor', $own);
         $this->assertFalse($own['trigonometry']);
-        // The editor is off now, and the switch's field was not submitted: the stored choice stays.
-        $this->assertSame(0, (int) $own['_allowStudentToggle']);
+        // The editor is off now, and the methods' boxes were not submitted: the stored choice stays.
+        $this->assertSame(['softkeyboard'], $own['_inputMethods']);
+        // The variables were submitted empty: the quiz follows the site again.
+        $this->assertArrayNotHasKey('_variables', $own);
     }
 
     /**

@@ -137,7 +137,7 @@ describe('#131 the algebraic system editor (input_fields)', () => {
             MQ: window.MathQuill.getInterface(2), defs, slotConfigs: {}, instanceDefaults: {}, slotVarModes: {},
             instanceVarMode: 'stack', isCommaDecimal: () => false, localeComma: false,
             extractSlot: (name) => Number(((name || '').match(/:(\d+)_/) || [0, 0])[1]),
-            slotEnabled: null, defaultEnabled: true, allowStudentToggle: true, slotStudentToggle: {},
+            slotEnabled: null, defaultEnabled: true,
             maxDimension: 5, slotMaxDimension: {}, dbg: () => undefined,
         });
         await new Promise((resolve) => setTimeout(resolve, 400));
