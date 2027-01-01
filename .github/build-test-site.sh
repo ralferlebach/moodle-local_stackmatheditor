@@ -103,13 +103,10 @@ elif [[ "$MOODLE_BRANCH" == "MOODLE_503_STABLE" ]]; then
   clone_plugin vtos/moodle-mod_adaptivequiz MOODLE_500 "$web/mod/adaptivequiz"
 fi
 
-# A plugin root must contain exactly one version.php. More than one means a repository was
-# copied into an existing plugin directory, and the tested site would not be reproducible.
-count=$(find "$web/local/stackmatheditor" -name version.php | wc -l)
-if [[ "$count" -ne 1 ]]; then
-  echo "local/stackmatheditor contains $count version.php files (expected exactly 1)."
-  exit 1
-fi
+# The plugin root holds its own version.php and one per bundled input method (1.5), nothing else.
+# More means a repository was copied into an existing plugin directory, and the tested site would not
+# be reproducible.
+bash "$(dirname "${BASH_SOURCE[0]}")/check-components.sh" versions "$web/local/stackmatheditor"
 
 # MariaDB (the 5.3 boundary cell, CI-02): Moodle's install refuses a database whose default
 # character set is not UTF-8 ("!! unicode !!"), and a database created with the server's default

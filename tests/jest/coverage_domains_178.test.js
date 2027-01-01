@@ -29,6 +29,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const {spawnSync} = require('child_process');
+const {MODULES} = require('./amd_loader');
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'sme-domains-'));
 const file = (name) => path.join(work, name);
@@ -74,6 +75,20 @@ test('complete data passes and is written with its counters', () => {
     expect(fs.readFileSync(file('out.txt'), 'utf8')).toContain('MathQuill fork');
 });
 
+test('the sources of the input methods belong to the scope, by the name of their method', () => {
+    const dir = path.join(work, 'plugin', 'input', 'flick', 'amd', 'src');
+    const own = path.join(work, 'plugin', 'amd', 'src');
+    fs.mkdirSync(dir, {recursive: true});
+    fs.mkdirSync(own, {recursive: true});
+    fs.mkdirSync(path.join(work, 'plugin', 'input', 'plain'));
+    write('plugin/amd/src/a.js', '');
+    write('plugin/input/flick/amd/src/a.js', '');
+    const summary = {[`${own}/a.js`]: entry(10), [`${dir}/a.js`]: entry(9)};
+    const run = (js) => gate({domains: {js}, summary, args: ['--above=90', `--sources=${own}`]});
+    expect(run({One: ['a.js']}).err).toContain('no domain for flick/a.js');
+    expect(run({One: ['a.js'], Two: ['flick/a.js']}).err).toContain('Two: branches 90.00% (9/10)');
+});
+
 test('exactly 90 % is not above 90 %, in a domain and in the fork; without a percentage it only reports', () => {
     const summary = {'/x/a.js': entry(10), '/x/b.js': entry(9)};
     const below = gate({summary});
@@ -112,8 +127,8 @@ test.each([
 test('the domains of the repository name every source exactly once', () => {
     const {js} = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'coverage-domains.json'), 'utf8'));
     const named = Object.values(js).flat().sort();
-    const sources = fs.readdirSync(path.resolve(__dirname, '..', '..', 'amd', 'src')).filter((name) => name.endsWith('.js')).sort();
-    expect(named).toEqual(sources);
+    // An input method's source is named with its method: "flick/layout.js".
+    expect(named).toEqual(MODULES.map((name) => `${name.replace('smeinput_', '')}.js`).sort());
     const run = spawnSync(process.execPath, [path.join(__dirname, 'coverage_domains.js')], {encoding: 'utf8'});
     expect(run.status).toBe(2);
 });

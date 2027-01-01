@@ -107,8 +107,6 @@ function context(modes) {
         },
         slotEnabled: null,
         defaultEnabled: true,
-        allowStudentToggle: true,
-        slotStudentToggle: {},
         maxDimension: 5,
         slotMaxDimension: {},
         slotInputModes: modes || {},

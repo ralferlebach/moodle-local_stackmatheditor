@@ -33,6 +33,8 @@ namespace local_stackmatheditor;
  * @covers     \local_stackmatheditor\quiz_helper
  */
 final class review_2026_10_08_test extends \advanced_testcase {
+    use \local_stackmatheditor\tests\real_cas;
+
     /**
      * A course with two quizzes, each using a question of its own.
      *
@@ -77,6 +79,7 @@ final class review_2026_10_08_test extends \advanced_testcase {
      */
     public function test_a_quiz_uses_only_its_own_entries(): void {
         $this->resetAfterTest();
+        $this->use_real_cas();
 
         [$quiza, $quizb, $qbea, $qbeb] = $this->two_quizzes();
 
@@ -120,6 +123,7 @@ final class review_2026_10_08_test extends \advanced_testcase {
         global $DB;
 
         $this->resetAfterTest();
+        $this->use_real_cas();
 
         [$quiza, $quizb] = $this->two_quizzes();
         $student = $this->getDataGenerator()->create_user();
@@ -150,11 +154,9 @@ final class review_2026_10_08_test extends \advanced_testcase {
      * @return void
      */
     public function test_adaptive_quiz_without_the_module(): void {
-        global $DB;
-
-        if ($DB->get_manager()->table_exists('adaptivequiz_question')) {
-            $this->markTestSkipped('mod_adaptivequiz is installed on this site');
-        }
+        $this->resetAfterTest();
+        $this->use_real_cas();
+        unset_config('version', 'mod_adaptivequiz');
         $this->assertFalse(quiz_helper::adaptivequiz_has_stack_questions(1));
         $this->assertFalse(quiz_helper::adaptivequiz_has_stack_questions(0));
     }
@@ -171,6 +173,7 @@ final class review_2026_10_08_test extends \advanced_testcase {
         global $DB;
 
         $this->resetAfterTest();
+        $this->use_real_cas();
 
         $dbman = $DB->get_manager();
         $created = false;
@@ -181,6 +184,7 @@ final class review_2026_10_08_test extends \advanced_testcase {
             $table->add_field('questioncategory', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
             $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
             $dbman->create_temp_table($table);
+            set_config('version', 2024042100, 'mod_adaptivequiz');
             $created = true;
         }
 
@@ -255,12 +259,20 @@ final class review_2026_10_08_test extends \advanced_testcase {
                     [$name, $alias] = $this->name_after($tokens, $i);
                     $short = $alias ?? substr($name, (int) strrpos('\\' . $name, '\\'));
                     $uses[strtolower($short)] = ltrim($name, '\\');
-                } else if ($token[0] === T_CLASS && is_array($tokens[$i + 2] ?? null)) {
+                } else if (
+                    // The word in "name::class" declares nothing.
+                    $token[0] === T_CLASS && is_array($tokens[$i + 2] ?? null)
+                        && (!is_array($tokens[$i - 1]) || $tokens[$i - 1][0] !== T_DOUBLE_COLON)
+                ) {
                     $class = ltrim($namespace . '\\' . $tokens[$i + 2][1], '\\');
                 } else if ($token[0] === T_DOUBLE_COLON) {
                     $before = $tokens[$i - 1];
                     $method = $tokens[$i + 1] ?? null;
                     if (!is_array($before) || !is_array($method) || $method[0] !== T_STRING || ($tokens[$i + 2] ?? null) !== '(') {
+                        continue;
+                    }
+                    if ($before[0] === T_VARIABLE) {
+                        // Only the running code knows which class that is.
                         continue;
                     }
                     $target = $this->resolve_class($before[1], $namespace, $uses, $class);
@@ -315,8 +327,10 @@ final class review_2026_10_08_test extends \advanced_testcase {
 
         foreach ($this->plugin_php_files() as $relative => $path) {
             if (preg_match_all('/^\s*\*\s*@package\s+(\S+)/m', file_get_contents($path), $matches)) {
+                // An input method is a component of its own (1.5).
+                $own = preg_match('#^input/([a-z]+)/#', $relative, $m) ? 'smeinput_' . $m[1] : 'local_stackmatheditor';
                 foreach ($matches[1] as $package) {
-                    if ($package !== 'local_stackmatheditor') {
+                    if ($package !== $own) {
                         $wrong[] = "{$relative}: {$package}";
                     }
                 }

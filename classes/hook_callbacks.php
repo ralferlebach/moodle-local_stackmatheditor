@@ -66,7 +66,7 @@ class hook_callbacks {
      * @return bool
      */
     private static function plugin_could_be_active(): bool {
-        return config_manager::get_instance_enabled_mode() !== 0;
+        return config_manager::page_may_need_editor();
     }
 
     /**
@@ -170,21 +170,17 @@ class hook_callbacks {
 
         // Editor injection (mod_quiz and mod_adaptivequiz).
         if ($iseditor) {
-            // Only what holds for the whole page is decided here: a question may
-            // switch the editor on where its quiz leaves it off, and it can only do that if the
-            // runtime is on the page to ask.
-            if (!config_manager::page_may_need_editor()) {
-                quiz_helper::dbg('editor: disabled instance-wide, skipping');
-            } else {
-                try {
-                    mathjax_injector::inject();
-                    editor_injector::inject($cmid);
-                    quiz_helper::dbg('editor injected: cmid=' . $cmid);
-                } catch (\Throwable $e) {
-                    // Page boundary: the attempt page works without the editor. Defects are
-                    // reported by caught(), everything else leaves the plain STACK input.
-                    quiz_helper::caught($e, 'editor injection');
-                }
+            // Whether the site allows the editor at all is decided above, and nothing else is here: a
+            // question may switch the editor on where its quiz leaves it off, and it can only do that
+            // if the runtime is on the page to ask.
+            try {
+                mathjax_injector::inject();
+                editor_injector::inject($cmid);
+                quiz_helper::dbg('editor injected: cmid=' . $cmid);
+            } catch (\Throwable $e) {
+                // Page boundary: the attempt page works without the editor. Defects are
+                // reported by caught(), everything else leaves the plain STACK input.
+                quiz_helper::caught($e, 'editor injection');
             }
         }
 

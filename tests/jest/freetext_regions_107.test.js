@@ -101,7 +101,7 @@ describe('the adapter on a free-text textarea', () => {
         const toolbarStub = {
             build: () => $('<div class="sme-toolbar"></div>'),
             typeset: () => undefined,
-            bindTypedStructures: () => undefined
+            opened: () => undefined, bindTypedStructures: () => undefined
         };
         FT = loadAmd('freetext_fields', {
             'jquery': $,

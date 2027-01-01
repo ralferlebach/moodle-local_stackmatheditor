@@ -50,6 +50,8 @@ return new class extends \phpunit_coverage_info {
         'backup',
         'classes',
         'cli',
+        'input/flick/classes',
+        'input/softkeyboard/classes',
     ];
 
     /** @var array Individual files included in coverage. */

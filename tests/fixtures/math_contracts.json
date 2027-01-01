@@ -332,7 +332,7 @@
         "id": "approx",
         "group": "comparators",
         "latex": "x\\approx 2",
-        "maxima": "x≈2",
+        "maxima": "x\u22482",
         "packages": [],
         "cas": "known-defect",
         "defectStage": "parser",
@@ -1472,7 +1472,7 @@
     {
         "id": "unicode-middle-dot",
         "group": "basic_operators",
-        "latex": "1+3·x",
+        "latex": "1+3\u00b7x",
         "maxima": "1+3* x",
         "packages": [],
         "cas": "accept",
@@ -1482,7 +1482,7 @@
     {
         "id": "unicode-dot-operator",
         "group": "basic_operators",
-        "latex": "2⋅(x+1)",
+        "latex": "2\u22c5(x+1)",
         "maxima": "2*(x+1)",
         "packages": [],
         "cas": "accept",
@@ -1491,7 +1491,7 @@
     {
         "id": "unicode-minus",
         "group": "basic_operators",
-        "latex": "1−x",
+        "latex": "1\u2212x",
         "maxima": "1-x",
         "packages": [],
         "cas": "accept",
@@ -1500,7 +1500,7 @@
     {
         "id": "unicode-superscript-two",
         "group": "power_root",
-        "latex": "x²",
+        "latex": "x\u00b2",
         "maxima": "x^2",
         "packages": [],
         "cas": "accept",
@@ -1510,7 +1510,7 @@
     {
         "id": "unicode-superscript-twelve",
         "group": "power_root",
-        "latex": "x¹²",
+        "latex": "x\u00b9\u00b2",
         "maxima": "x^12",
         "packages": [],
         "cas": "accept",
@@ -1520,7 +1520,7 @@
     {
         "id": "unicode-superscript-minus-one",
         "group": "power_root",
-        "latex": "x⁻¹",
+        "latex": "x\u207b\u00b9",
         "maxima": "x^(-1)",
         "packages": [],
         "cas": "accept",
@@ -1529,7 +1529,7 @@
     {
         "id": "unicode-subscript-twelve",
         "group": "power_root",
-        "latex": "x₁₂+1",
+        "latex": "x\u2081\u2082+1",
         "maxima": "x_12+1",
         "packages": [],
         "cas": "accept",
@@ -1560,7 +1560,7 @@
     {
         "id": "unicode-vulgar-third",
         "group": "basic_operators",
-        "latex": "⅓+x",
+        "latex": "\u2153+x",
         "maxima": "(1)/(3)+x",
         "packages": [],
         "cas": "accept",
@@ -1569,7 +1569,7 @@
     {
         "id": "unicode-fullwidth",
         "group": "basic_operators",
-        "latex": "３＋ｘ",
+        "latex": "\uff13\uff0b\uff58",
         "maxima": "3+x",
         "packages": [],
         "cas": "accept",
@@ -1579,7 +1579,7 @@
     {
         "id": "unicode-less-equal",
         "group": "comparators",
-        "latex": "x≤1",
+        "latex": "x\u22641",
         "maxima": "x<= 1",
         "packages": [],
         "cas": "accept",
@@ -1588,7 +1588,7 @@
     {
         "id": "unicode-element-of",
         "group": "set_theory",
-        "latex": "x∈\\left\\{1,2\\right\\}",
+        "latex": "x\u2208\\left\\{1,2\\right\\}",
         "maxima": "elementp(x,{1,2})",
         "packages": [],
         "cas": "accept",
@@ -1597,7 +1597,7 @@
     {
         "id": "unicode-iff",
         "group": "logic",
-        "latex": "a⇔b",
+        "latex": "a\u21d4b",
         "maxima": "(a implies b) and (b implies a)",
         "packages": [],
         "cas": "accept",
@@ -1606,7 +1606,7 @@
     {
         "id": "unicode-greek-final-sigma",
         "group": "greek_lower",
-        "latex": "ς+1",
+        "latex": "\u03c2+1",
         "maxima": "sigma+1",
         "packages": [],
         "cas": "accept",
@@ -1616,17 +1616,17 @@
     {
         "id": "unicode-times-number",
         "group": "basic_operators",
-        "latex": "2×a",
+        "latex": "2\u00d7a",
         "maxima": "2*a",
         "packages": [],
         "cas": "accept",
         "browserSmoke": false,
-        "note": "#106 (re-audit 08.12.): a typed × next to a number is the product, whatever the question offers."
+        "note": "#106 (re-audit 08.12.): a typed \u00d7 next to a number is the product, whatever the question offers."
     },
     {
         "id": "unicode-times-group",
         "group": "basic_operators",
-        "latex": "(a+b)×3",
+        "latex": "(a+b)\u00d73",
         "maxima": "(a+b)*3",
         "packages": [],
         "cas": "accept",
@@ -1635,12 +1635,12 @@
     {
         "id": "unicode-times-letters",
         "group": "basic_operators",
-        "latex": "a×b",
-        "maxima": "a×b",
+        "latex": "a\u00d7b",
+        "maxima": "a\u00d7b",
         "packages": [],
         "cas": "accept",
         "browserSmoke": false,
-        "note": "#106 (re-audit 08.12.): a typed × between letters may be a product or a cross product. The editor does not decide - also where the question offers the cross product - and sends the sign as typed with the notice unicode_times. STACK itself reads × as multiplication (qtype_stack maximaparser/unicode/symbols-stack.json), which its validation shows."
+        "note": "#106 (re-audit 08.12.): a typed \u00d7 between letters may be a product or a cross product. The editor does not decide - also where the question offers the cross product - and sends the sign as typed with the notice unicode_times. STACK itself reads \u00d7 as multiplication (qtype_stack maximaparser/unicode/symbols-stack.json), which its validation shows."
     },
     {
         "id": "power-of-a-fraction",
@@ -1809,5 +1809,27 @@
         "value": "(x+1)^2",
         "browserSmoke": false,
         "note": "#181: a bar over more than one operand groups it."
+    },
+    {
+        "id": "factorial",
+        "group": "combinatorics",
+        "button": "!",
+        "latex": "\\left(3+1\\right)!",
+        "maxima": "(3+1)!",
+        "packages": [],
+        "cas": "accept",
+        "value": "24",
+        "browserSmoke": false
+    },
+    {
+        "id": "binomial-coefficient",
+        "group": "combinatorics",
+        "button": "\\binom{}{}",
+        "latex": "\\binom{5}{2}",
+        "maxima": "binomial(5,2)",
+        "packages": [],
+        "cas": "accept",
+        "value": "10",
+        "browserSmoke": false
     }
 ]

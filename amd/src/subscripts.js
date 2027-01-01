@@ -336,6 +336,7 @@ define([], function() {
      * @param {Object} opts Options.
      * @param {Function} opts.convert LaTeX -> Maxima with the field's own conversion options.
      * @param {Object} [opts.exclude] Words that are never given an index.
+     * @param {Function} [opts.takeBack] Runs the undo of an index as a step of the editor's history (1.5).
      * @returns {Object|null} Handle with detach(), or null when the field cannot be watched.
      */
     function attach(field, opts) {
@@ -391,7 +392,11 @@ define([], function() {
             if (undoable && inOpenedIndex()) {
                 event.preventDefault();
                 event.stopImmediatePropagation();
-                revert();
+                if (typeof opts.takeBack === 'function') {
+                    opts.takeBack(revert);
+                } else {
+                    revert();
+                }
             }
         }
 

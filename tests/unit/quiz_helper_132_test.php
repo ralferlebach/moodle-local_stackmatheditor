@@ -29,6 +29,8 @@ namespace local_stackmatheditor;
  * @covers     \local_stackmatheditor\quiz_helper
  */
 final class quiz_helper_132_test extends \advanced_testcase {
+    use \local_stackmatheditor\tests\real_cas;
+
     /** @var \stdClass Course. */
     private \stdClass $course;
 
@@ -53,6 +55,7 @@ final class quiz_helper_132_test extends \advanced_testcase {
         global $CFG;
         parent::setUp();
         $this->resetAfterTest();
+        $this->use_real_cas();
         require_once($CFG->dirroot . '/mod/quiz/locallib.php');
         $this->setAdminUser();
         $generator = $this->getDataGenerator();

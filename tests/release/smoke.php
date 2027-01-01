@@ -99,10 +99,19 @@ $format->setCourse($course);
 $format->setFilename($fixture);
 $format->setMatchgrades('nearest');
 $format->setStoponerror(true);
+// The import asks the CAS, and STACK's Maxima needs its local settings file. Moodle's own installer
+// does not write it; an administrator's first visit to STACK's health check would.
+require_once($CFG->dirroot . '/question/type/stack/stack/cas/installhelper.class.php');
+stack_cas_configuration::create_maximalocal();
 ob_start();
 $imported = $format->importpreprocess() && $format->importprocess() && $format->importpostprocess();
-ob_end_clean();
+$message = trim(html_to_text((string) ob_get_clean()));
 check($imported && !empty($format->questionids), 'a STACK question imports');
+if (!$imported || empty($format->questionids)) {
+    // Nothing below can work without the question; the import says why.
+    echo $message . "\n";
+    exit(1);
+}
 $questionid = (int) reset($format->questionids);
 quiz_add_quiz_question($questionid, $quiz, 0, 1);
 $qbeid = (int) config_manager::resolve_qbeid($questionid);

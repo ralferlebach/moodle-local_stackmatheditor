@@ -40,3 +40,12 @@ docs/mathquill/mathquill-0004-composition.patch
 amd/src/structured_serializer.js
 amd/build/structured_serializer.min.js
 amd/build/structured_serializer.min.js.map
+
+# 2026122901 (#117): how the toolbar's groups break is the business of the input method "softkeyboard"
+# (input/softkeyboard/amd/src/layout.js).
+amd/src/toolbar_layout.js
+amd/build/toolbar_layout.min.js
+amd/build/toolbar_layout.min.js.map
+# 2026122901 (#117): the permission to switch the editor off is one of the input methods now
+# (tests/unit/input_methods_test.php).
+tests/unit/student_toggle_test.php

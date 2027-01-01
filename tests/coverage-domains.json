@@ -3,7 +3,8 @@
     "php": {
         "Web services": ["classes/external/"],
         "Attempts and access": [
-            "classes/attempt_view.php", "classes/adaptivequiz_view.php", "classes/quiz_helper.php", "classes/context_resolver.php"
+            "classes/attempt_view.php", "classes/adaptivequiz_view.php", "classes/adaptivequiz_provider.php",
+            "classes/quiz_helper.php", "classes/context_resolver.php"
         ],
         "Stored configuration": ["classes/config_manager.php", "classes/config_schema.php", "classes/observer.php"],
         "Editor definitions and STACK inputs": [
@@ -11,12 +12,15 @@
         ],
         "Configuration page and settings": [
             "classes/configure_controller.php", "classes/form/", "classes/output/configure_page.php", "classes/admin_setting_max_dimension.php",
-            "classes/admin_setting_multiselect_sized.php", "settings.php", "configure.php"
+            "classes/admin_setting_multiselect_sized.php", "classes/admin_setting_input_methods.php", "classes/admin_setting_variables.php", "settings.php", "configure.php"
         ],
         "Page output and navigation": [
             "classes/hook_callbacks.php", "classes/output/configure_injector.php", "classes/output/editor_injector.php",
             "classes/output/freetext_tiny.php", "classes/output/mathjax_injector.php", "classes/output/page_helper.php",
             "classes/output/rendered_hints.php", "lib.php"
+        ],
+        "Input methods and variables": [
+            "classes/input_method.php", "classes/input_methods.php", "classes/variables.php", "classes/plugininfo/", "input/"
         ],
         "Backup and restore": ["backup/"],
         "Privacy": ["classes/privacy/"],
@@ -33,7 +37,12 @@
             "a11y.js", "editor_toggle.js", "hold_dialog.js", "input_fields.js", "local_validation.js", "safe_mount.js", "stack_bridge.js",
             "structured_input.js", "text_commit.js", "textarea_fields.js"
         ],
-        "Toolbar and choosers": ["button_name.js", "structured_popup.js", "toolbar.js", "toolbar_layout.js"],
+        "Toolbar and choosers": ["button_name.js", "structured_popup.js", "toolbar.js", "structure_commands.js"],
+        "Input methods": [
+            "editor_commands.js", "editor_history.js", "editor_session.js", "flick/gamepad.js", "flick/gesture.js", "flick/layout.js",
+            "flick/method.js", "flick/view.js", "formula_tree.js", "input_methods.js", "proposal.js", "softkeyboard/layout.js",
+            "softkeyboard/method.js", "symbol_catalogue.js", "touch_select.js"
+        ],
         "Free text": [
             "formula_contract.js", "formula_dialog.js", "freetext_fields.js", "freetext_regions.js", "freetext_tiny.js", "markdown_codec.js",
             "tiny_commands.js", "tiny_common.js", "tiny_configuration.js", "tiny_options.js", "tiny_plugin.js"

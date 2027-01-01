@@ -20,7 +20,8 @@
  * them, run-summary.js checks them, the workflows only name the profile (SME_PROFILE):
  *
  *   default  every spec of this directory except the ones with a run of their own (Chromium CI)
- *   firefox  the agreed Firefox subset (playwright.yml, R6)
+ *   firefox  the agreed Firefox subset (playwright.yml, R6), and the controller through the browser itself
+ *   webkit   the input methods in the engine of Safari, as an iPhone (playwright.yml, #117)
  *   legacy   the classic suites on the oldest STACK version.php allows (tests/release/legacy)
  *   xkb      keyboard-xkb.spec.js on an X display with the German layout (tests/release/xkb)
  *   nvda     a11y-nvda.spec.js with NVDA on Windows (a11y-nvda.yml)
@@ -54,13 +55,21 @@ const fs = require('fs');
 const path = require('path');
 
 /** Specs with a run of their own, never in the default profile. */
-const OWN_RUN = {'a11y-nvda.spec.js': 'nvda', 'keyboard-xkb.spec.js': 'xkb'};
+const OWN_RUN = {'a11y-nvda.spec.js': 'nvda', 'keyboard-xkb.spec.js': 'xkb', 'controller.spec.js': 'firefox'};
 
 /** The Firefox subset agreed for the Firefox job (R6). */
 const FIREFOX = ['smoke.spec.js', 'editor-rendering.spec.js', 'visible-value.spec.js', 'multiline.spec.js',
     'equiv.spec.js', 'units-and-systems.spec.js', 'unicode.spec.js', 'dimension.spec.js', 'readonly-review.spec.js',
     'mathjax-lifecycle.spec.js', 'jsxgraph.spec.js', 'interop.spec.js', 'toolbar_layout.spec.js',
-    'conversion-browser.spec.js', 'structures.spec.js'];
+    'conversion-browser.spec.js', 'structures.spec.js', 'flick.spec.js', 'flick-answer.spec.js',
+    'controller.spec.js'];
+
+/**
+ * What a student does at the field, in WebKit with the size, the touches and the name of an iPhone. The engine is
+ * Safari's; the device's keyboard, its gestures and its system are not there (docs/MANUAL-ACCEPTANCE.md, 2b).
+ */
+const WEBKIT = ['smoke.spec.js', 'visible-value.spec.js', 'structures.spec.js', 'multiline.spec.js', 'flick.spec.js',
+    'flick-answer.spec.js'];
 
 /** The classic suites, run on the oldest supported STACK (#107 E6, #176). */
 const LEGACY = ['smoke.spec.js', 'editor-rendering.spec.js', 'capture-flush.spec.js', 'visible-value.spec.js',
@@ -77,11 +86,11 @@ const SHARD_TWO = ['interop.spec.js', 'behat_frozen_96.spec.js', 'freetext_lifec
 /** Profiles that run in parts, with the number of parts. */
 const SHARDED = {default: 2};
 
-const NAMES = ['default', 'firefox', 'legacy', 'xkb', 'nvda', 'plugins'];
+const NAMES = ['default', 'firefox', 'webkit', 'legacy', 'xkb', 'nvda', 'plugins'];
 
-/** The browser each profile runs in (the Firefox job, R6; everything else Chromium). */
-const BROWSER = {default: 'chromium', firefox: 'firefox', legacy: 'chromium', xkb: 'chromium', nvda: 'chromium',
-    plugins: 'chromium'};
+/** The browser each profile runs in (the Firefox and the WebKit job; everything else Chromium). */
+const BROWSER = {default: 'chromium', firefox: 'firefox', webkit: 'webkit', legacy: 'chromium', xkb: 'chromium',
+    nvda: 'chromium', plugins: 'chromium'};
 
 /**
  * The environment a profile's tests are collected in: the profile, its browser, the X display of
@@ -125,6 +134,8 @@ function specs(name) {
             return specsIn(__dirname).filter((file) => !OWN_RUN[file]);
         case 'firefox':
             return FIREFOX.slice();
+        case 'webkit':
+            return WEBKIT.slice();
         case 'legacy':
             return LEGACY.slice();
         case 'xkb':

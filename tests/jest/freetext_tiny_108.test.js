@@ -562,7 +562,7 @@ describe('freetext_fields: the mode switch', () => {
             'local_stackmatheditor/toolbar': {
                 build: () => $('<div class="sme-toolbar"></div>'),
                 typeset: () => undefined,
-                bindTypedStructures: () => undefined
+                opened: () => undefined, bindTypedStructures: () => undefined
             },
             'local_stackmatheditor/a11y': {useStrings: () => undefined, label: () => undefined, labelEditor: () => undefined},
             'core/modal_save_cancel': {},
@@ -746,7 +746,7 @@ describe('formula_dialog', () => {
             'local_stackmatheditor/toolbar': {
                 build: () => $('<div class="sme-toolbar"></div>'),
                 typeset: () => undefined,
-                bindTypedStructures: () => undefined
+                opened: () => undefined, bindTypedStructures: () => undefined
             },
             'local_stackmatheditor/a11y': {useStrings: () => undefined, label: () => undefined, labelEditor: () => undefined}
         });

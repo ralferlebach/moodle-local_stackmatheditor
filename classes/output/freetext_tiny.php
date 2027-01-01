@@ -63,10 +63,17 @@ class freetext_tiny {
             return 'notiny';
         }
         // The user's own choice of editor (Preferences > Editor preferences) is respected.
-        if (!(editors_get_preferred_editor((int) FORMAT_HTML) instanceof \editor_tiny\editor)) {
-            return 'preference';
-        }
-        return null;
+        return self::preferred_tiny() === null ? 'preference' : null;
+    }
+
+    /**
+     * The editor the user gets for formatted text, when it is TinyMCE.
+     *
+     * @return \editor_tiny\editor|null
+     */
+    private static function preferred_tiny(): ?\editor_tiny\editor {
+        $editor = editors_get_preferred_editor((int) FORMAT_HTML);
+        return $editor instanceof \editor_tiny\editor ? $editor : null;
     }
 
     /**
@@ -99,15 +106,11 @@ class freetext_tiny {
         if (self::unavailable_reason() !== null) {
             return null;
         }
-        $editor = editors_get_preferred_editor((int) FORMAT_HTML);
-        if (!($editor instanceof \editor_tiny\editor)) {
-            return null;
-        }
 
         // TinyMCE's own plugins as Moodle's editor manager configures them for this context;
         // Moodle's tiny_* plugins are not used here.
         $manager = new \editor_tiny\manager();
-        $all = $manager->get_plugin_configuration($context, [], [], $editor);
+        $all = $manager->get_plugin_configuration($context, [], [], self::preferred_tiny());
         $plugins = array_intersect_key($all, array_flip(self::TINYMCE_PLUGINS));
         $plugins[self::PLUGIN] = self::plugin_configuration();
 

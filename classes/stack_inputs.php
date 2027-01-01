@@ -59,11 +59,6 @@ class stack_inputs {
             return [];
         }
 
-        // STACK is a dependency, but the table may still be missing during an upgrade.
-        if (!$DB->get_manager()->table_exists('qtype_stack_inputs')) {
-            return [];
-        }
-
         $records = $DB->get_records(
             'qtype_stack_inputs',
             ['questionid' => $questionid],
@@ -113,7 +108,7 @@ class stack_inputs {
         global $CFG, $DB;
 
         $questionids = array_values(array_unique(array_filter(array_map('intval', $questionids))));
-        if (!$questionids || !$DB->get_manager()->table_exists('qtype_stack_inputs')) {
+        if (!$questionids) {
             return [];
         }
         require_once($CFG->dirroot . '/question/type/stack/stack/input/factory.class.php');
@@ -190,7 +185,7 @@ class stack_inputs {
     public static function get_allowwords(int $questionid): array {
         global $DB;
 
-        if ($questionid <= 0 || !$DB->get_manager()->table_exists('qtype_stack_inputs')) {
+        if ($questionid <= 0) {
             return [];
         }
 
@@ -413,7 +408,7 @@ class stack_inputs {
         global $DB;
 
         $questionids = array_values(array_unique(array_filter(array_map('intval', $questionids))));
-        if (!$questionids || !$DB->get_manager()->table_exists('qtype_stack_inputs')) {
+        if (!$questionids) {
             return [];
         }
         [$insql, $params] = $DB->get_in_or_equal($questionids, SQL_PARAMS_NAMED, 'cqid');

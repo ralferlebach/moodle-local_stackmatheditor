@@ -97,6 +97,24 @@ class definitions {
 
         return [
 
+            // 0. What a keyboard has anyway (1.5): only an input method with keys of its own shows
+            // these two groups. "keyboard" is that mark.
+            'numbers' => [
+                'label'           => get_string('group_numbers', $p),
+                'default_enabled' => true,
+                'keyboard'        => true,
+                'elements'        => self::get_number_elements($p),
+            ],
+            'letters' => [
+                'label'           => get_string('group_letters', $p),
+                'default_enabled' => true,
+                'keyboard'        => true,
+                'elements'        => array_map(
+                    static fn(string $letter): array => ['display' => $letter, 'write' => $letter],
+                    range('a', 'z')
+                ),
+            ],
+
             // 1. Basic arithmetic.
             'basic_operators' => [
                 'label'           => get_string('group_basic_operators', $p),
@@ -178,6 +196,19 @@ class definitions {
                         'tooltip' => get_string('btn_leq', $p)],
                     ['display' => '≥', 'cmd'   => '\\geq',
                         'tooltip' => get_string('btn_geq', $p)],
+                ],
+            ],
+
+            // 4b. Combinatorics (1.5). Off by default like every group a site did not have before.
+            'combinatorics' => [
+                'label'           => get_string('group_combinatorics', $p),
+                'default_enabled' => false,
+                'elements'        => [
+                    ['display' => 'n!', 'write' => '!',
+                        'tooltip' => get_string('btn_factorial', $p)],
+                    ['display_html' => '(<sup>n</sup><sub>k</sub>)', 'display' => '(n k)',
+                        'write' => '\\binom{}{}', 'left' => 2,
+                        'tooltip' => get_string('btn_binomial', $p)],
                 ],
             ],
 
@@ -724,7 +755,15 @@ class definitions {
             'lines_hint_equiv',
             'lines_hint_systems',
             'chain_hint',
+            'inputmethod_choice',
+            'inputmethod_failed',
+            'inputmethod_none',
             'mount_failed',
+            'proposal_apply',
+            'proposal_discard',
+            'proposal_empty',
+            'proposal_title',
+            'proposal_unsure',
             'toggle_editor',
             'toggle_editor_off',
             'toggle_editor_on',
@@ -734,6 +773,23 @@ class definitions {
             $strings[$key] = get_string($key, 'local_stackmatheditor');
         }
         return $strings;
+    }
+
+    /**
+     * The digits and both decimal marks. Which mark STACK reads is the question's setting; the editor
+     * converts it as it does for a typed one.
+     *
+     * @param string $p Component for the strings.
+     * @return array<mixed>[] Elements.
+     */
+    private static function get_number_elements(string $p): array {
+        $elements = array_map(
+            static fn(int $digit): array => ['display' => (string) $digit, 'write' => (string) $digit],
+            range(0, 9)
+        );
+        $elements[] = ['display' => ',', 'write' => ',', 'tooltip' => get_string('btn_comma', $p)];
+        $elements[] = ['display' => '.', 'write' => '.', 'tooltip' => get_string('btn_point', $p)];
+        return $elements;
     }
 
     /**

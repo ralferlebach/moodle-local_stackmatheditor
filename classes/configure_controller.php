@@ -269,6 +269,16 @@ class configure_controller {
             ];
         }
 
+        // The input methods the level above allows (1.5): the site, and for a question its quiz.
+        $abovemethods = input_methods::site_allowed();
+        if (!$quizmode) {
+            $abovemethods = input_methods::restrict(
+                $abovemethods,
+                input_methods::clean_list((config_manager::get_own_config($cmid) ?? [])['_inputMethods'] ?? null)
+            );
+        }
+        $abovemethods = $abovemethods ?: [input_methods::NONE];
+
         // Create form.
         $mform = new configure_form($pageurl->out(false), [
             'mode'           => $quizmode ? 'quiz' : 'question',
@@ -286,6 +296,8 @@ class configure_controller {
             'instancemode'   => $instancemode,
             'inputmodeinfo'  => $inputmodeinfo,
             'inputmodesite'  => $sitemodes,
+            'inputmethods'   => array_intersect_key(input_methods::labels(), array_flip($abovemethods)),
+            'variablesuggestions' => $quizmode ? [] : variables::suggestions($questionid),
             'dependencies'   => dependency_resolver::get_group_status($questionid),
             'stacksemantics' => stack_inputs::get_semantics_summary(
                 $questionid,
@@ -297,26 +309,25 @@ class configure_controller {
 
         // Set current values. Implicit multiplication is not an editor setting: STACK owns that
         // semantics, the editor only shows it.
-        // The student switch: the stored value of this level, else what the level above allows.
-        // For a question the quiz's value is in $config already.
-        $currentstudenttoggle = (bool) ($config['_allowStudentToggle'] ?? config_manager::get_instance_student_toggle());
-
-        // What the level above allows, for deciding whether a submitted value says anything.
-        $inheritedtoggle = config_manager::get_instance_student_toggle();
-        if (!$quizmode) {
-            $quizown = config_manager::get_own_config($cmid) ?? [];
-            if (isset($quizown['_allowStudentToggle'])) {
-                $inheritedtoggle = $inheritedtoggle && (bool) $quizown['_allowStudentToggle'];
-            }
-        }
+        $formmethods = array_intersect(
+            $abovemethods,
+            input_methods::clean_list($own['_inputMethods'] ?? null) ?? $abovemethods
+        );
+        $ownvariables = variables::clean($own['_variables'] ?? null) ?? ['first' => [], 'second' => []];
 
         $formdata = [
             'maxdimension'       => $own['_maxStructuredDimension'] ?? '',
             'freetexteditor'     => definitions::clean_freetext_editor($own['_freetextEditor'] ?? null) ?? '',
             'groups'             => $selectedkeys,
             'enabled'            => (int) $currentenabled,
-            'allowstudenttoggle' => (int) $currentstudenttoggle,
+            'defaultmethod'      => input_methods::clean_name($own['_defaultMethod'] ?? null) ?? '',
         ];
+        foreach ($abovemethods as $name) {
+            $formdata['inputmethod_' . $name] = (int) in_array($name, $formmethods, true);
+        }
+        foreach ($ownvariables as $list => $names) {
+            $formdata['variables' . $list] = implode(', ', $names);
+        }
         foreach (array_keys($contracts) as $name) {
             $formdata['inputmode_' . $name] = $inputmodes[$name] ?? '';
         }
@@ -328,6 +339,7 @@ class configure_controller {
         $mform->set_data($formdata);
 
         // Process form.
+        $busy = false;
         if ($mform->is_cancelled()) {
             redirect(new \moodle_url($returnurl));
         } else if ($data = $mform->get_data()) {
@@ -341,8 +353,6 @@ class configure_controller {
             // STACK is the sole source of truth for implicit multiplication, so nothing about it is stored.
             $elements['_variableMode'] = definitions::IMPLICIT_STACK;
 
-            // The student switch is stored like the activation itself, and it is only ever stored
-            // as true when the editor is on here: a level that has no editor grants no permission.
             // The chooser limit. An empty field means "inherit", and a level whose structured
             // groups are off keeps whatever it had: a temporary deactivation is not a reason to forget.
             if (property_exists($data, 'maxdimension')) {
@@ -414,33 +424,43 @@ class configure_controller {
                 $elements['_enabled'] = $storeenabled;
             }
 
-            // Student switch: an absent field - disabled while the editor is off - keeps the
-            // author's stored choice instead of overwriting it with "no".
-            $editornow = $storeenabled ?? $inheritedenabled;
-            $storetoggle = config_manager::student_toggle_to_store(
-                isset($own['_allowStudentToggle']) ? (bool) $own['_allowStudentToggle'] : null,
-                $editornow,
-                property_exists($data, 'allowstudenttoggle') ? (bool) $data->allowstudenttoggle : null,
-                $inheritedtoggle
-            );
-            if ($storetoggle === null) {
-                unset($elements['_allowStudentToggle']);
-            } else {
-                $elements['_allowStudentToggle'] = (int) $storetoggle;
+            // Input methods: absent fields - disabled while the editor is off - keep the author's
+            // choice instead of overwriting it with "none".
+            $submittedmethods = null;
+            foreach ($abovemethods as $name) {
+                if (property_exists($data, 'inputmethod_' . $name)) {
+                    $submittedmethods ??= [];
+                    if ($data->{'inputmethod_' . $name}) {
+                        $submittedmethods[] = $name;
+                    }
+                }
             }
-
-            if ($quizmode) {
-                config_manager::save_quiz_default($cmid, $elements);
-            } else {
-                config_manager::save_config($cmid, $qbeid, $elements);
-            }
-
-            redirect(
-                $pageurl,
-                get_string('config_saved', 'local_stackmatheditor'),
-                null,
-                \core\output\notification::NOTIFY_SUCCESS
+            $ownvalues = [];
+            $ownvalues['_inputMethods'] = input_methods::to_store(
+                input_methods::clean_list($own['_inputMethods'] ?? null),
+                $abovemethods,
+                $submittedmethods
             );
+            $ownvalues['_defaultMethod'] = input_methods::clean_name(
+                property_exists($data, 'defaultmethod') ? $data->defaultmethod : ($own['_defaultMethod'] ?? null)
+            );
+            $ownvalues['_variables'] = variables::clean([
+                'first' => variables::split((string) ($data->variablesfirst ?? '')),
+                'second' => variables::split((string) ($data->variablessecond ?? '')),
+            ]);
+            // Without a value of its own the level follows the one above.
+            $elements = array_merge($elements, array_filter($ownvalues, static fn($value): bool => $value !== null));
+
+            // Somebody else is saving the same settings: the form below keeps what was entered (#178).
+            $busy = !self::save($cmid, $quizmode ? null : $qbeid, $elements);
+            if (!$busy) {
+                redirect(
+                    $pageurl,
+                    get_string('config_saved', 'local_stackmatheditor'),
+                    null,
+                    \core\output\notification::NOTIFY_SUCCESS
+                );
+            }
         }
 
         // Output.
@@ -464,8 +484,38 @@ class configure_controller {
             ));
         }
 
+        if ($busy) {
+            echo $OUTPUT->notification(get_string('config_busy', 'local_stackmatheditor'), 'error');
+        }
         $mform->display();
 
         echo $OUTPUT->footer();
+    }
+
+    /**
+     * Save one level, unless somebody else is saving the same one.
+     *
+     * The writer waits for the lock of the scope and gives up when it stays taken; nothing is
+     * written then. That is no fault of the page, so the author is told and keeps the form.
+     *
+     * @param int $cmid Course module.
+     * @param int|null $qbeid Question bank entry; null for the settings of the activity.
+     * @param mixed[] $elements Settings of the level.
+     * @return bool False when the lock was not free in time.
+     */
+    private static function save(int $cmid, ?int $qbeid, array $elements): bool {
+        try {
+            if ($qbeid === null) {
+                config_manager::save_quiz_default($cmid, $elements);
+            } else {
+                config_manager::save_config($cmid, $qbeid, $elements);
+            }
+        } catch (\moodle_exception $e) {
+            if ($e->errorcode !== 'locktimeout') {
+                throw $e;
+            }
+            return false;
+        }
+        return true;
     }
 }

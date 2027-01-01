@@ -134,6 +134,9 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
      */
     var BOUNDARY = '\uE000';
 
+    /** What stands in front of a variable in the denominator of a derivative. */
+    var DERIVATIVE_SIGN = /^(?:\\partial|\\mathrm\{d\}|d)\s*/;
+
     /**
      * Marker for a space the user typed on purpose.
      *
@@ -274,7 +277,10 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
             buildWordSet(d.greek || []),
             buildWordSet(d.reservedWords || []),
             getUnitSet(d),
-            buildWordSet(d.percentConstants || [])
+            buildWordSet(d.percentConstants || []),
+            // The variables the author named for this answer (1.5): "Kosten" is one of them, never a
+            // product of six letters.
+            buildWordSet(d.variables || [])
         ];
         var si;
         var keys;
@@ -2180,6 +2186,21 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
     }
 
     /**
+     * Write the index groups without braces, nested ones from the inside out.
+     *
+     * @param {string} s LaTeX.
+     * @returns {string} "_{m}ax" as "_m", the boundary marker and "ax"; "_{max}" as "_max".
+     */
+    function resolveSubscripts(s) {
+        var before;
+        do {
+            before = s;
+            s = s.replace(/_\{([^{}]*)\}(?=[A-Za-z0-9])/g, '_$1' + BOUNDARY).replace(/_\{([^{}]*)\}/g, '_$1');
+        } while (s !== before);
+        return s;
+    }
+
+    /**
      * Turn every braced superscript ^{...} into a Maxima exponent, however deeply nested.
      *
      * The group is read with a bracket counter and its content is converted first, so a power
@@ -2262,9 +2283,10 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
      * @param {string} s LaTeX.
      * @param {number} pos Index.
      * @param {boolean} allowBare Also accept a bare "d".
+     * @param {string[]} names Names of the question's variables.
      * @returns {?Object} {variable, atomic, end} or null.
      */
-    function matchDifferential(s, pos, allowBare) {
+    function matchDifferential(s, pos, allowBare, names) {
         var rest = s.substring(pos);
         var m = rest.match(/^(?:\\[ ,;:!]|\s)*(\\mathrm\{d\}|\\text\{d\}|d)\s*/);
         var after;
@@ -2274,16 +2296,37 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
             return null;
         }
         after = rest.substring(m[0].length);
-        v = after.match(/^(?:[A-Za-z]|\\[a-zA-Z]+)(?:_\{[^{}]*\}|_[A-Za-z0-9])?/);
+        v = readVariable(after, names);
         if (!v) {
             return m[1] === 'd' ? null : {variable: '', atomic: false, end: pos + m[0].length};
         }
         // A bracket right after the variable means d(f(x)) / d f(x): a composite quantity.
         return {
-            variable: v[0],
-            atomic: !/^\s*(?:\(|\\left)/.test(after.substring(v[0].length)),
-            end: pos + m[0].length + v[0].length
+            variable: v,
+            atomic: !/^\s*(?:\(|\\left)/.test(after.substring(v.length)),
+            end: pos + m[0].length + v.length
         };
+    }
+
+    /**
+     * The variable a text starts with: a letter, a Greek letter or a name of the question, with its index.
+     *
+     * @param {string} s LaTeX.
+     * @param {string[]} names Names of the question's variables: "Kosten" is one variable, "xy" is x and y.
+     * @returns {string} LaTeX of the variable, '' for none.
+     */
+    function readVariable(s, names) {
+        var word = (s.match(/^[A-Za-z][A-Za-z0-9]*/) || [''])[0];
+        var known = word.length > 1 && (names || []).some(function(name) {
+            return name.split('_')[0] === word;
+        });
+        var head = known ? word : (s.match(/^(?:[A-Za-z]|\\[a-zA-Z]+)/) || [''])[0];
+        var index;
+        if (!head || s.charAt(head.length) !== '_') {
+            return head;
+        }
+        index = readLatexArgument(s, head.length + 1);
+        return index && /^[{A-Za-z0-9]/.test(s.charAt(head.length + 1)) ? s.substring(0, index.end) : head;
     }
 
     /**
@@ -2314,11 +2357,12 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
      * @param {string} s LaTeX.
      * @param {number} i Index.
      * @param {number} bodyStart Start of the integrand.
+     * @param {string[]} names Names of the question's variables.
      * @returns {boolean} Whether a bare differential starts here.
      */
-    function isBareDifferentialAt(s, i, bodyStart) {
+    function isBareDifferentialAt(s, i, bodyStart, names) {
         return s.charAt(i) === 'd' && i > bodyStart && !/[A-Za-z]/.test(s.charAt(i - 1))
-            && !!matchDifferential(s, i, true);
+            && !!matchDifferential(s, i, true, names);
     }
 
     /**
@@ -2329,9 +2373,10 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
      *
      * @param {string} s LaTeX.
      * @param {number} bodyStart Start of the integrand.
+     * @param {string[]} names Names of the question's variables.
      * @returns {?Object} {differential, bodyEnd} or null.
      */
-    function findIntegralEnd(s, bodyStart) {
+    function findIntegralEnd(s, bodyStart, names) {
         var depth = 0;
         var nested = 0;
         var lastBare = null;
@@ -2353,18 +2398,18 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
             } else if (depth === 0 && /^\\int(?![a-zA-Z])/.test(s.substring(i))) {
                 nested++;
             } else if (depth === 0 && /^(?:\\[ ,;:!]|\s)*\\(?:mathrm|text)\{d\}/.test(s.substring(i))) {
-                found = matchDifferential(s, i, false);
+                found = matchDifferential(s, i, false, names);
                 if (nested === 0) {
                     return found ? {differential: found, bodyEnd: i} : null;
                 }
                 // The differential of an inner integral: skip it completely.
                 nested--;
                 i = (found ? found.end : i + 1) - 1;
-            } else if (depth === 0 && nested === 0 && isBareDifferentialAt(s, i, bodyStart)) {
+            } else if (depth === 0 && nested === 0 && isBareDifferentialAt(s, i, bodyStart, names)) {
                 lastBare = i;
             }
         }
-        return lastBare === null ? null : {differential: matchDifferential(s, lastBare, true), bodyEnd: lastBare};
+        return lastBare === null ? null : {differential: matchDifferential(s, lastBare, true, names), bodyEnd: lastBare};
     }
 
     /**
@@ -2408,7 +2453,7 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
             return s;
         }
         limits = readIntegralLimits(s, start + 4);
-        end = findIntegralEnd(s, limits.end);
+        end = findIntegralEnd(s, limits.end, (opts.defs || {}).variables);
         problem = integralProblem(end, limits);
         // A space typed around the integrand ("\int\ x\ dx", MathQuill's control space) or a thin
         // space ("x\,dx") separates it from the integral sign and the differential and is no part
@@ -2476,28 +2521,28 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
      * Parse the denominator: one or more "\partial x^{n}" (or "dx^{n}") factors.
      *
      * @param {string} tex Denominator LaTeX.
+     * @param {string[]} names Names of the question's variables.
      * @returns {?Object} {pairs: [{variable, order}], atomic: boolean} or null.
      */
-    function parseDerivativeDenominator(tex) {
-        var re = new RegExp(
-            '(?:\\\\partial|\\\\mathrm\\{d\\}|d)\\s*'
-            + '((?:[A-Za-z]|\\\\[a-zA-Z]+)(?:_\\{[^{}]*\\}|_[A-Za-z0-9])?)'
-            + '\\s*(?:\\^\\s*(?:\\{\\s*(\\d+)\\s*\\}|(\\d)))?\\s*',
-            'g'
-        );
+    function parseDerivativeDenominator(tex, names) {
         var rest = tex.trim();
         var pairs = [];
-        var consumed = 0;
-        var m;
+        var sign = rest.match(DERIVATIVE_SIGN);
+        var variable;
+        var order;
 
-        while ((m = re.exec(rest)) !== null && m.index === consumed) {
-            pairs.push({variable: m[1], order: m[2] || m[3] ? Number(m[2] || m[3]) : 1});
-            consumed = re.lastIndex;
+        while (sign) {
+            variable = readVariable(rest.substring(sign[0].length), names);
+            if (!variable) {
+                break;
+            }
+            rest = rest.substring(sign[0].length + variable.length);
+            order = rest.match(/^\s*(?:\^\s*(?:\{\s*(\d+)\s*\}|(\d)))?\s*/);
+            pairs.push({variable: variable, order: Number(order[1] || order[2] || 1)});
+            rest = rest.substring(order[0].length);
+            sign = rest.match(DERIVATIVE_SIGN);
         }
-        if (!pairs.length) {
-            return null;
-        }
-        return {pairs: pairs, atomic: consumed === rest.length};
+        return pairs.length ? {pairs: pairs, atomic: rest === ''} : null;
     }
 
     /**
@@ -2559,7 +2604,7 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
         numerator = num ? parseDerivativeNumerator(num.text) : null;
         inline = num && !numerator ? parseDerivativeNumeratorWithOperand(num.text) : null;
         numerator = numerator || inline;
-        denominator = numerator && den ? parseDerivativeDenominator(den.text) : null;
+        denominator = numerator && den ? parseDerivativeDenominator(den.text, (opts.defs || {}).variables) : null;
         if (!denominator) {
             return extractDerivatives(s, opts, ctx, start + 5);
         }
@@ -2724,8 +2769,8 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/unicode_map
         // subscript: U_{m}ax is U_m followed by ax, and must never collapse into U_max,
         // which is what U_{max} means. The boundary marker keeps the two apart for the
         // variable-mode logic and for resolveBoundaries().
-        s = s.replace(/_\{([^{}]*)\}(?=[A-Za-z0-9])/g, '_$1' + BOUNDARY);
-        s = s.replace(/_\{([^{}]*)\}/g, '_$1');
+        // From the inside out: a_{b_{c}} is the name a_b_c, and a_{b_{c}}d is a_b_c times d.
+        s = resolveSubscripts(s);
 
         var funcs = [
             'sin', 'cos', 'tan', 'cot', 'sec', 'csc',

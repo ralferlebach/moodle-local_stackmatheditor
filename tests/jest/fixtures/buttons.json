@@ -1,5 +1,309 @@
 [
     {
+        "group": "numbers",
+        "display": "0",
+        "kind": "write",
+        "template": "0",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "numbers",
+        "display": "1",
+        "kind": "write",
+        "template": "1",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "numbers",
+        "display": "2",
+        "kind": "write",
+        "template": "2",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "numbers",
+        "display": "3",
+        "kind": "write",
+        "template": "3",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "numbers",
+        "display": "4",
+        "kind": "write",
+        "template": "4",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "numbers",
+        "display": "5",
+        "kind": "write",
+        "template": "5",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "numbers",
+        "display": "6",
+        "kind": "write",
+        "template": "6",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "numbers",
+        "display": "7",
+        "kind": "write",
+        "template": "7",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "numbers",
+        "display": "8",
+        "kind": "write",
+        "template": "8",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "numbers",
+        "display": "9",
+        "kind": "write",
+        "template": "9",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "numbers",
+        "display": ",",
+        "kind": "write",
+        "template": ",",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "numbers",
+        "display": ".",
+        "kind": "write",
+        "template": ".",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "letters",
+        "display": "a",
+        "kind": "write",
+        "template": "a",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "letters",
+        "display": "b",
+        "kind": "write",
+        "template": "b",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "letters",
+        "display": "c",
+        "kind": "write",
+        "template": "c",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "letters",
+        "display": "d",
+        "kind": "write",
+        "template": "d",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "letters",
+        "display": "e",
+        "kind": "write",
+        "template": "e",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "letters",
+        "display": "f",
+        "kind": "write",
+        "template": "f",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "letters",
+        "display": "g",
+        "kind": "write",
+        "template": "g",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "letters",
+        "display": "h",
+        "kind": "write",
+        "template": "h",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "letters",
+        "display": "i",
+        "kind": "write",
+        "template": "i",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "letters",
+        "display": "j",
+        "kind": "write",
+        "template": "j",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "letters",
+        "display": "k",
+        "kind": "write",
+        "template": "k",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "letters",
+        "display": "l",
+        "kind": "write",
+        "template": "l",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "letters",
+        "display": "m",
+        "kind": "write",
+        "template": "m",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "letters",
+        "display": "n",
+        "kind": "write",
+        "template": "n",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "letters",
+        "display": "o",
+        "kind": "write",
+        "template": "o",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "letters",
+        "display": "p",
+        "kind": "write",
+        "template": "p",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "letters",
+        "display": "q",
+        "kind": "write",
+        "template": "q",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "letters",
+        "display": "r",
+        "kind": "write",
+        "template": "r",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "letters",
+        "display": "s",
+        "kind": "write",
+        "template": "s",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "letters",
+        "display": "t",
+        "kind": "write",
+        "template": "t",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "letters",
+        "display": "u",
+        "kind": "write",
+        "template": "u",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "letters",
+        "display": "v",
+        "kind": "write",
+        "template": "v",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "letters",
+        "display": "w",
+        "kind": "write",
+        "template": "w",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "letters",
+        "display": "x",
+        "kind": "write",
+        "template": "x",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "letters",
+        "display": "y",
+        "kind": "write",
+        "template": "y",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "letters",
+        "display": "z",
+        "kind": "write",
+        "template": "z",
+        "semantic": "",
+        "left": 0
+    },
+    {
         "group": "basic_operators",
         "display": "+",
         "kind": "write",
@@ -150,6 +454,22 @@
         "template": "\\geq",
         "semantic": "",
         "left": 0
+    },
+    {
+        "group": "combinatorics",
+        "display": "n!",
+        "kind": "write",
+        "template": "!",
+        "semantic": "",
+        "left": 0
+    },
+    {
+        "group": "combinatorics",
+        "display": "(n k)",
+        "kind": "write",
+        "template": "\\binom{}{}",
+        "semantic": "",
+        "left": 2
     },
     {
         "group": "absolute",

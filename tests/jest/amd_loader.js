@@ -63,7 +63,7 @@ function prepare(file, source) {
     if (cached && cached.source === source) {
         return cached.result;
     }
-    const entry = path.join(Prepared.dir(COVERAGE), path.basename(file) + '.json');
+    const entry = Prepared.entry(file, COVERAGE);
     let result;
     try {
         result = JSON.parse(fs.readFileSync(entry, 'utf8'));
@@ -115,9 +115,9 @@ function run(code, resolve, file) {
  * @returns {*} The module's export.
  */
 function loadAmd(name, deps = {}) {
-    const file = path.join(AMD_SRC, name + '.js');
+    const file = fileOf(name);
     const {code} = prepare(file, fs.readFileSync(file, 'utf8'));
-    return run(code, (id) => {
+    const exported = run(code, (id) => {
         if (Object.prototype.hasOwnProperty.call(deps, id)) {
             return deps[id];
         }
@@ -125,8 +125,28 @@ function loadAmd(name, deps = {}) {
         if (id.indexOf('local_stackmatheditor/') === 0) {
             return loadAmd(id.substring('local_stackmatheditor/'.length), deps);
         }
+        // And those of the input methods from input/NAME/amd/src (1.5).
+        if (id.indexOf('smeinput_') === 0) {
+            return loadAmd(id, deps);
+        }
         throw new Error(`AMD module '${name}' needs '${id}' - pass it to loadAmd().`);
     }, file);
+    if (name === 'input_methods') {
+        // The page has loaded the toolbar before any field is built (mathquill_init.js).
+        exported.register('softkeyboard', loadAmd('smeinput_softkeyboard/method', deps));
+    }
+    return exported;
+}
+
+/**
+ * The source of a module: 'tex2max' in amd/src, 'smeinput_flick/gesture' in input/flick/amd/src.
+ *
+ * @param {string} name Module name, of an input method with its component.
+ * @returns {string} Absolute path.
+ */
+function fileOf(name) {
+    const own = /^smeinput_([a-z]+)\/([a-z_]+)$/.exec(name);
+    return own ? path.join(ROOT, 'input', own[1], 'amd', 'src', own[2] + '.js') : path.join(AMD_SRC, name + '.js');
 }
 
 /**
@@ -189,6 +209,14 @@ const VARIABLE_MODES = ['explicit_single', 'explicit_multi', 'space_single', 'sp
 /** The JavaScript coverage scope: every source file in amd/src (#132). */
 const SOURCES = fs.readdirSync(AMD_SRC).filter((f) => f.endsWith('.js')).sort();
 
+/** The input methods of this repository (subplugins). */
+const INPUT_METHODS = fs.readdirSync(path.join(ROOT, 'input')).sort();
+
+/** Every source as 'tex2max' or 'smeinput_flick/gesture': what loadAmd() takes. */
+const MODULES = SOURCES.map((f) => f.slice(0, -3)).concat(...INPUT_METHODS.map((method) =>
+    fs.readdirSync(path.join(ROOT, 'input', method, 'amd', 'src')).filter((f) => f.endsWith('.js')).sort()
+        .map((f) => `smeinput_${method}/${f.slice(0, -3)}`)));
+
 /**
  * Coverage runs: put every source's Istanbul counters into the report without running any of its
  * code - the counters the instrumentation produced, all at zero. A source a test of this file
@@ -198,8 +226,8 @@ const SOURCES = fs.readdirSync(AMD_SRC).filter((f) => f.endsWith('.js')).sort();
  */
 function registerUnrun() {
     const coverage = globalThis.__coverage__ || (globalThis.__coverage__ = {});
-    return SOURCES.map((name) => {
-        const file = path.join(AMD_SRC, name);
+    return MODULES.map((name) => {
+        const file = fileOf(name);
         const {initial} = prepare(file, fs.readFileSync(file, 'utf8'));
         if (!coverage[file]) {
             coverage[file] = JSON.parse(JSON.stringify(initial));
@@ -208,4 +236,4 @@ function registerUnrun() {
     });
 }
 
-module.exports = {loadAmd, loadBuilt, loadDefinitions, VARIABLE_MODES, SOURCES, registerUnrun};
+module.exports = {loadAmd, loadBuilt, loadDefinitions, VARIABLE_MODES, SOURCES, MODULES, INPUT_METHODS, fileOf, registerUnrun};

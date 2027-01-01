@@ -409,6 +409,12 @@ define(['local_stackmatheditor/operator_map', 'local_stackmatheditor/subscripts'
         // Group the whole subscript, not just its first character: U_max is one identifier and
         // has to be drawn as U_{max}. Grouping only the first character would produce U_{m}ax,
         // which means something else entirely and does not survive a roundtrip.
+        // An index of an index is nested: a_b_c is a_{b_{c}}. MathQuill joins a_{b}_{c} to a_{bc},
+        // which is another variable (a_bc).
+        s = s.replace(/(?:_[a-zA-Z0-9]+){2,}(?![a-zA-Z0-9_{(])/g, function(chain) {
+            var parts = chain.slice(1).split('_');
+            return '_{' + parts.join('_{') + new Array(parts.length + 1).join('}');
+        });
         s = s.replace(/_([a-zA-Z0-9]+)(?!\{)(?!\()/g, '_{$1}');
         return s;
     }

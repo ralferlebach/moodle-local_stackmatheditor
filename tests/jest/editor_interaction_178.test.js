@@ -93,8 +93,6 @@ function context(more = {}) {
         },
         slotEnabled: null,
         defaultEnabled: true,
-        allowStudentToggle: true,
-        slotStudentToggle: {},
         maxDimension: 5,
         slotMaxDimension: {},
         dbg: (msg) => log.push(msg),
@@ -315,7 +313,7 @@ describe('a multi-line answer', () => {
             multi(5, 'e').replace('<textarea', '<textarea disabled'), multi(6, 'f', 'freetext'),
         ];
         const inputs = page(kinds);
-        const ctx = context({slotEnabled: {1: true, 2: false}, defaultEnabled: false, slotStudentToggle: {1: 0}});
+        const ctx = context({slotEnabled: {1: true, 2: false}, defaultEnabled: false, slotInputMethods: {1: {allowed: ['softkeyboard'], start: 'softkeyboard'}}});
         modules.textarea.attach(ctx);
         await settle();
         expect(inputs.map((el) => el.classList.contains(HIDDEN))).toEqual([true, false, false, false, false, false]);
@@ -323,7 +321,7 @@ describe('a multi-line answer', () => {
         // A second pass changes nothing; one with another default takes the rest.
         modules.textarea.attach(ctx);
         expect(document.querySelectorAll('.sme-equiv-wrap').length).toBe(1);
-        modules.textarea.attach(context({slotEnabled: {}, allowStudentToggle: false}));
+        modules.textarea.attach(context({slotEnabled: {}, defaultInputMethods: {allowed: ['softkeyboard'], start: 'softkeyboard'}}));
         await settle();
         expect(inputs.map((el) => el.classList.contains(HIDDEN))).toEqual([true, true, true, false, false, false]);
         expect(document.querySelectorAll('.sme-toggle-input').length).toBe(0);
@@ -364,16 +362,16 @@ describe('a multi-line answer', () => {
 
     test('the size of the choosers: the slot\'s own, else the site\'s', async() => {
         const seen = [];
-        const toolbar = {
-            build: (field, config, defs, max) => {
-                seen.push(max);
-                return $('<div>');
+        const real = loadAmd('editor_session', {'jquery': $});
+        const session = Object.assign({}, real, {
+            create: (spec) => {
+                seen.push(spec.maxdimension);
+                return real.create(spec);
             },
-            bindTypedStructures: () => undefined,
-        };
+        });
         const textarea = loadAmd('textarea_fields', {
             'jquery': $, 'core/str': strStub, 'local_stackmatheditor/stack_bridge': Bridge,
-            'local_stackmatheditor/toolbar': toolbar,
+            'local_stackmatheditor/editor_session': session,
         });
         page([multi(1, 'a'), multi(2, 'b')]);
         textarea.attach(context({slotMaxDimension: {1: 3}, maxDimension: 5}));
@@ -531,7 +529,8 @@ describe('a one-line answer', () => {
     test('per slot: on or off, the size of the choosers, the switch', async() => {
         const inputs = page([single(1, 'a'), single(2, 'b'), single(3, 'c')]);
         modules.input.attach(context({
-            slotEnabled: {1: true, 2: false}, defaultEnabled: true, slotStudentToggle: {1: false}, slotMaxDimension: {1: 3},
+            slotEnabled: {1: true, 2: false}, defaultEnabled: true, slotMaxDimension: {1: 3},
+            slotInputMethods: {1: {allowed: ['softkeyboard'], start: 'softkeyboard'}},
         }));
         await settle();
         expect(inputs.map((el) => el.classList.contains(HIDDEN))).toEqual([true, false, true]);

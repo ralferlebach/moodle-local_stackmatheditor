@@ -14,7 +14,7 @@
 // along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
- * On/off switch for the formula editor.
+ * The choice of the input method at a field; with one method, the on/off switch of the editor.
  *
  * A student can put the editor away - to see more of the question on a phone, or to type STACK
  * syntax directly. Switching off hands the current answer to the original STACK input in Maxima
@@ -25,25 +25,19 @@
  * the caller's business, because only the caller knows whether it is driving one field or a
  * system of equations.
  *
- * Deliberately free of dependencies: plain DOM, so the behaviour can be tested without a
- * browser and without MathQuill.
+ * Since 1.5 there can be more than one input method. Where the student may choose between two or more,
+ * a list takes the place of the switch; "without the editor" is one of its entries where it is
+ * allowed. The choice works like the switch always did: at once at this field only, and from the next
+ * page on as the start of every field.
+ *
+ * Plain DOM, so the behaviour can be tested without a browser and without MathQuill.
  *
  * @module     local_stackmatheditor/editor_toggle
  * @copyright  2026 Ralf Erlebach
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-define([], function() {
+define(['local_stackmatheditor/input_methods'], function(InputMethods) {
     'use strict';
-
-    /**
-     * Key under which the choice is remembered.
-     *
-     * One preference for the whole site, not one per question: someone who switches the editor
-     * off on a phone wants it off on the next question too.
-     *
-     * @type {string}
-     */
-    var STORAGE_KEY = 'local_stackmatheditor_editor_off';
 
     /**
      * Class that parks the original input off screen.
@@ -72,33 +66,6 @@ define([], function() {
      * @type {string}
      */
     var HIDDEN_CLASS = 'sme-hidden';
-
-    /**
-     * Read the remembered choice.
-     *
-     * @returns {boolean} True when the editor should start switched off.
-     */
-    function startsOff() {
-        try {
-            return window.localStorage.getItem(STORAGE_KEY) === '1';
-        } catch (e) {
-            // Private mode or blocked storage: the editor simply starts on.
-            return false;
-        }
-    }
-
-    /**
-     * Remember the choice.
-     *
-     * @param {boolean} off True when the editor is switched off.
-     */
-    function remember(off) {
-        try {
-            window.localStorage.setItem(STORAGE_KEY, off ? '1' : '0');
-        } catch (e) {
-            return;
-        }
-    }
 
     /**
      * Park the original input off screen.
@@ -144,41 +111,82 @@ define([], function() {
      *     is visible there, before it returns. Returning false means it is not: the input stays
      *     shown (#154).
      * @param {Object} spec.strings Language strings.
-     * @returns {Object} The element and an apply(on, initial) function.
+     * @param {Object} [spec.methods] The input methods, where there are any to choose from: {names, label(name),
+     *     current(), choose(name, done)}. "none" among the names stands for the plain input.
+     * @returns {Object} The element, an apply(on, initial) function, and refresh().
      */
     function create(spec) {
         var strings = spec.strings || {};
         var id = 'sme-editor-switch-' + (++switchCount);
         var element = document.createElement('div');
-        var box = document.createElement('input');
+        var methods = spec.methods || {names: [InputMethods.NONE, ''], current: function() {
+            return '';
+        }};
+        var real = methods.names.filter(function(name) {
+            return name !== InputMethods.NONE;
+        });
+        // A list for two methods or more; a switch for one.
+        var list = real.length > 1;
+        var box = document.createElement(list ? 'select' : 'input');
+        var shown = true;
         var label = document.createElement('label');
         var status = document.createElement('span');
 
-        element.className = 'sme-toggle form-check form-switch';
-
-        box.type = 'checkbox';
         box.id = id;
-        box.className = 'form-check-input sme-toggle-input';
-        box.setAttribute('role', 'switch');
-        box.setAttribute('aria-label', text(strings, 'toggle_editor'));
-
         label.setAttribute('for', id);
-        label.className = 'form-check-label sme-toggle-label';
-        label.textContent = text(strings, 'toggle_editor');
+        if (list) {
+            element.className = 'sme-method-choice';
+            box.className = 'form-select custom-select custom-select-sm form-select-sm sme-method-select';
+            methods.names.forEach(function(name) {
+                var option = document.createElement('option');
+                option.value = name;
+                option.textContent = name === InputMethods.NONE ? text(strings, 'inputmethod_none') : methods.label(name);
+                box.appendChild(option);
+            });
+            label.className = 'sme-method-label';
+            label.textContent = text(strings, 'inputmethod_choice');
+        } else {
+            element.className = 'sme-toggle form-check form-switch';
+            box.type = 'checkbox';
+            box.className = 'form-check-input sme-toggle-input';
+            box.setAttribute('role', 'switch');
+            box.setAttribute('aria-label', text(strings, 'toggle_editor'));
+            label.className = 'form-check-label sme-toggle-label';
+            label.textContent = text(strings, 'toggle_editor');
+        }
 
         // The state is also read out, not only shown by the position of the switch.
         status.className = 'sme-toggle-status sr-only visually-hidden';
         status.setAttribute('aria-live', 'polite');
 
-        element.appendChild(box);
-        element.appendChild(label);
+        element.appendChild(list ? label : box);
+        element.appendChild(list ? box : label);
         element.appendChild(status);
+
+        /**
+         * Show the state that applies now in the control, and say it.
+         *
+         * @param {boolean} on True for the editor, false for the plain input.
+         */
+        function refresh(on) {
+            if (list) {
+                box.value = on ? methods.current() : InputMethods.NONE;
+                status.textContent = on ? methods.label(methods.current()) : text(strings, 'toggle_editor_off');
+                return;
+            }
+            box.checked = on;
+            status.textContent = on
+                ? text(strings, 'toggle_editor_on')
+                : text(strings, 'toggle_editor_off');
+            element.setAttribute('title', status.textContent);
+        }
 
         /**
          * Show or hide the editor.
          *
          * @param {boolean} on True for the editor, false for the plain input.
          * @param {boolean} initial True while applying the remembered choice.
+         * @returns {boolean} False when the editor could not take the answer; the input stays.
          */
         function apply(on, initial) {
             if (on) {
@@ -188,7 +196,7 @@ define([], function() {
                 // The input is hidden by the mount then, once the answer is shown (#154).
                 if (!initial) {
                     if (spec.toEditor() === false) {
-                        return;
+                        return false;
                     }
                     hideOriginal(spec.input);
                 }
@@ -208,31 +216,56 @@ define([], function() {
                 }
             });
 
-            box.checked = on;
-            status.textContent = on
-                ? text(strings, 'toggle_editor_on')
-                : text(strings, 'toggle_editor_off');
-            element.setAttribute('title', status.textContent);
+            refresh(on);
 
             if (!initial) {
-                remember(!on);
+                InputMethods.remember(on ? methods.current() || real[0] || InputMethods.SOFTKEYBOARD : InputMethods.NONE);
+            }
+            shown = on;
+            return true;
+        }
+
+        /**
+         * The student chose an entry of the list.
+         *
+         * @param {string} name Method, or "none".
+         */
+        function chosen(name) {
+            if (name === InputMethods.NONE) {
+                apply(false, false);
+                return;
+            }
+            // The answer first: an editor that cannot show it stays away, whatever its keys.
+            if (!shown && apply(true, false) === false) {
+                refresh(false);
+                return;
+            }
+            InputMethods.remember(name);
+            if (name !== methods.current()) {
+                methods.choose(name, function() {
+                    // Not the one chosen when that one failed.
+                    refresh(shown);
+                });
             }
         }
 
         box.addEventListener('change', function() {
-            apply(box.checked, false);
+            if (list) {
+                chosen(box.value);
+            } else {
+                apply(box.checked, false);
+            }
         });
 
-        return {element: element, apply: apply, input: box};
+        return {element: element, apply: apply, input: box, refresh: function() {
+            refresh(shown);
+        }};
     }
 
     return /** @alias module:local_stackmatheditor/editor_toggle */ {
-        STORAGE_KEY: STORAGE_KEY,
         HIDDEN_CLASS: HIDDEN_CLASS,
         HIDDEN_INPUT_CLASS: HIDDEN_INPUT_CLASS,
         text: text,
-        startsOff: startsOff,
-        remember: remember,
         hideOriginal: hideOriginal,
         showOriginal: showOriginal,
         create: create

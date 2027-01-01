@@ -60,7 +60,9 @@ final class settings_test extends \advanced_testcase {
         }
         $this->assertSame([
             'enabled', 'usepercentpi', 'vectorformat', 'normfunction', 'maxstructureddimension',
-            'freetexteditor', 'inputmode_systems', 'inputmode_chain', 'allowstudenttoggle', 'diffopgradient',
+            'freetexteditor', 'inputmode_systems', 'inputmode_chain', 'allowedmethods', 'defaultmethod',
+            'variablesfirst', 'variablessecond',
+            'diffopgradient',
             'diffopdivergence', 'diffopcurl',
             'diffoplaplacian', 'extrapagetypes', 'coordinateseparator', 'pointnotation', 'default_groups',
         ], array_keys($settings));
@@ -91,7 +93,19 @@ final class settings_test extends \advanced_testcase {
             [definitions::FREETEXT_EDITOR_FORMATTED, definitions::FREETEXT_EDITOR_TEXT],
             array_keys($settings['freetexteditor']->choices)
         );
-        $this->assertSame('1', $settings['allowstudenttoggle']->get_defaultsetting());
+        // The input methods (1.5): what 1.4 offered, and at least one.
+        $this->assertSame(['none' => 1, 'softkeyboard' => 1], $settings['allowedmethods']->get_defaultsetting());
+        $this->assertSame(input_methods::names(), array_keys($settings['allowedmethods']->load_choices()
+            ? $settings['allowedmethods']->choices : []));
+        $this->assertSame('softkeyboard', $settings['defaultmethod']->get_defaultsetting());
+        $none = get_string('error_noinputmethod', 'local_stackmatheditor');
+        $this->assertSame($none, $settings['allowedmethods']->write_setting(['none' => 0, 'flick' => 0]));
+        $this->assertSame('', $settings['allowedmethods']->write_setting(['xxxxx' => 1, 'flick' => 1]));
+        $this->assertSame(['flick'], input_methods::site_allowed());
+        $this->assertTrue($settings['variablesfirst']->validate('x, φ, F_res Kosten; t'));
+        $this->assertNotTrue($settings['variablesfirst']->validate('a b c d e f'));
+        $this->assertNotTrue($settings['variablessecond']->validate('a b c d e'));
+        $this->assertNotTrue($settings['variablessecond']->validate('2x'));
         foreach (['gradient', 'divergence', 'curl', 'laplacian'] as $op) {
             $this->assertSame('', $settings['diffop' . $op]->get_defaultsetting());
             $this->assertSame(PARAM_ALPHANUMEXT, $settings['diffop' . $op]->paramtype);

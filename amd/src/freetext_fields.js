@@ -52,8 +52,11 @@ define([
     'local_stackmatheditor/stack_bridge',
     'local_stackmatheditor/hold_dialog',
     'local_stackmatheditor/text_commit',
-    'local_stackmatheditor/safe_mount'
-], function($, Regions, Tiny, FormulaDialog, Contract, toolbar, A11y, Bridge, HoldDialog, TextCommit, SafeMount) {
+    'local_stackmatheditor/safe_mount',
+    'local_stackmatheditor/input_methods'
+], function(
+    $, Regions, Tiny, FormulaDialog, Contract, toolbar, A11y, Bridge, HoldDialog, TextCommit, SafeMount, InputMethods
+) {
     'use strict';
 
     /** @var {string} Marker of a textarea that has its bar. */
@@ -422,6 +425,7 @@ define([
         session.snapshot = ta.value;
         session.gen = this.gen;
         this.session = session;
+        toolbar.opened(this.$tb);
         this.$panel.prop('hidden', false);
         this.$bar.find('button').prop('disabled', true);
         this.say('');
@@ -899,6 +903,12 @@ define([
             var slot = ctx.extractSlot(ta.getAttribute('name') || '');
             var known = ctx.slotEnabled && Object.prototype.hasOwnProperty.call(ctx.slotEnabled, slot);
             if (known ? !ctx.slotEnabled[slot] : ctx.defaultEnabled === false) {
+                return;
+            }
+            // Formulas in free text are written with the toolbar (1.5). Where it is not allowed, or could
+            // not be loaded, the answer stays a plain text field.
+            if (InputMethods.allowed(ctx, slot, 'freetext').indexOf(InputMethods.SOFTKEYBOARD) === -1
+                    || !InputMethods.get(InputMethods.SOFTKEYBOARD)) {
                 return;
             }
             // The answer stays shown in any case; what fails is only the bar above it (#154).

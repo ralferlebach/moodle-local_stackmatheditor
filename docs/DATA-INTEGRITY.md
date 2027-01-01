@@ -55,6 +55,9 @@ Each part checks the state first; running the step again changes nothing.
 - `tests/unit/config_scope_integrity_test.php`: the schema (NOT NULL, default 0, unique index);
   the database refuses a second row for a question scope, a global default and a quiz default;
   repeated saves keep one row; a held scope lock makes a second writer fail with `locktimeout`.
+- What the author sees of such a conflict (#178): `tests/unit/configure_controller_test.php` (the form
+  stays filled, an error, no row of any level changes, the same entries are saved once the lock is free)
+  and `tests/playwright/save-conflict.spec.js`, where another process holds the lock.
 - `tests/unit/upgrade_step_test.php`: puts the table back into the shape of 1.3.0 (nullable
   column, non-unique index), inserts the data 1.3.0 leaves behind - duplicates, an orphan, a
   default both as `NULL` and as `0` - and upgrades: the result has the schema and the rows of a
@@ -80,7 +83,11 @@ absent key inherits. `classes/config_schema.php` is the one place that knows its
 |---|---|
 | a toolbar group (`definitions::get_element_groups()`) | true/false; `0`, `1`, `"0"`, `"1"` as earlier versions stored them |
 | a group of an earlier version (`hyperbolic`, `analysis_operators`, `constants_nature`, `statistical_operators`) | the same; kept where it is stored, not delivered |
-| `_enabled`, `_allowStudentToggle` | true/false, as above |
+| `_enabled` | true/false, as above |
+| `_inputMethods` | list of input methods (`none`, `softkeyboard`, `flick`, ...) this level allows; one that is not installed is kept and passed over |
+| `_defaultMethod` | the input method to start with |
+| `_variables` | `first`: up to five names, `second`: up to four |
+| `_allowStudentToggle` | up to 1.4; read from a backup, stored as `_inputMethods` |
 | `_variableMode` | one of the known modes (the runtime uses STACK's own setting) |
 | `_maxStructuredDimension` | a whole number from 2 to 20 |
 | `_freetextEditor` | `formatted`, `text` |

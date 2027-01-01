@@ -41,7 +41,7 @@ new Function('window', 'document', 'jQuery',
 ).call(window, window, document, $);
 const MQ = window.MathQuill.getInterface(2);
 const A11Y = {useStrings: () => undefined, label: () => undefined, labelEditor: () => undefined};
-const TOOLBAR = {build: () => $('<div class="sme-toolbar"></div>'), bindTypedStructures: () => undefined};
+const TOOLBAR = {build: () => $('<div class="sme-toolbar"></div>'), opened: () => undefined, bindTypedStructures: () => undefined};
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

@@ -24,6 +24,8 @@
 
 defined('MOODLE_INTERNAL') || die();
 
+// The capabilities are information for whoever sets up a service; Moodle does not enforce it. Both
+// functions check access themselves, which services_test.php compares with what is said here.
 $functions = [
     'local_stackmatheditor_get_config' => [
         'classname'     => 'local_stackmatheditor\\external\\get_config',
@@ -32,6 +34,7 @@ $functions = [
         'type'          => 'read',
         'ajax'          => true,
         'loginrequired' => true,
+        'capabilities'  => 'mod/quiz:view',
     ],
     'local_stackmatheditor_get_subscripts' => [
         'classname'     => 'local_stackmatheditor\\external\\get_subscripts',
@@ -41,5 +44,9 @@ $functions = [
         'type'          => 'read',
         'ajax'          => true,
         'loginrequired' => true,
+        // None that holds for every call: the usage belongs to a quiz (mod/quiz:view) or to an
+        // adaptive quiz (mod/adaptivequiz:attempt or :viewreport). Named here, the two would read as
+        // both required, and the second does not exist on a site without that module.
+        'capabilities'  => '',
     ],
 ];

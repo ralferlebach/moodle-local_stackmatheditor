@@ -94,8 +94,12 @@ final class config_schema {
             return ['json' => null, 'problems' => ['not a JSON object']];
         }
         $checked = self::check($decoded);
-        if (!$checked['problems']) {
+        // A configuration of an earlier version is stored in the terms of this one.
+        if (!$checked['problems'] && self::translate($decoded) === $decoded) {
             return ['json' => $json, 'problems' => []];
+        }
+        if (!$checked['problems']) {
+            return ['json' => json_encode((object) $checked['config'], JSON_THROW_ON_ERROR), 'problems' => []];
         }
         return [
             'json' => $checked['config'] ? json_encode((object) $checked['config'], JSON_THROW_ON_ERROR) : null,
@@ -111,6 +115,7 @@ final class config_schema {
      * @throws \moodle_exception When a key, a value or the size is not allowed.
      */
     public static function require_valid(array $config): string {
+        $config = self::translate($config);
         $problems = self::check($config)['problems'];
         $json = $problems ? '' : json_encode((object) $config, JSON_THROW_ON_ERROR);
         if (strlen($json) > self::MAX_BYTES) {
@@ -165,6 +170,7 @@ final class config_schema {
      * @return array{config: array<string, mixed>, problems: string[]} The valid part and the problems.
      */
     private static function check(array $config): array {
+        $config = self::translate($config);
         $groups = self::group_keys();
         $valid = [];
         $problems = [];
@@ -181,6 +187,49 @@ final class config_schema {
     }
 
     /**
+     * A configuration of an earlier version in the terms of this one.
+     *
+     * Up to 1.4 a level could say whether students may switch the editor off. "No" means the toolbar and
+     * nothing else; "yes" said nothing that the level above did not say already. A value that was no
+     * yes or no stays where it is and is named as a problem.
+     *
+     * @param mixed[] $config Decoded configuration.
+     * @return mixed[]
+     */
+    public static function translate(array $config): array {
+        if (!array_key_exists('_allowStudentToggle', $config)) {
+            return $config;
+        }
+        $allowed = self::flag($config['_allowStudentToggle']);
+        if ($allowed === null && $config['_allowStudentToggle'] !== null) {
+            return $config;
+        }
+        unset($config['_allowStudentToggle']);
+        if ($allowed === false && !isset($config['_inputMethods'])) {
+            $config['_inputMethods'] = [input_methods::SOFTKEYBOARD];
+        }
+        return $config;
+    }
+
+    /**
+     * The lists of variables; every name that is none is a problem of its own.
+     *
+     * @param mixed $value Stored lists.
+     * @param string[] $problems Problems.
+     * @return array<string, string[]>|null Null when no name is left.
+     */
+    private static function variables($value, array &$problems): ?array {
+        $clean = variables::clean($value);
+        foreach (is_array($value) ? $value : [] as $list => $names) {
+            $kept = count($clean[$list] ?? []);
+            if (!isset(variables::LISTS[$list]) || !is_array($names) || count($names) !== $kept) {
+                $problems[] = '_variables.' . self::printable((string) $list);
+            }
+        }
+        return $clean;
+    }
+
+    /**
      * Check one key that is not a toolbar group.
      *
      * @param string $key Key.
@@ -191,7 +240,9 @@ final class config_schema {
     private static function special(string $key, $value, array &$problems) {
         return match ($key) {
             '_enabled' => self::flag($value),
-            '_allowStudentToggle' => self::flag($value) === null ? null : (int) self::flag($value),
+            '_inputMethods' => input_methods::clean_list($value),
+            '_defaultMethod' => input_methods::clean_name($value),
+            '_variables' => self::variables($value, $problems),
             '_variableMode' => in_array($value, self::variable_modes(), true) ? $value : null,
             '_freetextEditor' => definitions::clean_freetext_editor($value),
             '_maxStructuredDimension' => self::dimension($value, $problems),
@@ -212,7 +263,9 @@ final class config_schema {
     private static function says_nothing(string $key, $value, bool $group): bool {
         $empty = [
             '_enabled' => [],
-            '_allowStudentToggle' => [],
+            '_inputMethods' => [],
+            '_defaultMethod' => [''],
+            '_variables' => is_array($value) ? [$value] : [],
             '_variableMode' => [],
             '_freetextEditor' => [''],
             '_maxStructuredDimension' => ['', false, 0, '0'],

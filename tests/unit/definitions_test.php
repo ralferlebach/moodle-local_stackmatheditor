@@ -393,6 +393,10 @@ final class definitions_test extends advanced_testcase {
     public function test_every_offered_button_has_a_tooltip(): void {
         foreach (definitions::get_element_groups() as $groupkey => $group) {
             foreach ($group['elements'] as $index => $element) {
+                if (!empty($group['keyboard']) && preg_match('/^[a-z0-9]$/', $element['display'])) {
+                    // A letter or digit is its own name (1.5).
+                    continue;
+                }
                 $this->assertNotEmpty(
                     $element['tooltip'] ?? '',
                     "Group '{$groupkey}', button {$index} has no tooltip (accessible name)."

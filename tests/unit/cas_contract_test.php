@@ -52,6 +52,13 @@ final class cas_contract_test extends \advanced_testcase {
     private const NO_OWN_CONTRACT = [];
 
     /**
+     * Groups of the keys a keyboard has (1.5): digits, decimal marks, letters. They write what typing
+     * writes, and every contract above is made of them; tests/jest/same_value_150.test.js compares
+     * the input methods.
+     */
+    private const KEYBOARD_GROUPS = ['numbers', 'letters'];
+
+    /**
      * What definitions::export_for_js() delivers on a site with default settings.
      *
      * tests/jest/math_contracts.test.js converts with exactly these values (SITE_DEFAULTS there);
@@ -273,6 +280,9 @@ final class cas_contract_test extends \advanced_testcase {
         $missing = [];
         foreach ($this->full_catalogue() as $button) {
             $key = $button['group'] . '|' . $button['template'];
+            if (in_array($button['group'], self::KEYBOARD_GROUPS, true)) {
+                continue;
+            }
             if (!isset($covered[$key]) && !array_key_exists($key, self::NO_OWN_CONTRACT)) {
                 $missing[] = $key;
             }
@@ -299,7 +309,7 @@ final class cas_contract_test extends \advanced_testcase {
         }
 
         $this->full_catalogue();
-        foreach (array_keys(definitions::get_element_groups()) as $group) {
+        foreach (array_diff(array_keys(definitions::get_element_groups()), self::KEYBOARD_GROUPS) as $group) {
             $this->assertArrayHasKey($group, $groups, "the toolbar group '$group' has no contract");
         }
     }

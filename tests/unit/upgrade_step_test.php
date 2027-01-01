@@ -118,7 +118,7 @@ final class upgrade_step_test extends \advanced_testcase {
             unset_config('inputmode_systems', 'local_stackmatheditor');
             set_config('inputmode_chain', 'chain', 'local_stackmatheditor');
             $this->assertTrue(xmldb_local_stackmatheditor_upgrade(2026100700));
-            $this->assertSame('2026122200', (string) get_config('local_stackmatheditor', 'version'));
+            $this->assertSame('2026122901', (string) get_config('local_stackmatheditor', 'version'));
             // Issue #148: a site without the input mode defaults gets "normal", one that chose keeps it.
             $this->assertSame('normal', get_config('local_stackmatheditor', 'inputmode_systems'));
             $this->assertSame('chain', get_config('local_stackmatheditor', 'inputmode_chain'));

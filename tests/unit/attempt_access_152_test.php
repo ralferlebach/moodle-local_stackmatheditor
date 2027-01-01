@@ -31,6 +31,8 @@ use local_stackmatheditor\external\get_subscripts;
  * @covers     \local_stackmatheditor\external\get_subscripts
  */
 final class attempt_access_152_test extends \advanced_testcase {
+    use \local_stackmatheditor\tests\real_cas;
+
     /** @var \stdClass Course. */
     private \stdClass $course;
 
@@ -47,6 +49,7 @@ final class attempt_access_152_test extends \advanced_testcase {
         global $CFG;
         parent::setUp();
         $this->resetAfterTest();
+        $this->use_real_cas();
         require_once($CFG->dirroot . '/mod/quiz/locallib.php');
         require_once($CFG->dirroot . '/group/lib.php');
         $this->setAdminUser();
@@ -291,5 +294,15 @@ final class attempt_access_152_test extends \advanced_testcase {
         assign_capability('mod/adaptivequiz:viewreport', CAP_ALLOW, $role, $context->id);
         $this->assertFalse(has_capability('moodle/site:accessallgroups', $context));
         $this->assertSame($own, $this->answer($usage), 'who may open reviewattempt.php');
+
+        // A module version that does not know the report capability: nobody sees somebody else's attempt by it,
+        // and the student keeps their own question.
+        $DB->delete_records('capabilities', ['name' => 'mod/adaptivequiz:viewreport']);
+        \cache::make('core', 'capabilities')->purge();
+        $this->assertNull(get_capability_info('mod/adaptivequiz:viewreport'));
+        $this->assertSame([], $this->answer($usage), 'without the capability the report is nobody\'s');
+        $this->setUser($student);
+        $this->assertSame($own, $this->answer($usage));
+        $this->assertDebuggingNotCalled();
     }
 }

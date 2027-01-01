@@ -32,6 +32,8 @@ use local_stackmatheditor\form\configure_form;
  * @covers     \local_stackmatheditor\configure_controller
  */
 final class configure_controller_test extends \advanced_testcase {
+    use \local_stackmatheditor\tests\real_cas;
+
     /** @var \stdClass Course. */
     private \stdClass $course;
 
@@ -56,6 +58,7 @@ final class configure_controller_test extends \advanced_testcase {
         global $CFG;
         parent::setUp();
         $this->resetAfterTest();
+        $this->use_real_cas();
         require_once($CFG->dirroot . '/mod/quiz/locallib.php');
 
         $this->setAdminUser();
@@ -328,7 +331,8 @@ final class configure_controller_test extends \advanced_testcase {
      */
     public function test_saving_the_quiz_form_stores_the_quiz_default(): void {
         set_config('enabled', 2, 'local_stackmatheditor');
-        $this->submit(['enabled' => 1, 'groups' => ['basic_operators', 'trigonometry'], 'allowstudenttoggle' => 0,
+        $this->submit(['enabled' => 1, 'groups' => ['basic_operators', 'trigonometry'],
+            'inputmethod_none' => 0, 'inputmethod_softkeyboard' => 1, 'variablesfirst' => 't, φ', 'variablessecond' => 'Kosten',
             'maxdimension' => '4', 'freetexteditor' => definitions::FREETEXT_EDITOR_TEXT]);
         $own = config_manager::get_own_config($this->cmid);
         $this->assertTrue($own['_enabled']);
@@ -337,20 +341,24 @@ final class configure_controller_test extends \advanced_testcase {
         $this->assertFalse($own['greek_lower']);
         $this->assertSame(4, (int) $own['_maxStructuredDimension']);
         $this->assertSame(definitions::FREETEXT_EDITOR_TEXT, $own['_freetextEditor']);
-        // The site allows the switch; this quiz does not: stored, as it differs.
-        $this->assertSame(0, (int) $own['_allowStudentToggle']);
+        // The site allows to work without the editor; this quiz does not: stored, as it differs.
+        $this->assertSame(['softkeyboard'], $own['_inputMethods']);
+        $this->assertSame(['first' => ['t', 'phi'], 'second' => ['Kosten']], $own['_variables']);
         $this->assertSame(definitions::IMPLICIT_STACK, $own['_variableMode']);
 
         // Switched off again: the quiz has its own value now, so it stays explicit; an empty size
         // and an empty free-text editor inherit.
-        $this->submit(['enabled' => 0, 'groups' => ['basic_operators'], 'maxdimension' => '', 'freetexteditor' => '']);
+        $this->submit(['enabled' => 0, 'groups' => ['basic_operators'], 'maxdimension' => '', 'freetexteditor' => '',
+            'variablesfirst' => '', 'variablessecond' => '']);
         $own = config_manager::get_own_config($this->cmid);
         $this->assertFalse($own['_enabled']);
         $this->assertArrayNotHasKey('_maxStructuredDimension', $own);
         $this->assertArrayNotHasKey('_freetextEditor', $own);
         $this->assertFalse($own['trigonometry']);
-        // The editor is off now, and the switch's field was not submitted: the stored choice stays.
-        $this->assertSame(0, (int) $own['_allowStudentToggle']);
+        // The editor is off now, and the methods' boxes were not submitted: the stored choice stays.
+        $this->assertSame(['softkeyboard'], $own['_inputMethods']);
+        // The variables were submitted empty: the quiz follows the site again.
+        $this->assertArrayNotHasKey('_variables', $own);
     }
 
     /**
@@ -383,6 +391,95 @@ final class configure_controller_test extends \advanced_testcase {
     }
 
     /**
+     * Somebody else holds the lock of the scope (#178 AK04): the author reads that nothing was
+     * saved and keeps the entries, no row of any level changes, and saving again works.
+     *
+     * Runs with the database lock factory, as config_scope_integrity_test does: a lock of this
+     * process blocks this process.
+     *
+     * @dataProvider levels
+     * @param bool $question Save a question's settings; otherwise those of the quiz.
+     * @param bool $stored The level has settings of its own already.
+     * @return void
+     */
+    public function test_a_conflict_while_saving_is_shown_and_changes_nothing(bool $question, bool $stored): void {
+        global $CFG, $DB;
+        $CFG->lock_factory = '\\core\\lock\\db_record_lock_factory';
+        set_config('enabled', 3, 'local_stackmatheditor');
+        set_config('locktimeout', 1, 'local_stackmatheditor');
+        $qbeid = $question ? $this->questions['own'][1] : 0;
+        // The other level has settings, which must survive in every case.
+        $before = ['_enabled' => true, 'trigonometry' => true];
+        if ($question || $stored) {
+            config_manager::save_quiz_default($this->cmid, $before);
+        }
+        if (!$question || $stored) {
+            config_manager::save_config($this->cmid, $this->questions['own'][1], $before);
+        }
+        $rows = $DB->get_records(config_manager::TABLE, null, 'id');
+        $data = ['enabled' => 0, 'groups' => ['basic_operators'], 'maxdimension' => '4', 'variablesfirst' => 't, Kosten',
+            'variablessecond' => ''];
+
+        $lock = \core\lock\lock_config::get_lock_factory('local_stackmatheditor')
+            ->get_lock(config_manager::scope_lock_key($this->cmid, $qbeid ?: null), 0);
+        $this->assertNotFalse($lock);
+        try {
+            configure_form::mock_submit($data);
+            $html = $this->page($this->cmid, 0, $qbeid);
+        } finally {
+            $_POST = [];
+            $lock->release();
+        }
+        $this->assertSame(1, substr_count($html, get_string('config_busy', 'local_stackmatheditor')));
+        $this->assertStringNotContainsString(get_string('config_saved', 'local_stackmatheditor'), $html);
+        $this->assertSame([], \core\notification::fetch());
+        // The form shows what was entered, not what is stored.
+        $this->assertMatchesRegularExpression('/name="variablesfirst"[^>]*value="t, Kosten"/s', $html);
+        $this->assertMatchesRegularExpression('/name="maxdimension"[^>]*value="4"/s', $html);
+        $this->assertEquals($rows, $DB->get_records(config_manager::TABLE, null, 'id'));
+
+        // The lock is free: the same entries are saved, the other level is left alone.
+        $message = $this->submit($data, $qbeid);
+        $this->assertStringContainsString('Unsupported redirect detected', $message);
+        $own = config_manager::get_own_config($this->cmid, $qbeid);
+        $this->assertFalse($own['_enabled']);
+        $this->assertSame(4, (int) $own['_maxStructuredDimension']);
+        $this->assertSame(['t', 'Kosten'], $own['_variables']['first']);
+        $this->assertCount(2, $DB->get_records(config_manager::TABLE));
+        $this->assertSame($before, config_manager::get_own_config($this->cmid, $question ? 0 : $this->questions['own'][1]));
+    }
+
+    /**
+     * The two levels the page saves, with and without settings of their own.
+     *
+     * @return array<string, array{0: bool, 1: bool}>
+     */
+    public static function levels(): array {
+        return [
+            'quiz, first save' => [false, false],
+            'quiz, changed settings' => [false, true],
+            'question, first save' => [true, false],
+            'question, changed settings' => [true, true],
+        ];
+    }
+
+    /**
+     * Any other failure of the writer is not taken for a conflict.
+     *
+     * @return void
+     */
+    public function test_other_failures_are_not_hidden(): void {
+        $save = new \ReflectionMethod(configure_controller::class, 'save');
+        $save->setAccessible(true);
+        try {
+            $save->invoke(null, $this->cmid, null, ['nosuchsetting' => 1]);
+            $this->fail('an invalid configuration is refused');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('error_invalidconfiguration', $e->errorcode);
+        }
+    }
+
+    /**
      * A size the plugin cannot honour is refused by the form: nothing is stored, the page shows
      * the form again.
      *
@@ -394,6 +491,58 @@ final class configure_controller_test extends \advanced_testcase {
         $_POST = [];
         $this->assertStringContainsString('name="maxdimension"', $html);
         $this->assertNull(config_manager::get_own_config($this->cmid));
+    }
+
+    /**
+     * Without any input method, or with a name that is none, nothing is stored; the form says at the
+     * field what is wrong and keeps what was entered.
+     *
+     * @return void
+     */
+    public function test_methods_and_variables_are_checked(): void {
+        set_config('enabled', 3, 'local_stackmatheditor');
+        $boxes = [];
+        foreach (input_methods::site_allowed() as $name) {
+            $boxes['inputmethod_' . $name] = 0;
+        }
+        $many = implode(', ', array_map(static fn(int $i): string => 'v' . $i, range(1, 1 + variables::LISTS['first'])));
+        $cases = [
+            'no method' => [$boxes, get_string('error_noinputmethod', 'local_stackmatheditor')],
+            'no name' => [
+                ['variablesfirst' => 't, 2x<b>'],
+                get_string('error_variablename', 'local_stackmatheditor', '2x&lt;b&gt;'),
+            ],
+            'too many' => [
+                ['variablesfirst' => $many],
+                get_string('error_variablecount', 'local_stackmatheditor', variables::LISTS['first']),
+            ],
+        ];
+        foreach ($cases as $case => [$data, $message]) {
+            configure_form::mock_submit($data + ['enabled' => 1, 'groups' => ['basic_operators'], 'variablesfirst' => 'Kosten']);
+            $html = $this->page($this->cmid);
+            $_POST = [];
+            $this->assertStringContainsString($message, $html, $case);
+            $entered = s($data['variablesfirst'] ?? 'Kosten');
+            $this->assertMatchesRegularExpression('/name="variablesfirst"[^>]*value="' . preg_quote($entered, '/') . '"/s', $html);
+            $this->assertNull(config_manager::get_own_config($this->cmid), $case);
+        }
+    }
+
+    /**
+     * A request without the fields of the size and the free-text editor - a level where the page does
+     * not offer them - leaves what is stored there.
+     *
+     * @return void
+     */
+    public function test_fields_that_were_not_sent_keep_their_value(): void {
+        config_manager::save_quiz_default($this->cmid, [
+            '_maxStructuredDimension' => 5, '_freetextEditor' => definitions::FREETEXT_EDITOR_TEXT, 'trigonometry' => true,
+        ]);
+        $this->submit(['enabled' => 1, 'groups' => ['basic_operators']]);
+        $own = config_manager::get_own_config($this->cmid);
+        $this->assertSame(5, (int) $own['_maxStructuredDimension']);
+        $this->assertSame(definitions::FREETEXT_EDITOR_TEXT, $own['_freetextEditor']);
+        $this->assertFalse($own['trigonometry']);
     }
 
     /**

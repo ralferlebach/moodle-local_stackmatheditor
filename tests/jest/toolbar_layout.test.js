@@ -29,7 +29,7 @@
 
 const {loadAmd} = require('./amd_loader');
 
-const Layout = loadAmd('toolbar_layout');
+const Layout = loadAmd('smeinput_softkeyboard/layout');
 
 describe('how a group may break', () => {
     test.each([1, 2, 3, 4, 5])('a group of %i stays whole', (count) => {

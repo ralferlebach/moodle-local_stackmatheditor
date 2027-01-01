@@ -45,14 +45,39 @@ final class config_schema_153_test extends \advanced_testcase {
             // JSON; read; restored JSON (true: the text itself); problems.
             'partial' => ['{"trigonometry":false}', ['trigonometry' => false], true, []],
             'every key' => [
-                '{"basic_operators":true,"_enabled":false,"_allowStudentToggle":0,"_variableMode":"stack",'
+                '{"basic_operators":true,"_enabled":false,"_inputMethods":["none","flick"],"_defaultMethod":"flick",'
+                    . '"_variables":{"first":["t","phi"],"second":[]},"_variableMode":"stack",'
                     . '"_maxStructuredDimension":7,"_freetextEditor":"text","_inputModes":{"ans1":"normal","ans2":"chain"},'
                     . '"_inputModeDefaults":{"systems":"systems"}}',
-                ['basic_operators' => true, '_enabled' => false, '_allowStudentToggle' => 0, '_variableMode' => 'stack',
+                ['basic_operators' => true, '_enabled' => false, '_inputMethods' => ['none', 'flick'],
+                    '_defaultMethod' => 'flick', '_variables' => ['first' => ['t', 'phi'], 'second' => []],
+                    '_variableMode' => 'stack',
                     '_maxStructuredDimension' => 7, '_freetextEditor' => 'text',
                     '_inputModes' => ['ans1' => 'normal', 'ans2' => 'chain'],
                     '_inputModeDefaults' => ['systems' => 'systems']],
                 true, [],
+            ],
+            'the switch of 1.4, forbidden' => [
+                '{"brackets":true,"_allowStudentToggle":0}', ['brackets' => true, '_inputMethods' => ['softkeyboard']],
+                '{"brackets":true,"_inputMethods":["softkeyboard"]}', [],
+            ],
+            'the switch of 1.4, allowed' => [
+                '{"brackets":true,"_allowStudentToggle":"1"}', ['brackets' => true], '{"brackets":true}', [],
+            ],
+            'the switch of 1.4 beside the methods' => [
+                '{"_inputMethods":["flick"],"_allowStudentToggle":0}', ['_inputMethods' => ['flick']],
+                '{"_inputMethods":["flick"]}', [],
+            ],
+            'a method another site has' => [
+                '{"_inputMethods":["handwriting","none"]}', ['_inputMethods' => ['handwriting', 'none']], true, [],
+            ],
+            'lists that are none' => [
+                '{"_inputMethods":["Flick"],"_defaultMethod":"../x","_variables":{"first":["2x","t","sin"],"third":["a"]}}',
+                ['_variables' => ['first' => ['t'], 'second' => []]], '{"_variables":{"first":["t"],"second":[]}}',
+                ['"_inputMethods"', '"_defaultMethod"', '_variables."first"', '_variables."third"'],
+            ],
+            'variables that are no lists' => [
+                '{"_variables":"t","logic":true}', ['logic' => true], '{"logic":true}', ['"_variables"'],
             ],
             'flags as earlier versions wrote them' => [
                 '{"geometry":1,"logic":"0","_enabled":"1"}',
@@ -456,7 +481,8 @@ final class config_schema_153_test extends \advanced_testcase {
 
         $known = array_merge(
             array_keys(definitions::get_element_groups()),
-            ['_variableMode', '_enabled', '_allowStudentToggle', '_maxStructuredDimension', '_freetextEditor',
+            ['_variableMode', '_enabled', '_inputMethods', '_defaultMethod', '_variables',
+            '_maxStructuredDimension', '_freetextEditor',
                 '_inputModes', '_inputModeDefaults']
         );
         $service = json_decode(get_config::execute((int) $cm->id, [$id])[0]['config'], true);

@@ -279,35 +279,29 @@ class quiz_helper {
      * {adaptivequiz_question}; from 2.6 (Moodle 5.0 and later) it links whole question banks in
      * {adaptivequiz_qbank}, and its pool is every category of those banks' contexts, plus any
      * single categories it still names (mod_adaptivequiz item_bank_helper::get_question_categories).
-     * Both are read, as far as the installed version has the table.
+     * Both are read, as far as the installed version has them (adaptivequiz_provider).
      *
      * @param int $instanceid Adaptive quiz instance id.
      * @return array{0: ?string, 1: array<string, int>} SQL selecting "categoryid" (null without
      *     mod_adaptivequiz), and its parameters.
      */
     private static function adaptivequiz_pool_sql(int $instanceid): array {
-        global $DB;
-
-        $manager = $DB->get_manager();
-        $parts = [];
-        $params = [];
-        if ($manager->table_exists('adaptivequiz_question')) {
-            $parts[] = "SELECT aq.questioncategory AS categoryid
-                          FROM {adaptivequiz_question} aq
-                         WHERE aq.instance = :aqinstance";
-            $params['aqinstance'] = $instanceid;
-        }
-        if ($manager->table_exists('adaptivequiz_qbank')) {
-            $parts[] = "SELECT qc.id AS categoryid
-                          FROM {adaptivequiz_qbank} aqb
-                          JOIN {question_categories} qc ON qc.contextid = aqb.qbankcontextid
-                         WHERE aqb.adaptivequizid = :aqbinstance";
-            $params['aqbinstance'] = $instanceid;
-        }
-        if (!$parts) {
+        if (!adaptivequiz_provider::is_installed()) {
             return [null, []];
         }
-        return [implode(' UNION ', $parts), $params];
+        $sql = "SELECT aq.questioncategory AS categoryid
+                  FROM {adaptivequiz_question} aq
+                 WHERE aq.instance = :aqinstance";
+        $params = ['aqinstance' => $instanceid];
+        if (adaptivequiz_provider::has_item_banks()) {
+            $sql .= " UNION
+                SELECT qc.id AS categoryid
+                  FROM {adaptivequiz_qbank} aqb
+                  JOIN {question_categories} qc ON qc.contextid = aqb.qbankcontextid
+                 WHERE aqb.adaptivequizid = :aqbinstance";
+            $params['aqbinstance'] = $instanceid;
+        }
+        return [$sql, $params];
     }
 
     /**

@@ -39,7 +39,7 @@ const {env, loginAs, open, openPage, closeLeftovers, requireFixture, submitAllAn
 test.describe.configure({mode: 'default', timeout: 180000});
 
 const STUDENT = 'sme_student13';
-const STORAGE_KEY = 'local_stackmatheditor_editor_off';
+const STORAGE_KEY = 'local_stackmatheditor_input_method';
 const CHAIN = ['1+2*3^3', '1+2*27', '1+54', '55'];
 const FIRSTLINE_MESSAGE = 'You have used the wrong first line in your argument!';
 

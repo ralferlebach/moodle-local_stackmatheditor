@@ -257,6 +257,10 @@ $users['sme_struct_touch'] = 'student';
 $users['sme_struct_off'] = 'student';
 $users['sme_copy_student'] = 'student';
 $users['sme_equiv_touch'] = 'student';
+// Issues #117/#118: the Flick keys with a finger, the keyboard and a controller.
+$users['sme_flick_student'] = 'student';
+$users['sme_flick_other'] = 'student';
+$users['sme_flick_answer'] = 'student';
 // Issues #107/#108: STACK's extractors, Try again, Redo and the input-method simulation.
 $users['sme_extract_text'] = 'student';
 $users['sme_extract_tiny'] = 'student';
@@ -669,7 +673,7 @@ if ($mountcm) {
           WHERE qs.quizid = :quizid AND qs.slot = :slot",
         ['quizid' => get_coursemodule_from_id('quiz', $mountcm)->instance, 'slot' => $slot]
     );
-    \local_stackmatheditor\config_manager::save_config($mountcm, $mountentry(5), ['_allowStudentToggle' => 0]);
+    \local_stackmatheditor\config_manager::save_config($mountcm, $mountentry(5), ['_inputMethods' => ['softkeyboard']]);
     $DB->insert_record('local_stackmatheditor', (object) [
         'cmid' => $mountcm,
         'questionbankentryid' => $mountentry(3),
@@ -837,6 +841,22 @@ $frozenqbe = (int) $DB->get_field_sql(
 // Each run starts from the site setting alone (a question disabled by an earlier run is not).
 $DB->delete_records('local_stackmatheditor', ['cmid' => $frozencm]);
 
+// Issues #117/#118 (flick.spec.js): one line, several lines and equivalence reasoning, the Flick keys as
+// the author's start, variables of the question. The site allows the method only while the spec runs.
+$flickcm = local_stackmatheditor_seed_optional_quiz(
+    $gen,
+    $course,
+    $category,
+    'SME Flick Quiz',
+    ['stack_algebraic.xml', 'stack_textarea.xml', 'stack_equiv.xml']
+);
+if ($flickcm) {
+    \local_stackmatheditor\config_manager::save_quiz_default($flickcm, array_merge(
+        array_fill_keys(array_keys(\local_stackmatheditor\definitions::get_element_groups()), true),
+        ['_defaultMethod' => 'flick', '_variables' => ['first' => ['a', 'b', 'x'], 'second' => ['Kosten']]]
+    ));
+}
+
 // Question bank entry ids of the settings quiz, in slot order (question-level configuration).
 $qbeids = $DB->get_fieldset_sql(
     "SELECT qr.questionbankentryid
@@ -873,6 +893,8 @@ if (class_exists('\\theme_boost\\colour_mode')) {
 
 // Issue #108: the free-text editor's site default, as shipped (a test may have changed it).
 set_config('freetexteditor', \local_stackmatheditor\definitions::FREETEXT_EDITOR_FORMATTED, 'local_stackmatheditor');
+// The input methods as shipped: flick.spec.js allows one more while it runs.
+set_config('allowedmethods', 'none,softkeyboard', 'local_stackmatheditor');
 // The pi notation as shipped: a run that was stopped in the middle of conversion-browser.spec.js
 // cannot hand it back, and every later suite would see %pi.
 set_config('usepercentpi', 0, 'local_stackmatheditor');
@@ -887,7 +909,7 @@ if (in_array('--all-groups', $argv ?? [], true)) {
     );
     // The NVDA run also has to hear the student switch; it is on by default, this makes the
     // promise explicit instead of depending on the default (#89).
-    set_config('allowstudenttoggle', 1, 'local_stackmatheditor');
+    set_config('allowedmethods', 'none,softkeyboard', 'local_stackmatheditor');
 }
 
 require_once($CFG->libdir . '/editorlib.php');
@@ -933,6 +955,7 @@ $exports = [
     'SME_OPERANDS_CMID' => $operandscm,
     'SME_STRUCT_CMID' => $structurescm,
     'SME_FROZEN_CMID' => $frozencm,
+    'SME_FLICK_CMID' => $flickcm,
     'SME_FROZEN_QBE' => $frozenqbe,
     'SME_SUBSCRIPTS_TOOLBAR_CMID' => $subscriptstoolbarcm,
     'SME_USER_PASS' => $password,

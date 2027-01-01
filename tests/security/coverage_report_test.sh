@@ -96,7 +96,8 @@ import json, sys
 out, taken, unrun, plugin = sys.argv[1], sys.argv[2] == '1', sys.argv[3] == '1', sys.argv[4]
 files = {
     plugin + '/classes/a.php': {
-        'lines': {'5': 1, '6': 1, '8': 1 if taken else -1, '10': -2},
+        # Line 0 is Xdebug's own and no line of the file: not counted, not in the Clover report.
+        'lines': {'0': -1, '5': 1, '6': 1, '8': 1 if taken else -1, '10': -2},
         'functions': {
             'x\\a->f': {
                 '0': {'line_start': 5, 'line_end': 5, 'hit': 1, 'out': [3, 6], 'out_hit': [1, 1 if taken else 0]},

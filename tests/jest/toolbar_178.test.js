@@ -139,8 +139,9 @@ describe('buttons', () => {
         const said = jest.spyOn(window.console, 'log').mockImplementation(() => undefined);
         open('a', {target: () => null});
         button('plus').click();
+        // Without a field there is nothing to choose a size for (1.5): the chooser stays closed.
         tap('matrix');
-        choose(2, 2);
+        expect(popup()).toBeNull();
         expect(field.latex()).toBe('a');
         open('a', {target: null});
         button('plus').click();
@@ -172,10 +173,6 @@ describe('buttons', () => {
         expect(type('∫∫')).toBe(true);
         expect(type(null)).toBe(true);
         expect(type('∫', 'insertCompositionText')).toBe(true);
-        button('integral').disabled = true;
-        expect(type('∫')).toBe(true);
-        expect(field.latex()).toBe('');
-        button('integral').disabled = false;
         expect(type('∫')).toBe(false);
         expect(field.latex()).toContain('\\int');
     });

@@ -39,6 +39,8 @@ use local_stackmatheditor\output\editor_injector;
  * @covers     \local_stackmatheditor\output\editor_injector
  */
 final class boundaries_178_test extends \advanced_testcase {
+    use \local_stackmatheditor\tests\real_cas;
+
     /** @var \stdClass Course. */
     private \stdClass $course;
 
@@ -55,6 +57,7 @@ final class boundaries_178_test extends \advanced_testcase {
         global $CFG;
         parent::setUp();
         $this->resetAfterTest();
+        $this->use_real_cas();
         require_once($CFG->dirroot . '/mod/quiz/locallib.php');
         require_once($CFG->dirroot . '/local/stackmatheditor/lib.php');
         $this->setAdminUser();
@@ -318,9 +321,10 @@ final class boundaries_178_test extends \advanced_testcase {
         $context = \context_module::instance($adaptive->cmid);
         // The settings are cached on every site.
         get_config('local_stackmatheditor');
+        $this->assertTrue(adaptivequiz_provider::is_installed());
         $real = $DB;
         $DB = $this->getMockBuilder(\moodle_database::class)->disableOriginalConstructor()->getMock();
-        $DB->method('get_manager')->willThrowException(new \dml_read_exception('refused'));
+        $DB->method('record_exists_sql')->willThrowException(new \dml_read_exception('refused'));
         try {
             local_stackmatheditor_extend_settings_navigation($nav, $context);
         } finally {

@@ -12,6 +12,7 @@ queries:
 paths-ignore:
   # Minified builds of amd/src, compared with their source in every development build.
   - amd/build
+  - input/*/amd/build
   # The minified twin of thirdparty/mathquill/mathquill.js.
   - thirdparty/mathquill/mathquill.min.js
   # Deliberately vulnerable samples: the positive cases of the Semgrep rules.

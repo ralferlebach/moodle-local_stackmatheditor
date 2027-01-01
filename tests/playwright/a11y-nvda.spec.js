@@ -208,7 +208,7 @@ test.describe('NVDA reads the editor', () => {
         await listen(page, nvda);
 
         const toggle = page.locator('.sme-toggle input[type="checkbox"]').first();
-        requireFixture(test, await toggle.count() > 0, 'the student switch (seed --all-groups sets allowstudenttoggle)');
+        requireFixture(test, await toggle.count() > 0, 'the student switch (seed --all-groups allows it)');
 
         await focusOn(toggle);
         await nvda.clearSpokenPhraseLog();

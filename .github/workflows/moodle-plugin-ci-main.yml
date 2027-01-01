@@ -230,6 +230,9 @@ jobs:
       - name: Grunt (ESLint, AMD build freshness, stylelint, gherkinlint)
         if: ${{ always() && matrix.grunt }}
         run: moodle-plugin-ci grunt --max-lint-warnings 0 2>&1 | tee ci-logs/grunt.log
+      - name: The same for the input methods (subplugins)
+        if: ${{ always() && matrix.grunt }}
+        run: bash plugin/.github/check-components.sh grunt plugin moodle 2>&1 | tee ci-logs/grunt-input.log
       - name: PHPUnit tests
         if: ${{ always() }}
         run: moodle-plugin-ci phpunit --fail-on-warning --testdox 2>&1 | tee ci-logs/phpunit.log
@@ -335,7 +338,7 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm ci --prefix amd-transform --no-audit --no-fund
-      # The tests and their coverage in one run (#132): 85 % statements and lines, 80 % branches
+      # The tests and their coverage in one run (#132): 95 % statements and lines, 80 % branches
       # over every source in amd/src (jest.config.js coverageThreshold).
       - name: Jest tests with coverage
         working-directory: tests/jest
@@ -345,7 +348,7 @@ jobs:
           SME_MQ_COVERAGE: '1'
         run: npm run coverage
       # #132 AK01: the lines the MathQuill fork changed (tests/jest/mathquill_fork_changes.json),
-      # reported on their own and checked with the plugin's JavaScript as one scope, 85/85/80.
+      # reported on their own and checked with the plugin's JavaScript as one scope, 95/95/80.
       # Fail-closed (re-audit 2026121506): the report must be one of the bundle's own instrumentation
       # with every counter; the scope is every statement and branch a changed line belongs to. The
       # figures with the comparison (mathquill-fork.json) and the compact raw report of the scope
@@ -355,7 +358,7 @@ jobs:
         run: >-
           node mathquill_fork_coverage.js coverage-mathquill/raw --plugin-summary=coverage/coverage-summary.json
           --json=coverage/mathquill-fork.json --raw=coverage/mathquill-fork-raw.json
-          --min-statements=85 --min-lines=85 --min-branches=80
+          --min-statements=95 --min-lines=95 --min-branches=80
       # #178: every functional domain (tests/coverage-domains.json) and the fork's changes, each
       # figure above 90 %; a source without a domain fails.
       - name: JavaScript coverage per functional domain
@@ -403,11 +406,12 @@ jobs:
       - name: No developer tooling, CI plumbing or test harnesses may ship
         run: |
           rc=0
-          # Four documents under docs/ ship because the README links them: the change log, the
-          # interop rules, the Unicode inventory and the input modes, which the admin help of the
-          # input mode defaults also names (.gitattributes, #71/#125, #148 AK03). Every other file
-          # under docs/ stays forbidden; tests/jest/docs_package_smoke_125 keeps the same four.
-          allowed='^stackmatheditor/docs/$|^stackmatheditor/docs/(CHANGES|INTEROP|UNICODE|INPUT-MODES)\.md$'
+          # Five documents under docs/ ship because the README links them: the change log, the
+          # interop rules, the Unicode inventory, the input methods (1.5) and the input modes, which
+          # the admin help of the input mode defaults also names (.gitattributes, #71/#125, #148 AK03).
+          # Every other file under docs/ stays forbidden; tests/jest/docs_package_smoke_125 runs this
+          # step's own patterns against the archive, so the two lists cannot differ.
+          allowed='^stackmatheditor/docs/$|^stackmatheditor/docs/(CHANGES|INTEROP|UNICODE|INPUT-MODES|INPUT-METHODS)\.md$'
           while read -r forbidden; do
             hits=$(grep -E "^stackmatheditor/${forbidden}" /tmp/release.list | grep -vE "$allowed" || true)
             if [ -n "$hits" ]; then
@@ -418,10 +422,12 @@ jobs:
           done <<'PATTERNS'
           tools/
           docs/
+          tests/device/
           tests/upgrade/
           tests/concurrency/
           tests/release/
           tests/a11y-nvda/
+          tests/security/
           \.github/
           \.idea/
           tests/load/
@@ -454,6 +460,9 @@ jobs:
             fi
           done
           echo "Required contents present."
+          # The same check as before a release (release-artefact.yml): components, builds, documents.
+          mkdir /tmp/package && tar -xf /tmp/release.tar -C /tmp/package
+          bash .github/check-components.sh package /tmp/package/stackmatheditor
 
       # #172: the release run writes this list and stops without it; here it is made of every candidate.
       - name: The bill of materials can be made and fits the archive
@@ -562,8 +571,8 @@ jobs:
             || { tail -50 cli-install.log; exit 1; }
           mkdir -p coverage-cli
           bash plugin/tests/security/cli_entries_smoke.sh --web="$PWD/moodle" --coverage="$PWD/coverage-cli"
-      # #123/#132: scope, lines and branches as in the development workflow; 85 % lines, 80 %
-      # branches, at most the one expected skip. #178: each functional domain
+      # #123/#132: scope, lines and branches as in the development workflow; 95 % lines, 80 %
+      # branches, no skipped test. #178: each functional domain
       # (tests/coverage-domains.json) above 90 % in every figure.
       - name: PHP coverage (scope, lines, branches) for this plugin
         run: |
@@ -571,10 +580,10 @@ jobs:
             --json=coverage-php.json --text=coverage-php.txt \
             --min-lines="$COVERAGE_MIN_LINES" --min-branches="$COVERAGE_MIN_BRANCHES" \
             --cli=coverage-cli --domains=plugin/tests/coverage-domains.json --above=90 \
-            --junit=junit.xml --allowed-skips=1 --sha="$GITHUB_SHA"
+            --junit=junit.xml --allowed-skips=0 --sha="$GITHUB_SHA"
           bash plugin/tests/security/coverage_report_test.sh coverage-raw.json
         env:
-          COVERAGE_MIN_LINES: '85'
+          COVERAGE_MIN_LINES: '95'
           COVERAGE_MIN_BRANCHES: '80'
       # The plugin-only report the figures were measured on, for the publication job (#123).
       - name: Keep the plugin coverage report
@@ -1084,6 +1093,9 @@ jobs:
           test "${PIPESTATUS[0]}" -eq 0
           # #96: release evidence requires every Playwright cell and the NVDA Windows job.
           bash tests/security/required_runs_test.sh | tee ci-logs/required-runs-test.log
+          test "${PIPESTATUS[0]}" -eq 0
+          # #163, #179: the check of the package refuses what it should, and takes the old releases.
+          bash tests/security/package_components_test.sh | tee ci-logs/package-components-test.log
           test "${PIPESTATUS[0]}" -eq 0
           # #163: release evidence is about its own commit, with a valid audit, complete and uploaded.
           bash tests/security/release_evidence_test.sh | tee ci-logs/release-evidence-test.log

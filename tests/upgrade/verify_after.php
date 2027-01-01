@@ -49,6 +49,7 @@ require_once($CFG->dirroot . '/course/lib.php');
 use local_stackmatheditor\config_manager;
 use local_stackmatheditor\data_maintenance;
 use local_stackmatheditor\definitions;
+use local_stackmatheditor\input_methods;
 
 $failures = 0;
 
@@ -154,17 +155,36 @@ check(
 );
 
 // The 1.3 settings arrive with defaults that change nothing.
-check(config_manager::get_instance_student_toggle(), 'the student switch stays allowed (#73)');
+check(input_methods::site_allowed() === ['none', 'softkeyboard'], 'the student switch stays allowed, Flick is not (#73, 1.5)');
 check(definitions::get_instance_max_dimension() === 5, 'the chooser limit stays at 5 (#76)');
-check(config_manager::get_effective_student_toggle($quiza), 'quiz A offers the switch as before');
+check(
+    input_methods::resolve(config_manager::get_quiz_default($quiza) ?? [])['allowed'] === ['none', 'softkeyboard'],
+    'quiz A offers the switch as before'
+);
+check(get_config('local_stackmatheditor', 'allowstudenttoggle') === false, 'the old setting is gone');
+check(
+    !array_diff(['numbers', 'letters'], explode(',', (string) get_config('local_stackmatheditor', 'default_groups'))),
+    'digits and letters are on for input methods with keys of their own'
+);
 
 // A site that has the plugin must not have lost its activation mode.
 check((int) get_config('local_stackmatheditor', 'enabled') === 2, 'the activation mode survived');
 
 // Every setting the site had stored keeps its value (#171), the version number apart: an upgrade
 // changes no site's behaviour, also where a fresh install would write another default today.
-$had = array_diff_key((array) ($state['settings'] ?? []), ['version' => true]);
+// Two are apart: the switch became the input methods, and two groups were added (1.5, checked above).
+$had = array_diff_key(
+    (array) ($state['settings'] ?? []),
+    ['version' => true, 'allowstudenttoggle' => true, 'default_groups' => true]
+);
 check(count($had) > 5, 'the state holds the settings from before the upgrade');
+if (isset($state['settings']['default_groups'])) {
+    $lost = array_diff(
+        explode(',', $state['settings']['default_groups']),
+        explode(',', (string) get_config('local_stackmatheditor', 'default_groups'))
+    );
+    check($lost === [], 'every symbol group that was on is still on');
+}
 $changed = [];
 foreach ($had as $name => $value) {
     $now = get_config('local_stackmatheditor', $name);
@@ -219,12 +239,18 @@ check(
 // The norm function (#171): what the site had goes on being used, whatever the vector format; only
 // a fresh install - or a site that empties the field - follows the vector format.
 $norm = (string) ($state['settings']['normfunction'] ?? '');
-check($norm !== '', "the previous release had a norm function stored: '{$norm}'");
+if ($norm !== '' || ($state['before'] ?? 0) < 2026122700) {
+    check($norm !== '', "the previous release had a norm function stored: '{$norm}'");
+} else {
+    // 1.4.0 already left the field empty: the vector format decides, before the upgrade and after it.
+    check(array_key_exists('normfunction', $state['settings'] ?? []), 'the previous release had left the norm function empty');
+}
 $format = get_config('local_stackmatheditor', 'vectorformat');
 foreach (['list' => 'Length', 'matrix' => 'norm'] as $vectors => $automatic) {
     set_config('vectorformat', $vectors, 'local_stackmatheditor');
     set_config('normfunction', $norm, 'local_stackmatheditor');
-    check(definitions::get_norm_function() === $norm, "vectors as {$vectors}: the stored '{$norm}' goes on being written");
+    $wanted = $norm !== '' ? $norm : $automatic;
+    check(definitions::get_norm_function() === $wanted, "vectors as {$vectors}: the stored '{$norm}' goes on writing {$wanted}");
     set_config('normfunction', '', 'local_stackmatheditor');
     check(definitions::get_norm_function() === $automatic, "vectors as {$vectors}: an emptied field gives {$automatic}");
 }

@@ -156,5 +156,65 @@ function xmldb_local_stackmatheditor_upgrade(int $oldversion): bool {
         upgrade_plugin_savepoint(true, 2026122200, 'local', 'stackmatheditor');
     }
 
+    if ($oldversion < 2026122901) {
+        // Input methods (1.5). What students can do stays the same: where they could switch the editor
+        // off they may choose "without the editor", where they could not there is the toolbar only. The
+        // Flick keys are installed, and not allowed.
+        $plugin = 'local_stackmatheditor';
+        if (get_config($plugin, 'allowedmethods') === false) {
+            $toggle = get_config($plugin, 'allowstudenttoggle');
+            set_config('allowedmethods', $toggle === false || $toggle ? 'none,softkeyboard' : 'softkeyboard', $plugin);
+        }
+        unset_config('allowstudenttoggle', $plugin);
+        foreach (['defaultmethod' => 'softkeyboard', 'variablesfirst' => '', 'variablessecond' => ''] as $name => $value) {
+            if (get_config($plugin, $name) === false) {
+                set_config($name, $value, $plugin);
+            }
+        }
+
+        // Digits and letters are groups like the others now. A stored list names what is on, so a group it
+        // does not know would count as switched off. Only an input method with keys of its own shows them.
+        $groups = get_config($plugin, 'default_groups');
+        if ($groups !== false && $groups !== '') {
+            $list = array_map('trim', explode(',', $groups));
+            set_config('default_groups', implode(',', array_unique(array_merge(['numbers', 'letters'], $list))), $plugin);
+        }
+
+        // The same permission as stored for quizzes and questions, in batches. A configuration that is no
+        // JSON object, or whose value is neither yes nor no, stays as it is; reading passes it over.
+        $table = 'local_stackmatheditor';
+        $column = isset($DB->get_columns($table)['allowed_elements']) ? 'allowed_elements' : 'config';
+        $like = $DB->sql_like($column, ':key');
+        $lastid = 0;
+        do {
+            $rows = $DB->get_records_select(
+                $table,
+                "id > :lastid AND {$like}",
+                ['lastid' => $lastid, 'key' => '%allowStudentToggle%'],
+                'id',
+                "id, {$column}",
+                0,
+                500
+            );
+            foreach ($rows as $row) {
+                $lastid = $row->id;
+                $config = json_decode($row->$column);
+                if (!($config instanceof stdClass) || !property_exists($config, '_allowStudentToggle')) {
+                    continue;
+                }
+                if (!in_array($config->_allowStudentToggle, [true, false, 0, 1, '0', '1', null], true)) {
+                    continue;
+                }
+                if ($config->_allowStudentToggle !== null && !$config->_allowStudentToggle && !isset($config->_inputMethods)) {
+                    $config->_inputMethods = ['softkeyboard'];
+                }
+                unset($config->_allowStudentToggle);
+                $DB->set_field($table, $column, json_encode($config), ['id' => $row->id]);
+            }
+        } while (count($rows) === 500);
+
+        upgrade_plugin_savepoint(true, 2026122901, 'local', 'stackmatheditor');
+    }
+
     return true;
 }

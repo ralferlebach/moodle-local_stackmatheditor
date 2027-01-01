@@ -339,8 +339,8 @@ test.describe('#154: a stored answer MathQuill cannot draw', () => {
             await ready(page);
             // No switch by the author's setting, and the answer is there all the same.
             const setting = await page.evaluate(() => JSON.parse(document.getElementById('sme-runtime').textContent)
-                .slotConfigs[5]._allowStudentToggle);
-            expect(Number(setting)).toBe(0);
+                .slotInputMethods[5].allowed);
+            expect(setting).toEqual(['softkeyboard']);
             await expectNative(page, 5);
             await expectNative(page, 2);
             await expect(page.locator('.sme-mount-notice')).toHaveCount(2);

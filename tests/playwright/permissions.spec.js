@@ -53,7 +53,7 @@ async function siteSettings(browser, settings) {
     // Moodle writes a hidden input with the same name next to the checkbox, so the type has to
     // be part of the selector - otherwise the locator matches two elements and refuses.
     const toggle = page.locator(
-        'input[type="checkbox"][name="s_local_stackmatheditor_allowstudenttoggle"]'
+        'input[type="checkbox"][name="s_local_stackmatheditor_allowedmethods[none]"]'
     );
     if (await toggle.count()) {
         if (settings.studentToggle) {
@@ -102,7 +102,7 @@ async function quizSettings(browser, values) {
     }
 
     if (values.studentToggle !== undefined) {
-        const toggle = page.locator('input[type="checkbox"][name="allowstudenttoggle"]');
+        const toggle = page.locator('input[type="checkbox"][name="inputmethod_none"]');
         if (await toggle.count()) {
             if (values.studentToggle) {
                 await toggle.check();
@@ -215,6 +215,7 @@ test.describe('#73: the student switch is a permission', () => {
             await page.evaluate(() => {
                 try {
                     window.localStorage.setItem('local_stackmatheditor_editor_off', '1');
+                    window.localStorage.setItem('local_stackmatheditor_input_method', 'none');
                 } catch (ignored) {
                     // Storage may be blocked; the assertion below is what matters.
                 }

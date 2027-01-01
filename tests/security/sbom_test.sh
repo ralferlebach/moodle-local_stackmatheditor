@@ -64,6 +64,10 @@ facts () { python3 -I -c 'import json, sys; b = json.load(open(sys.argv[1])); sy
 Q='[c for c in b["components"] if c["name"] == "MathQuill"][0]'
 expect 0 '' 'MathQuill: fork build, MPL-2.0, upstream commit, three patches' facts "$BOM" \
     "$Q['version'] == '0.10.1-sme.9' and $Q['licenses'][0]['license']['id'] == 'MPL-2.0' and $Q['pedigree']['ancestors'][0]['purl'].startswith('pkg:github/mathquill/mathquill@') and len($Q['pedigree']['patches']) == 3"
+expect 0 '' 'Symbola apart from it: version 7.21, a licence of its own, five files' facts "$BOM" \
+    '[(c["version"], c["licenses"][0]["license"]["name"], len(c["components"])) for c in b["components"] if c["name"] == "Symbola"] == [("7.21", "Free for any use (statement in the font)", 5)]'
+expect 0 '' 'both input methods with their build, licence and files' facts "$BOM" \
+    "[(c['name'], c['version'], c['licenses'][0]['license']['id'], len(c['components']) > 5) for c in b['components'] if c['type'] == 'application'] == [(n, '$build', 'GPL-3.0-or-later', True) for n in ('smeinput_flick', 'smeinput_softkeyboard')]"
 expect 0 '' 'STACK is named as needed on the site, no development tool is listed' facts "$BOM" \
     '[p for p in b["metadata"]["component"]["properties"] if p["name"] == "moodle:dependency:qtype_stack"] and not [c for c in b["components"] if "node_modules" in c["name"] or c["name"].startswith((".github", "tests/jest"))]'
 expect 0 '' 'the toolchain is a document of its own' sbom toolchain "$REPO" "$WORK/tools.json" --commit "$COMMIT"
@@ -94,12 +98,18 @@ expect 1 'no version, licence or supplier' 'a library without a licence is refus
     '[c for c in b["components"] if c["name"] == "MathQuill"][0].pop("licenses")'
 expect 1 'the origin is missing' 'a library without its origin is refused' damage \
     '[c for c in b["components"] if c["name"] == "MathQuill"][0].pop("pedigree")'
+expect 1 'the input methods are not' 'a list without an input method is refused' damage \
+    'q = [c for c in b["components"] if c["name"] == "smeinput_flick"][0]; b["components"].remove(q); b["components"] += q["components"]'
 expect 1 'not listed' 'a file that is not listed is refused' damage \
     'b["components"] = [c for c in b["components"] if c["name"] != "version.php"]'
 expect 1 'another hash' 'a file with another hash is refused' damage \
     '[c for c in b["components"] if c["name"] == "version.php"][0]["hashes"][0]["content"] = "0" * 64'
 
 # --- an archive no honest list can be made of ----------------------------------------------------
+git -C "$REPO" archive --format=tar --prefix=stackmatheditor/ HEAD | tar -x -C "$WORK/dist"
+sed -i "s/version *= $build/version = 2026122901/" "$WORK/dist/stackmatheditor/input/flick/version.php"
+pack "$WORK/bad.zip"
+expect 1 'smeinput_flick is of another build' 'an input method of another build is refused' sbom create "$WORK/bad.zip" "$WORK/x.json" --commit "$COMMIT"
 git -C "$REPO" archive --format=tar --prefix=stackmatheditor/ HEAD | tar -x -C "$WORK/dist"
 echo x > "$WORK/dist/stackmatheditor/thirdparty/unknown.js"
 pack "$WORK/bad.zip"

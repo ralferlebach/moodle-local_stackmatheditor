@@ -166,6 +166,8 @@ lint-js:
 	-cd $(MOODLE_ROOT) && $(NPX) grunt eslint --root=. \
 		--files=$(PLUGIN_REL)/amd/src/ \
 		--show-lint-warnings
+	-cd $(MOODLE_ROOT) && for input in $(PLUGIN_REL)/input/*; do \
+		$(NPX) grunt eslint --root=$$input --show-lint-warnings; done
 
 # Only this plugin's features: from the Moodle root without --files, gherkinlint checks every
 # feature file of every installed plugin, and no-dupe-feature-names then reports clashes between
@@ -185,6 +187,8 @@ amd:
 	-cd $(MOODLE_ROOT) && files=$$(find $(PLUGIN_REL)/amd/src -name '*.js' \
 		| tr '\n' ',' | sed 's/,$$//'); \
 		$(NPX) grunt amd --root=. --force --files="$$files"
+	-cd $(MOODLE_ROOT) && for input in $(PLUGIN_REL)/input/*; do \
+		$(NPX) grunt amd --root=$$input; done
 
 # ---------------------------------------------------------------------------
 # Jest — unit tests of amd/src (own package.json in tests/jest, never in the plugin root:

@@ -28,7 +28,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const {registerUnrun, SOURCES} = require('./amd_loader');
+const {registerUnrun, SOURCES, MODULES, INPUT_METHODS, fileOf} = require('./amd_loader');
 
 describe('JavaScript coverage scope (#132)', () => {
     test('the scope is every .js file in amd/src, nothing else', () => {
@@ -38,6 +38,14 @@ describe('JavaScript coverage scope (#132)', () => {
         expect(onDisk.length).toBeGreaterThan(30);
     });
 
+    test('and every module of every input method (1.5): none can stay out of the tests unseen', () => {
+        const input = path.join(__dirname, '..', '..', 'input');
+        const onDisk = fs.readdirSync(input).flatMap((name) => fs.readdirSync(path.join(input, name, 'amd', 'src'))
+            .filter((f) => f.endsWith('.js')).map((f) => path.join(input, name, 'amd', 'src', f)));
+        expect(INPUT_METHODS).toEqual(expect.arrayContaining(['flick', 'softkeyboard']));
+        expect(MODULES.slice(SOURCES.length).map(fileOf).sort()).toEqual(onDisk.sort());
+    });
+
     test('in a coverage run, every source is in the report with its own counters at zero', () => {
         if (process.env.SME_JS_COVERAGE !== '1') {
             // Plain runs instrument nothing; there is no report to fill.
@@ -45,7 +53,7 @@ describe('JavaScript coverage scope (#132)', () => {
             return;
         }
         const registered = registerUnrun();
-        expect(registered.length).toBe(SOURCES.length);
+        expect(registered.length).toBe(MODULES.length);
         for (const file of registered) {
             const data = globalThis.__coverage__[file];
             expect(Object.keys(data.statementMap).length).toBeGreaterThan(0);

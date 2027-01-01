@@ -28,7 +28,9 @@ define([
     'jquery',
     'local_stackmatheditor/tex2max',
     'local_stackmatheditor/max2tex',
-    'local_stackmatheditor/toolbar',
+    'local_stackmatheditor/input_methods',
+    'local_stackmatheditor/editor_session',
+    'local_stackmatheditor/formula_tree',
     'local_stackmatheditor/operator_map',
     'local_stackmatheditor/stack_bridge',
     'local_stackmatheditor/local_validation',
@@ -43,7 +45,9 @@ define([
     $,
     tex2max,
     max2tex,
-    toolbar,
+    InputMethods,
+    Session,
+    Tree,
     OperatorMap,
     Bridge,
     LocalValidation,
@@ -469,6 +473,183 @@ define([
     }
 
     /**
+     * Open the session of an editor: the input method and the history (1.5).
+     *
+     * @param {Object} ctx Shared context.
+     * @param {number|string} slot Slot.
+     * @param {HTMLInputElement} input STACK input.
+     * @param {Object} config Symbol groups of the slot.
+     * @param {Object} convOpts Conversion options.
+     * @param {Object} adapter See editor_session.js.
+     * @param {Function} giveUp No input method works.
+     * @returns {Object} Session.
+     */
+    function openSession(ctx, slot, input, config, convOpts, adapter, giveUp) {
+        return Session.create({
+            adapter: adapter,
+            config: config,
+            defs: convOpts.defs,
+            maxdimension: maxDimensionForSlot(ctx, slot),
+            methods: InputMethods.allowed(ctx, slot, 'line').filter(function(name) {
+                return name !== InputMethods.NONE;
+            }),
+            start: InputMethods.startShown(ctx, slot, 'line'),
+            variables: InputMethods.variables(ctx, slot),
+            comma: convOpts.commaDecimal,
+            MQ: ctx.MQ,
+            name: A11y.labelEditor,
+            input: input,
+            giveUp: giveUp
+        });
+    }
+
+    /**
+     * What a relation system adds to the session: its rows, and a history of all of them.
+     *
+     * @param {Object} adapter Adapter of the session, completed in place.
+     * @param {Object} spec Same as for attachSystemToggle().
+     */
+    function systemAdapter(adapter, spec) {
+        var rows = spec.rows;
+        /**
+         * The index of the row with the cursor.
+         *
+         * @returns {number}
+         */
+        function at() {
+            var field = spec.getActiveField();
+            return Math.max(0, rows.map(function(row) {
+                return row.mqField;
+            }).indexOf(field));
+        }
+        /**
+         * Put the cursor into a row.
+         *
+         * @param {number} index Row.
+         * @param {?Object[]} [path] Place in it.
+         */
+        function go(index, path) {
+            var row = rows[index];
+            spec.getActiveField(row.mqField);
+            row.mqField.focus();
+            if (path) {
+                Tree.placeCursor(row.mqField, path);
+            }
+        }
+        /**
+         * Add a row at the end, without the start value of a row read from the input.
+         *
+         * @returns {Object} Row.
+         */
+        function append() {
+            var row = createSystemRow(spec.$rowsWrap, rows, spec.ctx, spec.$input, spec.convOpts, '', spec.varMode,
+                spec.getActiveField);
+            row.prefilling = false;
+            return row;
+        }
+        /**
+         * The rows are what the student wants now.
+         */
+        function written() {
+            rows.changed();
+            syncSystemToInput(rows, spec.$input, spec.convOpts, spec.ctx.dbg);
+        }
+        /**
+         * Let the rows show some LaTeX, one entry each, without a word to STACK in between.
+         *
+         * @param {string[]} contents LaTeX of every row.
+         */
+        function show(contents) {
+            while (rows.length > contents.length) {
+                rows.pop().$row.remove();
+            }
+            while (rows.length < contents.length) {
+                append();
+            }
+            rows.forEach(function(row, index) {
+                if (row.mqField.latex() !== contents[index]) {
+                    row.prefilling = true;
+                    row.mqField.latex(contents[index]);
+                    row.prefilling = false;
+                }
+            });
+        }
+        /**
+         * The rows as they are.
+         *
+         * @returns {string[]} LaTeX.
+         */
+        function contents() {
+            return rows.map(function(row) {
+                return row.mqField.latex();
+            });
+        }
+
+        adapter.snapshot = function() {
+            return {rows: contents().map(function(latex) {
+                return [latex];
+            }), row: at(), path: Tree.cursorPath(rows[at()].mqField)};
+        };
+        adapter.restore = function(state) {
+            show(state.rows.map(function(parts) {
+                return parts[0];
+            }));
+            go(Math.min(state.row, rows.length - 1), state.path);
+            written();
+        };
+        adapter.rows = {
+            state: function() {
+                return {lines: false, equations: true, deleteequation: rows.length > 1};
+            },
+            move: function(direction) {
+                if (rows[at() + direction]) {
+                    go(at() + direction);
+                }
+            },
+            run: function(action) {
+                var index = at();
+                var all = contents();
+                var path = Tree.cursorPath(rows[index].mqField);
+                if (action === 'equation') {
+                    // A copy of the row with the cursor, right below it (#130).
+                    all.splice(index + 1, 0, all[index]);
+                    show(all);
+                    go(index + 1, path);
+                    written();
+                    Bridge.signalEnter(spec.$input[0], {trigger: 'button', inputType: 'system'});
+                    return true;
+                }
+                if (action === 'deleteequation' && rows.length > 1) {
+                    all.splice(index, 1);
+                    show(all);
+                    go(Math.min(index, rows.length - 1));
+                    written();
+                    return true;
+                }
+                return false;
+            }
+        };
+    }
+
+    /**
+     * The choice of the input method for a field, as editor_toggle.js takes it.
+     *
+     * @param {Object} session Session of the editor.
+     * @param {string[]} names Methods of the field, "none" among them where it is allowed.
+     * @returns {Object} {names, label(), current(), choose()}.
+     */
+    function choiceOf(session, names) {
+        return {
+            names: names,
+            label: function(name) {
+                return InputMethods.info(name).label || name;
+            },
+            current: session.method,
+            choose: session.choose
+        };
+    }
+
+    /**
      * Put the on/off switch above the system editor.
      *
      * Off hands the lines over as one nounand-joined answer and brings the plain input back
@@ -506,7 +687,9 @@ define([
             input: spec.$input[0],
             editor: [spec.$tb[0], spec.$container[0]],
             strings: strings,
+            methods: choiceOf(spec.session, spec.methods),
             toInput: function() {
+                spec.session.close(false);
                 // Only a change in the rows is handed over: unchanged rows were read from the
                 // input, and writing them back would replace what the student typed there with
                 // its round trip through the editor (#100).
@@ -520,6 +703,7 @@ define([
                 // Also when nothing changed: an editor that started switched off has not been
                 // asked yet.
                 requireRowsShown();
+                spec.session.adopted();
             })
         });
         toggle.takeRows = takeRows;
@@ -598,6 +782,7 @@ define([
                         rows.changed();
                     }
                     syncSystemToInput(rows, $input, convOpts, ctx.dbg);
+                    rows.session.changed();
                 },
                 enter: function() {
                     Bridge.signalEnter($input[0], {trigger: 'key', inputType: 'system'});
@@ -639,10 +824,11 @@ define([
             rows[Math.min(index, rows.length - 1)].mqField.focus();
             rows.changed();
             syncSystemToInput(rows, $input, convOpts, ctx.dbg);
+            rows.session.adopted();
         });
 
         rows.push(row);
-        toolbar.bindTypedStructures(row.mqField, rows.$tb);
+        rows.session.add(row.mqField);
 
         /**
          * Show a part of the answer in the row. Nothing is written into the input.
@@ -780,6 +966,7 @@ define([
         field.smeIndicesAttached = true;
         Subscripts.attach(field, {
             exclude: subs.exclude,
+            takeBack: convOpts.takeBack,
             convert: function(latex) {
                 return tex2max.convert(latex, convOpts);
             }
@@ -986,31 +1173,6 @@ define([
     }
 
     /**
-     * May the student switch the editor off in this slot?
-     *
-     * A permission, not a preference: what the author switched off higher up cannot be switched
-     * on here, and a remembered browser state does not override it either. When this is false
-     * the switch is not rendered at all - a disabled control would suggest there is something to
-     * decide.
-     *
-     * @param {Object} ctx Shared context.
-     * @param {string} slot Slot number as a string.
-     * @returns {boolean} True when the switch may be shown.
-     */
-    function mayToggleEditor(ctx, slot) {
-        if (ctx.allowStudentToggle === false) {
-            return false;
-        }
-
-        var perslot = ctx.slotStudentToggle || {};
-        if (Object.prototype.hasOwnProperty.call(perslot, slot)) {
-            return !!perslot[slot];
-        }
-
-        return true;
-    }
-
-    /**
      * Decide whether an input is none of the editor's business.
      *
      * Split out of initField() so that both stay within the complexity the Moodle ESLint
@@ -1081,7 +1243,8 @@ define([
         var slot = ctx.extractSlot(name);
 
         // Check per-slot enabled map.
-        if (!slotIsEnabled(ctx, slot)) {
+        // Where no input method is allowed the student has the plain STACK input (1.5).
+        if (!slotIsEnabled(ctx, slot) || !InputMethods.any(ctx, slot, 'line')) {
             ctx.dbg('Input ' + name + ' -> slot ' + slot + ' not enabled, skipping');
             return;
         }
@@ -1122,7 +1285,8 @@ define([
 
         var convOpts = {
             commaDecimal: commaDecimal,
-            defs: ctx.defs,
+            // With the names of the question's variables (1.5).
+            defs: InputMethods.defsFor(ctx, slot),
             variableMode: varMode,
             // #106: the cross product button writes \times only where the question offers it.
             crossProduct: !!(config && config.vector_products),
@@ -1136,16 +1300,39 @@ define([
         var $wrap = $('<div>')
             .addClass('sme-input-wrap');
 
-        // The toolbar writes into the formula, in a relation system into the row the cursor was in
-        // last. Neither exists yet.
+        // The input method writes into the formula, in a relation system into the row the cursor was
+        // in last. Neither exists yet.
         var mqField = null;
         var activeMqField = null;
-        var $tb = toolbar.build(
-            function() {
+        // The rows of a relation system, for the input method and the history; see systemAdapter().
+        var adapter = {
+            field: function() {
                 return activeMqField || mqField;
             },
-            config, ctx.defs, maxDimensionForSlot(ctx, slot));
+            locked: function() {
+                return !mount.alive() || !attachedAndEditable(input) || !$container
+                    || $container.hasClass(Toggle.HIDDEN_CLASS);
+            },
+            rows: null
+        };
+        var toggle = null;
+        // The input methods of this field, and whether the student or the author starts without one.
+        var methods = InputMethods.allowed(ctx, slot, 'line');
+        var startsOff = InputMethods.start(ctx, slot, 'line') === InputMethods.NONE;
+        var session = openSession(ctx, slot, input, config, convOpts, adapter, function() {
+            // No input method works: the STACK input, as if the editor were switched off.
+            mount.later(function() {
+                if (toggle) {
+                    toggle.apply(false, true);
+                }
+            });
+        });
+        convOpts.takeBack = session.history.takeBack;
+        var $tb = session.$el;
         $wrap.append($tb);
+        mount.undo(function() {
+            session.close(true);
+        });
 
         // MQ container.
         var $container = $('<div>')
@@ -1191,8 +1378,8 @@ define([
 
         if (systemParts) {
             var rows = [];
-            // Each row's field routes typed template symbols to this toolbar (#106).
-            rows.$tb = $tb;
+            // Each row's field belongs to the session (typed template symbols #106, history).
+            rows.session = session;
             rows.mount = mount;
             var $systemWrap = $('<div>').addClass('sme-system-wrap');
             var $brace = $('<div>').addClass('sme-system-brace')
@@ -1252,6 +1439,7 @@ define([
                 row.mqField.focus();
                 rows.changed();
                 syncSystemToInput(rows, $input, convOpts, ctx.dbg);
+                session.adopted();
                 // The "+" button adds a row like Enter does, and says so.
                 Bridge.signalEnter($input[0], {trigger: 'button', inputType: 'system'});
             });
@@ -1270,7 +1458,9 @@ define([
                 varMode: varMode,
                 getActiveField: getActiveField,
                 slot: slot,
-                mayToggle: mayToggleEditor(ctx, slot),
+                session: session,
+                methods: methods,
+                mayToggle: methods.length > 1,
                 // Set by every change in the rows, cleared when the rows are read from the input.
                 changed: false,
                 // Not over a value that is newer than the rows, with or without an event (#77).
@@ -1288,6 +1478,10 @@ define([
                 systemSpec.changed = true;
             };
             var systemToggle = attachSystemToggle(systemSpec);
+            toggle = systemToggle;
+            session.onchange = systemToggle.refresh;
+            systemAdapter(adapter, systemSpec);
+            session.watch($wrap[0]);
 
             /**
              * Take a value somebody else wrote into the input into the rows (#77), as the one-line
@@ -1307,6 +1501,7 @@ define([
                 }
                 ctx.dbg('External change on ' + ($input.attr('name') || '') + ': "' + $input.val() + '"');
                 systemToggle.takeRows();
+                session.adopted();
                 // A value the rows cannot show ends the editor; the student gets the input (#154).
                 systemToggle.requireRowsShown();
             };
@@ -1318,7 +1513,8 @@ define([
             // rows have settled (two ticks, as for the single-line pre-fill).
             mount.later(function() {
                 mount.later(function() {
-                    var off = mayToggleEditor(ctx, slot) && Toggle.startsOff();
+                    // Neither when no input method works.
+                    var off = startsOff || session.method() === '';
                     if (!attachedAndEditable($input[0])) {
                         mount.withdraw();
                         return;
@@ -1330,6 +1526,7 @@ define([
                         systemToggle.requireRowsShown();
                     }
                     systemToggle.apply(!off, true);
+                    session.opened();
                     mount.stand(off);
                 });
             });
@@ -1371,6 +1568,7 @@ define([
                     } finally {
                         syncingToInput = false;
                     }
+                    session.changed();
                 },
                 enter: function() {
                     // No editor action on Enter; the signal stays observable.
@@ -1551,6 +1749,7 @@ define([
             } finally {
                 adopting = false;
             }
+            session.adopted();
             setTimeout(function() {
                 prefilling = false;
             }, 0);
@@ -1625,14 +1824,15 @@ define([
         // On/off switch for the editor. Only for the single-line editor: a relation
         // system would have to be rebuilt from the plain text on the way back, and silently
         // dropping what a student typed while the editor was off is not an option.
-        var mayToggle = mayToggleEditor(ctx, slot);
-        var toggle = Toggle.create({
+        toggle = Toggle.create({
             input: $input[0],
             editor: [$tb[0], $container[0]],
             strings: (ctx.defs && ctx.defs.strings) || {},
+            methods: choiceOf(session, methods),
             toInput: function() {
                 // Called while the editor is still visible.
                 writeEditorState();
+                session.close(false);
             },
             toEditor: mount.guard(function() {
                 var current = $input.val();
@@ -1646,19 +1846,22 @@ define([
                 requireShown(mqField, current);
                 markShown();
                 $input.val(current);
+                session.adopted();
                 setTimeout(function() {
                     prefilling = false;
                 }, 0);
             })
         });
-        if (mayToggle) {
+        session.onchange = toggle.refresh;
+        if (methods.length > 1) {
             $wrap.prepend(toggle.element);
         }
 
         // Check / Submit send the visible state: the editor's while it is on, the input's own
         // while it is off (#100).
-        // A typed integral sign starts the integral template where the toolbar offers it (#106).
-        toolbar.bindTypedStructures(mqField, $tb);
+        // A typed integral sign starts the integral template where the question offers it (#106).
+        session.add(mqField);
+        session.watch($wrap[0]);
         mount.undo(Bridge.register(flushForSubmit, $input[0]));
         mount.undo(Bridge.guardStaleValidation($input[0]));
 
@@ -1681,6 +1884,7 @@ define([
             if (!editorHidden()) {
                 requireShown(mqField, now);
             }
+            session.opened();
             mount.stand(editorHidden());
         }
 
@@ -1693,7 +1897,7 @@ define([
             }
             // Without the permission the editor stays as the author configured it, whatever
             // the browser remembers.
-            toggle.apply(mayToggle ? !Toggle.startsOff() : true, true);
+            toggle.apply(!startsOff && session.method() !== '', true);
             if (!prefilledLater) {
                 // An empty answer: nothing to draw first.
                 takePlace();

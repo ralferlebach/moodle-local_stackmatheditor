@@ -308,6 +308,36 @@ async function checkReady(page, button) {
 }
 
 /**
+ * Wait until a page that has just been loaded stands still: Moodle's JavaScript has run and MathJax has typeset what
+ * the questions show. Until then the formulas of an earlier question - the last answer it repeats - grow or shrink,
+ * and what lies below them moves: in the recording of 01.01.2027 (4.5, WebKit) between the press and its place, so
+ * that the click missed the editor, and Ctrl+A selected the page.
+ *
+ * As in checkReady(), TeX that MathJax was never told about stays; unchanged for three seconds, nothing moves.
+ *
+ * @param {import('@playwright/test').Page} page Attempt page.
+ * @returns {Promise<void>}
+ */
+async function pageStands(page) {
+    await moodleJsReady(page);
+    await page.waitForFunction(() => {
+        const mathjax = window.MathJax && (window.MathJax.typesetPromise || window.MathJax.Hub);
+        const source = mathjax ? [...document.querySelectorAll('.que .content')].map((el) => el.innerText)
+            .filter((text) => /\\[([]/.test(text)).join() : '';
+        const seen = [source, document.querySelectorAll('.MathJax_Processing, .MathJax_Processed').length,
+            document.documentElement.scrollHeight, (document.querySelector('#page') || document.body).scrollHeight].join('|');
+        const last = window.smeStands || {};
+        const now = performance.now();
+        if (last.seen !== seen) {
+            window.smeStands = {seen, since: now};
+            return false;
+        }
+        return document.readyState === 'complete'
+            && now - last.since > (source || document.querySelector('.MathJax_Processing, .MathJax_Processed') ? 3000 : 300);
+    }, null, {timeout: 60000, polling: 50});
+}
+
+/**
  * Wait until the quiz's autosave watches the formatted (TinyMCE) editors of the attempt page.
  *
  * The quiz looks for TinyMCE when the page starts and then every 500 ms, and binds the editors only
@@ -376,6 +406,6 @@ async function settledBox(page, locator) {
 module.exports = {
     endUserTourIfShown,
     env, fillStable, loginAs, open, openPage, closePage, closeLeftovers, submitAllAndFinish, moodleJsReady,
-    quizAutosaveWatchesTiny, checkReady,
+    quizAutosaveWatchesTiny, checkReady, pageStands,
     strictFixtures, requireFixture, optionalSkip, settledBox,
 };

@@ -34,7 +34,7 @@ const {test, expect} = require('@playwright/test');
 const path = require('path');
 const {execFileSync} = require('child_process');
 const {env, loginAs, open, openPage, closePage, closeLeftovers, requireFixture, submitAllAndFinish, moodleJsReady,
-    checkReady} = require('./helpers');
+    checkReady, pageStands} = require('./helpers');
 
 test.describe.configure({mode: 'serial', timeout: 240000});
 
@@ -191,6 +191,8 @@ async function focusEnd(page, slot) {
     const editable = page.locator(`${que(slot)} .mq-editable-field`).first();
     const box = await editable.boundingBox();
     await editable.click({position: {x: box.width - 4, y: box.height / 2}});
+    // What is typed next belongs here and nowhere else.
+    await expect(editable).toHaveClass(/mq-focused/);
     await page.keyboard.press('End');
 }
 
@@ -226,6 +228,7 @@ async function editorsReady(page, slot, on = true) {
     if (on) {
         await page.locator(`${que(slot)} .mq-editable-field`).first().waitFor({timeout: 60000});
         await page.waitForFunction(() => window.MathQuill && window.MathQuill.getInterface, null, {timeout: 60000});
+        await pageStands(page);
     } else {
         await moodleJsReady(page);
     }

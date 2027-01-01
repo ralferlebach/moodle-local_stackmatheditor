@@ -192,6 +192,7 @@ define([
                         return;
                     }
                     opened = loaded;
+                    toolbar.opened($tb);
                     mq.focus();
                 });
                 modal.getRoot().on(ModalEvents.save, function(e) {

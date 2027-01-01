@@ -33,6 +33,8 @@ use local_stackmatheditor\output\editor_injector;
  * @covers     \local_stackmatheditor\output\editor_injector
  */
 final class editor_injector_132_test extends \advanced_testcase {
+    use \local_stackmatheditor\tests\real_cas;
+
     /** @var \stdClass Course. */
     private \stdClass $course;
 
@@ -51,6 +53,7 @@ final class editor_injector_132_test extends \advanced_testcase {
         global $CFG;
         parent::setUp();
         $this->resetAfterTest();
+        $this->use_real_cas();
         require_once($CFG->dirroot . '/mod/quiz/locallib.php');
         $this->setAdminUser();
         $this->course = $this->getDataGenerator()->create_course();
@@ -129,11 +132,17 @@ final class editor_injector_132_test extends \advanced_testcase {
         $qbeid = (int) config_manager::resolve_qbeid((int) $this->question->id);
 
         set_config('enabled', 2, 'local_stackmatheditor');
-        config_manager::save_quiz_default((int) $quiz->cmid, ['_enabled' => true, '_allowStudentToggle' => 0,
+        config_manager::save_quiz_default((int) $quiz->cmid, ['_enabled' => true, '_inputMethods' => ['softkeyboard'],
+            '_variables' => ['first' => ['t', 'Kosten'], 'second' => ['phi']],
             '_maxStructuredDimension' => 4, '_freetextEditor' => definitions::FREETEXT_EDITOR_TEXT]);
         $runtime = $this->runtime('mod-quiz-attempt', (int) $quiz->cmid, ['attempt' => $attempt->id]);
         $this->assertTrue($runtime['slotEnabled'][1]);
-        $this->assertFalse($runtime['slotStudentToggle'][1]);
+        // The quiz allows the toolbar only; the site's own choice applies where no slot says anything (1.5).
+        $this->assertSame(['allowed' => ['softkeyboard'], 'start' => 'softkeyboard'], $runtime['slotInputMethods'][1]);
+        $this->assertSame(['none', 'softkeyboard'], $runtime['defaultInputMethods']['allowed']);
+        $this->assertSame(['softkeyboard'], array_keys($runtime['inputMethods']));
+        $this->assertSame('smeinput_softkeyboard/method', $runtime['inputMethods']['softkeyboard']['module']);
+        $this->assertSame(['first' => ['t', 'Kosten'], 'second' => ['phi']], $runtime['slotVariables'][1]);
         $this->assertSame(4, $runtime['slotMaxDimension'][1]);
         $this->assertSame(definitions::FREETEXT_EDITOR_TEXT, $runtime['slotFreetextEditor'][1]);
         $this->assertSame((int) $attempt->uniqueid, (int) $runtime['subscriptsUsage']);
@@ -141,6 +150,7 @@ final class editor_injector_132_test extends \advanced_testcase {
         config_manager::save_config((int) $quiz->cmid, $qbeid, ['_enabled' => false]);
         $runtime = $this->runtime('mod-quiz-attempt', (int) $quiz->cmid, ['attempt' => $attempt->id]);
         $this->assertFalse($runtime['slotEnabled'][1]);
+        $this->assertSame(['none'], $runtime['slotInputMethods'][1]['allowed'], 'no editor, no method');
 
         // Mode 0 switches every slot off, whatever the levels say.
         set_config('enabled', 0, 'local_stackmatheditor');

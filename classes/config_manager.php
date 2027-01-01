@@ -287,7 +287,14 @@ class config_manager {
         if ($layer === null) {
             return $base;
         }
-        return array_merge($base, $layer);
+        $merged = array_merge($base, $layer);
+        // A level may take an input method away, never give one back: the list is what all of them
+        // allow, not what the most specific one says (1.5). The site's own list comes last, in
+        // input_methods::resolve().
+        if (isset($base['_inputMethods'], $layer['_inputMethods'])) {
+            $merged['_inputMethods'] = input_methods::restrict($base['_inputMethods'], $layer['_inputMethods']);
+        }
+        return $merged;
     }
 
 
@@ -808,40 +815,6 @@ class config_manager {
     }
 
     /**
-     * What to store for the student switch of one level when its form is saved.
-     *
-     * While the editor is off at a level the checkbox is disabled, and a disabled field is not
-     * submitted. Reading that absence as "not allowed" would overwrite the author's choice with
-     * 0, and switching the editor back on would not bring the switch back. The stored choice is
-     * kept instead; get_effective_student_toggle() already refuses the switch wherever the
-     * editor is off, so keeping it changes nothing until the editor returns.
-     *
-     * @param bool|null $existing The level's stored value, null when it has none.
-     * @param bool $editorenabled Whether the editor is on at this level after the save.
-     * @param bool|null $submitted What the form sent, null when the field was absent.
-     * @param bool|null $inherited What the level gets without a value of its own, when known.
-     * @return bool|null Value to store, or null to keep inheriting.
-     */
-    public static function student_toggle_to_store(
-        ?bool $existing,
-        bool $editorenabled,
-        ?bool $submitted,
-        ?bool $inherited = null
-    ): ?bool {
-        if (!$editorenabled || $submitted === null) {
-            return $existing;
-        }
-
-        // As with the activation: a pre-filled checkbox that was not touched says nothing, and
-        // storing it would stop the level from following the one above.
-        if ($existing === null && $inherited !== null && $submitted === $inherited) {
-            return null;
-        }
-
-        return $submitted;
-    }
-
-    /**
      * May any question on this page need the editor?
      *
      * get_effective_enabled($cmid) is not a page-level gate: it answers for the quiz and knows
@@ -856,52 +829,5 @@ class config_manager {
      */
     public static function page_may_need_editor(): bool {
         return self::get_instance_enabled_mode() !== 0;
-    }
-
-    /**
-     * May students switch the editor off and on here?
-     *
-     * A subordinate permission: it is only ever asked when the editor is enabled at all, and any
-     * level that says no is final. Lower levels may take the permission away, never give it back
-     * - which is why this is an AND across the levels and not the usual "most specific wins".
-     *
-     * @param int $cmid Course module ID (0 = ignore quiz/question level).
-     * @param int $qbeid Question bank entry ID (0 = ignore question level).
-     * @return bool True when the switch may be rendered.
-     */
-    public static function get_effective_student_toggle(
-        int $cmid = 0,
-        int $qbeid = 0
-    ): bool {
-        // No editor, no switch. This is the hard upper bound of the whole feature.
-        if (!self::get_effective_enabled($cmid, $qbeid)) {
-            return false;
-        }
-
-        if (!self::get_instance_student_toggle()) {
-            return false;
-        }
-
-        if ($cmid <= 0) {
-            return true;
-        }
-        $quiz = self::get_quiz_default($cmid) ?? [];
-        $question = $qbeid > 0 ? self::get_config($cmid, $qbeid) : [];
-
-        return (bool) ($quiz['_allowStudentToggle'] ?? true) && (bool) ($question['_allowStudentToggle'] ?? true);
-    }
-
-    /**
-     * Site-wide permission for the student switch.
-     *
-     * Defaults to true, so that a site that has never saved this setting keeps offering the
-     * switch; an upgrade must not quietly take it away.
-     *
-     * @return bool
-     */
-    public static function get_instance_student_toggle(): bool {
-        $value = get_config('local_stackmatheditor', 'allowstudenttoggle');
-
-        return $value === false ? true : (bool) (int) $value;
     }
 }

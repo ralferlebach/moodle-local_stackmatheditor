@@ -39,6 +39,8 @@ use local_stackmatheditor\output\editor_injector;
  * @covers     \local_stackmatheditor\output\editor_injector
  */
 final class input_modes_135_136_test extends \advanced_testcase {
+    use \local_stackmatheditor\tests\real_cas;
+
     /**
      * Starts of a calculation and texts that are none.
      *
@@ -155,6 +157,7 @@ final class input_modes_135_136_test extends \advanced_testcase {
      */
     public function test_input_contracts(): void {
         $this->resetAfterTest();
+        $this->use_real_cas();
         $this->assertSame([], stack_inputs::get_input_contracts([]));
         $question = $this->question();
         $contracts = stack_inputs::get_input_contracts([$question->id, $question->id, 0])[(int) $question->id];
@@ -177,6 +180,7 @@ final class input_modes_135_136_test extends \advanced_testcase {
      */
     public function test_slot_input_modes(): void {
         $this->resetAfterTest();
+        $this->use_real_cas();
         $question = $this->question();
         $id = (int) $question->id;
         $configs = [
@@ -210,6 +214,7 @@ final class input_modes_135_136_test extends \advanced_testcase {
     public function test_configuration_page(): void {
         global $CFG, $PAGE;
         $this->resetAfterTest();
+        $this->use_real_cas();
         require_once($CFG->dirroot . '/mod/quiz/locallib.php');
         $question = $this->question();
         $course = $this->getDataGenerator()->create_course();

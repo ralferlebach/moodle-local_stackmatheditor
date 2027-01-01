@@ -11,6 +11,7 @@
 
 # grunt output of amd/src (scanned); the javascript job keeps the two consistent.
 /amd/build/
+/input/*/amd/build/
 
 # Intentionally insecure test data of the analysers themselves: the Semgrep rule tests and the
 # Psalm taint fixtures must contain findings.

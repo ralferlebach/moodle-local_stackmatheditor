@@ -36,6 +36,8 @@
  * Figures, per file and in total, with absolute counters:
  *   - lines: Xdebug's executable lines (1 run, -1 not run; dead code -2 is not counted). For PHP
  *     this is also the statement figure: PHPUnit's Clover report counts statements per line too.
+ *     Xdebug puts the implicit end of some scripts on "line 0"; no file has one, and the coverage
+ *     service leaves it out, so it counts nowhere.
  *   - branches: the arms of every decision - each exit of an Xdebug basic block that has more
  *     than one (if/else, the two sides of && || ?: ??, each case, loop or not) - covered when
  *     the run took that exit. The same notion as Istanbul's branches for JavaScript.
@@ -181,7 +183,7 @@ function sme_cov_check_upload(array $args) {
             $formats[$opts['flag']]);
     }
     foreach ($paths as $path) {
-        $wanted = $format === 'lcov' ? '~^amd/src/[^/][^\0]*\.js$~' : '~^(?!/)(?!.*\.\./)[^\0]+\.php$~';
+        $wanted = $format === 'lcov' ? '~^(input/[a-z]+/)?amd/src/[^/][^\0]*\.js$~' : '~^(?!/)(?!.*\.\./)[^\0]+\.php$~';
         if (!preg_match($wanted, $path)) {
             sme_cov_fail(1, "check-upload: $path is no repository-relative path of the plugin's " .
                 ($format === 'lcov' ? 'amd/src' : 'PHP') . ' files');
@@ -669,7 +671,7 @@ function sme_cov_count(array $entry, bool $unrun, array $source, array $listed, 
     $uncovered = [];
     $hits = [];
     foreach ($entry['lines'] as $line => $state) {
-        if ($state === -2) {
+        if ($state === -2 || $line < 1) {
             continue;
         }
         $lines[1]++;

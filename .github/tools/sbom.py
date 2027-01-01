@@ -201,6 +201,34 @@ def mathquill_component(entry, files):
     }]
 
 
+def subplugins(files):
+    """The input methods (subplugins) of the package: component name => (folder, build)."""
+    found = {}
+    for name in sorted(files):
+        match = re.match(r'^(input/[a-z]+)/version\.php$', name)
+        if match:
+            text = files[name].decode('utf-8')
+            component = re.search(r"^\$plugin->component\s*=\s*'(smeinput_[a-z]+)';", text, re.M)
+            build = re.search(r'^\$plugin->version\s*=\s*(\d{10});', text, re.M)
+            need(component and build, name + ': no component or build')
+            found[component.group(1)] = (match.group(1), build.group(1))
+    return found
+
+
+def subplugin_component(name, folder, build, files):
+    """One input method with its files."""
+    return {
+        'type': 'application',
+        'bom-ref': 'component:' + name,
+        'supplier': {'name': 'Ralf Erlebach', 'url': [REPOSITORY]},
+        'name': name,
+        'version': build,
+        'description': 'Input method, part of this package (Moodle subplugin).',
+        'licenses': [{'license': {'id': LICENCE}}],
+        'components': [file_component(n, files[n]) for n in sorted(files) if n.startswith(folder + '/')],
+    }
+
+
 def document(kind, seed, commit, date, component, components, dependencies):
     result = {
         '$schema': 'http://cyclonedx.org/schema/bom-1.6.schema.json',
@@ -232,6 +260,10 @@ def create(path, commit, tag, date):
     for entry in libraries(files):
         need(entry['location'] == 'thirdparty/mathquill', 'a library this script does not know: %s' % entry['name'])
         parts += mathquill_component(entry, files)
+    methods = subplugins(files)
+    for name, (folder, build) in methods.items():
+        need(build == facts['version'], '%s is of another build: %s' % (name, build))
+        parts.append(subplugin_component(name, folder, build, files))
     listed = {f['name'] for part in parts for f in part['components']}
     own = [file_component(n, files[n]) for n in sorted(files) if n not in listed]
     ref = 'pkg:github/ralferlebach/moodle-local_stackmatheditor@' + commit
@@ -259,10 +291,10 @@ def create(path, commit, tag, date):
         'properties': properties,
     }
     dependencies = [
-        {'ref': ref, 'dependsOn': ['library:mathquill']},
+        {'ref': ref, 'dependsOn': ['library:mathquill'] + ['component:' + name for name in methods]},
         {'ref': 'library:mathquill', 'dependsOn': ['library:symbola']},
         {'ref': 'library:symbola', 'dependsOn': []},
-    ]
+    ] + [{'ref': 'component:' + name, 'dependsOn': []} for name in methods]
     return document('zip', digest, commit, date, component, parts + own, dependencies)
 
 
@@ -310,6 +342,9 @@ def validate(path, bom, commit, tag):
     for name, data in files.items():
         need(listed[name] == hashes(sha256(data)), 'another hash: ' + name)
 
+    described = {c['name']: c['version'] for c in bom['components'] if c['type'] == 'application'}
+    methods = {name: build for name, (folder, build) in subplugins(files).items()}
+    need(described == methods, 'the input methods are not the ones of the archive: %s' % (sorted(described) or 'none'))
     known = {c['name']: c for c in bom['components'] if c['type'] == 'library'}
     for entry in libraries(files):
         component = known.get(entry['name'], {})

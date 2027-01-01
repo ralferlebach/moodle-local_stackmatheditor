@@ -28,7 +28,7 @@
  * That is deliberate: the rule is then visible in the markup and testable without a browser,
  * rather than hidden in nth-child selectors.
  *
- * @module     local_stackmatheditor/toolbar_layout
+ * @module     smeinput_softkeyboard/layout
  * @copyright  2026 Ralf Erlebach
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
@@ -101,7 +101,7 @@ define([], function() {
         return points;
     }
 
-    return /** @alias module:local_stackmatheditor/toolbar_layout */ {
+    return /** @alias module:smeinput_softkeyboard/layout */ {
         ATOMIC_LIMIT: ATOMIC_LIMIT,
         CLUSTER_SIZE: CLUSTER_SIZE,
         plan: plan,

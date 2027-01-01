@@ -8,7 +8,7 @@ moodle-local_stackmatheditor
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17699/badge)](https://www.bestpractices.dev/projects/17699)
 
 STACK Math Editor replaces the plain text answer inputs of **STACK** questions with a visual
-**MathQuill** formula editor and a configurable toolbar. Students write mathematics as they would
+**MathQuill** formula editor. Its symbols are on a configurable toolbar or, on a phone, on Flick keys. Students write mathematics as they would
 on paper; the plugin converts it into the Maxima syntax STACK expects - and back again, so saved
 answers reappear as formulas.
 
@@ -45,7 +45,7 @@ because of brackets and stars, not because of mathematics.
 
 This plugin lets students enter fractions, roots, powers, sets, logic and Greek letters visually,
 while STACK keeps receiving exactly the syntax it needs. Teachers decide per site, per quiz and per
-question which toolbar groups are offered.
+question which symbols and which input methods are offered.
 
 ### Key features
 
@@ -53,10 +53,17 @@ question which toolbar groups are offered.
   CAPQuiz, StudentQuiz and embedded questions - with conversion to Maxima and back.
 * A toolbar configurable per site, per quiz and per question: arithmetic, roots and powers,
   functions, sets, logic, calculus, Greek letters, and structured matrices, vectors and geometry.
+* Students choose how they type (1.5): with the **toolbar**, with **Flick keys** - a tap writes the
+  symbol in the middle of a key, a flick one of the eight around it, holding a key shows them all -
+  or in the plain STACK input. Site, quiz and question say what may be chosen.
+* Undo and redo (Ctrl+Z, Ctrl+Y) for formulas, lines, equation systems and matrices.
+* A part of a formula can be selected - also by a double tap - and put into brackets, a fraction, a
+  root or an integral.
+* The question's own variables on the Flick keys, `F_res` or `Kosten` included. The Flick keys can be
+  worked with a game controller.
 * Toolbar groups that need a CAS package are offered only where the question loads it.
-* Students may switch the editor off and back on, if site, quiz and question allow it; the
-  answer travels with it.
-* Works with touch, pen and soft keyboards, and the toolbar follows the width of the editor.
+* The answer travels with the student's choice of the input method.
+* Works with touch, pen and soft keyboards; toolbar and keys follow the room there is.
 * Stays in step with scripts that write into the STACK input, such as JSXGraph sliders.
 * Formulas in STACK free-text answers: a formula bar writes AsciiMath regions into the text, and,
   where Moodle's TinyMCE is the student's editor, the answer can be written in Moodle's own text
@@ -97,7 +104,9 @@ There, you find these settings:
   one above it, and saving its form for another reason - the toolbar groups, say - does not turn
   the inherited value into an override of its own. A question preview has no quiz, so it follows
   the instance mode alone: shown in modes 1 and 3, not in 0 and 2.
-* **Default toolbar groups** – the groups offered unless a quiz or question says otherwise.
+* **Default toolbar groups** – the groups of symbols offered unless a quiz or question says otherwise.
+  They apply to every input method. "Numbers" and "Letters" only show where a method has keys of its
+  own; the toolbar leaves them to the keyboard.
 * **Use percent-pi notation for π** – send π as `%pi` instead of `pi`.
 * **Vectors in Maxima** – whether a one-row or one-column matrix is written as `matrix([a,b,c])`
   or as the list `[a,b,c]`. Choose what your STACK questions compare against.
@@ -114,8 +123,15 @@ There, you find these settings:
 * **Maximum matrix / vector dimension** – the largest size the choosers offer. Default 5, and a
   quiz or a question can set its own; an empty field there inherits. Without the matrix or the
   vector group the setting has no effect.
-* **Allow students to switch the editor on and off** – the site-wide permission for the student
-  switch. A quiz or a question can take it away as well; none of them can give it back.
+* **Input methods for students** – what students may choose from at the field: "Without the editor"
+  (the plain STACK input), "Buttons" (the toolbar), "Flick keys". A quiz or a question can take one
+  away; none of them can give one back. With one method allowed there is no choice; with "Without the
+  editor" and one other, the choice is the switch of earlier versions. Their choice works at once at
+  that field, and is remembered in the browser as the start of every field from the next page on.
+* **Input method to start with** – for students who have chosen nothing in this browser yet.
+* **Variables that come first**, **Further variables** – up to five and up to four names for the
+  variable key of the Flick keys, for example `x, F_res, Kosten`. A quiz or a question can name its
+  own; the configuration page of a question lists the names the question works with.
 * **Draw lists as points** – whether a stored list such as `[2,3]` is shown as `P(2|3)` again.
 * **Additional page types** – further activities that render STACK questions through the question
   engine.
@@ -138,7 +154,12 @@ most specific level wins, and a mode only ever applies to an input that allows i
 There is no setting for implicit multiplication. STACK decides that per input, and the
 configuration page shows its current value read-only with a link into the question.
 
-Teachers who may manage a quiz can override the toolbar groups and – depending on the activation
+An update from 1.4 or earlier changes nothing for students: "Allow students to switch the editor on
+and off" becomes "Without the editor" among the input methods, and the Flick keys are not allowed until
+the site allows them. Both methods are plugins of this package (type `smeinput`); they are listed in
+Moodle's plugin overview. How to write another one: [docs/INPUT-METHODS.md](docs/INPUT-METHODS.md).
+
+Teachers who may manage a quiz can override the input methods, the variables, the toolbar groups and – depending on the activation
 setting – the activation itself:
 
 * for the whole quiz, via the quiz's "More" menu -> "Set up STACK MathQuill Editor";
@@ -388,6 +409,7 @@ All events are `CustomEvent`s that bubble; `event.detail.source` is `'local_stac
 | `stackmatheditor:enter` | original STACK input | Enter in the visible editor, and the "+" buttons that add a line or row | `name`, `trigger` (`'key'` or `'button'`), `inputType`, `slot` (textarea/equiv) |
 | `stackmatheditor:beforecheck` | STACK's Check button | click on Check, after every editor wrote its visible state | `name` (button name) |
 | `stackmatheditor:beforesubmit` | the form | form submission, after every editor wrote its visible state | `submitter` (name of the submitting button, if any) |
+| `stackmatheditor:method` | original STACK input | another input method is used at this field (1.5) | `name`, `method`, `previous`, `reason` (`'choice'`, or `'fallback'` when a method failed); `'none'` is the plain input after a failure |
 
 Additionally, every Enter signal is mirrored as a non-bubbling `keydown`/`keyup` with
 `key: 'Enter'` (`keyCode`/`which` 13) on the original input, for scripts that listen directly on
@@ -415,8 +437,8 @@ Theme support
 This plugin is developed and tested on Moodle Core's Boost theme.
 It should also work with Boost child themes, including Moodle Core's Classic theme. However, we can't support any other theme than Boost.
 
-On Moodle 5.3 and later the editor follows Boost's dark colour mode: toolbar, editor fields, the
-on/off switch and the matrix and vector choosers take their colours from the theme. A browser test
+On Moodle 5.3 and later the editor follows Boost's dark colour mode: toolbar, Flick keys, editor
+fields, the input method switch and the matrix and vector choosers take their colours from the theme. A browser test
 switches to dark mode and checks their contrast.
 
 
@@ -508,8 +530,11 @@ server or to anyone else:
   the editor finds a copy of another login. It ends at the latest with the tab: until then the text
   stays readable in that tab for whoever uses it, after the logout as well. On shared computers the
   tab or the browser has to be closed, as after any exam. The plugin keeps no copy of ordinary answers.
-* **The student's own editor switch** (local storage, `0` or `1`): whether they switched the formula
-  editor off. It holds no answer and stays until the browser's data is cleared.
+* **The input method the student chose last** (local storage, key `local_stackmatheditor_input_method`):
+  the name of the method, for example `softkeyboard` or `flick`, or `none` for the STACK input without
+  the editor. Up to 1.4 the browser kept `1` or `0` under `local_stackmatheditor_editor_off`; where
+  only that is found, `1` counts as `none`, and the next choice removes the old entry. It holds no
+  answer, is not sent to the server and stays until the browser's data is cleared.
 
 A copy that only exists in a browser is outside Moodle's privacy requests: the server does not know it.
 

@@ -72,6 +72,7 @@ makefile   text eol=lf
 /docs/INTEROP.md        -export-ignore
 /docs/UNICODE.md        -export-ignore
 /docs/INPUT-MODES.md    -export-ignore
+/docs/INPUT-METHODS.md  -export-ignore
 
 # Developer tooling.
 /tools                  export-ignore
@@ -81,6 +82,7 @@ makefile   text eol=lf
 /tests/load             export-ignore
 /tests/playwright       export-ignore
 /tests/upgrade          export-ignore
+/tests/device           export-ignore
 /tests/concurrency      export-ignore
 /tests/release          export-ignore
 /tests/security         export-ignore

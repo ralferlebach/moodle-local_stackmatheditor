@@ -52,7 +52,7 @@ on:
         default: 'all'
         required: false
       browser:
-        description: 'Browser: "all" (Chromium with every suite, Firefox with the cross-browser suites), "chromium" or "firefox"'
+        description: 'Browser: "all" (Chromium with every suite, Firefox with the cross-browser suites, WebKit with the input methods), "chromium", "firefox" or "webkit"'
         default: 'all'
         required: false
 
@@ -79,13 +79,16 @@ jobs:
         branch: ${{ fromJSON((inputs.moodle_branch == '' || inputs.moodle_branch == 'all') && '["MOODLE_405_STABLE","MOODLE_503_STABLE"]' || format('["{0}"]', inputs.moodle_branch)) }}
         # R6: Firefox runs the suites that do not depend on Chromium-only APIs (DevTools protocol,
         # isMobile, Android soft-keyboard emulation, NVDA, the axe and zoom measurements that are
-        # pinned to Chromium's rendering). Chromium runs everything.
-        browser: ${{ fromJSON((inputs.browser == '' || inputs.browser == 'all') && '["chromium","firefox"]' || format('["{0}"]', inputs.browser)) }}
+        # pinned to Chromium's rendering) and the controller below the page (controller.spec.js).
+        # WebKit runs the input methods as an iPhone (#117). Chromium runs everything else.
+        browser: ${{ fromJSON((inputs.browser == '' || inputs.browser == 'all') && '["chromium","firefox","webkit"]' || format('["{0}"]', inputs.browser)) }}
         variant: [standard]
-        # The default profile in two parts (profiles.js); Firefox runs its subset whole.
+        # The default profile in two parts (profiles.js); Firefox and WebKit run their subsets whole.
         part: ['1', '2']
         exclude:
           - browser: firefox
+            part: '2'
+          - browser: webkit
             part: '2'
         include:
           # The boundary cells: PHP and database per Moodle branch (E4).
@@ -145,7 +148,7 @@ jobs:
       MOODLE_BRANCH: ${{ matrix.branch }}
       SME_BROWSER: ${{ matrix.browser }}
       # The profile of this job (tests/playwright/profiles.js); the gate checks the same one.
-      SME_PROFILE: ${{ matrix.variant == 'legacy' && 'legacy' || (matrix.browser == 'firefox' && 'firefox' || 'default') }}
+      SME_PROFILE: ${{ matrix.variant == 'legacy' && 'legacy' || (matrix.browser == 'chromium' && 'default' || matrix.browser) }}
       # The part of the default profile this job runs; empty for the profiles that run whole.
       SME_SHARD: ${{ matrix.browser == 'chromium' && matrix.variant == 'standard' && format('{0}/2', matrix.part) || '' }}
       DB_TYPE: ${{ matrix.db }}
@@ -189,7 +192,7 @@ jobs:
         id: seed
         env:
           SEED_REQUIRED: >-
-            SME_BASE_URL,SME_COURSE_ID,SME_USER_PASS,SME_SETTINGS_CMID,SME_SETTINGS_QBE1,SME_SETTINGS_QBE2,SME_LOAD_CMID,SME_VISIBLE_CMID,SME_EQUIV_CMID,SME_SUBSCRIPTS_CMID,SME_SUBSCRIPTS_TOOLBAR_CMID,SME_LGS_CMID,SME_STRUCT_CMID,SME_FROZEN_CMID,SME_FROZEN_QBE${{ matrix.variant == 'legacy' && ' ' || ',SME_JSXGRAPH_CMID,SME_UNITS_CMID,SME_DIMENSION_CMID,SME_FREETEXT_CMID,SME_FREETEXT_TINY_CMID,SME_FREETEXT_MULTI_CMID,SME_FREETEXT_EXTRACT_CMID,SME_FREETEXT_EXTRACT_TINY_CMID,SME_TINY_ENABLED,SME_INTEROP_TYPES_CMID,SME_INTEROP_JSX_CMID,SME_INTEROP_GGB_CMID,SME_INTEROP_GGB_ANGLE_CMID,SME_INTEROP_JSX_LIST_CMID,SME_INTEROP_GOODIES_CMID' }}
+            SME_BASE_URL,SME_COURSE_ID,SME_USER_PASS,SME_SETTINGS_CMID,SME_SETTINGS_QBE1,SME_SETTINGS_QBE2,SME_LOAD_CMID,SME_VISIBLE_CMID,SME_EQUIV_CMID,SME_SUBSCRIPTS_CMID,SME_SUBSCRIPTS_TOOLBAR_CMID,SME_LGS_CMID,SME_STRUCT_CMID,SME_FROZEN_CMID,SME_FROZEN_QBE${{ matrix.variant == 'legacy' && ' ' || ',SME_FLICK_CMID,SME_JSXGRAPH_CMID,SME_UNITS_CMID,SME_DIMENSION_CMID,SME_FREETEXT_CMID,SME_FREETEXT_TINY_CMID,SME_FREETEXT_MULTI_CMID,SME_FREETEXT_EXTRACT_CMID,SME_FREETEXT_EXTRACT_TINY_CMID,SME_TINY_ENABLED,SME_INTEROP_TYPES_CMID,SME_INTEROP_JSX_CMID,SME_INTEROP_GGB_CMID,SME_INTEROP_GGB_ANGLE_CMID,SME_INTEROP_JSX_LIST_CMID,SME_INTEROP_GOODIES_CMID' }}
           SEED_REQUIRE_ADAPTIVE: ${{ (matrix.branch == 'MOODLE_405_STABLE' || matrix.branch == 'MOODLE_503_STABLE') && 'SME_ADAPTIVE_CMID' || '' }}
         run: |
           web=moodle; [ -d moodle/public ] && web=moodle/public

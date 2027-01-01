@@ -21,9 +21,11 @@ namespace local_stackmatheditor;
  *
  * The editor follows the question mod_adaptivequiz shows: the newest one of the user's own running
  * attempt, on the attempt page and there only. The overview page has the same page type, and
- * neither that nor a parameter of the request says which of the two runs. Access to the activity,
- * the right to attempt and the activity's password are checked once more before anything of the
- * attempt is read: the page is an indirect way to that data.
+ * neither that nor a parameter of the request says which of the two runs. The page is an indirect
+ * way to the attempt's data, so the module's checks are made once more, in this order: the script,
+ * access to the course and the activity, then the user's own running attempt is looked up, and its
+ * owner and state, the right to attempt and the activity's password are checked before any slot or
+ * question of it is read.
  *
  * @package    local_stackmatheditor
  * @copyright  2026 Ralf Erlebach
@@ -80,16 +82,11 @@ final class adaptivequiz_view {
         if (!can_access_course($course, null, '', true) || !$cm->uservisible) {
             return $none;
         }
-        $attempts = $DB->get_records(
-            'adaptivequiz_attempt',
-            ['instance' => $cm->instance, 'userid' => $USER->id, 'attemptstate' => 'inprogress'],
-            'id DESC',
-            '*',
-            0,
-            1
-        );
-        $attempt = reset($attempts);
-        $slots = $attempt ? self::running_slots($attempt, $cm->context) : [];
+        $attempt = self::running_attempt((int) $cm->instance);
+        if (!$attempt) {
+            return $none;
+        }
+        $slots = self::running_slots($attempt, $cm->context);
         if (!$slots) {
             return $none;
         }
@@ -100,6 +97,30 @@ final class adaptivequiz_view {
             'slot, questionid'
         );
         return ['usage' => (int) $attempt->uniqueid, 'slots' => array_map('intval', $questions)];
+    }
+
+    /**
+     * The running attempt the module's own page takes, should the user have more than one (#182).
+     *
+     * A double click on "Start" can leave two. Up to Moodle 4.5 the module takes the first row the
+     * database returns, later versions take the one changed last. The query is the module's own -
+     * same conditions, same order -, so the runtime data belongs to the question on the page.
+     *
+     * @param int $instanceid Adaptive quiz.
+     * @return \stdClass|null Row of adaptivequiz_attempt.
+     */
+    private static function running_attempt(int $instanceid): ?\stdClass {
+        global $DB, $USER;
+        $first = is_callable('\\mod_adaptivequiz\\local\\attempt\\attempt::find_in_progress_for_user');
+        $attempts = $DB->get_records(
+            'adaptivequiz_attempt',
+            ['instance' => $instanceid, 'userid' => $USER->id, 'attemptstate' => 'inprogress'],
+            $first ? '' : 'timemodified DESC',
+            '*',
+            0,
+            $first ? 2 : 1
+        );
+        return $attempts ? reset($attempts) : null;
     }
 
     /**

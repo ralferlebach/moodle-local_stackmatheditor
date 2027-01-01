@@ -4,8 +4,146 @@ Changes
 All notable changes to **local_stackmatheditor**, newest first. The short version is in the
 README under *Motivation for this plugin*; this file is the full record, version by version.
 
-Version numbers follow `version.php`: the release name (`1.4.0`) and the build
+Version numbers follow `version.php`: the release name (`1.5.0`) and the build
 (`YYYYMMDDNN`).
+
+
+1.5.0 (2027010101) - stable
+----------------------------
+
+Build 2027010101 continues on build 2027010100. It fixes one touch defect found by the full Playwright run (#117, #118)
+and settles that run; no PHP, no new string, no table or column, no upgrade step.
+
+* **Touch, vector chooser (#117):** two quick taps on two formula cells counted as a double tap even when another
+  element (a toolbar button) was tapped between them. On a 380&nbsp;px touch screen the vector chooser then offered
+  "column" where "row" was tapped. A double tap now counts only when the two taps follow one another with nothing
+  pressed in between.
+* **Browser tests:** two timing faults in the test harness itself (not the plugin) were removed so the full
+  Playwright run is stable: the structure tests wait for the MathJax-typeset page to stand still before clicking, and
+  the controller tests wait for the drawn frame instead of a fixed delay.
+* **Security:** a dynamic penetration test of the plugin on running Moodle 4.5 and 5.3 found no exploitable
+  weakness (IDOR, CSRF, privilege escalation, open redirect, XSS, hostile stored config, direct PHP calls, browser
+  storage); see the delivered pen-test dossier.
+
+
+1.5.0 (2027010100) - stable
+----------------------------
+
+Build 2027010100 continues on build 2026123100 with the re-audit of 01.01.2027. One new string (`config_busy`), no new table
+or column, no upgrade step.
+
+* **Two people save the same settings (#178):** who came second got Moodle's error page and lost what was entered. The
+  form stays now, filled as it was, and says that nothing was saved. Nothing was ever written in this case.
+* **Controller (#118):** with the keyboard of the device open, the A button wrote the symbol of a key that could not be
+  seen. The press brings the keys back now, and the next one writes.
+* **Web services (#133, #182):** `db/services.php` names the capability `get_config` asks for, and says why
+  `get_subscripts` has none that holds for every call. What the functions check has not changed.
+* **Checks without effect removed:** three in the setting for the symbol groups, one in the formatted free-text editor, one
+  in the page footer. The same was decided before or after them.
+* **README, `docs/INPUT-METHODS.md`:** the browser keeps the name of the input method, not a switch; what uninstalling a
+  method does, in contrast to switching it off. The comment of `adaptivequiz_view` names its checks in their order.
+* **Release check (#163, #172):** the release workflow refuses a document that is not one of the five that ship; until now only
+  the pull request to `main` did. Both ask one script, whose test takes packages with one fault each. The bill of
+  materials lists the two input methods with their build.
+* **Unit tests (#179):** "could not write to the CAS process", one red cell of ten. Seventeen test classes had not set up the
+  CAS and started a Maxima image that Moodle deletes with its test data. Mostly nobody noticed, and the questions of
+  those tests had no CAS. All of them use the real one now (`tests/classes/real_cas.php`), and a test watches over it.
+* Two comments in the workflows still spoke of an expected skip.
+
+
+1.5.0 (2026123100) - stable
+----------------------------
+
+Build 2026123100 continues on development e6bed8b (build 2026123000). Three faults of the Flick keys and the controller,
+found by tests that do more of what a device does; the rest is tests and workflows. No new string, table, column or
+upgrade step.
+
+* **Flick keys (#117), first click lost:** with the keys open, a click on "Check" or "Next page" could go nowhere. The
+  keys closed while the button of the mouse was down, the page moved by 35 pixels or more, and the click missed. The page
+  keeps its form now until the click is through.
+* **Flick keys (#117), end of the page:** in a wide window the lowest part of the page could not be scrolled out from
+  under the keys, because Moodle gives the page the height of the window.
+* **Controller (#118):** a finger that only rests on a trigger (LT, RT) no longer changes the keys. Browsers report an
+  analogue trigger as pressed from about an eighth of its way on; now half of the way counts.
+* **Controller tests without a controller (#118):** `controller.spec.js` drives Firefox's real Gamepad API with a
+  virtual controller.
+* **WebKit (#117):** the input methods run in the engine of Safari, as an iPhone, on Moodle 4.5 and 5.3: a new cell of
+  `playwright.yml`, required for a release like the others.
+* **Recordings from devices:** `tests/device/record.js`, a tool for test sites, notes on a device what went in and what
+  came out; a test plays the file and compares. It is not in the release, and the plugin does not know it.
+* **Main workflow:** the package check knew four of the five documents that ship; the upgrade jobs expected the
+  subplugins in releases that have none. Both failed on the pull request to `main`.
+* **Coverage (#133):** Xdebug's "line 0" no longer counts, so the figures are those of the coverage service. The
+  report capability of an adaptive quiz that is not installed has a test.
+* Test tools: `glob` and `minimatch` in versions without a known advisory.
+
+
+1.5.0 (2026123000) - stable
+----------------------------
+
+Build 2026123000 continues on development b48b656 (build 2026122901) with the re-audit of 30.12.2026: the issues #117,
+#118 and #133. No new strings (one hint is shorter), no new table or column, no upgrade step.
+
+* **Undo gave STACK the old number:** in an input of one line, undo and redo between numbers that differ only in their
+  last digits (`a*77` and `a*7`) changed the formula and not the answer. MathQuill exchanges such digits without
+  reporting it. The same held for a proposed formula. Several lines and equation systems were not affected.
+* **Variables with more than one index:** `v_x_y_2` was inserted as `v_x_y2`, and a stored `a_b_c` became `a_bc` as
+  soon as the student went on writing (the latter in 1.4, too). Integrals and derivatives know the question's names
+  as a whole: `d Kosten` was read as `d K` times `osten`.
+* **Flick keys (#117):** "ABC" did nothing when it was touched, because the click that browsers send after a touch hit
+  "Flick" at the same place; "done" could press a button of the page in the same way. A touch beside a short formula
+  no longer takes the keys away. A finger that moved exactly 18 pixels still taps. A hint above the keys no longer
+  moves the field away from the finger that is about to tap again. Where a page exchanges the question, the keys
+  of the old one are gone in Firefox, too.
+* **Controller (#118):** a button that is held when the field gets the focus, the page becomes visible, the controller is
+  connected again or another one takes over no longer writes, deletes or leaves the field. It counts when it is
+  pressed anew. What every button and stick does is in `docs/INPUT-METHODS.md`.
+* **Plugin overview:** an input method that was switched off in the settings stayed "enabled" there. Its row has a
+  link to the setting now.
+* **No questions about tables while a page is built:** STACK's tables are there because STACK is required;
+  `mod_adaptivequiz` is recognised by its version and its classes. Upgrade, privacy and the command line still look.
+* **CodeQL:** the reported line (`js/incomplete-sanitization`) is gone. It was no hole - names consist of letters, digits
+  and underscores -, but it was the place of the fault with several indices.
+* **Coverage (#133):** the documents say what is measured: for PHP, statements are the executable lines of Xdebug, one
+  measurement and not two; for JavaScript the common figure of modules and MathQuill changes counts.
+* Four files of 1.4 that had stayed in the repository are gone (`db/removed_files.txt`).
+
+
+1.5.0 (2026122901) - stable
+----------------------------
+
+Build 2026122901 continues on 1.4.0 (build 2026122900). No new table or column. One upgrade step (2026122901): the
+site's permission to switch the editor off becomes the list of input methods, on the site and in every stored
+configuration; two groups are added to the stored symbol groups. New strings (en, de).
+
+**An update changes nothing for students at first.** The Flick keys are installed and not allowed.
+
+* **Input methods (#117):** the editor is a framework now. What a student types with is a subplugin of type
+  `smeinput` in `input/`: `softkeyboard`, the toolbar as before, and `flick`, new. Students choose at the field, or
+  work without the editor; site, quiz and question say what may be chosen, and what applies is what all of them
+  allow. A method that fails is replaced by the toolbar where that is allowed, else by the STACK input; the answer
+  stays. How to write another one: `docs/INPUT-METHODS.md`. New event `stackmatheditor:method`.
+* **Flick keys (#117):** a tap writes the symbol in the middle of a key, a flick one of the eight around it,
+  holding the key keeps them open to be tapped. Arrangements for a phone upright, a phone on its side and a tablet;
+  no symbol lies outside the window. "ABC" gets the keyboard of the device, "Flick" the keys. Everything can be
+  done without a flick, with the keyboard and with a screen reader.
+* **Controller (#118):** the left stick chooses a key, the right stick a symbol. Only while the field has the focus,
+  and only controllers whose buttons the browser knows.
+* **Undo and redo** for symbols, structures, lines, equation systems and matrices, with every input method: 100
+  steps, Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z. The history is the answer's and is gone with the page.
+* **Something selected goes into a symbol:** brackets, fraction, root, power, function and integral take in what is
+  selected. Until now the buttons deleted it. A double tap selects, further taps select more, dragging works too.
+* **Lines:** up and down go to the next line; commands for new, empty and deleted lines and equations.
+* **Variables** per site, quiz and question, up to five and four, for the keys of an input method. A name such as
+  `Kosten` goes to STACK as a whole in every variable mode.
+* **New symbols:** factorial and binomial coefficient (group "Combinatorics", off by default). The groups
+  "Numbers" and "Letters" are for input methods with keys of their own; the toolbar does not show them.
+* **Prepared for 1.6 (#119, #120):** an input method can propose a whole formula; the student confirms it first.
+* **#182:** of two running attempts at an adaptive quiz the page data follows the one the module itself shows.
+* **Coverage minimum (#133):** 95 % of the lines and statements, PHP and JavaScript each, subplugins included
+  (1.4: 85 %).
+* **Release run:** the smoke test writes STACK's Maxima settings before it imports a question and says why an import
+  failed; the tests from the ZIP have the adaptive quiz; the package may contain exactly its own input methods.
 
 
 1.4.0 (2026122900) - stable

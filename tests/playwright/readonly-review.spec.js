@@ -41,7 +41,7 @@ const {env, loginAs, open, openPage, closeLeftovers, requireFixture, submitAllAn
 test.describe.configure({mode: 'serial', timeout: 240000});
 
 const STUDENT = 'sme_student21';
-const STORAGE_KEY = 'local_stackmatheditor_editor_off';
+const STORAGE_KEY = 'local_stackmatheditor_input_method';
 const SYSTEM = 'x+y=3 nounand x-y=1';
 
 const field = (slot) => `[name$=":${slot}_ans1"]`;
