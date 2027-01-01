@@ -21,14 +21,20 @@
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-const {expect} = require('@playwright/test');
+const {expect, devices} = require('@playwright/test');
 const path = require('path');
 const {execFileSync} = require('child_process');
 const {env, loginAs, open, openPage, submitAllAndFinish, moodleJsReady} = require('./helpers');
 
-// Playwright's Firefox has neither isMobile nor the DevTools protocol for touches: there the mouse flicks.
-const PHONE = process.env.SME_BROWSER === 'firefox' ? {viewport: {width: 390, height: 844}}
-    : {viewport: {width: 390, height: 844}, hasTouch: true, isMobile: true};
+const BROWSER = process.env.SME_BROWSER || 'chromium';
+// Playwright's Firefox has no isMobile: there the mouse flicks. WebKit is the engine of Safari and gets the
+// phone's own description; it is not Safari on a phone (no keyboard of the device, no gestures of the system).
+const PHONE = {
+    chromium: {viewport: {width: 390, height: 844}, hasTouch: true, isMobile: true},
+    firefox: {viewport: {width: 390, height: 844}},
+    webkit: Object.assign({}, devices['iPhone 15'], {viewport: {width: 390, height: 844}})
+}[BROWSER];
+delete PHONE.defaultBrowserType;
 const field = (slot) => `[name$=":${slot}_ans1"]`;
 const que = (slot) => `.que:has(${field(slot)})`;
 const key = (id) => `.sme-flick-key[data-key="${id}"]`;
@@ -112,13 +118,7 @@ async function flick(page, id, at = 0) {
     const from = {x: box.x + box.width / 2, y: box.y + box.height / 2};
     const to = {x: from.x + STEPS[at][0] * 25, y: from.y + STEPS[at][1] * 25};
     if (await page.evaluate(() => navigator.maxTouchPoints > 0)) {
-        const cdp = await page.context().newCDPSession(page);
-        await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [from]});
-        if (at) {
-            await cdp.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [to]});
-        }
-        await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
-        await cdp.detach();
+        await finger(page, at ? [from, to] : [from]);
     } else {
         await page.mouse.move(from.x, from.y);
         await page.mouse.down();
@@ -139,12 +139,32 @@ async function expectValue(page, slot, value) {
 }
 
 /**
- * A finger on the screen, by the DevTools protocol (Chromium).
+ * A finger on the screen: by the DevTools protocol in Chromium. Playwright has a real tap for the others and no
+ * moving finger; there what lies under it gets the pointer events of one.
  *
  * @param {import('@playwright/test').Page} page Page.
  * @param {Array<{x: number, y: number}>} points Where it goes down, moves to and leaves.
+ * @param {string} [last] 'pointercancel' when the system takes the finger away (not in Chromium).
  */
-async function finger(page, points) {
+async function finger(page, points, last = 'pointerup') {
+    if (BROWSER !== 'chromium') {
+        if (points.length === 1 && last === 'pointerup') {
+            await page.touchscreen.tap(points[0].x, points[0].y);
+            return;
+        }
+        await page.evaluate(([list, end]) => {
+            let target = null;
+            const send = (type, at) => {
+                target = target || document.elementFromPoint(at.x, at.y);
+                target.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, pointerId: 5,
+                    pointerType: 'touch', isPrimary: true, clientX: at.x, clientY: at.y}));
+            };
+            send('pointerdown', list[0]);
+            list.slice(1).forEach((at) => send('pointermove', at));
+            send(end, list[list.length - 1]);
+        }, [points, last]);
+        return;
+    }
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [points[0]]});
     for (const point of points.slice(1)) {
@@ -200,6 +220,71 @@ function controller(page) {
 }
 
 /**
+ * A controller in the browser itself: Firefox's own test service creates one below the page, and the page meets it
+ * by the browser's Gamepad API, with everything that belongs to it - it is not there before it is used, it changes
+ * frame by frame, it goes and comes back. Needs the start options of controller.spec.js.
+ *
+ * @param {import('@playwright/test').Page} page Page; a new one needs a new controller.
+ * @param {{id: string, buttons: number, known: boolean}} model What it calls itself, how many buttons it has, and
+ *     whether the browser knows them (mapping "standard").
+ * @returns {Promise<Object>} {press(button), hold(button), release(button), trigger(button, values), stick(axes),
+ *     path(points, pause), together(button, axes), remove(), frames()}; sticks are [x, y, x, y].
+ */
+async function realController(page, model) {
+    const handle = await page.evaluate(async({id, buttons, known}) => {
+        // The service needs a window that has asked for controllers once; without, the page ends (Firefox 162).
+        window.addEventListener('gamepadconnected', () => null);
+        navigator.getGamepads();
+        const service = window.smeService = window.smeService || navigator.requestGamepadServiceTest();
+        return service.addGamepad(id, known ? service.standardMapping : service.noMapping, service.noHand, buttons, 4, 0, 0, 0);
+    }, model);
+    const frames = () => page.waitForTimeout(80);
+    const button = async(number, value) => {
+        await page.evaluate(([pad, b, v]) => {
+            window.smeService.newButtonValueEvent(pad, b, v > 0.1, v > 0, v);
+        }, [handle, number, value]);
+        await frames();
+    };
+    // One set of axes after the other, each axis an event of its own, as a driver reports them.
+    const path = async(points, pause = 16) => {
+        await page.evaluate(async([pad, list, wait]) => {
+            for (const axes of list) {
+                axes.forEach((value, axis) => window.smeService.newAxisMoveEvent(pad, axis, value));
+                await new Promise((resolve) => setTimeout(resolve, wait));
+            }
+        }, [handle, points, pause]);
+        await frames();
+    };
+    return {
+        frames, path,
+        hold: (number) => button(number, 1),
+        release: (number) => button(number, 0),
+        press: async(number) => {
+            await button(number, 1);
+            await button(number, 0);
+        },
+        trigger: async(number, values) => {
+            for (const value of values) {
+                await button(number, value);
+            }
+        },
+        stick: (axes) => path([axes]),
+        // A button and the sticks in one and the same frame.
+        together: async(number, axes) => {
+            await page.evaluate(([pad, b, list]) => {
+                window.smeService.newButtonValueEvent(pad, b, true, true, 1);
+                list.forEach((value, axis) => window.smeService.newAxisMoveEvent(pad, axis, value));
+            }, [handle, number, axes]);
+            await frames();
+        },
+        remove: async() => {
+            await page.evaluate((pad) => window.smeService.removeGamepad(pad), handle);
+            await frames();
+        }
+    };
+}
+
+/**
  * The answer in the body of a request, urlencoded or multipart.
  *
  * @param {import('@playwright/test').Request} request Request.
@@ -231,5 +316,5 @@ async function toSummary(page, slot) {
     return sent;
 }
 
-module.exports = {PHONE, field, que, key, siteMethods, stored, attempt, focus, flick, expectValue, finger, connectController,
-    controller, posted, toSummary};
+module.exports = {BROWSER, PHONE, field, que, key, siteMethods, stored, attempt, focus, flick, expectValue, finger, connectController,
+    controller, realController, posted, toSummary};

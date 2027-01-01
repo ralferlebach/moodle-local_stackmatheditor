@@ -31,6 +31,8 @@ use local_stackmatheditor\external\get_config;
  * @covers     \local_stackmatheditor\external\get_config
  */
 final class external_get_config_test extends \advanced_testcase {
+    use \local_stackmatheditor\tests\real_cas;
+
     /**
      * Course, quiz and an enrolled student.
      *
@@ -54,6 +56,7 @@ final class external_get_config_test extends \advanced_testcase {
      */
     public function test_unknown_question_is_dropped(): void {
         $this->resetAfterTest();
+        $this->use_real_cas();
         [, $cm, $user] = $this->make_quiz();
         $this->setUser($user);
 
@@ -71,6 +74,7 @@ final class external_get_config_test extends \advanced_testcase {
         global $CFG;
 
         $this->resetAfterTest();
+        $this->use_real_cas();
 
         require_once($CFG->dirroot . '/mod/quiz/locallib.php');
         if (!function_exists('quiz_add_quiz_question')) {
@@ -135,6 +139,7 @@ final class external_get_config_test extends \advanced_testcase {
      */
     public function test_without_the_capability(): void {
         $this->resetAfterTest();
+        $this->use_real_cas();
         [, $cm, $user] = $this->make_quiz();
 
         $context = \context_module::instance($cm->id);
@@ -193,6 +198,7 @@ final class external_get_config_test extends \advanced_testcase {
      */
     public function test_a_course_module_that_is_not_a_quiz(): void {
         $this->resetAfterTest();
+        $this->use_real_cas();
         $generator = $this->getDataGenerator();
         $course = $generator->create_course();
         $forum = $generator->create_module('forum', ['course' => $course->id]);
@@ -211,6 +217,7 @@ final class external_get_config_test extends \advanced_testcase {
      */
     public function test_a_course_module_that_does_not_exist(): void {
         $this->resetAfterTest();
+        $this->use_real_cas();
         $this->setUser($this->getDataGenerator()->create_user());
 
         $this->expectException(\dml_missing_record_exception::class);
@@ -224,6 +231,7 @@ final class external_get_config_test extends \advanced_testcase {
      */
     public function test_an_empty_quiz_scopes_to_nothing(): void {
         $this->resetAfterTest();
+        $this->use_real_cas();
         [, $cm] = $this->make_quiz();
 
         $this->assertSame([], quiz_helper::load_quiz_qbeids((int) $cm->instance));

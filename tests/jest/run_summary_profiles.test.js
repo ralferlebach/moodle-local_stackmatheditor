@@ -115,9 +115,16 @@ describe('profiles', () => {
         expect(def.some((f) => f.startsWith('plugins/'))).toBe(false);
     });
 
-    test('the firefox and legacy subsets name existing specs', () => {
+    test('every spec with a run of its own is in that run: the controller in Firefox', () => {
+        expect(profiles.OWN_RUN['controller.spec.js']).toBe('firefox');
+        Object.keys(profiles.OWN_RUN).forEach((file) => expect(profiles.specs(profiles.OWN_RUN[file])).toContain(file));
+    });
+
+    test('the firefox, webkit and legacy subsets name existing specs', () => {
         const def = profiles.specs('default');
-        profiles.specs('firefox').concat(profiles.specs('legacy')).forEach((file) => expect(def).toContain(file));
+        const own = Object.keys(profiles.OWN_RUN).filter((file) => profiles.OWN_RUN[file] === 'firefox');
+        profiles.specs('firefox').concat(profiles.specs('webkit'), profiles.specs('legacy'))
+            .filter((file) => !own.includes(file)).forEach((file) => expect(def).toContain(file));
     });
 
     test('an unknown profile is an error, not a silent default', () => {

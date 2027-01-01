@@ -37,6 +37,8 @@ namespace local_stackmatheditor;
  * @coversNothing
  */
 final class stack_input_types_test extends \advanced_testcase {
+    use \local_stackmatheditor\tests\real_cas;
+
     /** @var string[] Types STACK marks with their parent type: json and parsons are string inputs (STACK 4.15). */
     private const MARKED_AS = ['json' => 'string', 'parsons' => 'string'];
 
@@ -88,6 +90,7 @@ final class stack_input_types_test extends \advanced_testcase {
         // CAS test of the run left STACK's connection configured (its settings are kept per
         // process); that cache is STACK's, not something this test checks.
         $this->resetAfterTest();
+        $this->use_real_cas();
         // A dependency of this plugin (version.php): missing STACK is a broken site, not a skip.
         $stackdir = \core_component::get_component_directory('qtype_stack');
         $this->assertNotEmpty($stackdir, 'qtype_stack is installed');

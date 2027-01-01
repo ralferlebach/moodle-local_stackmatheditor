@@ -62,7 +62,23 @@ test('on a phone: write, undo, submit, graded; nothing scrolls sideways', async(
     await expectValue(page, 1, 'a*b7');
     await flick(page, 'operations2', 1);
     await expectValue(page, 1, 'a*b');
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    // What the page has without the editor is Moodle's: on 5.3 the closed drawer of the blocks is 4 pixels too wide in
+    // WebKit and in Firefox.
+    const [wide, bare] = await page.evaluate(() => {
+        const over = () => Math.max(0, document.documentElement.scrollWidth - window.innerWidth);
+        const parts = Array.from(document.querySelectorAll('.sme-input-wrap, .sme-flick'));
+        const first = over();
+        const shown = parts.map((part) => part.style.display);
+        parts.forEach((part) => {
+            part.style.display = 'none';
+        });
+        const second = over();
+        parts.forEach((part, i) => {
+            part.style.display = shown[i];
+        });
+        return [first, second];
+    });
+    expect(wide).toBeLessThanOrEqual(bare);
     // Leave the field: the keys are gone and the page can be used.
     await flick(page, 'foot6');
     await expect(page.locator('.sme-flick')).toHaveCount(0);
@@ -120,6 +136,39 @@ for (const [width, height] of [[360, 640], [390, 844], [844, 390], [820, 1180], 
         await info.attach('axe', {body: JSON.stringify(result.violations, null, 2), contentType: 'application/json'});
         expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).slice(0, 5)}`)).toEqual([]);
         await info.attach('keys', {body: await page.screenshot(), contentType: 'image/png'});
+        await closePage(page);
+    });
+}
+
+for (const [name, options, how] of [['the mouse', {viewport: {width: 1000, height: 900}}, 'mouse'], ['a finger', PHONE, 'touch']]) {
+    test(`a button of the page is hit with ${name} while the keys are shown: the page keeps still until it is`, async({browser}) => {
+        const page = await attempt(browser, STUDENT, options);
+        const next = page.locator('[type="submit"][name="next"]').first();
+        await focus(page, 3);
+        // The button above the keys, where a student scrolls it to.
+        await page.evaluate(() => {
+            const button = document.querySelector('[type="submit"][name="next"]');
+            const keys = document.querySelector('.sme-flick').getBoundingClientRect();
+            // The window or, in a wide one, a part of Moodle's page scrolls.
+            for (let part = button.parentElement; part; part = part.parentElement) {
+                part.scrollBy({top: button.getBoundingClientRect().bottom + 20 - keys.top, behavior: 'instant'});
+            }
+        });
+        await page.waitForTimeout(600);
+        const box = await next.boundingBox();
+        const at = {x: box.x + box.width / 2, y: box.y + box.height / 2};
+        expect(await page.evaluate(({x, y}) => document.elementFromPoint(x, y).name, at)).toBe('next');
+        const left = page.waitForURL(/summary\.php/);
+        if (how === 'touch' && await page.evaluate(() => navigator.maxTouchPoints > 0)) {
+            await page.touchscreen.tap(at.x, at.y);
+        } else {
+            await page.mouse.move(at.x, at.y);
+            await page.mouse.down();
+            await page.waitForTimeout(150);
+            expect((await next.boundingBox()).y).toBe(box.y);
+            await page.mouse.up();
+        }
+        await left;
         await closePage(page);
     });
 }

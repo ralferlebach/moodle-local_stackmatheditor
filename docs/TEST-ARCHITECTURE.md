@@ -73,7 +73,7 @@ cheaper layer can prove.
 ## Profiles and the test manifest (PW-5, build 2026121000)
 
 `tests/playwright/profiles.js` names the profiles - `default` (every spec but the ones that need
-their own runner), `firefox`, `legacy`, `xkb`, `nvda`, `plugins` - and which specs each runs; the
+their own runner), `firefox`, `webkit`, `legacy`, `xkb`, `nvda`, `plugins` - and which specs each runs; the
 config takes the specs of the profile in `SME_PROFILE`. `tests/playwright/manifest.json` lists,
 per profile, every test by file, describe and title (`node profiles.js --write-manifest`, checked
 in CI with `--check-manifest`). Each profile is collected in an environment of its own
@@ -417,7 +417,8 @@ Critical paths of the 2026121505 report (re-audit), and where they stand (line n
 | Path | Status |
 |---|---|
 | `configure_controller`: input methods inherited from the quiz (up to 1.4 the student switch) | tested, positive and negative (`critical_paths_132_test`, `input_methods_test`) |
-| `configure_controller`: an absent form field keeps the stored size and free-text editor (355, 362) | tested |
+| `configure_controller`: an absent form field keeps the stored size and free-text editor | tested (`configure_controller_test::test_fields_that_were_not_sent_keep_their_value`): Moodle's form gives the stored value for a field that was not sent, so the page's own branch for a missing property is not taken |
+| `configure_controller`: somebody else is saving (#178 AK04) | tested: `configure_controller_test::test_a_conflict_while_saving_is_shown_and_changes_nothing`, in the browser `save-conflict.spec.js` with a lock another process holds |
 | `configure_controller`: `configure_capability()` null (85) | gone (#178): one table names the modules and their capabilities; any other module is refused (tested in `configure_controller_test::test_refuses_other_modules`) |
 | `configure_controller`: quiz-level `_enabled` read again (257, 298) | not reachable: `$config` already holds the quiz layer (`config_manager::get_config()` merges it), so the stored-value branch above always decides first; counted, kept |
 | `configure_controller`: question preview fails (192-196) | tested: a question whose STACK options are gone; the form is shown without the preview (`untaken_exits_178_test`) |
@@ -428,6 +429,10 @@ Critical paths of the 2026121505 report (re-audit), and where they stand (line n
 | `external/get_subscripts.php` (120, 139) | 120, no attempt table: tested with a database that lacks it (`untaken_exits_178_test`); 139: gone |
 | `privacy/provider.php` (126) | the SQL text of `get_users_in_context()`; the method runs in `privacy_provider_test` (users found), Xdebug attributes the statement to the line of its interpolation - an artefact of the line count, not an untested path |
 | restore: a second row for one scope (106-110), no restored rows (126) | 126 tested (`critical_paths_132_test`); 106-110 need a backup with two rows for one scope, which the unique index prevents since 2026100801 |
+
+A test that starts, answers or shows a STACK question uses the CAS of config.php through the trait
+`tests/classes/real_cas.php`; without it STACK starts an image that Moodle has deleted (#179). `real_cas_test` fails for a class
+that forgets it.
 
 Code that no supported Moodle reaches was removed for #178; what is still not run is counted, not excluded.
 
@@ -514,8 +519,10 @@ site may not have (an optional plugin, NVDA), it skips with the reason, and `SME
 | What is selected goes into the symbol; variables; matrices of a size; rows | `editor_commands_150`, `selection_150`, `input_method_fields_150` |
 | Undo and redo give STACK the same values, held states and the automatic index included; the history outlives a change of the method | `editor_history_150`, `input_method_fields_150` |
 | A method that fails at any moment; a proposed formula (for 1.6), with a method that exists in the test only | `editor_session_150` |
-| Finger, places in the window, arrangements, controller | `flick_150`, `tests/playwright/flick.spec.js` (Chromium with touch events, Firefox with the mouse, a stand-in for the controller) |
-| An answer on its whole way - STACK's input, request, stored step, reload, grade - with the Flick keys and with a controller; choice, focus, selection, ABC, plugin overview | `tests/playwright/flick-answer.spec.js` (Moodle 4.5 and 5.3, Chromium and Firefox) |
+| Finger, places in the window, arrangements, controller | `flick_150`, `untaken_exits_178.test.js`, `tests/playwright/flick.spec.js` (Chromium with touch events, WebKit as an iPhone, Firefox with the mouse, a stand-in for the controller) |
+| The controller through the browser's own Gamepad API: invisible until used, analogue ways, the plug, two at once, unknown ones, every button of three models | `tests/playwright/controller.spec.js` (Firefox with its test service, Moodle 4.5 and 5.3) |
+| What was recorded on a device gives the same values here | `tests/device/record.js`, `tests/playwright/recording.spec.js` (every file in `tests/device/recordings`) |
+| An answer on its whole way - STACK's input, request, stored step, reload, grade - with the Flick keys and with a controller; choice, focus, selection, ABC, plugin overview | `tests/playwright/flick-answer.spec.js` (Moodle 4.5 and 5.3, Chromium, Firefox and WebKit) |
 | Upgrade from 1.3 and 1.4 settings, restore of older backups | `upgrade_150_test.php`, `config_schema_153_test.php`, `tests/upgrade/verify_after.php` |
 
 Not covered by a workflow: real phones, a tablet and a real controller (`MANUAL-ACCEPTANCE.md`, section 2b).

@@ -8,6 +8,58 @@ Version numbers follow `version.php`: the release name (`1.5.0`) and the build
 (`YYYYMMDDNN`).
 
 
+1.5.0 (2027010100) - stable
+----------------------------
+
+Build 2027010100 continues on build 2026123100 with the re-audit of 01.01.2027. One new string (`config_busy`), no new table
+or column, no upgrade step.
+
+* **Two people save the same settings (#178):** who came second got Moodle's error page and lost what was entered. The
+  form stays now, filled as it was, and says that nothing was saved. Nothing was ever written in this case.
+* **Controller (#118):** with the keyboard of the device open, the A button wrote the symbol of a key that could not be
+  seen. The press brings the keys back now, and the next one writes.
+* **Web services (#133, #182):** `db/services.php` names the capability `get_config` asks for, and says why
+  `get_subscripts` has none that holds for every call. What the functions check has not changed.
+* **Checks without effect removed:** three in the setting for the symbol groups, one in the formatted free-text editor, one
+  in the page footer. The same was decided before or after them.
+* **README, `docs/INPUT-METHODS.md`:** the browser keeps the name of the input method, not a switch; what uninstalling a
+  method does, in contrast to switching it off. The comment of `adaptivequiz_view` names its checks in their order.
+* **Release check (#163, #172):** the release workflow refuses a document that is not one of the five that ship; until now only
+  the pull request to `main` did. Both ask one script, whose test takes packages with one fault each. The bill of
+  materials lists the two input methods with their build.
+* **Unit tests (#179):** "could not write to the CAS process", one red cell of ten. Seventeen test classes had not set up the
+  CAS and started a Maxima image that Moodle deletes with its test data. Mostly nobody noticed, and the questions of
+  those tests had no CAS. All of them use the real one now (`tests/classes/real_cas.php`), and a test watches over it.
+* Two comments in the workflows still spoke of an expected skip.
+
+
+1.5.0 (2026123100) - stable
+----------------------------
+
+Build 2026123100 continues on development e6bed8b (build 2026123000). Three faults of the Flick keys and the controller,
+found by tests that do more of what a device does; the rest is tests and workflows. No new string, table, column or
+upgrade step.
+
+* **Flick keys (#117), first click lost:** with the keys open, a click on "Check" or "Next page" could go nowhere. The
+  keys closed while the button of the mouse was down, the page moved by 35 pixels or more, and the click missed. The page
+  keeps its form now until the click is through.
+* **Flick keys (#117), end of the page:** in a wide window the lowest part of the page could not be scrolled out from
+  under the keys, because Moodle gives the page the height of the window.
+* **Controller (#118):** a finger that only rests on a trigger (LT, RT) no longer changes the keys. Browsers report an
+  analogue trigger as pressed from about an eighth of its way on; now half of the way counts.
+* **Controller tests without a controller (#118):** `controller.spec.js` drives Firefox's real Gamepad API with a
+  virtual controller.
+* **WebKit (#117):** the input methods run in the engine of Safari, as an iPhone, on Moodle 4.5 and 5.3: a new cell of
+  `playwright.yml`, required for a release like the others.
+* **Recordings from devices:** `tests/device/record.js`, a tool for test sites, notes on a device what went in and what
+  came out; a test plays the file and compares. It is not in the release, and the plugin does not know it.
+* **Main workflow:** the package check knew four of the five documents that ship; the upgrade jobs expected the
+  subplugins in releases that have none. Both failed on the pull request to `main`.
+* **Coverage (#133):** Xdebug's "line 0" no longer counts, so the figures are those of the coverage service. The
+  report capability of an adaptive quiz that is not installed has a test.
+* Test tools: `glob` and `minimatch` in versions without a known advisory.
+
+
 1.5.0 (2026123000) - stable
 ----------------------------
 

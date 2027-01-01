@@ -19,8 +19,8 @@
  * a reload and in the grade. What the student did in between - choosing another method, leaving the field, jumping
  * within the page, holding a button while the focus comes - never writes an old answer.
  *
- * Fingers are Chromium's (DevTools protocol); Firefox gets taps from Playwright and pointer events of a finger, for
- * it has no protocol for a moving one. Real devices are part of docs/MANUAL-ACCEPTANCE.md.
+ * Fingers are Chromium's (DevTools protocol); Firefox and WebKit get taps from Playwright and pointer events of a
+ * finger, for they have no protocol for a moving one. Real devices are part of docs/MANUAL-ACCEPTANCE.md.
  *
  * @copyright  2026 Ralf Erlebach
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
@@ -28,13 +28,14 @@
 
 const {test, expect} = require('@playwright/test');
 const {env, open, loginAs, openPage, closePage, closeLeftovers, submitAllAndFinish, moodleJsReady} = require('./helpers');
-const {PHONE, field, que, key, siteMethods, stored, attempt, focus, flick, expectValue, finger, connectController,
+const {BROWSER, PHONE, field, que, key, siteMethods, stored, attempt, focus, flick, expectValue, finger, connectController,
     controller, toSummary} = require('./flick-helpers');
 
 test.describe.configure({timeout: 240000});
 
 const STUDENT = 'sme_flick_answer';
-const FIREFOX = process.env.SME_BROWSER === 'firefox';
+const FIREFOX = BROWSER === 'firefox';
+const CHROMIUM = BROWSER === 'chromium';
 const NARROW = {viewport: {width: 390, height: 844}};
 const select = (page, slot = 1) => page.locator(`${que(slot)} .sme-method-select`);
 
@@ -53,15 +54,23 @@ const selected = (page, slot = 1) => page.evaluate((selector) => {
 }, `${que(slot)} .mq-editable-field`);
 
 /**
- * Where a digit or letter of the formula is.
+ * Where a digit or letter of the formula is, once it stands still: the page scrolls the field above the keys, and a
+ * browser takes a tap on a moving page for "stop".
  *
  * @param {import('@playwright/test').Page} page Page.
  * @param {string} text Its text.
  * @returns {Promise<{x: number, y: number}>} Its middle.
  */
 async function middle(page, text) {
-    const box = await page.locator(`${que(1)} .mq-root-block .mq-digit, ${que(1)} .mq-root-block var`)
-        .filter({hasText: new RegExp(`^${text}$`)}).first().boundingBox();
+    const sign = page.locator(`${que(1)} .mq-root-block .mq-digit, ${que(1)} .mq-root-block var`)
+        .filter({hasText: new RegExp(`^${text}$`)}).first();
+    let box = await sign.boundingBox();
+    await expect.poll(async() => {
+        const last = box;
+        await page.waitForTimeout(200);
+        box = await sign.boundingBox();
+        return last.x === box.x && last.y === box.y;
+    }).toBe(true);
     return {x: box.x + box.width / 2, y: box.y + box.height / 2};
 }
 
@@ -250,14 +259,6 @@ test('a finger selects: double tap, once more, dragging; scrolling and an interr
     await page.keyboard.press('Backspace');
     await page.keyboard.type('12+a');
     await expectValue(page, 1, '12+a');
-    // Where Firefox has no moving finger, the events of one are sent to what lies under it.
-    const move = (points, last = 'pointerup') => (FIREFOX ? page.evaluate(([list, end]) => {
-        const send = (type, at) => document.elementFromPoint(at.x, at.y).dispatchEvent(new PointerEvent(type, {bubbles: true,
-            cancelable: true, pointerId: 5, pointerType: 'touch', isPrimary: true, clientX: at.x, clientY: at.y}));
-        send('pointerdown', list[0]);
-        list.slice(1).forEach((at) => send('pointermove', at));
-        send(end, list[list.length - 1]);
-    }, [points, last]) : finger(page, points));
     const tap = async(at) => page.touchscreen.tap(at.x, at.y);
     const two = await middle(page, '2');
     const letter = await middle(page, 'a');
@@ -271,7 +272,7 @@ test('a finger selects: double tap, once more, dragging; scrolling and an interr
     await page.locator(`${que(1)} .mq-editable-field`).evaluate((el) => window.MathQuill.getInterface(2)(el).clearSelection());
     await expect.poll(() => selected(page)).toBe('');
     // Dragging from the a to the left takes in the plus sign.
-    await move([{x: letter.x + 2, y: letter.y}, {x: letter.x - 10, y: letter.y}, {x: two.x + 6, y: two.y}]);
+    await finger(page, [{x: letter.x + 2, y: letter.y}, {x: letter.x - 10, y: letter.y}, {x: two.x + 6, y: two.y}]);
     await expect.poll(() => selected(page)).toBe('+a');
     // A key takes what is selected in; undo gives it back.
     await flick(page, 'operations0');
@@ -281,7 +282,7 @@ test('a finger selects: double tap, once more, dragging; scrolling and an interr
     await page.locator(`${que(1)} .mq-editable-field`).evaluate((el) => window.MathQuill.getInterface(2)(el).clearSelection());
     await page.waitForTimeout(900);
     // Up and down belongs to the page.
-    if (!FIREFOX) {
+    if (CHROMIUM) {
         const at = await middle(page, 'a');
         const top = () => page.evaluate(() => window.scrollY + (document.querySelector('#page') || document.body).scrollTop);
         const was = await top();
@@ -289,7 +290,7 @@ test('a finger selects: double tap, once more, dragging; scrolling and an interr
         await expect.poll(async() => (await top()) !== was || was === 0).toBe(true);
     } else {
         const at = await middle(page, 'a');
-        await move([at, {x: at.x + 2, y: at.y + 4}], 'pointercancel');
+        await finger(page, [at, {x: at.x + 2, y: at.y + 4}], 'pointercancel');
     }
     expect(await selected(page)).toBe('');
     await expectValue(page, 1, '12+a');
@@ -330,7 +331,7 @@ test('ABC and back: the keyboard of the device writes, composed input too, and t
     await expect(textarea).not.toHaveAttribute('inputmode', /./);
     await expect(textarea).toBeFocused();
     await expect(page.locator(key('foot0'))).toHaveCount(0);
-    if (FIREFOX) {
+    if (!CHROMIUM) {
         await page.keyboard.type('+x');
     } else {
         // Gboard and Safari compose: the text is under way first and then committed.

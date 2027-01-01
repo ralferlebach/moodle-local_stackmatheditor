@@ -45,6 +45,8 @@ use local_stackmatheditor\output\rendered_hints;
  * @covers     \local_stackmatheditor\output\rendered_hints
  */
 final class untaken_exits_178_test extends \advanced_testcase {
+    use \local_stackmatheditor\tests\real_cas;
+
     /** @var \stdClass Course. */
     private \stdClass $course;
 
@@ -58,6 +60,7 @@ final class untaken_exits_178_test extends \advanced_testcase {
         global $CFG;
         parent::setUp();
         $this->resetAfterTest();
+        $this->use_real_cas();
         require_once($CFG->dirroot . '/mod/quiz/locallib.php');
         require_once($CFG->dirroot . '/local/stackmatheditor/lib.php');
         $this->setAdminUser();

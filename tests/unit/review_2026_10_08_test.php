@@ -33,6 +33,8 @@ namespace local_stackmatheditor;
  * @covers     \local_stackmatheditor\quiz_helper
  */
 final class review_2026_10_08_test extends \advanced_testcase {
+    use \local_stackmatheditor\tests\real_cas;
+
     /**
      * A course with two quizzes, each using a question of its own.
      *
@@ -77,6 +79,7 @@ final class review_2026_10_08_test extends \advanced_testcase {
      */
     public function test_a_quiz_uses_only_its_own_entries(): void {
         $this->resetAfterTest();
+        $this->use_real_cas();
 
         [$quiza, $quizb, $qbea, $qbeb] = $this->two_quizzes();
 
@@ -120,6 +123,7 @@ final class review_2026_10_08_test extends \advanced_testcase {
         global $DB;
 
         $this->resetAfterTest();
+        $this->use_real_cas();
 
         [$quiza, $quizb] = $this->two_quizzes();
         $student = $this->getDataGenerator()->create_user();
@@ -151,6 +155,7 @@ final class review_2026_10_08_test extends \advanced_testcase {
      */
     public function test_adaptive_quiz_without_the_module(): void {
         $this->resetAfterTest();
+        $this->use_real_cas();
         unset_config('version', 'mod_adaptivequiz');
         $this->assertFalse(quiz_helper::adaptivequiz_has_stack_questions(1));
         $this->assertFalse(quiz_helper::adaptivequiz_has_stack_questions(0));
@@ -168,6 +173,7 @@ final class review_2026_10_08_test extends \advanced_testcase {
         global $DB;
 
         $this->resetAfterTest();
+        $this->use_real_cas();
 
         $dbman = $DB->get_manager();
         $created = false;

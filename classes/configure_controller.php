@@ -339,6 +339,7 @@ class configure_controller {
         $mform->set_data($formdata);
 
         // Process form.
+        $busy = false;
         if ($mform->is_cancelled()) {
             redirect(new \moodle_url($returnurl));
         } else if ($data = $mform->get_data()) {
@@ -450,18 +451,16 @@ class configure_controller {
             // Without a value of its own the level follows the one above.
             $elements = array_merge($elements, array_filter($ownvalues, static fn($value): bool => $value !== null));
 
-            if ($quizmode) {
-                config_manager::save_quiz_default($cmid, $elements);
-            } else {
-                config_manager::save_config($cmid, $qbeid, $elements);
+            // Somebody else is saving the same settings: the form below keeps what was entered (#178).
+            $busy = !self::save($cmid, $quizmode ? null : $qbeid, $elements);
+            if (!$busy) {
+                redirect(
+                    $pageurl,
+                    get_string('config_saved', 'local_stackmatheditor'),
+                    null,
+                    \core\output\notification::NOTIFY_SUCCESS
+                );
             }
-
-            redirect(
-                $pageurl,
-                get_string('config_saved', 'local_stackmatheditor'),
-                null,
-                \core\output\notification::NOTIFY_SUCCESS
-            );
         }
 
         // Output.
@@ -485,8 +484,38 @@ class configure_controller {
             ));
         }
 
+        if ($busy) {
+            echo $OUTPUT->notification(get_string('config_busy', 'local_stackmatheditor'), 'error');
+        }
         $mform->display();
 
         echo $OUTPUT->footer();
+    }
+
+    /**
+     * Save one level, unless somebody else is saving the same one.
+     *
+     * The writer waits for the lock of the scope and gives up when it stays taken; nothing is
+     * written then. That is no fault of the page, so the author is told and keeps the form.
+     *
+     * @param int $cmid Course module.
+     * @param int|null $qbeid Question bank entry; null for the settings of the activity.
+     * @param mixed[] $elements Settings of the level.
+     * @return bool False when the lock was not free in time.
+     */
+    private static function save(int $cmid, ?int $qbeid, array $elements): bool {
+        try {
+            if ($qbeid === null) {
+                config_manager::save_quiz_default($cmid, $elements);
+            } else {
+                config_manager::save_config($cmid, $qbeid, $elements);
+            }
+        } catch (\moodle_exception $e) {
+            if ($e->errorcode !== 'locktimeout') {
+                throw $e;
+            }
+            return false;
+        }
+        return true;
     }
 }

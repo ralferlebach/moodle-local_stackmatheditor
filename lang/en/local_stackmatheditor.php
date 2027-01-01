@@ -157,6 +157,7 @@ $string['btn_xi'] = 'Xi (ξ)';
 $string['btn_zeta'] = 'Zeta (ζ)';
 $string['cannotresolveqbeid'] = 'The question bank entry could not be resolved.';
 $string['chain_hint'] = 'Write the result after the last "=". Only the first member and your result are sent; the unchanged start counts as no answer.';
+$string['config_busy'] = 'Not saved: the same settings are being saved elsewhere at the moment. Your entries are still in the form below. Save again in a moment.';
 $string['config_saved'] = 'Toolbar configuration saved.';
 $string['configure'] = 'Configure MathQuill toolbar';
 $string['configure_adaptivequiz'] = 'MathQuill default settings for this adaptive quiz';

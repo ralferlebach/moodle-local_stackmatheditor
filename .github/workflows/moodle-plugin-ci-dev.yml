@@ -599,8 +599,7 @@ jobs:
             2>&1 | tee ci-logs/cli-coverage.log
           test "${PIPESTATUS[0]}" -eq 0
       # #123/#132: the plugin's whole runtime scope (tests/coverage.php, a file no test ran counts
-      # at zero), lines and branches, 95 % lines and 80 % branches, at most the one expected skip
-      # (review_2026_10_08_test skips where mod_adaptivequiz is installed). Missing or malformed
+      # at zero), lines and branches, 95 % lines and 80 % branches, no skipped test. Missing or malformed
       # data, a scope file that cannot be measured or a figure below the minimum fails the cell.
       # #178: each functional domain (tests/coverage-domains.json) above 90 % in every figure.
       # The Clover report (repository-relative paths) is what the Coveralls publication uploads.
@@ -1089,6 +1088,9 @@ jobs:
           test "${PIPESTATUS[0]}" -eq 0
           # #96: release evidence requires every Playwright cell and the NVDA Windows job.
           bash tests/security/required_runs_test.sh | tee ci-logs/required-runs-test.log
+          test "${PIPESTATUS[0]}" -eq 0
+          # #163, #179: the check of the package refuses what it should, and takes the old releases.
+          bash tests/security/package_components_test.sh | tee ci-logs/package-components-test.log
           test "${PIPESTATUS[0]}" -eq 0
           # #163: release evidence is about its own commit, with a valid audit, complete and uploaded.
           bash tests/security/release_evidence_test.sh | tee ci-logs/release-evidence-test.log

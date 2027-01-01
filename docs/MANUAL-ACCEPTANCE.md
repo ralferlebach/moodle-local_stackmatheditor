@@ -66,7 +66,19 @@ and Firefox are already ticked in #72; Opera and Firefox Klar are still open the
 ## 2b. Flick keys and controller on real devices (#117, #118)
 
 **Setup:** *Input methods for students* allows "Flick keys"; a quiz with one algebraic input, one text area and one
-equivalence reasoning; two variables of the question set. A student account.
+equivalence reasoning; two variables of the question set. A student account. The site has to be reached by
+`https://`: browsers hand out a controller only there (and on `localhost`).
+
+**With a recording:** `tests/device/record.js` notes on the device what fingers, controller and keyboard did and which
+values came out; `tests/playwright/recording.spec.js` plays the file and compares. How to: `tests/device/README.md`.
+A step that went wrong is best handed in with its recording.
+
+**What is automatic** and need not be repeated by hand: writing, places, selection, ABC, lines, reload and grade with
+touches in Chromium and in WebKit, the engine of Safari, as an iPhone; the controller through Firefox's real Gamepad
+API (`controller.spec.js`): invisible until used, analogue sticks with drift and bounce, triggers, pulled and put back,
+two at once, unknown ones, three models with every button. **What only a device shows:** whether its keyboard stays
+down (a) and comes and goes (f), its own gestures - page back, zoom, text magnifier - (b, d, e), turning it (g), and
+whether system and browser know the buttons of the controller at hand (j).
 
 | # | Step | Expected |
 |---|---|---|

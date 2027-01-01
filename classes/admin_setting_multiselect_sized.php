@@ -40,8 +40,8 @@ class admin_setting_multiselect_sized extends \admin_setting_configmultiselect {
     public function output_html($data, $query = '') {
         $html = parent::output_html($data, $query);
         // Core loads the choices while rendering; an empty list renders nothing at all.
-        $size = is_array($this->choices) ? count($this->choices) : 0;
-        if ($html === '' || $size <= 0) {
+        $size = count($this->choices);
+        if ($html === '' || $size === 0) {
             return $html;
         }
         return self::size_select($html, $this->get_id(), $size);
@@ -60,21 +60,15 @@ class admin_setting_multiselect_sized extends \admin_setting_configmultiselect {
      * @return string Markup with the size set.
      */
     public static function size_select(string $html, string $id, int $size): string {
-        if (!class_exists('DOMDocument')) {
-            return $html;
-        }
         $doc = new \DOMDocument();
         $previous = libxml_use_internal_errors(true);
         // A wrapper element keeps the fragment together; the encoding declaration keeps UTF-8.
-        $loaded = $doc->loadHTML(
+        $doc->loadHTML(
             '<?xml encoding="utf-8"?><div id="sme-size-select-root">' . $html . '</div>',
             LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD
         );
         libxml_clear_errors();
         libxml_use_internal_errors($previous);
-        if (!$loaded) {
-            return $html;
-        }
         $target = null;
         foreach ($doc->getElementsByTagName('select') as $select) {
             if ($select->getAttribute('id') === $id) {

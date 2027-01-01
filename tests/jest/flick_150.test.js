@@ -465,6 +465,66 @@ describe('on the page', () => {
         expect(it.wrap.querySelector('.sme-flick-open')).toBeNull();
     });
 
+    describe('the focus goes because a button of the page is being pressed', () => {
+        const shown = () => document.documentElement.classList.contains('sme-flick-shown');
+        const quiet = (it) => it.wrap.querySelector('.sme-flick-open').classList.contains('sme-flick-quiet');
+        const mouse = (name) => document.body.dispatchEvent(new window.MouseEvent(name, {bubbles: true}));
+
+        beforeEach(() => jest.useFakeTimers());
+        afterEach(() => jest.useRealTimers());
+
+        test.each(['mouseup', 'dragend', 'pointercancel'])('the page keeps its form until %s and the click after it', (name) => {
+            const it = flicking();
+            mouse('mousedown');
+            it.session.leave();
+            expect(document.querySelector('.sme-flick')).toBeNull();
+            jest.advanceTimersByTime(5000);
+            expect([shown(), quiet(it)]).toEqual([true, true]);
+            mouse(name);
+            // The click is sent now.
+            expect([shown(), quiet(it)]).toEqual([true, true]);
+            jest.advanceTimersByTime(0);
+            expect([shown(), quiet(it)]).toEqual([false, false]);
+        });
+
+        test('a press that is over does not hold the page', () => {
+            const it = flicking();
+            mouse('mousedown');
+            mouse('mouseup');
+            it.session.leave();
+            expect([shown(), quiet(it)]).toEqual([false, false]);
+        });
+
+        test('the focus is back, or in another field, before the button is up: the keys have their room', () => {
+            const it = flicking();
+            mouse('mousedown');
+            it.session.leave();
+            it.field.blur();
+            it.field.focus();
+            jest.advanceTimersByTime(0);
+            mouse('mouseup');
+            jest.advanceTimersByTime(10);
+            expect([shown(), quiet(it)]).toEqual([true, true]);
+            mouse('mousedown');
+            it.session.leave();
+            const other = flicking();
+            mouse('mouseup');
+            jest.advanceTimersByTime(10);
+            expect([shown(), quiet(it), quiet(other)]).toEqual([true, false, true]);
+        });
+
+        test('the method is changed meanwhile: nothing is left to wait for', () => {
+            const it = flicking();
+            mouse('mousedown');
+            it.session.leave();
+            it.session.close(true);
+            expect(shown()).toBe(false);
+            mouse('mouseup');
+            jest.advanceTimersByTime(10);
+            expect(shown()).toBe(false);
+        });
+    });
+
     test('the browser sends no click after a finger on a key: it would hit what lies there by then', () => {
         const it = flicking();
         const touch = (element, cancelable = true) => {
@@ -543,6 +603,34 @@ describe('a controller', () => {
         pads[0].axes = [1, -1, 0.1, 0];
         reader.read();
         expect(log).toEqual([['point', 'tab', 2], ['show', 2], ['write', 2]]);
+    });
+
+    test('a finger that only rests on a trigger does not hold it; a button without a way counts as the browser says', () => {
+        reader.read();
+        log = [];
+        // Browsers say "pressed" from an eighth of the way on.
+        [0.12, 0.3, 0.5].forEach((value) => {
+            pads[0].buttons[7] = {pressed: true, value};
+            reader.read();
+        });
+        expect(log).toEqual([]);
+        pads[0].buttons[7] = {pressed: true, value: 0.51};
+        reader.read();
+        pads[0].buttons[7] = {pressed: true, value: 0};
+        reader.read();
+        expect(log).toEqual([['point', 'foot', 3]]);
+        pads[0].buttons[7] = undefined;
+        reader.read();
+        expect(log).toEqual([['point', 'foot', 3], ['point', 'tab', 4]]);
+    });
+
+    test('of two controllers a trigger that is only touched does not take over', () => {
+        pads = [controller(), controller({index: 1})];
+        reader.read();
+        pads[1].buttons[7] = {pressed: true, value: 0.2};
+        press(0);
+        reader.read();
+        expect(log.filter(([name]) => name === 'write')).toEqual([['write', 0]]);
     });
 
     test('shoulder buttons choose the pad; the sticks reach every key', () => {

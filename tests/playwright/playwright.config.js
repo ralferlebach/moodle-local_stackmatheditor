@@ -23,8 +23,8 @@
 const {defineConfig} = require('@playwright/test');
 const profiles = require('./profiles');
 
-// Which specs this run executes is the profile's (profiles.js: default, firefox, legacy, xkb,
-// nvda, plugins; SME_PROFILE, or the older SME_PLUGINS / SME_NVDA / SME_XKB_DISPLAY switches).
+// Which specs this run executes is the profile's (profiles.js: default, firefox, webkit, legacy,
+// xkb, nvda, plugins; SME_PROFILE, or the older SME_PLUGINS / SME_NVDA / SME_XKB_DISPLAY switches).
 // run-summary.js checks the run against the same profile, so the two cannot disagree (PW-5).
 // - The screen reader suite (#69) needs NVDA on Windows, a visible browser and a worker of its
 //   own: a11y-nvda.yml, profile nvda.
@@ -69,7 +69,7 @@ module.exports = defineConfig({
     workers: 1,
     use: {
         baseURL: process.env.SME_BASE_URL || 'http://127.0.0.1:8000',
-        // Chromium by default; the Firefox job of playwright.yml sets SME_BROWSER=firefox (R6).
+        // Chromium by default; the Firefox and WebKit jobs of playwright.yml set SME_BROWSER (R6).
         browserName: process.env.SME_BROWSER || 'chromium',
         headless: true,
         // Recorded for every test at full quality; kept for every test that failed (each attempt,

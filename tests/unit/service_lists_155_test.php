@@ -31,6 +31,8 @@ use local_stackmatheditor\external\id_list;
  * @covers     \local_stackmatheditor\external\id_list
  */
 final class service_lists_155_test extends \advanced_testcase {
+    use \local_stackmatheditor\tests\real_cas;
+
     /** @var \stdClass Quiz. */
     private \stdClass $quiz;
 
@@ -50,6 +52,7 @@ final class service_lists_155_test extends \advanced_testcase {
         global $CFG;
         parent::setUp();
         $this->resetAfterTest();
+        $this->use_real_cas();
         require_once($CFG->dirroot . '/mod/quiz/locallib.php');
         $this->setAdminUser();
         $generator = $this->getDataGenerator();

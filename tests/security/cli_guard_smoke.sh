@@ -73,6 +73,7 @@ CORE_GUARD=(
     tests/playwright/attempt-state.php
     tests/playwright/adaptive-right.php
     tests/playwright/editor-switch.php
+    tests/playwright/hold-lock.php
     tests/playwright/inputmode-default.php
     tests/playwright/frozen-config.php
     tests/playwright/plugins/seed-plugins.php

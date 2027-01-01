@@ -247,7 +247,7 @@ jobs:
             echo "Das Archiv enthaelt Sprachpakete ausser Englisch und Deutsch."
             exit 1
           fi
-          if unzip -Z1 "$name" | grep -E 'node_modules|/\.git/|/\.github/|tests/(playwright|jest|load|upgrade|concurrency|release|a11y-nvda)/|/docs/sessions/|/tools/|__pycache__|\.pyc$'; then
+          if unzip -Z1 "$name" | grep -E 'node_modules|/\.git/|/\.github/|tests/(playwright|jest|load|upgrade|device|concurrency|release|security|a11y-nvda)/|/docs/sessions/|/tools/|__pycache__|\.pyc$'; then
             echo "Das Archiv enthaelt Dateien, die nicht ausgeliefert werden duerfen."
             exit 1
           fi
@@ -307,11 +307,11 @@ jobs:
             exit 1
           fi
           echo "Alle Pflichtdateien im Archiv vorhanden."
-          # One plugin and exactly its own input methods (1.5): any other version.php would be a
-          # second plugin in the package.
+          # One plugin and exactly its own input methods (1.5), all of one build, with every AMD
+          # build, and of docs/ exactly the documents that ship: any other version.php would be a
+          # second plugin in the package, any other document an internal one (#163, #179).
           mkdir listing && unzip -q "${STEPS_ZIP_OUTPUTS_NAME}" -d listing
-          bash plugin/.github/check-components.sh versions listing/stackmatheditor
-          bash plugin/.github/check-components.sh builds listing/stackmatheditor
+          bash plugin/.github/check-components.sh package listing/stackmatheditor
           rm -r listing
 
       # #172: what is in the archive - the plugin, the bundled MathQuill fork with its origin and

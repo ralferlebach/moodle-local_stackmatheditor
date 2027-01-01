@@ -45,6 +45,8 @@ use local_stackmatheditor\output\editor_injector;
  * @covers     \local_stackmatheditor\data_maintenance
  */
 final class input_modes_148_test extends \advanced_testcase {
+    use \local_stackmatheditor\tests\real_cas;
+
     /**
      * Every combination of the three levels for one input that allows "systems".
      *
@@ -102,6 +104,7 @@ final class input_modes_148_test extends \advanced_testcase {
      */
     public function test_stored_values_and_site_defaults(): void {
         $this->resetAfterTest();
+        $this->use_real_cas();
         $this->assertSame(
             ['ans1' => 'normal', 'ans2' => 'chain'],
             definitions::clean_input_modes(['ans2' => 'chain', 'ans1' => 'normal', 'ans3' => 'inherit', 'ans4' => ''])
@@ -168,6 +171,7 @@ final class input_modes_148_test extends \advanced_testcase {
     public function test_runtime_map(): void {
         global $DB;
         $this->resetAfterTest();
+        $this->use_real_cas();
         $id = (int) $this->question()->id;
         $slots = [1 => $id];
         $systems = ['ans1' => ['mode' => 'systems']];
@@ -283,6 +287,7 @@ final class input_modes_148_test extends \advanced_testcase {
      */
     public function test_configuration_pages(): void {
         $this->resetAfterTest();
+        $this->use_real_cas();
         [$cmid, $qbeid, $serve] = $this->page();
         $base = ['enabled' => 1, 'groups' => ['basic_operators'], 'maxdimension' => '', 'freetexteditor' => ''];
 
@@ -376,6 +381,7 @@ final class input_modes_148_test extends \advanced_testcase {
             $this->markTestSkipped('mod_adaptivequiz is not installed on this site');
         }
         $this->resetAfterTest();
+        $this->use_real_cas();
         [$cmid, , $serve] = $this->page('adaptivequiz');
         $this->assertStringContainsString('name="inputmodedefault_systems"', $serve(0));
         configure_form::mock_submit(['enabled' => 1, 'groups' => ['basic_operators'], 'maxdimension' => '',
@@ -393,6 +399,7 @@ final class input_modes_148_test extends \advanced_testcase {
     public function test_data_maintenance(): void {
         global $DB;
         $this->resetAfterTest();
+        $this->use_real_cas();
         $this->setAdminUser();
         // Written past the plugin: saving refuses what is ignored here (#153).
         $rows = [

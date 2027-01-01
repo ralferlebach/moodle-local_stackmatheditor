@@ -28,6 +28,8 @@ use local_stackmatheditor\external\get_subscripts;
  * @covers     \local_stackmatheditor\external\get_subscripts
  */
 final class get_subscripts_132_test extends \advanced_testcase {
+    use \local_stackmatheditor\tests\real_cas;
+
     /**
      * A student's attempt at a quiz with a STACK question (slot 1) and a true/false question (2).
      *
@@ -61,6 +63,7 @@ final class get_subscripts_132_test extends \advanced_testcase {
      */
     public function test_slots_without_stack_inputs(): void {
         $this->resetAfterTest();
+        $this->use_real_cas();
         [, $attempt] = $this->attempt();
         $result = get_subscripts::execute((int) $attempt->uniqueid, [1, 2, 9, 0, -3]);
         $this->assertSame([1, 2], array_column($result, 'slot'));
@@ -76,6 +79,7 @@ final class get_subscripts_132_test extends \advanced_testcase {
     public function test_attempt_of_a_deleted_module(): void {
         global $DB;
         $this->resetAfterTest();
+        $this->use_real_cas();
         [$quiz, $attempt] = $this->attempt();
         // While the module exists, the owner is answered.
         $this->assertNotSame([], get_subscripts::execute((int) $attempt->uniqueid, [1]));

@@ -38,6 +38,8 @@ use local_stackmatheditor\external\get_subscripts;
  * @covers     \local_stackmatheditor\external\get_subscripts
  */
 final class adaptivequiz_view_182_test extends \advanced_testcase {
+    use \local_stackmatheditor\tests\real_cas;
+
     /** @var string Script that runs an attempt. */
     private const ATTEMPT = '/mod/adaptivequiz/attempt.php';
 
@@ -62,6 +64,7 @@ final class adaptivequiz_view_182_test extends \advanced_testcase {
         global $CFG;
         parent::setUp();
         $this->resetAfterTest();
+        $this->use_real_cas();
         if (!file_exists($CFG->dirroot . '/mod/adaptivequiz/version.php')) {
             if (getenv('SME_REQUIRE_ADAPTIVEQUIZ') === '1') {
                 $this->fail('SME_REQUIRE_ADAPTIVEQUIZ=1, but mod_adaptivequiz is not installed');

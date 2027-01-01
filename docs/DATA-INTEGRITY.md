@@ -55,6 +55,9 @@ Each part checks the state first; running the step again changes nothing.
 - `tests/unit/config_scope_integrity_test.php`: the schema (NOT NULL, default 0, unique index);
   the database refuses a second row for a question scope, a global default and a quiz default;
   repeated saves keep one row; a held scope lock makes a second writer fail with `locktimeout`.
+- What the author sees of such a conflict (#178): `tests/unit/configure_controller_test.php` (the form
+  stays filled, an error, no row of any level changes, the same entries are saved once the lock is free)
+  and `tests/playwright/save-conflict.spec.js`, where another process holds the lock.
 - `tests/unit/upgrade_step_test.php`: puts the table back into the shape of 1.3.0 (nullable
   column, non-unique index), inserts the data 1.3.0 leaves behind - duplicates, an orphan, a
   default both as `NULL` and as `0` - and upgrades: the result has the schema and the rows of a

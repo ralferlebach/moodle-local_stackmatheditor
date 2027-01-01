@@ -37,6 +37,8 @@ use local_stackmatheditor\output\rendered_hints;
  * @covers     \local_stackmatheditor\stack_inputs
  */
 final class unreadable_data_178_test extends \advanced_testcase {
+    use \local_stackmatheditor\tests\real_cas;
+
     /** @var \stdClass Course. */
     private \stdClass $course;
 
@@ -50,6 +52,7 @@ final class unreadable_data_178_test extends \advanced_testcase {
         global $CFG;
         parent::setUp();
         $this->resetAfterTest();
+        $this->use_real_cas();
         require_once($CFG->dirroot . '/mod/quiz/locallib.php');
         $this->setAdminUser();
         $generator = $this->getDataGenerator();

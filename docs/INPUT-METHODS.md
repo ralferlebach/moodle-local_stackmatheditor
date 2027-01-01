@@ -20,6 +20,21 @@ specific *Input method to start with*, else the first method allowed. The choice
 Backups carry the settings. A method the target site does not have is passed over, not reported. A setting of
 1.4 or earlier (`_allowStudentToggle`) is translated when it is restored: "no" becomes `["softkeyboard"]`.
 
+## Switching off is not uninstalling
+
+Switching a method off, in the settings or in Moodle's plugin overview, withdraws it from the choice and keeps
+everything else. Moodle also offers to uninstall a method, because it is a plugin of its own:
+
+| State | What students get | What is kept |
+|---|---|---|
+| switched off | the other methods the levels allow | the method and every setting |
+| uninstalled, folder still on the server | as before: the method is part of this plugin's folder, and Moodle installs it again with its next upgrade | every setting |
+| uninstalled, folder removed | the other methods the levels allow; where a level allows only this one, the STACK input without the editor | the site's list, the levels' lists and the students' choices, all with its name |
+| folder back, upgrade run | as before | |
+
+Every release of this plugin contains both methods, so an update of the plugin brings a removed one back. To do
+without a method for good, switch it off.
+
 ## When a method fails
 
 A method whose module cannot be loaded, or that throws, is taken down completely. The toolbar takes over where
@@ -85,6 +100,10 @@ A surface must not touch MathQuill, the STACK input or the converters, and must 
 page; `tests/jest/input_method_contract_150.test.js` refuses it. An element outside `place` that may take the
 focus needs the class `sme-method-keep`, or the field counts as left.
 
+`detach` often comes in the middle of a click: the student presses a button of the page, and the field loses the focus.
+Whatever closes then must not move the page before the button of the mouse is up, or the click misses
+(`input/flick/amd/src/method.js`, `settle()`).
+
 ## Fingers, keys and the controller
 
 What a finger or a controller does is the method's own business; for the Flick keys it is this. The tests hold the
@@ -117,7 +136,8 @@ would hit what lies there by then.
 | Back, Start | 8, 9 | undo; done, the field is left |
 | Directions | 12 to 15 | move the cursor; with RT they select |
 
-A stick points from 0.6 of its way on and rests below 0.35; in between it keeps what it had.
+A stick points from 0.6 of its way on and rests below 0.35; in between it keeps what it had. An analogue trigger is
+held from half of its way on: browsers report it as pressed much earlier, when a finger only rests on it.
 
 **Who has the controller:**
 

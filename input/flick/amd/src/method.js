@@ -38,6 +38,9 @@ define([
     /** Class of the page while the keys are shown: it gets room to scroll the field above them. */
     var PAGE_CLASS = 'sme-flick-shown';
 
+    /** What ends the pressing of a button of the mouse: let go, taken by the system, or a drag that began with it. */
+    var SETTLES = ['mouseup', 'pointercancel', 'dragend'];
+
     /** Commands of the controller's buttons. */
     var PRESSES = {
         erase: {type: 'edit', action: 'delete'}, undo: {type: 'edit', action: 'undo'}, done: {type: 'done'},
@@ -67,6 +70,9 @@ define([
         // Drawn again when the finger is up: some browsers lose the finger when its key changes.
         var late = false;
         var marked = '';
+        // A button of the mouse is down; the page gets its form back when it is up.
+        var pressed = false;
+        var settling = 0;
         var opener = document.createElement('button');
         var view;
         var pad;
@@ -365,6 +371,11 @@ define([
             },
             write: function(at) {
                 view.close();
+                if (device) {
+                    // The key pointed at cannot be seen: this press brings the keys back.
+                    switchDevice(false);
+                    return;
+                }
                 perform(placesOf(marked)[at]);
             },
             hide: function() {
@@ -411,12 +422,48 @@ define([
         // Before the focus comes: a phone would open its keyboard with it.
         host.keyboard(false);
 
+        /**
+         * Note that a button of the mouse is down. A touch sends the same events when the finger has left.
+         *
+         * @param {MouseEvent} event Event.
+         */
+        function pressing(event) {
+            pressed = event.type === 'mousedown';
+        }
+
+        /**
+         * The page without the keys: its lower edge comes back, and the button beside the choice shows again.
+         */
+        function settle() {
+            SETTLES.forEach(function(name) {
+                window.removeEventListener(name, later, true);
+            });
+            window.clearTimeout(settling);
+            pressed = false;
+            if (!attached) {
+                opener.classList.remove('sme-flick-quiet');
+                if (!document.querySelector('.sme-flick')) {
+                    document.documentElement.classList.remove(PAGE_CLASS);
+                }
+            }
+        }
+
+        /**
+         * The button of the mouse is up; the click comes before anything else does.
+         */
+        function later() {
+            settling = window.setTimeout(settle, 0);
+        }
+
         return {
             attach: function() {
                 if (attached) {
                     return;
                 }
+                settle();
                 attached = true;
+                window.addEventListener('mousedown', pressing, true);
+                window.addEventListener('mouseup', pressing, true);
                 state = host.state();
                 document.body.appendChild(view.root);
                 document.body.appendChild(view.petals);
@@ -457,8 +504,17 @@ define([
                 view.close();
                 view.root.remove();
                 view.petals.remove();
-                document.documentElement.classList.remove(PAGE_CLASS);
-                opener.classList.remove('sme-flick-quiet');
+                window.removeEventListener('mousedown', pressing, true);
+                window.removeEventListener('mouseup', pressing, true);
+                if (pressed) {
+                    // The focus went because something of the page is being pressed, "Check" say. It must not move
+                    // away before the button of the mouse is up, or the click is lost.
+                    SETTLES.forEach(function(name) {
+                        window.addEventListener(name, later, true);
+                    });
+                } else {
+                    settle();
+                }
                 document.removeEventListener('pointermove', move);
                 document.removeEventListener('pointerup', release);
                 document.removeEventListener('pointercancel', cancel);
@@ -469,6 +525,7 @@ define([
                 }
             },
             destroy: function() {
+                settle();
                 opener.remove();
             }
         };

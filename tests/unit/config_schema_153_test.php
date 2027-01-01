@@ -76,6 +76,9 @@ final class config_schema_153_test extends \advanced_testcase {
                 ['_variables' => ['first' => ['t'], 'second' => []]], '{"_variables":{"first":["t"],"second":[]}}',
                 ['"_inputMethods"', '"_defaultMethod"', '_variables."first"', '_variables."third"'],
             ],
+            'variables that are no lists' => [
+                '{"_variables":"t","logic":true}', ['logic' => true], '{"logic":true}', ['"_variables"'],
+            ],
             'flags as earlier versions wrote them' => [
                 '{"geometry":1,"logic":"0","_enabled":"1"}',
                 ['geometry' => true, 'logic' => false, '_enabled' => true], true, [],

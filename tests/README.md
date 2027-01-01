@@ -1,6 +1,6 @@
 # Tests – local_stackmatheditor
 
-Six tools, each covering what the others cannot. The split is deliberate; see
+Seven tools, each covering what the others cannot. The split is deliberate; see
 `docs/ENTWICKLUNGSUMGEBUNG.md`, section 6, for the reasoning.
 
 | Tool | Location | Covers | Deliberately does not cover |
@@ -8,6 +8,7 @@ Six tools, each covering what the others cannot. The split is deliberate; see
 | PHPUnit | `unit/` | definitions, config_manager priority chain, quiz/page helpers | anything that needs a browser |
 | Behat | `behat/` | editor rendering in a quiz attempt, tex2max via the real STACK CAS, toolbar configuration, pre-fill | load, asset delivery details |
 | Jest | `jest/` | conversion logic of `amd/src/tex2max.js` / `max2tex.js` without Moodle | DOM, MathQuill, STACK |
+| Device recordings | `device/` | what a finger, a controller or a keyboard did on a real device, played by Playwright | runs nowhere by itself |
 | Playwright | `playwright/` | live site: settings page, shipped AMD build served by `requirejs.php` (videos + traces) | CAS grading |
 | k6 / JMeter | `load/` | latency and error rate of the read paths under parallel requests | functional correctness |
 

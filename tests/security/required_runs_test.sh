@@ -26,7 +26,7 @@ SHA=0123456789abcdef0123456789abcdef01234567
 pass=0
 fail=0
 
-# The jobs of Playwright run 49712715922, in the order the API listed them.
+# The jobs of Playwright run 49712715922, in the order the API listed them, and the WebKit cells (2026123100).
 ALLPW='Playwright / MOODLE_405_STABLE / chromium / part 2 of 2
 Playwright / MOODLE_503_STABLE / chromium / part 1 of 2
 Playwright / MOODLE_503_STABLE / firefox
@@ -34,6 +34,8 @@ Playwright / MOODLE_503_STABLE / chromium / part 2 of 2
 Playwright / MOODLE_405_STABLE / chromium / part 1 of 2
 Playwright / MOODLE_405_STABLE / chromium / legacy STACK
 Playwright / MOODLE_405_STABLE / firefox
+Playwright / MOODLE_405_STABLE / webkit
+Playwright / MOODLE_503_STABLE / webkit
 Playwright default, both parts / MOODLE_503_STABLE
 Playwright default, both parts / MOODLE_405_STABLE
 Playwright complete'
@@ -147,6 +149,9 @@ case_ "Firefox cells missing (Chromium-only run)" 1 "Playwright / MOODLE_405_STA
 setup
 with_conclusion 'Playwright / MOODLE_503_STABLE / firefox' failure > "$WORK/jobs/2"
 case_ "Firefox 5.3 red" 1 "without the job(s): Playwright / MOODLE_503_STABLE / firefox;"
+setup
+green "$(grep -v webkit <<< "$ALLPW")" > "$WORK/jobs/2"
+case_ "WebKit cells missing" 1 "Playwright / MOODLE_405_STABLE / webkit; Playwright / MOODLE_503_STABLE / webkit;"
 setup
 green "$(grep -v MOODLE_503 <<< "$ALLPW")" > "$WORK/jobs/2"
 case_ "run for one Moodle branch only" 1 "Playwright / MOODLE_503_STABLE / chromium / part 1 of 2;"

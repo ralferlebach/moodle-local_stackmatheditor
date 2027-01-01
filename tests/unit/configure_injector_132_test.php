@@ -31,6 +31,8 @@ use local_stackmatheditor\output\configure_injector;
  * @covers     \local_stackmatheditor\output\configure_injector
  */
 final class configure_injector_132_test extends \advanced_testcase {
+    use \local_stackmatheditor\tests\real_cas;
+
     /**
      * Inject for a page of a quiz and return the page's JavaScript.
      *
@@ -68,6 +70,7 @@ final class configure_injector_132_test extends \advanced_testcase {
     public function test_nothing_to_configure(): void {
         global $CFG;
         $this->resetAfterTest();
+        $this->use_real_cas();
         require_once($CFG->dirroot . '/mod/quiz/locallib.php');
         $this->setAdminUser();
         $course = $this->getDataGenerator()->create_course();
@@ -105,6 +108,7 @@ final class configure_injector_132_test extends \advanced_testcase {
     public function test_review_page(): void {
         global $CFG;
         $this->resetAfterTest();
+        $this->use_real_cas();
         require_once($CFG->dirroot . '/mod/quiz/locallib.php');
         $this->setAdminUser();
         $course = $this->getDataGenerator()->create_course();

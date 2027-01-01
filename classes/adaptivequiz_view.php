@@ -21,9 +21,11 @@ namespace local_stackmatheditor;
  *
  * The editor follows the question mod_adaptivequiz shows: the newest one of the user's own running
  * attempt, on the attempt page and there only. The overview page has the same page type, and
- * neither that nor a parameter of the request says which of the two runs. Access to the activity,
- * the right to attempt and the activity's password are checked once more before anything of the
- * attempt is read: the page is an indirect way to that data.
+ * neither that nor a parameter of the request says which of the two runs. The page is an indirect
+ * way to the attempt's data, so the module's checks are made once more, in this order: the script,
+ * access to the course and the activity, then the user's own running attempt is looked up, and its
+ * owner and state, the right to attempt and the activity's password are checked before any slot or
+ * question of it is read.
  *
  * @package    local_stackmatheditor
  * @copyright  2026 Ralf Erlebach

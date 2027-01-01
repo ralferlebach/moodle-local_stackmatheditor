@@ -94,7 +94,7 @@ final class variables_test extends \advanced_testcase {
         $category = $generator->create_question_category();
         $id = (int) $generator->create_question('stack', 'test3', ['category' => $category->id])->id;
         $DB->set_field('qtype_stack_options', 'questionvariables', '/* Geheim: q */ s: A*sin(omega*t)+Kosten; ta: diff(s,t);'
-            . ' txt: "Wert z"; k: sqrt(5)+%pi; F_res: 3;', ['questionid' => $id]);
+            . ' txt: "Wert z"; k: sqrt(5)+%pi; F_res: 3; n: stack_seed+1;', ['questionid' => $id]);
         $DB->set_field('qtype_stack_inputs', 'tans', 'ta+phi_0', ['questionid' => $id]);
         $this->assertSame(['A', 'Kosten', 'omega', 'phi_0', 't'], variables::suggestions($id));
         $this->assertSame([], variables::suggestions(0));

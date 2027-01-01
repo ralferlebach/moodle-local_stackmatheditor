@@ -157,6 +157,7 @@ $string['btn_xi'] = 'Xi (ξ)';
 $string['btn_zeta'] = 'Zeta (ζ)';
 $string['cannotresolveqbeid'] = 'Der Fragenbank-Eintrag konnte nicht aufgelöst werden.';
 $string['chain_hint'] = 'Schreibe das Ergebnis hinter das letzte „=“. Gesendet werden nur das erste Glied und dein Ergebnis; der unveränderte Anfang gilt als keine Antwort.';
+$string['config_busy'] = 'Nicht gespeichert: Dieselben Einstellungen werden gerade an anderer Stelle gespeichert. Deine Angaben stehen weiter unten im Formular. Speichere gleich noch einmal.';
 $string['config_saved'] = 'Toolbar-Konfiguration gespeichert.';
 $string['configure'] = 'MathQuill-Toolbar konfigurieren';
 $string['configure_adaptivequiz'] = 'MathQuill-Standardeinstellungen für diesen adaptiven Test';

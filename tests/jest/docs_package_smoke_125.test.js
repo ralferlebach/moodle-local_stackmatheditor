@@ -189,6 +189,25 @@ describe('#125 D01 / #71 package', () => {
             || /^(makefile|phpcs\.xml|db\/removed_files\.txt)$/.test(f));
         expect(leaked).toEqual([]);
     });
+
+    test('the step of the main workflow that looks into the archive lets exactly these files pass', () => {
+        // The workflow keeps its own list; a document that ships and is not on it stops the pull request to main.
+        const workflow = fs.readFileSync(path.join(ROOT, '.github/workflows/moodle-plugin-ci-main.yml'), 'utf8');
+        const allowed = new RegExp(workflow.match(/allowed='([^']+)'/)[1]);
+        const forbidden = workflow.match(/done <<'PATTERNS'\n([\s\S]*?)\n\s*PATTERNS\n/)[1].split('\n').map((line) => line.trim());
+        expect(forbidden).toEqual(expect.arrayContaining(['tools/', 'docs/', 'tests/jest/', '\\.github/']));
+        const stopped = SHIPPED.map((f) => `stackmatheditor/${f}`)
+            .filter((f) => forbidden.some((pattern) => new RegExp(`^stackmatheditor/${pattern}`).test(f)) && !allowed.test(f));
+        expect(stopped).toEqual([]);
+        expect(allowed.test('stackmatheditor/docs/ENTWICKLUNGSUMGEBUNG.md')).toBe(false);
+        // The list the package itself is checked with, there and before a release.
+        const script = fs.readFileSync(path.join(ROOT, '.github/check-components.sh'), 'utf8');
+        expect(/^documents=\((.+)\)$/m.exec(script)[1].split(' ').map((name) => `docs/${name}.md`))
+            .toEqual(SHIPPED.filter((f) => f.startsWith('docs/')).sort());
+        ['moodle-plugin-ci-main.yml', 'release-artefact.yml'].forEach((name) => {
+            expect(fs.readFileSync(path.join(ROOT, '.github/workflows', name), 'utf8')).toMatch(/check-components\.sh package /);
+        });
+    });
 });
 
 describe('#125 D01 licence', () => {

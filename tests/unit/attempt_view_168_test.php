@@ -39,6 +39,8 @@ use mod_quiz\quiz_attempt;
  * @covers     \local_stackmatheditor\external\get_config
  */
 final class attempt_view_168_test extends \advanced_testcase {
+    use \local_stackmatheditor\tests\real_cas;
+
     /** @var \stdClass Course. */
     private \stdClass $course;
 
@@ -55,6 +57,7 @@ final class attempt_view_168_test extends \advanced_testcase {
         global $CFG;
         parent::setUp();
         $this->resetAfterTest();
+        $this->use_real_cas();
         require_once($CFG->dirroot . '/mod/quiz/locallib.php');
         $this->setAdminUser();
         $generator = $this->getDataGenerator();
@@ -243,7 +246,14 @@ final class attempt_view_168_test extends \advanced_testcase {
         $this->assertSame([1, 3], $this->configured($quiz));
 
         $quba = \question_engine::load_questions_usage_by_activity($attempt->uniqueid);
-        $quba->finish_question(1);
+        if ($this->use_real_cas()) {
+            // The first question is answered and graded by STACK, not only closed (#179).
+            $quba->process_action(1, $quba->get_correct_response(1) + ['-submit' => 1]);
+            $this->assertSame(\question_state::$gradedright, $quba->get_question_state(1));
+            $this->assertEquals(1, $quba->get_question_mark(1));
+        } else {
+            $quba->finish_question(1);
+        }
         \question_engine::save_questions_usage_by_activity($quba);
         $view = quiz_attempt::create($attempt->id);
         $this->assertSame([1, 2, 3], $this->slots($quiz, $view->attempt_url(null, 0), ['attempt' => $attempt->id])[0]);

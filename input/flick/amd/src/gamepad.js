@@ -56,6 +56,17 @@ define([
     }
 
     /**
+     * Is a button held down? Browsers call an analogue trigger pressed from an eighth of its way on; a finger that
+     * only rests on it does not mean it. Half of the way counts, and a button without a way as the browser says.
+     *
+     * @param {?GamepadButton} button Button.
+     * @returns {boolean}
+     */
+    function held(button) {
+        return !!button && (button.value ? button.value > 0.5 : !!button.pressed);
+    }
+
+    /**
      * A reader for controllers.
      *
      * @param {Object} surface What the keys can do:
@@ -102,8 +113,7 @@ define([
          * @returns {boolean}
          */
         function down(pad, name) {
-            var button = pad.buttons[BUTTONS[name]];
-            return !!button && (button.pressed || button.value > 0.5);
+            return held(pad.buttons[BUTTONS[name]]);
         }
 
         /**
@@ -116,7 +126,7 @@ define([
             return pad.axes.slice(0, 4).some(function(value) {
                 return Math.abs(value) > OUT;
             }) || pad.buttons.some(function(button) {
-                return button && button.pressed;
+                return held(button);
             });
         }
 

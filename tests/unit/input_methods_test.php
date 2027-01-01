@@ -210,4 +210,45 @@ final class input_methods_test extends \advanced_testcase {
         $this->assertNull(input_methods::clean_name('Flick'));
         $this->assertNull(input_methods::clean_name(['flick']));
     }
+
+    /**
+     * The setting of the site: at least one method, and what is no list of boxes changes nothing.
+     *
+     * @return void
+     */
+    public function test_the_setting_of_the_site(): void {
+        global $CFG;
+        $this->resetAfterTest();
+        require_once($CFG->libdir . '/adminlib.php');
+        $setting = new admin_setting_input_methods(
+            'local_stackmatheditor/allowedmethods',
+            'Methods',
+            '',
+            [],
+            input_methods::labels()
+        );
+        $this->assertSame('', $setting->write_setting(['none' => '1', 'softkeyboard' => '0', 'flick' => '1']));
+        $this->assertSame(['none', 'flick'], input_methods::site_allowed());
+        $refused = $setting->write_setting(['none' => '0', 'softkeyboard' => '0', 'flick' => '0']);
+        $this->assertSame(get_string('error_noinputmethod', 'local_stackmatheditor'), $refused);
+        $this->assertSame('', $setting->write_setting('softkeyboard'));
+        $this->assertSame(['none', 'flick'], input_methods::site_allowed());
+    }
+
+    /**
+     * A method that was uninstalled: where a level allows only that one, the STACK input is left; where
+     * others are allowed, they are. Nothing is taken out of the stored lists.
+     *
+     * @return void
+     */
+    public function test_a_method_that_is_gone(): void {
+        $this->resetAfterTest();
+        set_config('allowedmethods', 'softkeyboard,handwriting', 'local_stackmatheditor');
+        $only = ['_inputMethods' => ['handwriting'], '_defaultMethod' => 'handwriting'];
+        $this->assertSame(['allowed' => ['none'], 'start' => 'none'], input_methods::resolve($only));
+        $both = ['_inputMethods' => ['softkeyboard', 'handwriting'], '_defaultMethod' => 'handwriting'];
+        $this->assertSame(['allowed' => ['softkeyboard'], 'start' => 'softkeyboard'], input_methods::resolve($both));
+        $this->assertSame('softkeyboard,handwriting', get_config('local_stackmatheditor', 'allowedmethods'));
+        $this->assertSame(['handwriting'], input_methods::clean_list($only['_inputMethods']));
+    }
 }

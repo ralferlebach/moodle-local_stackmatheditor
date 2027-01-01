@@ -37,6 +37,8 @@ use local_stackmatheditor\output\editor_injector;
  * @covers     \local_stackmatheditor\dependency_resolver
  */
 final class query_count_102_test extends \advanced_testcase {
+    use \local_stackmatheditor\tests\real_cas;
+
     /** @var \stdClass Course. */
     private \stdClass $course;
 
@@ -132,6 +134,7 @@ final class query_count_102_test extends \advanced_testcase {
             $this->markTestSkipped('this Moodle version adds questions to a quiz differently');
         }
         $this->resetAfterTest();
+        $this->use_real_cas();
         $this->course = $this->getDataGenerator()->create_course();
 
         [$cmw, $attemptw, , $userw] = $this->attempt_with(3);
@@ -184,6 +187,7 @@ final class query_count_102_test extends \advanced_testcase {
             $this->markTestSkipped('this Moodle version adds questions to a quiz differently');
         }
         $this->resetAfterTest();
+        $this->use_real_cas();
         $this->course = $this->getDataGenerator()->create_course();
         [$cmw, $attemptw, , $userw] = $this->attempt_with(1);
         [$cm, $attempt, $ids, $user] = $this->attempt_with(3);
@@ -240,6 +244,7 @@ final class query_count_102_test extends \advanced_testcase {
             $this->markTestSkipped('this Moodle version adds questions to a quiz differently');
         }
         $this->resetAfterTest();
+        $this->use_real_cas();
         $this->course = $this->getDataGenerator()->create_course();
         [, , $ids] = $this->attempt_with(3);
 

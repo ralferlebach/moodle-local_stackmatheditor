@@ -406,11 +406,12 @@ jobs:
       - name: No developer tooling, CI plumbing or test harnesses may ship
         run: |
           rc=0
-          # Four documents under docs/ ship because the README links them: the change log, the
-          # interop rules, the Unicode inventory and the input modes, which the admin help of the
-          # input mode defaults also names (.gitattributes, #71/#125, #148 AK03). Every other file
-          # under docs/ stays forbidden; tests/jest/docs_package_smoke_125 keeps the same four.
-          allowed='^stackmatheditor/docs/$|^stackmatheditor/docs/(CHANGES|INTEROP|UNICODE|INPUT-MODES)\.md$'
+          # Five documents under docs/ ship because the README links them: the change log, the
+          # interop rules, the Unicode inventory, the input methods (1.5) and the input modes, which
+          # the admin help of the input mode defaults also names (.gitattributes, #71/#125, #148 AK03).
+          # Every other file under docs/ stays forbidden; tests/jest/docs_package_smoke_125 runs this
+          # step's own patterns against the archive, so the two lists cannot differ.
+          allowed='^stackmatheditor/docs/$|^stackmatheditor/docs/(CHANGES|INTEROP|UNICODE|INPUT-MODES|INPUT-METHODS)\.md$'
           while read -r forbidden; do
             hits=$(grep -E "^stackmatheditor/${forbidden}" /tmp/release.list | grep -vE "$allowed" || true)
             if [ -n "$hits" ]; then
@@ -421,10 +422,12 @@ jobs:
           done <<'PATTERNS'
           tools/
           docs/
+          tests/device/
           tests/upgrade/
           tests/concurrency/
           tests/release/
           tests/a11y-nvda/
+          tests/security/
           \.github/
           \.idea/
           tests/load/
@@ -457,6 +460,9 @@ jobs:
             fi
           done
           echo "Required contents present."
+          # The same check as before a release (release-artefact.yml): components, builds, documents.
+          mkdir /tmp/package && tar -xf /tmp/release.tar -C /tmp/package
+          bash .github/check-components.sh package /tmp/package/stackmatheditor
 
       # #172: the release run writes this list and stops without it; here it is made of every candidate.
       - name: The bill of materials can be made and fits the archive
@@ -566,7 +572,7 @@ jobs:
           mkdir -p coverage-cli
           bash plugin/tests/security/cli_entries_smoke.sh --web="$PWD/moodle" --coverage="$PWD/coverage-cli"
       # #123/#132: scope, lines and branches as in the development workflow; 95 % lines, 80 %
-      # branches, at most the one expected skip. #178: each functional domain
+      # branches, no skipped test. #178: each functional domain
       # (tests/coverage-domains.json) above 90 % in every figure.
       - name: PHP coverage (scope, lines, branches) for this plugin
         run: |
@@ -1087,6 +1093,9 @@ jobs:
           test "${PIPESTATUS[0]}" -eq 0
           # #96: release evidence requires every Playwright cell and the NVDA Windows job.
           bash tests/security/required_runs_test.sh | tee ci-logs/required-runs-test.log
+          test "${PIPESTATUS[0]}" -eq 0
+          # #163, #179: the check of the package refuses what it should, and takes the old releases.
+          bash tests/security/package_components_test.sh | tee ci-logs/package-components-test.log
           test "${PIPESTATUS[0]}" -eq 0
           # #163: release evidence is about its own commit, with a valid audit, complete and uploaded.
           bash tests/security/release_evidence_test.sh | tee ci-logs/release-evidence-test.log

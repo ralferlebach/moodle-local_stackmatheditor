@@ -437,8 +437,8 @@ Theme support
 This plugin is developed and tested on Moodle Core's Boost theme.
 It should also work with Boost child themes, including Moodle Core's Classic theme. However, we can't support any other theme than Boost.
 
-On Moodle 5.3 and later the editor follows Boost's dark colour mode: toolbar, editor fields, the
-on/off switch and the matrix and vector choosers take their colours from the theme. A browser test
+On Moodle 5.3 and later the editor follows Boost's dark colour mode: toolbar, Flick keys, editor
+fields, the input method switch and the matrix and vector choosers take their colours from the theme. A browser test
 switches to dark mode and checks their contrast.
 
 
@@ -530,8 +530,11 @@ server or to anyone else:
   the editor finds a copy of another login. It ends at the latest with the tab: until then the text
   stays readable in that tab for whoever uses it, after the logout as well. On shared computers the
   tab or the browser has to be closed, as after any exam. The plugin keeps no copy of ordinary answers.
-* **The student's own editor switch** (local storage, `0` or `1`): whether they switched the formula
-  editor off. It holds no answer and stays until the browser's data is cleared.
+* **The input method the student chose last** (local storage, key `local_stackmatheditor_input_method`):
+  the name of the method, for example `softkeyboard` or `flick`, or `none` for the STACK input without
+  the editor. Up to 1.4 the browser kept `1` or `0` under `local_stackmatheditor_editor_off`; where
+  only that is found, `1` counts as `none`, and the next choice removes the old entry. It holds no
+  answer, is not sent to the server and stays until the browser's data is cleared.
 
 A copy that only exists in a browser is outside Moodle's privacy requests: the server does not know it.
 

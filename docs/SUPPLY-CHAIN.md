@@ -167,7 +167,7 @@ the ZIP and its checksum:
 
 | File | What it lists |
 |---|---|
-| `moodle-local_stackmatheditor-<release>-<build>.cdx.json` | the distribution ZIP: the plugin with licence, release, build, commit, tag and the ZIP's SHA-256; what the site has to have (Moodle, `qtype_stack`); MathQuill with version, MPL-2.0, upstream commit, published fork commit and the patches in the package; the Symbola fonts; every file with its SHA-256 |
+| `moodle-local_stackmatheditor-<release>-<build>.cdx.json` | the distribution ZIP: the plugin with licence, release, build, commit, tag and the ZIP's SHA-256; what the site has to have (Moodle, `qtype_stack`); MathQuill with version, MPL-2.0, upstream commit, published fork commit and the patches in the package; the Symbola fonts on their own, with their licence; the input methods (`smeinput_softkeyboard`, `smeinput_flick`) with their build; every file with its SHA-256 |
 | `...-toolchain.cdx.json` | what the lock files pin for tests, build and analysis (npm, Composer, Python). Nothing of it is in the ZIP |
 
 * The first is made from the ZIP and nothing else - `version.php`, `thirdpartylibs.xml` and
@@ -179,7 +179,7 @@ the ZIP and its checksum:
   the release action fails on a missing file. So there is no release without a bill of materials, and
   none with that of another ZIP.
 * The documents hold no timestamp but the commit's, and the same archive gives the same document.
-* Checks: `tests/security/sbom_test.sh` (30 cases; the two workflow steps are run as they stand in the
+* Checks: `tests/security/sbom_test.sh` (34 cases; the two workflow steps are run as they stand in the
   workflow) in the job `Workflow lint` (main) and `Workflow security` (development); the archive job of the main CI makes and
   validates the documents of every candidate.
 * On demand, for any ZIP of a release:
@@ -284,6 +284,8 @@ The aggregate of the development pipeline is called "CI complete (development)":
 | Same for `development` | the pre-merge branch | owner decision |
 | Workflow approval for outside contributors | OSPS-BR-01.03 | enabled (owner screenshot) |
 | Default `GITHUB_TOKEN` read-only; Actions may not create or approve PRs | OSPS-BR-01.03, Token-Permissions | enabled (owner screenshot) |
-| Require SHA pinning for actions | Pinned-Dependencies | to enable now that every workflow is pinned (rule R1 green) |
+| Require SHA pinning for actions | Pinned-Dependencies, #179 AK06 | proposed: Settings, Actions, General, "Require actions to be pinned to a full-length commit SHA". Every workflow fulfils it (rule R1 green); a later unpinned action would not start |
+| Approval of workflows from forks | #179 AK06 | proposed: the same page, "Require approval for all external contributors". A pull request of a fork then runs nothing until a maintainer allows it, also from somebody whose first change was merged |
+| Code scanning in the ruleset of `main` | #179 AK05 | after the first scan of `main` with this workflow: Rules, "Require code scanning results", tool CodeQL, security alerts "High or higher", alerts "Errors". Before there is a result on `main` the rule would block every pull request |
 | Private vulnerability reporting | SECURITY.md | enabled (owner screenshot) |
 | Coveralls: repository activated | #123 badge and upload | done: the upload of dev CI run 48266155421 succeeded (Coveralls job 193018159); the README badge shows `main` after the merge |

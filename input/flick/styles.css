@@ -24,8 +24,11 @@
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-/* The keys lie over the lower edge of the page; the page can be scrolled out from under them. */
+/* The keys lie over the lower edge of the page; the page can be scrolled out from under them. Moodle gives its page
+   the height of the window and lets the content run over: there the room would be lost inside of it. */
 .sme-flick-shown body {
+    height: auto;
+    min-height: 100%;
     padding-bottom: var(--sme-flick-height, 0);
 }
 
