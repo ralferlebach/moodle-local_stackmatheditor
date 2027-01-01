@@ -31,5 +31,5 @@ $plugin->component    = 'smeinput_softkeyboard';
 $plugin->maturity     = MATURITY_STABLE;
 $plugin->release      = '1.5.0';
 $plugin->dependencies = [
-    'local_stackmatheditor' => 2027010100,
+    'local_stackmatheditor' => 2027010101,
 ];

@@ -8,6 +8,24 @@ Version numbers follow `version.php`: the release name (`1.5.0`) and the build
 (`YYYYMMDDNN`).
 
 
+1.5.0 (2027010101) - stable
+----------------------------
+
+Build 2027010101 continues on build 2027010100. It fixes one touch defect found by the full Playwright run (#117, #118)
+and settles that run; no PHP, no new string, no table or column, no upgrade step.
+
+* **Touch, vector chooser (#117):** two quick taps on two formula cells counted as a double tap even when another
+  element (a toolbar button) was tapped between them. On a 380&nbsp;px touch screen the vector chooser then offered
+  "column" where "row" was tapped. A double tap now counts only when the two taps follow one another with nothing
+  pressed in between.
+* **Browser tests:** two timing faults in the test harness itself (not the plugin) were removed so the full
+  Playwright run is stable: the structure tests wait for the MathJax-typeset page to stand still before clicking, and
+  the controller tests wait for the drawn frame instead of a fixed delay.
+* **Security:** a dynamic penetration test of the plugin on running Moodle 4.5 and 5.3 found no exploitable
+  weakness (IDOR, CSRF, privilege escalation, open redirect, XSS, hostile stored config, direct PHP calls, browser
+  storage); see the delivered pen-test dossier.
+
+
 1.5.0 (2027010100) - stable
 ----------------------------
 
