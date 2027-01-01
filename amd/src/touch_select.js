@@ -37,6 +37,16 @@ define([
     var STILL = 10;
 
     /**
+     * How often the page has been pressed, wherever. Two taps are a double tap only when nothing else was pressed
+     * between them: a cell, a button of the toolbar and the next cell are three taps, however fast they are.
+     */
+    var presses = 0;
+
+    document.addEventListener('pointerdown', function() {
+        presses++;
+    }, true);
+
+    /**
      * Is a point on the selection?
      *
      * @param {Object} field MathQuill field.
@@ -65,7 +75,7 @@ define([
         };
         // The finger that is down: {id, x, y, target, dragging, onselection}.
         var finger = null;
-        var lastTap = {time: 0, x: 0, y: 0};
+        var lastTap = {time: 0, x: 0, y: 0, press: -1};
         if (!root || !controller || !controller.cursor || typeof controller.seek !== 'function' || root.dataset.smeTouchSelect) {
             return false;
         }
@@ -73,13 +83,14 @@ define([
         root.style.touchAction = 'pan-y';
 
         /**
-         * Is a second tap close enough to the first one?
+         * Is a tap the second one of a double tap: the very next press, soon and near enough?
          *
          * @param {Event} event Pointer event.
+         * @param {number} press The press it began with.
          * @returns {boolean}
          */
-        function isSecond(event) {
-            return event.timeStamp - lastTap.time < DOUBLE
+        function isSecond(event, press) {
+            return press === lastTap.press + 1 && event.timeStamp - lastTap.time < DOUBLE
                 && Math.abs(event.clientX - lastTap.x) < 3 * STILL && Math.abs(event.clientY - lastTap.y) < 3 * STILL;
         }
 
@@ -89,7 +100,7 @@ define([
             }
             finger = {
                 id: event.pointerId, x: event.clientX, y: event.clientY, target: event.target, dragging: false,
-                onselection: onSelection(field, event.clientX, event.clientY)
+                press: presses, onselection: onSelection(field, event.clientX, event.clientY)
             };
         });
         root.addEventListener('pointermove', function(event) {
@@ -122,18 +133,18 @@ define([
                 tell();
                 return;
             }
-            if (done.onselection || isSecond(event)) {
+            if (done.onselection || isSecond(event, done.press)) {
                 if (!done.onselection) {
                     controller.seek(done.target, event.clientX, event.clientY);
                 }
                 Tree.expand(field);
                 keep = event.timeStamp;
-                lastTap = {time: 0, x: 0, y: 0};
+                lastTap = {time: 0, x: 0, y: 0, press: -1};
                 field.focus();
                 tell();
                 return;
             }
-            lastTap = {time: event.timeStamp, x: event.clientX, y: event.clientY};
+            lastTap = {time: event.timeStamp, x: event.clientX, y: event.clientY, press: done.press};
         });
 
         // The browser sends mouse events after a touch. MathQuill would set its cursor and drop the

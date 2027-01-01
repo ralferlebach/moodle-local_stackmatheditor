@@ -167,6 +167,7 @@ test('a controller: the same value on the whole way; a button that is held when 
     await pad.stick([0, 0, 0, 0]);
     // The field loses the focus while B is held and gets it back: B deletes nothing until it is pressed anew.
     await outside();
+    await expect(page.locator('.sme-flick')).toHaveCount(0);
     await pad.hold(1);
     await focus(page, 1);
     await page.keyboard.press('End');
@@ -271,6 +272,18 @@ test('a finger selects: double tap, once more, dragging; scrolling and an interr
     await page.waitForTimeout(900);
     await page.locator(`${que(1)} .mq-editable-field`).evaluate((el) => window.MathQuill.getInterface(2)(el).clearSelection());
     await expect.poll(() => selected(page)).toBe('');
+    // Something else pressed between two taps, all within one moment: the cursor, no selection.
+    const press = (points) => page.evaluate((list) => list.forEach((at) => {
+        const target = at ? document.elementFromPoint(at.x, at.y) : document.body;
+        ['pointerdown', 'pointerup'].forEach((type) => target.dispatchEvent(new PointerEvent(type, {bubbles: true,
+            cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: at ? at.x : 1, clientY: at ? at.y : 1})));
+    }), points);
+    await press([two, null, two]);
+    expect(await selected(page)).toBe('');
+    await press([two]);
+    expect(await selected(page)).toBe('12');
+    await page.locator(`${que(1)} .mq-editable-field`).evaluate((el) => window.MathQuill.getInterface(2)(el).clearSelection());
+    await page.waitForTimeout(900);
     // Dragging from the a to the left takes in the plus sign.
     await finger(page, [{x: letter.x + 2, y: letter.y}, {x: letter.x - 10, y: letter.y}, {x: two.x + 6, y: two.y}]);
     await expect.poll(() => selected(page)).toBe('+a');

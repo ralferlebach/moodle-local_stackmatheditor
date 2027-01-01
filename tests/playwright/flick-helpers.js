@@ -189,13 +189,26 @@ async function connectController(page) {
 }
 
 /**
+ * Wait until the page has read the controller: it does so once per frame, and a busy machine draws one every 130 ms
+ * instead of every 16. A fixed time loses presses there.
+ *
+ * @param {import('@playwright/test').Page} page Page.
+ * @returns {Promise<void>} After the third frame from now on.
+ */
+const drawn = (page) => page.evaluate(() => new Promise((resolve) => {
+    let left = 3;
+    const next = () => (left-- ? window.requestAnimationFrame(next) : resolve());
+    next();
+}));
+
+/**
  * The controller's buttons and sticks.
  *
  * @param {import('@playwright/test').Page} page Page.
  * @returns {Object} {frames(), hold(button), release(button), press(button), stick(axes)}.
  */
 function controller(page) {
-    const frames = () => page.waitForTimeout(80);
+    const frames = () => drawn(page);
     const set = async(button, pressed) => {
         await page.evaluate(([b, on]) => {
             window.smePad.buttons[b] = {pressed: on, value: on ? 1 : 0};
@@ -238,7 +251,11 @@ async function realController(page, model) {
         const service = window.smeService = window.smeService || navigator.requestGamepadServiceTest();
         return service.addGamepad(id, known ? service.standardMapping : service.noMapping, service.noHand, buttons, 4, 0, 0, 0);
     }, model);
-    const frames = () => page.waitForTimeout(80);
+    // The service reports an event a moment after the call; then the page needs its frames.
+    const frames = async() => {
+        await page.waitForTimeout(80);
+        await drawn(page);
+    };
     const button = async(number, value) => {
         await page.evaluate(([pad, b, v]) => {
             window.smeService.newButtonValueEvent(pad, b, v > 0.1, v > 0, v);

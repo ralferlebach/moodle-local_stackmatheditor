@@ -140,6 +140,19 @@ describe('with a finger', () => {
         expect(Tree.hasSelection(it_.field)).toBe(false);
     });
 
+    test('with another press between them two taps are no double tap, however fast', () => {
+        const button = document.body.appendChild(document.createElement('button'));
+        tap(10, 1000);
+        tap(10, 1100, {target: button});
+        tap(12, 1200);
+        expect(Tree.hasSelection(it_.field)).toBe(false);
+        expect(told).not.toHaveBeenCalled();
+        // The third tap is the first one of a double tap.
+        tap(12, 1300);
+        expect(Tree.selectionLatex(it_.field)).toBe('c');
+        expect(told).toHaveBeenCalledTimes(1);
+    });
+
     test('dragging selects; a second finger and a mouse are ignored; the browser may take the finger', () => {
         pointer(root, 'pointerdown', 10, 5, {time: 100});
         pointer(root, 'pointermove', 15, 5);
