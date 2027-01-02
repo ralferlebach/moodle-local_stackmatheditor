@@ -25,9 +25,6 @@
 name: Release artefact
 
 on:
-  push:
-    tags:
-      - 'v1.*'
   workflow_dispatch:
     inputs:
       ref:
