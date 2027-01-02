@@ -155,8 +155,12 @@ def validate_run(run: dict[str, Any], expected_sha: str) -> tuple[bool, str]:
     return True, "success"
 
 
-def all_gates_pass(results: list[dict[str, Any]]) -> bool:
-    return bool(results) and all(item.get("status") == "success" for item in results)
+def all_gates_pass(results: list[dict[str, Any]], expected_sha: str | None = None) -> bool:
+    return bool(results) and all(
+        item.get("status") == "success"
+        and (expected_sha is None or item.get("sha") == expected_sha)
+        for item in results
+    )
 
 
 def _wait_for_run(
@@ -283,6 +287,7 @@ def run(tag: str, repository: str, token: str, timeout: int = 19800) -> int:
         report["sha"] = sha
         print(f"Release tag {tag} resolves to immutable commit {sha}.", flush=True)
 
+        deadline = time.monotonic() + timeout
         workflows = workflow_map(client, repository)
         started: list[tuple[str, int, str, str]] = []
         for label, filename, configured_inputs in REQUIRED:
@@ -291,9 +296,10 @@ def run(tag: str, repository: str, token: str, timeout: int = 19800) -> int:
             started.append((item[0], filename, item[1], item[2]))
 
         for label, filename, wid, dispatched_at in started:
-            _wait_for_run(client, repository, label, filename, wid, dispatched_at, sha, timeout, report["runs"])
+            remaining = max(1, int(deadline - time.monotonic()))
+            _wait_for_run(client, repository, label, filename, wid, dispatched_at, sha, remaining, report["runs"])
 
-        if not all_gates_pass(report["runs"]):
+        if not all_gates_pass(report["runs"], sha):
             failed = [f"{item['name']}: {item.get('conclusion') or item['status']}"
                       for item in report["runs"] if item.get("status") != "success"]
             raise OrchestrationError("Required evidence is not green: " + "; ".join(failed))
@@ -315,8 +321,9 @@ def run(tag: str, repository: str, token: str, timeout: int = 19800) -> int:
         artefact_label, artefact_file = RELEASE_ARTEFACT
         wid = workflow_id(workflows, artefact_file)
         dispatched_at = dispatch(client, repository, wid, tag, {"ref": tag})
+        remaining = max(1, int(deadline - time.monotonic()))
         artefact = _wait_for_run(
-            client, repository, artefact_label, artefact_file, wid, dispatched_at, sha, timeout, report["runs"]
+            client, repository, artefact_label, artefact_file, wid, dispatched_at, sha, remaining, report["runs"]
         )
         if artefact.get("status") != "success":
             raise OrchestrationError(
