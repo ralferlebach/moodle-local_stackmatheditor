@@ -1089,6 +1089,10 @@ jobs:
           # #96: release evidence requires every Playwright cell and the NVDA Windows job.
           bash tests/security/required_runs_test.sh | tee ci-logs/required-runs-test.log
           test "${PIPESTATUS[0]}" -eq 0
+          # #185: the release orchestrator validates and resolves the tag, is fail-closed on the
+          # gate, reuses green runs, is idempotent, and builds no artefact unless the gate passes.
+          bash tests/security/release_orchestrator_test.sh | tee ci-logs/release-orchestrator-test.log
+          test "${PIPESTATUS[0]}" -eq 0
           # #163, #179: the check of the package refuses what it should, and takes the old releases.
           bash tests/security/package_components_test.sh | tee ci-logs/package-components-test.log
           test "${PIPESTATUS[0]}" -eq 0

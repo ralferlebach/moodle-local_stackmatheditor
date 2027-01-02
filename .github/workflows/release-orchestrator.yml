@@ -1,0 +1,55 @@
+name: Release orchestrator
+
+# One manual start validates a tagged release end to end and, only when every required check is
+# green on exactly the tag's commit, builds and publishes its artefact (#185). The maintainer
+# gives only the tag. The existing single workflows stay independently startable; this one reuses
+# their green runs on the tag's commit or dispatches the missing ones, waits, and then runs the
+# proven gate (.github/required-runs.sh) before it lets the release artefact build. It holds no
+# test logic of its own and introduces no personal access token: the Actions GITHUB_TOKEN is enough.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'The release tag to validate and publish, e.g. v1.5.0'
+        required: true
+        type: string
+
+concurrency:
+  # One orchestration per tag; a second start for the same tag waits rather than racing it.
+  group: release-orchestrator-${{ github.event.inputs.tag }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+# Least privilege (#124): read at the top level; the one job is granted actions: write so it can
+# dispatch the required workflows and the release artefact through the GITHUB_TOKEN.
+permissions:
+  contents: read
+
+jobs:
+  orchestrate:
+    name: Validate the tag and release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    permissions:
+      # Dispatching a workflow and reading run and release state needs actions: write (it implies
+      # read). The release itself is created by release-artefact.yml's own publish job, which holds
+      # contents: write there; this job never writes repository contents.
+      contents: read
+      actions: write
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The full history and tags, so the tag resolves to its commit here.
+          fetch-depth: 0
+
+      - name: Resolve the tag and run the release gate
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -I .github/tools/release_orchestrator.py run "$GITHUB_REPOSITORY" "$INPUT_TAG"
