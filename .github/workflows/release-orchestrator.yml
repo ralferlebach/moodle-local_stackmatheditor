@@ -1,0 +1,51 @@
+name: Release orchestrator
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag, for example v1.5.0'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: release-orchestrator-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Validate and publish one tagged commit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+
+    steps:
+      - name: Check out the orchestrator and its gate definitions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Test release tag and publication gates
+        run: python3 -m unittest discover -s tests/release -p 'test_*.py' -v
+
+      - name: Dispatch and await every release gate, then publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPOSITORY: ${{ github.repository }}
+          RELEASE_REPORT_PATH: ${{ runner.temp }}/release-validation.json
+          TAG: ${{ inputs.tag }}
+        run: python3 .github/scripts/release_orchestrator.py run "$TAG"
+
+      - name: Upload the complete release gate report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-validation-report-${{ inputs.tag }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/release-validation.json
+          retention-days: 90
+          if-no-files-found: ignore
