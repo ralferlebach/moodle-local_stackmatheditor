@@ -25,7 +25,6 @@ REQUIRED = (
     ("Accessibility (NVDA)", "a11y-nvda.yml", {}),
     ("Load test (k6)", "load-k6.yml", {"mode": "selfcontained"}),
     ("Load test (JMeter)", "load-jmeter.yml", {"mode": "selfcontained"}),
-    ("Release evidence", "release-evidence.yml", None),
 )
 RELEASE_ARTEFACT = ("Release artefact", "release-artefact.yml")
 
@@ -291,8 +290,7 @@ def run(tag: str, repository: str, token: str, timeout: int = 19800) -> int:
         workflows = workflow_map(client, repository)
         started: list[tuple[str, int, str, str]] = []
         for label, filename, configured_inputs in REQUIRED:
-            inputs = {"sha": sha} if configured_inputs is None else configured_inputs
-            item = _dispatch_spec(client, repository, workflows, label, filename, inputs, tag)
+            item = _dispatch_spec(client, repository, workflows, label, filename, configured_inputs, tag)
             started.append((item[0], filename, item[1], item[2]))
 
         for label, filename, wid, dispatched_at in started:
@@ -303,6 +301,33 @@ def run(tag: str, repository: str, token: str, timeout: int = 19800) -> int:
             failed = [f"{item['name']}: {item.get('conclusion') or item['status']}"
                       for item in report["runs"] if item.get("status") != "success"]
             raise OrchestrationError("Required evidence is not green: " + "; ".join(failed))
+
+        # Release evidence itself checks these five workflows. Start it only after they are green.
+        checked = subprocess.run(
+            ["bash", ".github/required-runs.sh", repository, sha],
+            check=False,
+            text=True,
+            capture_output=True,
+            env={**os.environ, "GH_TOKEN": token},
+        )
+        print(checked.stdout, end="", flush=True)
+        if checked.stderr:
+            print(checked.stderr, file=sys.stderr, end="", flush=True)
+        if checked.returncode != 0:
+            raise OrchestrationError("The five exact-SHA prerequisite runs are not all green.")
+
+        evidence_file = "release-evidence.yml"
+        evidence_id = workflow_id(workflows, evidence_file)
+        evidence_started = dispatch(client, repository, evidence_id, tag, {"sha": sha})
+        remaining = max(1, int(deadline - time.monotonic()))
+        evidence = _wait_for_run(
+            client, repository, "Release evidence", evidence_file, evidence_id,
+            evidence_started, sha, remaining, report["runs"]
+        )
+        if evidence.get("status") != "success":
+            raise OrchestrationError(
+                f"Release evidence did not succeed: {evidence.get('conclusion') or evidence['status']}"
+            )
 
         # Reuse the repository's existing full-matrix gate instead of duplicating its job list.
         checked = subprocess.run(
@@ -316,7 +341,7 @@ def run(tag: str, repository: str, token: str, timeout: int = 19800) -> int:
         if checked.stderr:
             print(checked.stderr, file=sys.stderr, end="", flush=True)
         if checked.returncode != 0:
-            raise OrchestrationError("The repository's exact-SHA required-runs check failed.")
+            raise OrchestrationError("The full exact-SHA release gate check failed.")
 
         artefact_label, artefact_file = RELEASE_ARTEFACT
         wid = workflow_id(workflows, artefact_file)
