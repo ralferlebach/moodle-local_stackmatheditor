@@ -1,6 +1,11 @@
 name: Release orchestrator
 
 on:
+  pull_request:
+    paths:
+      - '.github/scripts/release_orchestrator.py'
+      - '.github/workflows/release-orchestrator.yml'
+      - 'tests/release/**'
   workflow_dispatch:
     inputs:
       tag:
@@ -10,17 +15,34 @@ on:
 
 permissions:
   contents: read
-  actions: write
 
 concurrency:
-  group: release-orchestrator-${{ inputs.tag }}
+  group: release-orchestrator-${{ inputs.tag || github.ref }}
   cancel-in-progress: false
 
 jobs:
+  unit-tests:
+    name: Release orchestrator unit tests
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the tested revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Test tag resolution and fail-closed publication gates
+        run: python3 -m unittest discover -s tests/release -p 'test_*.py' -v
+
   release:
     name: Validate and publish one tagged commit
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    needs: [unit-tests]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    permissions:
+      contents: read
+      actions: write
 
     steps:
       - name: Check out the orchestrator and its gate definitions
@@ -29,9 +51,6 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 1
-
-      - name: Test release tag and publication gates
-        run: python3 -m unittest discover -s tests/release -p 'test_*.py' -v
 
       - name: Dispatch and await every release gate, then publish
         env:
