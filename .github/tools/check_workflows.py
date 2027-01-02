@@ -55,6 +55,7 @@ def classify(expr):
 # R6: (workflow file name, job id) -> the write scopes it may hold, with the reason in the docstring.
 WRITE_ALLOWLIST = {
     ('release-artefact.yml', 'publish'): {'contents', 'actions'},
+    ('release-orchestrator.yml', 'orchestrate'): {'actions'},
     ('scorecard.yml', 'analysis'): {'security-events', 'id-token'},
     ('codeql.yml', 'analyze'): {'security-events'},
 }

@@ -3,6 +3,18 @@
 What has to be true before `MATURITY_STABLE`, and where the proof comes from. The rule behind
 all of it: a run is evidence only if it names the exact commit it ran against.
 
+## 0. The one-start way: the release orchestrator
+
+The steps of section 2 — start the required workflows on the tag's commit, wait, run the gate,
+then build the artefact — can be run with a single start of the **Release orchestrator**
+(`release-orchestrator.yml`, #185): Actions → Release orchestrator → Run workflow → give the tag
+(for example `v1.5.0`). It resolves the tag to one commit, reuses or dispatches the six required
+workflows on it, runs the same gate (`.github/required-runs.sh`), and only on a pass builds and
+publishes the artefact; it is fail-closed and idempotent. Operation, runtime, result links and
+what to do on a failed gate are in `RELEASE-ORCHESTRATOR.md`. The sections below remain the
+underlying definition of what it coordinates, and the single workflows stay independently
+startable for a targeted re-run.
+
 ## 1. Code gates, automated
 
 Run on every push and pull request (`moodle-plugin-ci-dev.yml`) and, for the release branch, in
